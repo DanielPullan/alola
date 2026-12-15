@@ -21,7 +21,7 @@
 - **Failures are loud:** any untranslatable template or unparsable page reports file and line; never silently render wrong HTML.
 - Licence: MIT.
 - Templates cannot execute code; no outbound network calls anywhere in the engine.
-- Binary name and crate name: `newpico` (working name).
+- Binary name and crate name: `alola`.
 
 ## Review Focus
 
@@ -271,7 +271,7 @@ const CASES: &[(&str, &str)] = &[
 ### Task 7: HTTP server + static files
 
 **Files:**
-- Create: `src/server.rs`; modify `src/main.rs` (clap: `newpico serve [--root DIR] [--listen ADDR]`, default `.` and `127.0.0.1:8080`)
+- Create: `src/server.rs`; modify `src/main.rs` (clap: `alola serve [--root DIR] [--listen ADDR]`, default `.` and `127.0.0.1:8080`)
 - Test: `tests/server.rs` (axum `tower::ServiceExt::oneshot`, no real socket)
 
 **Interfaces:**
@@ -342,7 +342,7 @@ const CASES: &[(&str, &str)] = &[
 #[test] fn whitespace_insensitive()  { assert_eq!(normalise_html("<p>a\n  b</p>"), normalise_html("<p>a b</p>")); }
 #[test] fn attr_order_insensitive()  { assert_eq!(normalise_html(r#"<a href="x" class="y">"#), normalise_html(r#"<a class="y" href="x">"#)); }
 #[test] fn real_difference_kept()    { assert_ne!(normalise_html("<p>a</p>"), normalise_html("<p>b</p>")); }
-#[test] fn version_strings_ignored() { assert_eq!(normalise_html(r#"<meta name="generator" content="Pico 2.1.4">"#), normalise_html(r#"<meta name="generator" content="newpico 0.1.0">"#)); }
+#[test] fn version_strings_ignored() { assert_eq!(normalise_html(r#"<meta name="generator" content="Pico 2.1.4">"#), normalise_html(r#"<meta name="generator" content="alola 0.1.0">"#)); }
 ```
 
 - [ ] **Step 2:** `cargo test -p xtask` → FAIL.

@@ -1,6 +1,6 @@
-# New Pico — Engine Design (Phase 1)
+# Alola — Engine Design (Phase 1)
 
-*Working name: "New Pico". Final name TBD — must not be "Pico" to avoid confusion with the abandoned upstream.*
+*Name: "Alola" (binary and crate `alola`). Not "Pico", to avoid confusion with the abandoned upstream.*
 *Date: 2026-12-15*
 
 ## 1. Intent
@@ -102,7 +102,7 @@ Plugin extensions (e.g. WASM) are **out of v1**. **Event model (my call):** core
 
 - Collect as many public Pico 2.x themes and example sites as possible from GitHub.
 - Render each with **real Pico 2.1.4 in Docker** (PHP used only in the test harness) to produce reference HTML.
-- Render with New Pico; compare normalised HTML (whitespace/attribute-order insensitive).
+- Render with Alola; compare normalised HTML (whitespace/attribute-order insensitive).
 - Output a **compatibility score** and per-theme failure list. CI runs it.
 - Two scores (my call): **core** (themes needing no plugins) and **with plugins** (themes using a plugin we replace; the harness installs that PHP plugin for the reference render). Themes needing plugins we don't replace are listed but not scored.
 - Release target for v1: builder proposes after first corpus run; owner sets the bar.
