@@ -9,11 +9,13 @@ use serde_yaml_ng::Value as Yaml;
 
 use crate::config::is_truthy;
 use crate::date;
-use crate::yaml::parse_yaml;
+use crate::yaml::{self, BadDate};
 
-/// The largest block read, in bytes. The YAML parser takes quadratic time on
-/// unclosed brackets, and aliases multiply what a block holds.
+/// The largest block read, in bytes. Aliases multiply what a block holds.
 const BLOCK_LIMIT: usize = 64 * 1024;
+/// The most `[` and `{` in a block. The YAML parser's time grows with the
+/// block's size times how deep its brackets go.
+const BRACKET_LIMIT: usize = 1000;
 /// The most text a block may hold once its aliases are copied out.
 const TEXT_LIMIT: usize = 1024 * 1024;
 
@@ -24,6 +26,9 @@ pub struct ParsedPage {
     pub meta: Map<String, Value>,
     /// The page without its front matter.
     pub body: String,
+    /// Things that are wrong but don't stop the page, each naming the file
+    /// and line.
+    pub warnings: Vec<String>,
 }
 
 /// The settings that change how front matter is read.
@@ -80,6 +85,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
         name: opts.timezone.clone(),
     })?;
     let (block, body) = split(raw);
+    let mut warnings = Vec::new();
     let meta = match block {
         // As in Pico, a page with no block has every key, all empty.
         None => opts
@@ -88,21 +94,41 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
             .map(|(_, key)| (key.clone(), "".into()))
             .collect(),
         Some(block) => {
-            let mut meta = read_block(block, file)?;
+            let mut meta = read_block(block, file, &mut warnings)?;
             rename_headers(&mut meta, &opts.headers);
-            fill_dates(&mut meta, &opts.date_format, &zone).map_err(|msg| {
+            let unreadable = fill_dates(&mut meta, &opts.date_format, &zone).map_err(|msg| {
                 ContentError::DateFormat {
                     file: file.into(),
                     msg,
                 }
             })?;
+            if let Some(date) = unreadable {
+                let line = date_line(block, &opts.headers);
+                warnings.push(unreadable_date(file, line, &date));
+            }
             meta
         }
     };
     Ok(ParsedPage {
         meta,
         body: body.into(),
+        warnings,
     })
+}
+
+fn unreadable_date(file: &Path, line: usize, date: &str) -> String {
+    format!("{}:{line}: cannot read the date \"{date}\"", file.display())
+}
+
+/// The line of the file which gives the page's date, or 1 if none is found.
+fn date_line(block: &str, headers: &[(String, String)]) -> usize {
+    let gives_date = |line: &str| {
+        let name = line.split_once(':').map_or("", |(name, _)| name);
+        let name = name.trim_end().trim_matches(['"', '\'']);
+        name == "date" || headers.iter().any(|(n, key)| key == "date" && n == name)
+    };
+    // The block starts on the second line of the file.
+    block.lines().position(gives_date).map_or(1, |at| at + 2)
 }
 
 /// The YAML between the delimiters, if any, and the text after them.
@@ -148,7 +174,11 @@ fn split(raw: &str) -> (Option<&str>, &str) {
     at_once.map_or(none, |after| (Some(""), &text[after..]))
 }
 
-fn read_block(block: &str, file: &Path) -> Result<Map<String, Value>, ContentError> {
+fn read_block(
+    block: &str,
+    file: &Path,
+    warnings: &mut Vec<String>,
+) -> Result<Map<String, Value>, ContentError> {
     let error = |line, msg: String| ContentError::Yaml {
         file: file.into(),
         line,
@@ -157,15 +187,33 @@ fn read_block(block: &str, file: &Path) -> Result<Map<String, Value>, ContentErr
     if block.len() > BLOCK_LIMIT {
         return Err(error(1, "front matter is too large".into()));
     }
-    let yaml = parse_yaml(block).map_err(|e| {
+    if block.bytes().filter(|b| matches!(b, b'[' | b'{')).count() > BRACKET_LIMIT {
+        return Err(error(1, "front matter has too many brackets".into()));
+    }
+    let invalid = |e: serde_yaml_ng::Error| {
         // The block starts on the second line of the file.
         let line = e.location().map_or(1, |at| at.line() + 1);
-        error(line, format!("invalid YAML: {e}"))
-    })?;
+        error(line, format!("invalid YAML: {}", yaml::message(&e)))
+    };
+    let (mut yaml, text) = yaml::parse(block).map_err(invalid)?;
+    match yaml::number_dates(&text) {
+        Some((numbered, bad)) => {
+            if numbered != text {
+                yaml = serde_yaml_ng::from_str(&numbered).map_err(invalid)?;
+            }
+            for BadDate { line, text } in bad {
+                warnings.push(unreadable_date(file, line + 1, &text));
+            }
+        }
+        None => warnings.push(format!(
+            "{}:1: unquoted dates in the front matter are left as text",
+            file.display()
+        )),
+    }
 
     let mut room = TEXT_LIMIT;
     let value = to_json(yaml, &mut room).map_err(|msg| error(2, msg.into()))?;
-    let mut meta = match value {
+    let meta = match value {
         // Pico drops anything PHP counts as false.
         value if !is_truthy(&value) => Map::new(),
         Value::Object(map) => map,
@@ -176,7 +224,6 @@ fn read_block(block: &str, file: &Path) -> Result<Map<String, Value>, ContentErr
             .collect(),
         value => Map::from_iter([("title".to_string(), value)]),
     };
-    read_timestamps(&mut meta, block);
     Ok(meta)
 }
 
@@ -237,30 +284,6 @@ fn to_json(yaml: Yaml, room: &mut usize) -> Result<Value, &'static str> {
     })
 }
 
-/// Pico's YAML parser reads an unquoted date as a Unix time, taking UTC if it
-/// names no zone. Ours gives text, so this converts the top-level values that
-/// are written without quotes on the same line as their key.
-fn read_timestamps(meta: &mut Map<String, Value>, block: &str) {
-    for (key, value) in meta.iter_mut() {
-        let Value::String(text) = value else { continue };
-        if date::is_yaml_timestamp(text) && block.lines().any(|line| is_plain(line, key, text)) {
-            *value = date::parse(text, &TimeZone::UTC).map_or(false.into(), Value::from);
-        }
-    }
-}
-
-/// Whether `line` is `key: value` with the value unquoted.
-fn is_plain(line: &str, key: &str, value: &str) -> bool {
-    let blanks = [' ', '\t'];
-    line.strip_prefix(key)
-        .and_then(|rest| rest.trim_start_matches(blanks).strip_prefix(':'))
-        .and_then(|rest| rest.trim_start_matches(blanks).strip_prefix(value))
-        .is_some_and(|rest| {
-            let after = rest.trim_start_matches(blanks);
-            after.is_empty() || (after.len() < rest.len() && after.starts_with('#'))
-        })
-}
-
 /// Moves registered headers to their keys and gives each key a value.
 fn rename_headers(meta: &mut Map<String, Value>, headers: &[(String, String)]) {
     for (name, key) in headers {
@@ -277,7 +300,13 @@ fn rename_headers(meta: &mut Map<String, Value>, headers: &[(String, String)]) {
 }
 
 /// Fills `date`, `time` and `date_formatted` from whichever the page gives.
-fn fill_dates(meta: &mut Map<String, Value>, format: &str, zone: &TimeZone) -> Result<(), String> {
+/// Returns the date if it was needed and could not be read.
+fn fill_dates(
+    meta: &mut Map<String, Value>,
+    format: &str,
+    zone: &TimeZone,
+) -> Result<Option<String>, String> {
+    let mut unreadable = None;
     let mut date = meta.get("date").cloned().unwrap_or_else(|| "".into());
     let mut time = meta.get("time").cloned().unwrap_or_else(|| "".into());
 
@@ -287,9 +316,14 @@ fn fill_dates(meta: &mut Map<String, Value>, format: &str, zone: &TimeZone) -> R
         }
         if !is_truthy(&time) {
             // Like PHP, a time of 0 counts as no time.
-            time = date
-                .as_str()
-                .and_then(|text| date::parse(text, zone))
+            let seconds = date.as_str().and_then(|text| date::parse(text, zone));
+            if seconds.is_none() && is_truthy(&date) {
+                unreadable = Some(match &date {
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                });
+            }
+            time = seconds
                 .filter(|&seconds| seconds != 0)
                 .map_or_else(|| "".into(), Value::from);
         } else if !is_truthy(&date)
@@ -320,7 +354,7 @@ fn fill_dates(meta: &mut Map<String, Value>, format: &str, zone: &TimeZone) -> R
     }
     meta.insert("date".into(), date);
     meta.insert("time".into(), time);
-    Ok(())
+    Ok(unreadable)
 }
 
 fn unix_time(time: &Value) -> Option<i64> {

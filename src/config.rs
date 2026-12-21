@@ -8,7 +8,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Map, Value};
 
 use crate::date;
-use crate::yaml::parse_yaml;
+use crate::yaml;
 
 /// Pico's defaults. The keys here are also the known settings.
 const DEFAULTS: &str = r#"
@@ -117,6 +117,12 @@ impl Config {
 
         let date_format = string_or(&raw, "date_format", "%D %T")?;
         date::check_format(&date_format).map_err(|e| anyhow!("setting \"date_format\": {e}"))?;
+        if raw.get("locale").is_some_and(is_truthy) && date::uses_names(&date_format) {
+            warnings.push(
+                "setting \"locale\" is not supported yet, so names in date_format are in English"
+                    .into(),
+            );
+        }
         let timezone = optional_path(&raw, "timezone")?.unwrap_or_else(|| "UTC".into());
         date::time_zone(&timezone)
             .ok_or_else(|| anyhow!("setting \"timezone\": unknown timezone \"{timezone}\""))?;
@@ -163,9 +169,10 @@ fn config_files(dir: &Path) -> Result<Vec<PathBuf>> {
 fn read_yaml_map(file: &Path, warnings: &mut Vec<String>) -> Result<Map<String, Value>> {
     let text =
         fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
-    let yaml = parse_yaml(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|e| {
+    let (yaml, _) = yaml::parse(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|e| {
         let line = e.location().map_or(1, |at| at.line());
-        anyhow!("{}:{line}: invalid YAML: {e}", file.display())
+        let msg = yaml::message(&e);
+        anyhow!("{}:{line}: invalid YAML: {msg}", file.display())
     })?;
     let value = serde_json::to_value(yaml)
         .with_context(|| format!("{}: unsupported YAML", file.display()))?;

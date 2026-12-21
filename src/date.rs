@@ -5,17 +5,44 @@
 //!
 //! - `2020-01-02`, `2020/1/2`, `20200102`
 //! - `01/02/2020` (month first), `02-01-2020` and `02.01.2020` (day first)
-//! - `2 January 2020`, `2nd Jan 2020`, `January 2, 2020`, `January 2020`
+//! - `2 January 2020`, `2nd Jan. 2020`, `2-Jan-2020`, `2 Sept 2020`
+//! - `January 2, 2020`, `Jan. 2 2020`, `January 2020`
 //! - `@1577923200`
 //!
-//! A date may be followed by a time, `10:30`, `T10:30:00.5` or `10:30 pm`,
-//! and then a zone, `Z`, `UTC`, `GMT`, `+01:00` or `-0500`. Words are in
-//! English and their case does not matter. Years have four digits.
+//! A date may be followed by a time, `10:30`, `T10:30:00.5`, `10:30 pm` or
+//! `10am`, and then a zone: `Z`, `UTC`, `GMT`, `+01:00`, `-0500`, a name such
+//! as `Europe/London`, or one of the abbreviations in `ZONES`. Words are in
+//! English and their case does not matter. Years have four digits, except
+//! that two will do with slashes or between a day and a month's name.
 
 use jiff::SignedDuration;
 use jiff::civil;
 use jiff::fmt::strtime::{BrokenDownTime, Config, PosixCustom};
 use jiff::tz::{Offset, TimeZone};
+
+/// Abbreviations and their hours from UTC, as PHP has them.
+const ZONES: [(&str, i8); 20] = [
+    ("z", 0),
+    ("utc", 0),
+    ("gmt", 0),
+    ("wet", 0),
+    ("west", 1),
+    ("bst", 1),
+    ("cet", 1),
+    ("cest", 2),
+    ("eet", 2),
+    ("eest", 3),
+    ("ist", 2),
+    ("jst", 9),
+    ("edt", -4),
+    ("est", -5),
+    ("cdt", -5),
+    ("cst", -6),
+    ("mdt", -6),
+    ("mst", -7),
+    ("pdt", -7),
+    ("pst", -8),
+];
 
 /// The zone called `name`, such as `Europe/London`.
 pub(crate) fn time_zone(name: &str) -> Option<TimeZone> {
@@ -42,6 +69,19 @@ pub(crate) fn check_format(format: &str) -> Result<(), String> {
     self::format(format, 0, &TimeZone::UTC).map(drop)
 }
 
+/// Whether `format` writes anything that a locale would change.
+pub(crate) fn uses_names(format: &str) -> bool {
+    let mut chars = format.chars();
+    while chars.by_ref().any(|c| c == '%') {
+        // Skip any flags and width.
+        let code = chars.find(|c| !(c.is_ascii_digit() || "-_^#.:".contains(*c)));
+        if code.is_some_and(|c| "aAbBhcxXpr".contains(c)) {
+            return true;
+        }
+    }
+    false
+}
+
 /// The Unix time `text` names. `zone` applies if the text has none.
 pub(crate) fn parse(text: &str, zone: &TimeZone) -> Option<i64> {
     let text = text.trim().to_ascii_lowercase();
@@ -50,7 +90,7 @@ pub(crate) fn parse(text: &str, zone: &TimeZone) -> Option<i64> {
     }
     let mut at = Cursor(&text);
     let (year, month, day) = date(&mut at)?;
-    let (seconds, offset) = time_and_zone(&mut at)?;
+    let (seconds, own_zone) = time_and_zone(&mut at)?;
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
@@ -61,7 +101,7 @@ pub(crate) fn parse(text: &str, zone: &TimeZone) -> Option<i64> {
             i64::from(day - 1) * 86_400 + seconds,
         ))
         .ok()?;
-    let zone = offset.map_or_else(|| zone.clone(), TimeZone::fixed);
+    let zone = own_zone.unwrap_or_else(|| zone.clone());
     let zoned = local.to_zoned_datetime(zone).ok()?;
     Some(zoned.timestamp().as_second())
 }
@@ -165,6 +205,9 @@ fn month_number(word: &str) -> Option<i16> {
         "november",
         "december",
     ];
+    if word == "sept" {
+        return Some(9);
+    }
     name_index(word, &MONTHS).map(|index| index as i16 + 1)
 }
 
@@ -197,6 +240,7 @@ fn date(at: &mut Cursor) -> Option<(i16, i16, i16)> {
     if !word.is_empty() {
         // Month first: `January 2, 2020` or `January 2020`.
         let month = month_number(word)?;
+        at.eat('.');
         at.blanks();
         let number = at.take(u8::is_ascii_digit);
         if number.len() == 4 {
@@ -230,24 +274,42 @@ fn date(at: &mut Cursor) -> Option<(i16, i16, i16)> {
     if at.eat('/') {
         let day = at.number(1, 2)?;
         at.eat('/').then_some(())?;
-        Some((at.number(4, 4)?, first, day))
+        Some((year(at)?, first, day))
     } else if numeric {
         at.eat(separator).then_some(())?;
         let month = at.number(1, 2)?;
         at.eat(separator).then_some(())?;
         Some((at.number(4, 4)?, month, first))
     } else {
-        // `2 January 2020`
+        // `2 January 2020` or `2-Jan-2020`
         day_suffix(at);
+        let dashed = at.eat('-');
         at.blanks();
         let month = month_number(at.word())?;
-        at.blanks();
-        Some((at.number(4, 4)?, month, first))
+        if dashed {
+            at.eat('-').then_some(())?;
+        } else {
+            at.eat('.');
+            at.blanks();
+        }
+        Some((year(at)?, month, first))
+    }
+}
+
+/// A year of four digits, or two, where 70 and above are in the 1900s.
+fn year(at: &mut Cursor) -> Option<i16> {
+    let digits = at.take(u8::is_ascii_digit);
+    let year: i16 = digits.parse().ok()?;
+    match digits.len() {
+        2 if year < 70 => Some(2000 + year),
+        2 => Some(1900 + year),
+        4 => Some(year),
+        _ => None,
     }
 }
 
 /// The seconds after midnight and the zone, if the rest of the text is valid.
-fn time_and_zone(at: &mut Cursor) -> Option<(i64, Option<Offset>)> {
+fn time_and_zone(at: &mut Cursor) -> Option<(i64, Option<TimeZone>)> {
     if at.0.is_empty() {
         return Some((0, None));
     }
@@ -255,54 +317,70 @@ fn time_and_zone(at: &mut Cursor) -> Option<(i64, Option<Offset>)> {
         at.blanks().then_some(())?;
     }
     let mut hour = i64::from(at.number(1, 2)?);
-    at.eat(':').then_some(())?;
-    let minute = i64::from(at.number(2, 2)?);
-    let mut second = 0;
-    if at.eat(':') {
-        second = i64::from(at.number(2, 2)?);
-        if at.eat('.') {
-            at.take(u8::is_ascii_digit);
+    let (mut minute, mut second) = (0, 0);
+    let has_minutes = at.eat(':');
+    if has_minutes {
+        minute = i64::from(at.number(2, 2)?);
+        if at.eat(':') {
+            second = i64::from(at.number(2, 2)?);
+            if at.eat('.') {
+                at.take(u8::is_ascii_digit);
+            }
         }
     }
     at.blanks();
+    let mut half_given = false;
     for (half, hours) in [("am", 0), ("pm", 12)] {
-        if let Some(rest) = at.0.strip_prefix(half) {
+        // Not the start of a zone, such as `America/Lima`.
+        if let Some(rest) = at.0.strip_prefix(half)
+            && (rest.is_empty() || rest.starts_with([' ', '\t']))
+        {
             (1..=12).contains(&hour).then_some(())?;
             hour = hour % 12 + hours;
+            half_given = true;
             at.0 = rest;
             at.blanks();
         }
     }
+    // A bare number is not a time.
+    (has_minutes || half_given).then_some(())?;
     if hour > 24 || minute > 59 || second > 60 {
         return None;
     }
     let seconds = hour * 3600 + minute * 60 + second;
+    if at.0.is_empty() {
+        return Some((seconds, None));
+    }
+    Some((seconds, Some(zone_suffix(at.0)?)))
+}
 
-    let offset = if at.0.is_empty() {
-        None
-    } else if matches!(at.0, "z" | "utc" | "gmt") {
-        at.0 = "";
-        Some(Offset::UTC)
+/// The zone written after a time.
+fn zone_suffix(text: &str) -> Option<TimeZone> {
+    if let Some((_, hours)) = ZONES.iter().find(|(name, _)| *name == text) {
+        return Some(TimeZone::fixed(Offset::from_hours(*hours).ok()?));
+    }
+    if text.contains('/') {
+        return time_zone(text);
+    }
+    let mut at = Cursor(text);
+    let sign = if at.eat('+') {
+        1
+    } else if at.eat('-') {
+        -1
     } else {
-        let sign = if at.eat('+') {
-            1
-        } else if at.eat('-') {
-            -1
-        } else {
-            return None;
-        };
-        let digits = at.take(u8::is_ascii_digit);
-        let (hours, minutes) = match digits.len() {
-            1 | 2 if at.eat(':') => (digits.parse().ok()?, at.number(2, 2)?),
-            1 | 2 => (digits.parse().ok()?, 0),
-            3 | 4 => {
-                let number: i16 = digits.parse().ok()?;
-                (number / 100, number % 100)
-            }
-            _ => return None,
-        };
-        let total = sign * (i32::from(hours) * 3600 + i32::from(minutes) * 60);
-        Some(Offset::from_seconds(total).ok()?)
+        return None;
     };
-    at.0.is_empty().then_some((seconds, offset))
+    let digits = at.take(u8::is_ascii_digit);
+    let (hours, minutes) = match digits.len() {
+        1 | 2 if at.eat(':') => (digits.parse().ok()?, at.number(2, 2)?),
+        1 | 2 => (digits.parse().ok()?, 0),
+        3 | 4 => {
+            let number: i16 = digits.parse().ok()?;
+            (number / 100, number % 100)
+        }
+        _ => return None,
+    };
+    let total = sign * (i32::from(hours) * 3600 + i32::from(minutes) * 60);
+    let offset = Offset::from_seconds(total).ok()?;
+    at.0.is_empty().then(|| TimeZone::fixed(offset))
 }

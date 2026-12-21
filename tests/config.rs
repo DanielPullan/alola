@@ -152,3 +152,26 @@ fn timezone_and_date_format_are_checked() {
     let e = load("date_format: '%E'").unwrap_err().to_string();
     assert!(e.contains("date_format"), "{e}");
 }
+
+#[test]
+fn locale_warns_when_the_date_format_uses_names() {
+    let warnings = |yaml: &str| {
+        let site = tempfile::tempdir().unwrap();
+        std::fs::create_dir(site.path().join("config")).unwrap();
+        std::fs::write(site.path().join("config/config.yml"), yaml).unwrap();
+        Config::load(site.path()).unwrap().1
+    };
+    for code in ["a", "A", "b", "B", "h", "c", "x", "X", "p", "r", "-B"] {
+        let w = warnings(&format!("locale: de_DE\ndate_format: '%d %{code}'"));
+        assert!(w.len() == 1 && w[0].contains("locale"), "{code}: {w:?}");
+    }
+    assert!(warnings("locale: de_DE").is_empty());
+    assert!(warnings("locale: de_DE\ndate_format: '%%A %d'").is_empty());
+    assert!(warnings("locale: ~\ndate_format: '%A'").is_empty());
+}
+
+#[test]
+fn yaml_errors_name_one_line() {
+    let e = Config::load(&fixture("broken")).unwrap_err().to_string();
+    assert!(!e.contains(" at line ") && !e.contains(" column "), "{e}");
+}

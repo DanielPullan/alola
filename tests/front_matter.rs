@@ -90,7 +90,7 @@ fn crlf_and_bom() {
 fn bad_yaml_reports_line() {
     let e = error("---\nTitle: Hi\n  bad: [\n---\nx");
     assert!(e.starts_with("a.md:3:"), "{e}");
-    let e = error("/*\nTitle: Hi\nDesc: a: b\n*/\n");
+    let e = error("/*\nTitle: Hi\nDesc: \"a\" b\n*/\n");
     assert!(e.starts_with("a.md:3:"), "{e}");
 }
 
@@ -98,7 +98,7 @@ fn bad_yaml_reports_line() {
 fn percent_values_are_accepted() {
     let p = parse("---\nTitle: %site_title% docs\n---\n");
     assert_eq!(p.meta["title"], "%site_title% docs");
-    let e = error("---\nTitle: %a%\nb: c: d\n---\n");
+    let e = error("---\nTitle: %a%\nb: \"c\" d\n---\n");
     assert!(e.starts_with("a.md:3:"), "{e}");
 }
 
@@ -318,7 +318,8 @@ fn a_block_that_is_not_a_map() {
 fn rejected(raw: &str) -> String {
     let start = Instant::now();
     let e = error(raw);
-    assert!(start.elapsed() < Duration::from_secs(20), "{e}");
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(3), "{took:?}: {e}");
     assert!(e.starts_with("a.md:"), "{e}");
     e
 }
@@ -330,6 +331,16 @@ fn deeply_nested_yaml_is_an_error() {
     }
     let e = rejected(&format!("---\na: {}\n---\n", "[".repeat(2_000_000)));
     assert!(e.contains("too large"), "{e}");
+    for open in ["[", "{a: "] {
+        let e = rejected(&format!(
+            "---\na: {}\n---\n",
+            open.repeat(60_000 / open.len())
+        ));
+        assert!(e.contains("brackets"), "{e}");
+    }
+    // The worst that is let through to the parser.
+    let padding = "x, ".repeat(20_000);
+    rejected(&format!("---\na: {}{padding}\n---\n", "[".repeat(1_000)));
 }
 
 #[test]
@@ -353,4 +364,162 @@ fn alias_heavy_yaml_is_an_error() {
 fn many_percent_values_do_not_hang() {
     let raw: String = (0..4_000).map(|n| format!("k{n}: %x\n")).collect();
     rejected(&format!("---\n{raw}---\n"));
+}
+
+#[test]
+fn plain_values_pico_accepts() {
+    for (line, value) in [
+        ("Title: Foo: Bar", "Foo: Bar"),
+        ("Title: Our motto: be kind", "Our motto: be kind"),
+        ("Title: Foo:", "Foo:"),
+        ("Title: @handle", "@handle"),
+        ("Title: `tick", "`tick"),
+        ("Title: - dash", "- dash"),
+        ("Title: Foo: Bar # c", "Foo: Bar"),
+        ("Title: > quote", "> quote"),
+        ("Title: | pipe", "| pipe"),
+        ("Title: , x", ", x"),
+        ("Title: ] x", "] x"),
+        ("Title: } x", "} x"),
+        ("Title: ? x", "? x"),
+        ("Title: Bob's: best", "Bob's: best"),
+    ] {
+        for end in ["\n", "\r\n"] {
+            let raw = format!("---{end}{line}{end}Author: a{end}---{end}");
+            assert_eq!(parse(&raw).meta["title"], value, "{raw:?}");
+        }
+    }
+    let meta = parse(
+        "---\na:\n  b: c: d\n  e: 1\nl:\n  - k: v: w\n    j: 1\n  - @h\n\"q: k\": v: w\n---\n",
+    )
+    .meta;
+    assert_eq!(meta["a"], json!({"b": "c: d", "e": 1}));
+    assert_eq!(meta["l"], json!([{"k": "v: w", "j": 1}, "@h"]));
+    assert_eq!(meta["q: k"], "v: w");
+}
+
+#[test]
+fn broken_structure_stays_an_error() {
+    // Symfony rejects each of these too.
+    for yaml in [
+        "a: b: c\n  d: e",
+        "a: b: c\n  more",
+        "a: @x\n  more",
+        "a: {\n  b: c: d\n}",
+        "a: \"x\" y: z",
+        "a: *nope: x",
+        "Title: Hi\n  bad: a: b",
+        "a: 'x: y",
+        "a: b\n c: d",
+        "- a\nb: c: d",
+    ] {
+        let e = error(&format!("---\n{yaml}\n---\n"));
+        assert!(e.starts_with("a.md:"), "{yaml:?}: {e}");
+    }
+}
+
+#[test]
+fn errors_name_one_line() {
+    for raw in [
+        "---\nTitle: Hi\n  bad: [\n---\n",
+        "---\na: 'x\n---\n",
+        "---\na: 1\nb: \"c\" d\n---\n",
+    ] {
+        let e = error(raw);
+        assert!(!e.contains(" at line ") && !e.contains(" column "), "{e}");
+    }
+}
+
+#[test]
+fn unquoted_dates_at_any_depth() {
+    let meta = parse(
+        "---\nEvents:\n  - date: 2020-01-02\n    name: 2020-01-02 # c\n\
+         z: [1, {a: 2020-01-02}]\n\"Date\": 2020-01-02\nnext:\n  2020-01-02\n\
+         one: &d 2020-01-02\ntwo: *d\né: [é, 2020-01-02]\n2020-01-02: key\n---\n",
+    )
+    .meta;
+    assert_eq!(meta["Events"], json!([{"date": JAN_2, "name": JAN_2}]));
+    assert_eq!(meta["z"], json!([1, {"a": JAN_2}]));
+    assert_eq!(meta["date"], "2020-01-02");
+    assert_eq!(meta["time"], JAN_2);
+    for key in ["next", "one", "two"] {
+        assert_eq!(meta[key], JAN_2, "{key}");
+    }
+    assert_eq!(meta["é"], json!(["é", JAN_2]));
+    assert_eq!(meta["1577923200"], "key");
+}
+
+#[test]
+fn quoted_and_block_dates_stay_text() {
+    let meta = parse(
+        "---\na: '2020-01-02'\nb: [\"2020-01-02\"]\nc: |\n  d: 2020-01-02\n  2020-01-02\n\
+         e: >-\n  2020-01-02\nf: !!str 2020-01-02\n---\n",
+    )
+    .meta;
+    assert_eq!(meta["a"], "2020-01-02");
+    assert_eq!(meta["b"], json!(["2020-01-02"]));
+    assert_eq!(meta["c"], "d: 2020-01-02\n2020-01-02\n");
+    assert_eq!(meta["e"], "2020-01-02");
+    assert_eq!(meta["f"], "2020-01-02");
+}
+
+#[test]
+fn more_date_formats() {
+    // The times real `strtotime` gives.
+    let at = |hours: i64, minutes: i64| JAN_2 + hours * 3600 + minutes * 60;
+    for (date, time) in [
+        ("01/02/20", JAN_2),
+        ("01/02/70", 86_400),
+        ("2-Jan-2020", JAN_2),
+        ("2-Jan-20", JAN_2),
+        ("Jan. 2, 2020", JAN_2),
+        ("2 Jan. 2020", JAN_2),
+        ("2 Sept 2020", 1_599_004_800),
+        ("Sept 2, 2020", 1_599_004_800),
+        ("2020-01-02 10am", at(10, 0)),
+        ("2020-01-02 10 pm", at(22, 0)),
+        ("2020-01-02 10:30 EST", at(15, 30)),
+        ("2020-01-02 10:30 EDT", at(14, 30)),
+        ("2020-01-02 10:30 CST", at(16, 30)),
+        ("2020-01-02 10:30 PDT", at(17, 30)),
+        ("2020-01-02 10:30 BST", at(9, 30)),
+        ("2020-01-02 10:30 CEST", at(8, 30)),
+        ("2020-01-02 10:30 IST", at(8, 30)),
+        ("2020-01-02 10:30 Europe/London", at(10, 30)),
+        ("2020-01-02 10:30 Asia/Tokyo", at(1, 30)),
+    ] {
+        let p = parse(&format!("---\nDate: {date}\n---\n"));
+        assert_eq!(p.meta["time"], json!(time), "{date}");
+        assert_eq!(p.meta["date"], date);
+        assert!(p.warnings.is_empty(), "{date}: {:?}", p.warnings);
+    }
+}
+
+#[test]
+fn an_unreadable_date_warns() {
+    for (yaml, line, date) in [
+        ("Date: soon", 2, "soon"),
+        ("Title: x\nDate: 'next week'", 3, "next week"),
+        ("Title: x\n\"date\": 2020", 0, ""),
+        ("a:\n  date: 1\ndate: 12.5", 4, "12.5"),
+        ("Title: x\nDate: 2020-13-01", 3, "2020-13-01"),
+        ("x:\n  - 2020-01-40", 3, "2020-01-40"),
+        ("Date: 1970-01-01 00:00", 0, ""),
+        ("Date: soon\nTime: 5", 0, ""),
+    ] {
+        let p = parse(&format!("---\n{yaml}\n---\nbody"));
+        assert_eq!(p.body, "body");
+        if line == 0 {
+            assert!(p.warnings.is_empty(), "{yaml}: {:?}", p.warnings);
+        } else {
+            let warning = format!("a.md:{line}: cannot read the date \"{date}\"");
+            assert_eq!(p.warnings, [warning], "{yaml}");
+            assert_eq!(p.meta["time"], "");
+        }
+    }
+    let mut opts = MetaOptions::default();
+    opts.headers.retain(|(_, key)| key != "date");
+    opts.headers.push(("Published".into(), "date".into()));
+    let p = parse_with("---\nTitle: x\nPublished: soon\n---\n", &opts).unwrap();
+    assert_eq!(p.warnings, ["a.md:3: cannot read the date \"soon\""]);
 }
