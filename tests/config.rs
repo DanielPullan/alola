@@ -161,7 +161,7 @@ fn locale_warns_when_the_date_format_uses_names() {
         std::fs::write(site.path().join("config/config.yml"), yaml).unwrap();
         Config::load(site.path()).unwrap().1
     };
-    for code in ["a", "A", "b", "B", "h", "c", "x", "X", "p", "r", "-B"] {
+    for code in ["a", "A", "b", "B", "h", "c", "x", "X", "p", "P", "r", "-B"] {
         let w = warnings(&format!("locale: de_DE\ndate_format: '%d %{code}'"));
         assert!(w.len() == 1 && w[0].contains("locale"), "{code}: {w:?}");
     }

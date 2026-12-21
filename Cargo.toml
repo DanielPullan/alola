@@ -12,6 +12,7 @@ anyhow = "1.0.105"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tz-fat", "tzdb-bundle-always"] }
 percent-encoding = "2.3.2"
 saphyr-parser = "0.4.1"
+serde = "1.0.230"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 serde_yaml_ng = "0.10.0"
 thiserror = "2.0.21"

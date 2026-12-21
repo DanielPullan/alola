@@ -11,13 +11,11 @@ use crate::config::is_truthy;
 use crate::date;
 use crate::yaml::{self, BadDate};
 
-/// The largest block read, in bytes. Aliases multiply what a block holds.
+/// The largest block read, in bytes.
 const BLOCK_LIMIT: usize = 64 * 1024;
 /// The most `[` and `{` in a block. The YAML parser's time grows with the
 /// block's size times how deep its brackets go.
 const BRACKET_LIMIT: usize = 1000;
-/// The most text a block may hold once its aliases are copied out.
-const TEXT_LIMIT: usize = 1024 * 1024;
 
 /// A page split into what it says about itself and its text.
 #[derive(Debug, PartialEq)]
@@ -211,8 +209,7 @@ fn read_block(
         )),
     }
 
-    let mut room = TEXT_LIMIT;
-    let value = to_json(yaml, &mut room).map_err(|msg| error(2, msg.into()))?;
+    let value = to_json(yaml).map_err(|msg| error(2, msg.into()))?;
     let meta = match value {
         // Pico drops anything PHP counts as false.
         value if !is_truthy(&value) => Map::new(),
@@ -228,24 +225,11 @@ fn read_block(
 }
 
 /// Turns YAML into the values themes see, keeping the order of keys.
-fn to_json(yaml: Yaml, room: &mut usize) -> Result<Value, &'static str> {
-    let mut spend = |bytes: usize| {
-        *room = room
-            .checked_sub(bytes + 1)
-            .ok_or("front matter is too large once its aliases are copied out")?;
-        Ok::<(), &'static str>(())
-    };
+fn to_json(yaml: Yaml) -> Result<Value, &'static str> {
     Ok(match yaml {
-        Yaml::Null => {
-            spend(0)?;
-            Value::Null
-        }
-        Yaml::Bool(b) => {
-            spend(0)?;
-            b.into()
-        }
+        Yaml::Null => Value::Null,
+        Yaml::Bool(b) => b.into(),
         Yaml::Number(n) => {
-            spend(0)?;
             if let Some(n) = n.as_i64() {
                 n.into()
             } else if let Some(n) = n.as_u64() {
@@ -256,31 +240,25 @@ fn to_json(yaml: Yaml, room: &mut usize) -> Result<Value, &'static str> {
                     .map_or(Value::Null, Value::Number)
             }
         }
-        Yaml::String(s) => {
-            spend(s.len())?;
-            s.into()
-        }
+        Yaml::String(s) => s.into(),
         Yaml::Sequence(list) => {
-            spend(0)?;
-            let list = list.into_iter().map(|value| to_json(value, room));
-            Value::Array(list.collect::<Result<_, _>>()?)
+            Value::Array(list.into_iter().map(to_json).collect::<Result<_, _>>()?)
         }
         Yaml::Mapping(map) => {
-            spend(0)?;
             let mut object = Map::new();
             for (key, value) in map {
-                let key = match to_json(key, room)? {
+                let key = match to_json(key)? {
                     Value::String(s) => s,
                     Value::Null => String::new(),
                     Value::Bool(b) => b.to_string(),
                     Value::Number(n) => n.to_string(),
                     _ => return Err("a key can't be a list or a map"),
                 };
-                object.insert(key, to_json(value, room)?);
+                object.insert(key, to_json(value)?);
             }
             Value::Object(object)
         }
-        Yaml::Tagged(tagged) => to_json(tagged.value, room)?,
+        Yaml::Tagged(tagged) => to_json(tagged.value)?,
     })
 }
 

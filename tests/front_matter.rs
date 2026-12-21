@@ -523,3 +523,51 @@ fn an_unreadable_date_warns() {
     let p = parse_with("---\nTitle: x\nPublished: soon\n---\n", &opts).unwrap();
     assert_eq!(p.warnings, ["a.md:3: cannot read the date \"soon\""]);
 }
+
+/// Each quoted value costs more parses, which must not add up to seconds.
+#[test]
+fn quoting_many_values_in_a_big_block_is_bounded() {
+    let fixes: String = (0..101).map(|n| format!("k{n}: %x\n")).collect();
+    for depth in [1, 126] {
+        let (open, close) = ("[".repeat(depth), "]".repeat(depth));
+        let padding = "x, ".repeat(20_500);
+        rejected(&format!("---\na: {open}{padding}{close}\n{fixes}---\n"));
+    }
+}
+
+#[test]
+fn a_hundred_values_needing_quotes_load() {
+    let yaml: String = (0..100)
+        .map(|n| format!("key{n}: Our motto number {n}: be kind to all\n"))
+        .collect();
+    assert!(yaml.len() > 4_000, "{}", yaml.len());
+    let meta = parse(&format!("---\n{yaml}---\n")).meta;
+    assert_eq!(meta["key99"], "Our motto number 99: be kind to all");
+}
+
+#[test]
+fn aliased_lists_and_maps_are_not_copied_out() {
+    let list = format!("a: &a [{}]", vec!["1"; 16_000].join(","));
+    let entries: Vec<String> = (0..4_000).map(|n| format!("{n}: 1")).collect();
+    let map = format!("a: &a {{{}}}", entries.join(", "));
+    for anchor in [list, map] {
+        let aliases = vec!["*a"; 5_000].join(",");
+        let e = rejected(&format!("---\n{anchor}\nb: [{aliases}]\n---\n"));
+        assert!(e.contains("too large"), "{e}");
+    }
+}
+
+#[test]
+fn a_reserved_item_ending_in_a_colon_is_an_error() {
+    let e = error("---\nl:\n  - @k:\n---\n");
+    assert!(e.starts_with("a.md:3:"), "{e}");
+}
+
+#[test]
+fn only_one_am_or_pm() {
+    for date in ["2020-01-02 10am pm", "2020-01-02 10:00 pm am"] {
+        let p = parse(&format!("---\nDate: {date}\n---\n"));
+        assert_eq!(p.meta["time"], "", "{date}");
+        assert_eq!(p.warnings.len(), 1, "{date}");
+    }
+}

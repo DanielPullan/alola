@@ -75,7 +75,7 @@ pub(crate) fn uses_names(format: &str) -> bool {
     while chars.by_ref().any(|c| c == '%') {
         // Skip any flags and width.
         let code = chars.find(|c| !(c.is_ascii_digit() || "-_^#.:".contains(*c)));
-        if code.is_some_and(|c| "aAbBhcxXpr".contains(c)) {
+        if code.is_some_and(|c| "aAbBhcxXpPr".contains(c)) {
             return true;
         }
     }
@@ -340,6 +340,7 @@ fn time_and_zone(at: &mut Cursor) -> Option<(i64, Option<TimeZone>)> {
             half_given = true;
             at.0 = rest;
             at.blanks();
+            break;
         }
     }
     // A bare number is not a time.
