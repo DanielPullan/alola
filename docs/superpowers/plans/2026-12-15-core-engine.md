@@ -35,6 +35,14 @@
 
 ### Task 1: Crate skeleton + config loading
 
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- Merge like Pico (`loadConfig`): `config.yml` first, then the other `*.yml` alphabetically, **the first file to set a top-level key wins**, and maps are not deep-merged. The merge test therefore expects `"A"`; also test that a key found only in `zz.yml` is picked up.
+- `raw` holds the merged config **including defaults** (themes read it as `config`). Take defaults from `loadConfig`, plus its `content_config` defaults.
+- `my_custom_setting` and `DummyPlugin.enabled` in the template are examples: not defaults, not known keys.
+- `content_dir` unset: use `content/` if it has an index file, else `content-sample/` if that has one, else `content/`. Relative paths resolve against the site root.
+- A config file with invalid YAML is an error naming file and line.
+
 **Files:**
 - Create: `Cargo.toml`, `src/main.rs`, `src/lib.rs`, `src/config.rs`, `LICENSE` (MIT), `.github/workflows/ci.yml` (fmt, clippy `-D warnings`, test)
 - Test: `tests/config.rs`, fixtures under `tests/fixtures/config/`
@@ -77,6 +85,12 @@
 
 ### Task 2: Content tree + URL resolution
 
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- A folder wins over a file: for `/x`, `x/index.md` comes before `x.md` (`resolveFilePath`). Test it.
+- `/404` and `/sub/404` are not served as pages; they give NotFound, like `_` names.
+- Pico's own links with rewriting off look like `?sub%2Fpage`. So keep `resolve(url_path)` strict (a decoded `/` inside a segment is rejected), and add `resolve_decoded(&self, path: &str)` for an already decoded path, which splits on `/`. Both share the same `..`, NUL and `_` checks.
+
 **Files:**
 - Create: `src/content/mod.rs`, `src/content/tree.rs`
 - Test: `tests/resolve.rs`, fixtures `tests/fixtures/site_basic/content/…`
@@ -113,6 +127,13 @@
 
 ### Task 3: Front matter + meta
 
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- Follow Pico's `parseFileMeta`: only registered headers are renamed (`Title`→`title`, `Formatted Date`→`date_formatted`, and so on). **Custom keys keep their case**, so the first test expects `p.meta["Custom"]`. The key is `date_formatted`, not `formatted_date`.
+- Standard keys always exist with value `""`, so `no_front_matter` checks that every value is `""` rather than that the map is empty.
+- Themes register more headers in `pico-theme.yml`, so the signature is `parse_page(raw, file, opts: &MetaOptions)`, where `MetaOptions { headers: Vec<(String, String)>, date_format: String, timezone: String }` has a `Default` with Pico's headers, `%D %T` and UTC.
+- Fill `date`, `time` and `date_formatted` as Pico does. `date_format` is strftime. A date that can't be parsed gives an empty `time`, as `strtotime` failure does; document the accepted formats.
+
 **Files:**
 - Create: `src/content/front_matter.rs`
 - Test: `tests/front_matter.rs`
@@ -145,6 +166,14 @@
 - [ ] **Step 5: Commit** `git commit -m "front matter parsing with Pico meta semantics"`
 
 ### Task 4: Pages model, placeholders, Markdown
+
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- Order like Pico's `sortPages`: `index` sorts as its folder (the root index as `.`), hidden pages go last (first when descending), comparison is by bytes. `alpha_order` expects `["index", "about", "café", "my page", "sub/index", "sub/page"]`, then `_hidden`. `date` and `meta` follow `sortPages` too, including pages with no value.
+- Leave out `404` pages, and leave out `x.md` when `x/index.md` exists (`readPages`). `hidden` is the meta value or any `_` path segment.
+- `build_pages` also takes `&MetaOptions`. URLs follow `getPageUrl`: `index` is dropped, segments are encoded, and with `rewrite_url: false` the form is `?sub%2Fpage`. **`rewrite_url` unset means on**, as with Pico's shipped `.htaccess`.
+- Placeholders follow `substituteFileContent`, so `PlaceholderCtx` also needs `plugins_url`, `themes_url` and whether rewriting is on (for `%base_url%?`). Scalars print as PHP prints them.
+- Respect `content_config` (`extra`, `breaks`, `escape`, `auto_urls`): add `render_markdown_with(md, &MarkdownOptions)`; `render_markdown(md)` uses the defaults. `MarkdownOptions` also has `single_line`, which the `markdown` filter needs.
 
 **Files:**
 - Create: `src/content/page.rs`, `src/content/placeholders.rs`, `src/content/markdown.rs`
@@ -187,6 +216,14 @@
 
 ### Task 5: Twig → minijinja translator
 
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- `_self` macros: the two versions in this task disagree. Drop the import and call by plain name: the case expects `{{ x() }}`. `{% import "file.twig" as m %}` stays an import.
+- Ranges: ascending integer literals use the table's form. Anything else (`5..1`, `a..b`, letters) becomes `twig_range(a, b)`, registered in Task 6, because Twig ranges can count down.
+- `cond ? x` with no else is valid Twig (the default theme uses it) and gives `""`.
+- **No silent differences.** Some names exist in both engines but behave differently (`slice`, `replace`, `date`, `round` and others). Keep an explicit list of filters, functions and tests that are the same in both, or that Task 6 registers; anything else is a `TranslateError` with a hint. Same for tags. Theme-defined macros are allowed.
+- If `~` prints booleans or `none` differently from Twig, emit something that matches Twig and change that table row.
+
 **Files:**
 - Create: `src/theme/translate/mod.rs` (entry), `lexer.rs` (splits text / `{{ }}` / `{% %}` / `{# #}`, honours `{% raw %}`/`{% verbatim %}` and whitespace modifiers `-`), `expr.rs` (Twig expression parser → AST), `emit.rs` (AST → minijinja source)
 - Test: `tests/translate.rs`
@@ -227,6 +264,17 @@ const CASES: &[(&str, &str)] = &[
 - [ ] **Step 5: Commit** `git commit -m "Twig to minijinja translator"`
 
 ### Task 6: Theme environment + Pico template API
+
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- `pages` is both a variable (`pages["_meta"]`) and a function (`pages(depthOffset=-1)`), and the default theme uses both. Use one minijinja object that is an ordered map and callable. Follow `pagesFunction` for the arguments.
+- Lookups on missing values must chain to empty as in Twig (`pages["_meta"].meta.tagline`, `current_page.id` on a 404 page), including lookups on `none`.
+- Escape as Twig does (PHP `htmlspecialchars` with quotes: `&#039;`, and `/` untouched), not with minijinja's default escaper. `content` and the `markdown` and `content` filters are safe. Respect `autoescape: false`.
+- Respect `pico-theme.yml`: its `meta` headers feed `MetaOptions`, `twig_config` applies, and the rest merges under `config.theme_config` with the site's config winning.
+- Page objects expose every field in `readPages`, plus `previous_page` and `next_page`. Also provide `is_front_page` (spec §6.2).
+- The base URL can come from the request, so page URLs must use that request's base without parsing content again. Accept only valid host characters in `Host`; otherwise use `localhost`.
+- `url_param` follows Pico, including returning false without a filter; an unsupported filter is a loud error. `form_param` acts as on a request with no form data.
+- Register everything Task 5's list says Task 6 provides. Test by rendering each Task 5 case, not only comparing text.
 
 **Files:**
 - Create: `src/theme/mod.rs`, `src/theme/env.rs`, `src/theme/pico_api.rs` (filters/functions), `src/site.rs`
@@ -270,6 +318,10 @@ const CASES: &[(&str, &str)] = &[
 
 ### Task 7: HTTP server + static files
 
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- Respect `assets_dir`. Symlinks in static folders are not followed. Only GET and HEAD are accepted.
+
 **Files:**
 - Create: `src/server.rs`; modify `src/main.rs` (clap: `alola serve [--root DIR] [--listen ADDR]`, default `.` and `127.0.0.1:8080`)
 - Test: `tests/server.rs` (axum `tower::ServiceExt::oneshot`, no real socket)
@@ -296,6 +348,10 @@ const CASES: &[(&str, &str)] = &[
 - [ ] **Step 5: Commit** `git commit -m "http server and confined static files"`
 
 ### Task 8: Hot reload
+
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- Also watch `config/`, and a `content_dir` outside the site root. Use the newest stable `notify` that builds on the installed Rust, not a release candidate.
 
 **Files:**
 - Create: `src/watch.rs`; modify `src/main.rs` to start it
@@ -327,6 +383,11 @@ const CASES: &[(&str, &str)] = &[
 - [ ] **Step 5: Commit** `git commit -m "hot reload with last-good fallback"`
 
 ### Task 9: Compatibility corpus harness
+
+**Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
+
+- Pico must run with rewriting on (`PICO_URL_REWRITING=1`) and `timezone: UTC` so the two sides are comparable. If Pico 2.1.4 doesn't run cleanly on PHP 8.x, use the newest PHP it does run on and say so in the README.
+- Cloned themes are untrusted: bind the container to 127.0.0.1, mount themes and content read-only, and never run anything from a cloned repo on the host.
 
 **Files:**
 - Create: `corpus/docker-compose.yml` (PHP 8.x + Pico 2.1.4 via its composer starter, serving a mounted site), `corpus/sites/demo/` (sample content exercising every §6 feature), `corpus/themes.txt` (git URLs of public Pico 2.x themes, one per line), `xtask/` crate with `cargo xtask corpus`
