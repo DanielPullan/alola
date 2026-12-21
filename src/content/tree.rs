@@ -3,6 +3,7 @@
 //! A URL is only ever matched against the files found by the scan, so it
 //! can't reach anything outside the content folder.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -20,11 +21,20 @@ pub struct PageFile {
 }
 
 /// The files in a content folder.
+///
+/// `resolve` and `resolve_decoded` answer from what the scan found. They use
+/// their own copy of it, so changing `files` does not change their answers.
 #[derive(Debug)]
 pub struct ContentTree {
     pub root: PathBuf,
     /// Every content file, hidden and error pages included, sorted by `id`.
     pub files: Vec<PageFile>,
+    by_id: HashMap<String, PageFile>,
+    /// Keyed by the composed (NFC) form of `id`. Where two ids share a form,
+    /// the first in `files` is kept.
+    by_nfc: HashMap<String, PageFile>,
+    /// How many folders deep the deepest file is.
+    depth: usize,
 }
 
 /// What a URL leads to.
@@ -45,11 +55,28 @@ impl ContentTree {
     pub fn scan(root: &Path, ext: &str) -> Result<ContentTree> {
         let mut files = Vec::new();
         scan_folder(root, root, ext, &mut files)?;
+        Ok(ContentTree::new(root.to_path_buf(), files))
+    }
+
+    fn new(root: PathBuf, mut files: Vec<PageFile>) -> ContentTree {
         files.sort_by(|a, b| a.id.cmp(&b.id));
-        Ok(ContentTree {
-            root: root.to_path_buf(),
+        let mut by_id = HashMap::new();
+        let mut by_nfc = HashMap::new();
+        let mut depth = 0;
+        for file in &files {
+            by_id.insert(file.id.clone(), file.clone());
+            by_nfc
+                .entry(file.id.nfc().collect())
+                .or_insert_with(|| file.clone());
+            depth = depth.max(file.id.matches('/').count());
+        }
+        ContentTree {
+            root,
             files,
-        })
+            by_id,
+            by_nfc,
+            depth,
+        }
     }
 
     /// Finds the page for a URL path that is still percent-encoded.
@@ -92,7 +119,10 @@ impl ContentTree {
     }
 
     /// Looks for a `404` file in `folder`, then in each folder above it.
-    fn not_found(&self, mut folder: &str) -> Resolution {
+    fn not_found(&self, folder: &str) -> Resolution {
+        // Nothing is deeper than the deepest file, so don't look there. This
+        // stops a long URL from costing one lookup for each of its segments.
+        let mut folder = first_segments(folder, self.depth);
         loop {
             let id = if folder.is_empty() {
                 "404".to_owned()
@@ -111,10 +141,9 @@ impl ContentTree {
     /// composed and decomposed Unicode count as the same, because macOS may
     /// store `é` as two characters while URLs hold one.
     fn find(&self, id: &str) -> Option<&PageFile> {
-        self.files
-            .iter()
-            .find(|file| file.id == id)
-            .or_else(|| self.files.iter().find(|file| file.id.nfc().eq(id.nfc())))
+        self.by_id
+            .get(id)
+            .or_else(|| self.by_nfc.get(&id.nfc().collect::<String>()))
     }
 }
 
@@ -151,6 +180,17 @@ fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(parent, _)| parent)
 }
 
+/// The first `count` segments of `path`.
+fn first_segments(path: &str, count: usize) -> &str {
+    let Some(last) = count.checked_sub(1) else {
+        return "";
+    };
+    match path.match_indices('/').nth(last) {
+        Some((end, _)) => &path[..end],
+        None => path,
+    }
+}
+
 fn scan_folder(root: &Path, folder: &Path, ext: &str, files: &mut Vec<PageFile>) -> Result<()> {
     let cannot_read = || format!("cannot read content folder {}", folder.display());
     for entry in fs::read_dir(folder).with_context(cannot_read)? {
@@ -176,4 +216,29 @@ fn scan_folder(root: &Path, folder: &Path, ext: &str, files: &mut Vec<PageFile>)
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Only Linux can hold both forms of a name on disk, so this skips the scan.
+    #[test]
+    fn exact_match_beats_the_other_unicode_form() {
+        let composed = "caf\u{e9}";
+        let decomposed = "cafe\u{301}";
+        let files = [composed, decomposed]
+            .map(|id| PageFile {
+                id: id.to_owned(),
+                path: PathBuf::from(id),
+            })
+            .to_vec();
+        let tree = ContentTree::new(PathBuf::new(), files);
+        for id in [composed, decomposed] {
+            match tree.resolve_decoded(id) {
+                Resolution::Page(page) => assert_eq!(page.id, id),
+                other => panic!("expected page {id}, got {other:?}"),
+            }
+        }
+    }
 }

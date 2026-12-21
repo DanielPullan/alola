@@ -109,6 +109,19 @@ fn no_404_page() {
 }
 
 #[test]
+fn very_long_missing_path_uses_the_nearest_404() {
+    let rest = "/a".repeat(32 * 1024);
+    assert_404_page(&t().resolve(&format!("/sub{rest}")), "sub/404");
+    assert_404_page(&t().resolve(&rest), "404");
+
+    // The deepest 404 is as deep as any file, and is still found.
+    let dir = temp(&["404.md", "x/y/404.md"]);
+    let tree = scan(dir.path());
+    assert_404_page(&tree.resolve(&format!("/x/y{rest}")), "x/y/404");
+    assert_404_page(&tree.resolve(&format!("/x{rest}")), "404");
+}
+
+#[test]
 fn error_pages_are_not_served_as_pages() {
     assert_404_page(&t().resolve("/404"), "404");
     assert_404_page(&t().resolve("/sub/404"), "sub/404");
