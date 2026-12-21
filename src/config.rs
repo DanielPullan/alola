@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Map, Value};
 
+use crate::date;
+use crate::yaml::parse_yaml;
+
 /// Pico's defaults. The keys here are also the known settings.
 const DEFAULTS: &str = r#"
 site_title: Pico
@@ -56,6 +59,8 @@ pub struct Config {
     pub pages_order_by_meta: Option<String>,
     pub pages_order: String,
     pub date_format: String,
+    /// An IANA name, `UTC` if the site sets none.
+    pub timezone: String,
 }
 
 impl Config {
@@ -110,6 +115,12 @@ impl Config {
         raw.insert("content_dir".into(), dir_value(&content_dir));
         raw.insert("assets_dir".into(), dir_value(&assets_dir));
 
+        let date_format = string_or(&raw, "date_format", "%D %T")?;
+        date::check_format(&date_format).map_err(|e| anyhow!("setting \"date_format\": {e}"))?;
+        let timezone = optional_path(&raw, "timezone")?.unwrap_or_else(|| "UTC".into());
+        date::time_zone(&timezone)
+            .ok_or_else(|| anyhow!("setting \"timezone\": unknown timezone \"{timezone}\""))?;
+
         let config = Config {
             site_title: optional_string(&raw, "site_title")?.unwrap_or_default(),
             base_url,
@@ -120,7 +131,8 @@ impl Config {
             pages_order_by: string_or(&raw, "pages_order_by", "alpha")?,
             pages_order_by_meta: optional_string(&raw, "pages_order_by_meta")?,
             pages_order: string_or(&raw, "pages_order", "asc")?,
-            date_format: string_or(&raw, "date_format", "%D %T")?,
+            date_format,
+            timezone,
             raw: raw.into(),
         };
         Ok((config, warnings))
@@ -170,51 +182,12 @@ fn read_yaml_map(file: &Path, warnings: &mut Vec<String>) -> Result<Map<String, 
     }
 }
 
-/// Parses YAML, also accepting unquoted values that start with `%`.
-///
-/// Pico's YAML parser allows them, and Pico's own config template has one.
-/// Only a value the strict parser rejects is quoted.
-fn parse_yaml(text: &str) -> Result<serde_yaml_ng::Value, serde_yaml_ng::Error> {
-    let mut text = text.to_owned();
-    loop {
-        match serde_yaml_ng::from_str(&text) {
-            Ok(value) => return Ok(value),
-            Err(e) => match e.location().and_then(|at| quote_percent_value(&text, at)) {
-                Some(quoted) => text = quoted,
-                None => return Err(e),
-            },
-        }
-    }
-}
-
-/// Quotes the `%` value at `at`, or returns `None` if there is no such value.
-fn quote_percent_value(text: &str, at: serde_yaml_ng::Location) -> Option<String> {
-    let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
-    let line = lines.get_mut(at.line().checked_sub(1)?)?;
-    let (start, _) = line.char_indices().nth(at.column().checked_sub(1)?)?;
-    let (before, rest) = line.split_at(start);
-    let marker = before.trim_end_matches([' ', '\t']);
-    if !rest.starts_with('%') || marker == before || !marker.ends_with([':', '-']) {
-        return None;
-    }
-    // A comment starts at a `#` that follows a space or a tab.
-    let end = rest
-        .match_indices('#')
-        .map(|(hash, _)| &rest[..hash])
-        .find(|head| head.ends_with([' ', '\t']))
-        .map_or(rest.len(), |head| head.trim_end().len());
-    let (value, comment) = rest.split_at(end);
-    let value = value.trim_end().replace('\'', "''");
-    *line = format!("{before}'{value}'{comment}");
-    Some(lines.join("\n"))
-}
-
 fn parse_defaults(yaml: &str) -> Result<Map<String, Value>> {
     serde_yaml_ng::from_str(yaml).context("built-in defaults are not valid")
 }
 
 /// PHP's idea of true, which Pico uses to test settings.
-fn is_truthy(value: &Value) -> bool {
+pub(crate) fn is_truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(b) => *b,
@@ -240,7 +213,7 @@ fn string_or(raw: &Map<String, Value>, key: &str, default: &str) -> Result<Strin
     Ok(optional_string(raw, key)?.unwrap_or_else(|| default.into()))
 }
 
-/// A directory setting, or `None` if Pico would treat it as unset.
+/// A directory or name setting, or `None` if Pico would treat it as unset.
 fn optional_path(raw: &Map<String, Value>, key: &str) -> Result<Option<String>> {
     Ok(optional_string(raw, key)?.filter(|s| !s.is_empty() && s != "0"))
 }

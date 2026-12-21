@@ -136,3 +136,19 @@ fn percent_value_with_comment_and_crlf() {
     assert_eq!(c.date_format, "%D %T");
     assert_eq!(c.theme, "windows");
 }
+
+#[test]
+fn timezone_and_date_format_are_checked() {
+    let load = |yaml: &str| {
+        let site = tempfile::tempdir().unwrap();
+        std::fs::create_dir(site.path().join("config")).unwrap();
+        std::fs::write(site.path().join("config/config.yml"), yaml).unwrap();
+        Config::load(site.path()).map(|(c, _)| c.timezone)
+    };
+    assert_eq!(load("").unwrap(), "UTC");
+    assert_eq!(load("timezone: Europe/London").unwrap(), "Europe/London");
+    let e = load("timezone: Mars/Base").unwrap_err().to_string();
+    assert!(e.contains("unknown timezone \"Mars/Base\""), "{e}");
+    let e = load("date_format: '%E'").unwrap_err().to_string();
+    assert!(e.contains("date_format"), "{e}");
+}
