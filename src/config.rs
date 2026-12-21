@@ -193,10 +193,16 @@ fn quote_percent_value(text: &str, at: serde_yaml_ng::Location) -> Option<String
     let line = lines.get_mut(at.line().checked_sub(1)?)?;
     let (start, _) = line.char_indices().nth(at.column().checked_sub(1)?)?;
     let (before, rest) = line.split_at(start);
-    if !rest.starts_with('%') || !(before.ends_with(": ") || before.ends_with("- ")) {
+    let marker = before.trim_end_matches([' ', '\t']);
+    if !rest.starts_with('%') || marker == before || !marker.ends_with([':', '-']) {
         return None;
     }
-    let end = rest.find(" #").unwrap_or(rest.len());
+    // A comment starts at a `#` that follows a space or a tab.
+    let end = rest
+        .match_indices('#')
+        .map(|(hash, _)| &rest[..hash])
+        .find(|head| head.ends_with([' ', '\t']))
+        .map_or(rest.len(), |head| head.trim_end().len());
     let (value, comment) = rest.split_at(end);
     let value = value.trim_end().replace('\'', "''");
     *line = format!("{before}'{value}'{comment}");

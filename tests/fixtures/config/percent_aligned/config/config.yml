@@ -1,0 +1,4 @@
+date_format:    %D %T
+custom:	%D
+list:
+    -   %T

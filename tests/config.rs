@@ -114,3 +114,25 @@ fn base_url_gets_a_trailing_slash() {
     assert_eq!(c.raw["base_url"], "https://example.com/pico/");
     assert_eq!(c.rewrite_url, Some(true));
 }
+
+#[test]
+fn percent_value_after_aligned_spacing_or_tab() {
+    let (c, _) = load("percent_aligned");
+    assert_eq!(c.date_format, "%D %T");
+    assert_eq!(c.raw["custom"], "%D");
+    assert_eq!(c.raw["list"], json!(["%T"]));
+}
+
+#[test]
+fn comment_after_tab_is_not_part_of_percent_value() {
+    let (c, _) = load("percent_tab_comment");
+    assert_eq!(c.date_format, "%D");
+    assert_eq!(c.raw["custom"], "%T");
+}
+
+#[test]
+fn percent_value_with_comment_and_crlf() {
+    let (c, _) = load("percent_crlf");
+    assert_eq!(c.date_format, "%D %T");
+    assert_eq!(c.theme, "windows");
+}
