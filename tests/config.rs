@@ -1,0 +1,116 @@
+use std::path::{Path, PathBuf};
+
+use alola::config::Config;
+use serde_json::json;
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/config")
+        .join(name)
+}
+
+fn load(name: &str) -> (Config, Vec<String>) {
+    Config::load(&fixture(name)).unwrap()
+}
+
+#[test]
+fn defaults_when_no_config_dir() {
+    let (c, w) = load("empty");
+    assert_eq!(c.site_title, "Pico");
+    assert_eq!(c.base_url, None);
+    assert_eq!(c.rewrite_url, None);
+    assert_eq!(c.theme, "default");
+    assert_eq!(c.content_ext, ".md");
+    assert_eq!(c.pages_order_by, "alpha");
+    assert_eq!(c.pages_order_by_meta.as_deref(), Some("author"));
+    assert_eq!(c.pages_order, "asc");
+    assert_eq!(c.date_format, "%D %T");
+    assert_eq!(c.content_dir, fixture("empty").join("content"));
+    assert!(w.is_empty(), "{w:?}");
+}
+
+#[test]
+fn defaults_are_visible_in_raw() {
+    let (c, _) = load("empty");
+    assert_eq!(c.raw["site_title"], "Pico");
+    assert_eq!(c.raw["theme"], "default");
+    assert_eq!(c.raw["base_url"], json!(null));
+    assert_eq!(
+        c.raw["content_config"],
+        json!({"extra": true, "breaks": false, "escape": false, "auto_urls": true})
+    );
+    let dir = |d: &str| format!("{}/", fixture("empty").join(d).display());
+    assert_eq!(c.raw["content_dir"], dir("content"));
+    assert_eq!(c.raw["assets_dir"], dir("assets"));
+}
+
+#[test]
+fn first_file_to_set_a_key_wins() {
+    // config.yml says A, b.yml says B, zz.yml says Z.
+    let (c, _) = load("merge");
+    assert_eq!(c.site_title, "A");
+    assert_eq!(c.raw["only_in_zz"], "found");
+    // Maps are not deep-merged.
+    assert_eq!(c.raw["theme_config"], json!({"widescreen": true}));
+}
+
+#[test]
+fn partial_content_config_keeps_other_defaults() {
+    let (c, _) = load("content_config");
+    assert_eq!(c.raw["content_config"]["breaks"], true);
+    assert_eq!(c.raw["content_config"]["extra"], true);
+    assert_eq!(c.raw["content_config"]["auto_urls"], true);
+}
+
+#[test]
+fn unknown_keys_kept_in_raw_and_warned() {
+    let (c, w) = load("unknown");
+    assert_eq!(c.raw["my_plugin"]["enabled"], true);
+    assert!(w.iter().any(|m| m.contains("my_plugin")), "{w:?}");
+}
+
+#[test]
+fn bom_and_crlf_config_parses() {
+    let (c, _) = load("crlf_bom");
+    assert_eq!(c.site_title, "Windows Site");
+    assert_eq!(c.theme, "windows");
+}
+
+#[test]
+fn picos_own_template_parses() {
+    // The template has an unquoted `date_format: %D %T`, which Pico accepts.
+    let (c, w) = load("template");
+    assert_eq!(c.date_format, "%D %T");
+    assert_eq!(c.rewrite_url, None);
+    assert_eq!(c.raw["theme_config"]["widescreen"], false);
+    assert_eq!(c.raw["my_custom_setting"], "Hello World!");
+    assert_eq!(w.len(), 2, "{w:?}");
+    assert!(w.iter().any(|m| m.contains("DummyPlugin.enabled")));
+    assert!(w.iter().any(|m| m.contains("my_custom_setting")));
+}
+
+#[test]
+fn invalid_yaml_names_file_and_line() {
+    let e = Config::load(&fixture("broken")).unwrap_err().to_string();
+    assert!(e.contains("config.yml:2: invalid YAML"), "{e}");
+}
+
+#[test]
+fn content_sample_used_when_content_has_no_index() {
+    let (c, _) = load("sample");
+    assert_eq!(c.content_dir, fixture("sample").join("content-sample"));
+}
+
+#[test]
+fn relative_content_dir_resolves_against_site_root() {
+    let (c, _) = load("custom_dir");
+    assert_eq!(c.content_dir, fixture("custom_dir").join("pages"));
+}
+
+#[test]
+fn base_url_gets_a_trailing_slash() {
+    let (c, _) = load("urls");
+    assert_eq!(c.base_url.as_deref(), Some("https://example.com/pico/"));
+    assert_eq!(c.raw["base_url"], "https://example.com/pico/");
+    assert_eq!(c.rewrite_url, Some(true));
+}
