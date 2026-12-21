@@ -14,57 +14,134 @@ use serde_yaml_ng::{Error, Value};
 
 use crate::date;
 
-/// The most values quoted in one text.
-const FIX_LIMIT: usize = 100;
-/// The most bytes parsed again while quoting, counting a byte for more the
-/// more brackets there are, as the parser slows down with them.
-const WORK_LIMIT: usize = 2 * 1024 * 1024;
-/// The most a text may hold once its aliases are copied out: a byte for each
-/// value, plus the bytes of each piece of text.
-const SIZE_LIMIT: usize = 1024 * 1024;
+/// The work one call may do, over all its passes: a unit is about a byte read.
+const BUDGET: usize = 2 * 1024 * 1024;
+/// What a value costs to visit, on top of the bytes of its text. This also
+/// holds what one pass can copy out of aliases to about 256,000 values.
+const NODE: usize = 8;
+const TOO_COSTLY: &str =
+    "too large to read: aliases repeat too much, or too many values need quoting";
+
+/// Why a text can't be parsed.
+#[derive(Debug)]
+pub(crate) struct Fault {
+    /// Counted from 1 within the text.
+    pub line: Option<usize>,
+    pub msg: String,
+}
+
+impl From<Error> for Fault {
+    fn from(error: Error) -> Self {
+        Fault {
+            line: error.location().map(|at| at.line()),
+            msg: message(&error),
+        }
+    }
+}
 
 /// Parses YAML. The second value is the text that was parsed, which differs
 /// from `text` only in quotes added within lines.
 ///
 /// A value is only quoted where the strict parser rejects it and Pico keeps it.
-pub(crate) fn parse(text: &str) -> Result<(Value, String), Error> {
+pub(crate) fn parse(text: &str) -> Result<(Value, String), Fault> {
+    let mut budget = Budget::new(text);
     let mut text = text.to_owned();
-    let weight = 64 + text.bytes().filter(|b| matches!(b, b'[' | b'{')).count();
-    let mut work = 0;
-    let mut fixes = 0;
-    while let Err(e) = check(&text) {
-        // Each fix parses the lines above it, then the whole text again.
-        work += 2 * text.len() * weight / 64;
-        let quoted = e
-            .location()
-            .filter(|_| fixes < FIX_LIMIT && work <= WORK_LIMIT)
-            .and_then(|at| quote_value(&text, at.line()));
+    let mut last_line = None;
+    while let Err(e) = budget.check(&text) {
+        let line = e.location().map(|at| at.line());
+        let quoted = line.and_then(|line| quote_value(&text, line, &mut budget));
+        if budget.spent {
+            return Err(Fault {
+                line: line.or(last_line),
+                msg: TOO_COSTLY.into(),
+            });
+        }
         match quoted {
             Some(quoted) => text = quoted,
-            None => return Err(e),
+            None => return Err(e.into()),
         }
-        fixes += 1;
+        last_line = line;
     }
     Ok((serde_yaml_ng::from_str(&text)?, text))
 }
 
-/// Looks for faults in `text`, following aliases but keeping nothing, and
-/// stops once it holds too much. Only a text which passes is safe to load.
-fn check(text: &str) -> Result<(), Error> {
-    let mut room = SIZE_LIMIT;
-    Measure(&mut room).deserialize(serde_yaml_ng::Deserializer::from_str(text))
+/// The work left to one call of `parse`.
+struct Budget {
+    left: usize,
+    /// Set once something could not be paid for.
+    spent: bool,
+    /// The parser's time grows with how deep brackets go, so reading a byte
+    /// costs this many 64ths of a unit.
+    weight: usize,
+    /// The bytes each load copies from tag directives onto tags.
+    tags: usize,
+    /// The most bytes a number can be written in. The parser reads a number
+    /// from its text every time, but only hands us its value.
+    number: usize,
 }
 
-/// Takes each value's size from the room left.
-struct Measure<'a>(&'a mut usize);
+impl Budget {
+    fn new(text: &str) -> Budget {
+        // A number in double quotes may run on after a `\` at a line's end.
+        let joined = text
+            .split('\n')
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace("\\\n", "");
+        // The longest `%TAG` line, which every tag may repeat.
+        let prefix = text
+            .match_indices("%TAG")
+            .map(|(at, _)| text[at..].split(['\n', '\r']).next().unwrap_or("").len())
+            .max()
+            .unwrap_or(0);
+        Budget {
+            tags: prefix.saturating_mul(text.matches('!').count()),
+            left: BUDGET,
+            spent: false,
+            weight: 64 + text.bytes().filter(|b| matches!(b, b'[' | b'{')).count(),
+            number: joined
+                .split(|c: char| !(c.is_ascii_alphanumeric() || "_+-.\\".contains(c)))
+                .filter(|word| word.contains(|c: char| c.is_ascii_digit()))
+                .map(str::len)
+                .max()
+                .unwrap_or(0),
+        }
+    }
+
+    fn spend<E: de::Error>(&mut self, units: usize) -> Result<(), E> {
+        match self.left.checked_sub(units) {
+            Some(left) if !self.spent => {
+                self.left = left;
+                Ok(())
+            }
+            _ => {
+                self.spent = true;
+                Err(E::custom(TOO_COSTLY))
+            }
+        }
+    }
+
+    /// Looks for faults in `text`, following aliases but keeping nothing. Only
+    /// a text which passes is safe to load.
+    fn check(&mut self, text: &str) -> Result<(), Error> {
+        // The whole text is read first, then visited as far as any fault.
+        self.spend::<Error>((text.len() * self.weight / 64).saturating_add(self.tags))?;
+        Measure(self).deserialize(serde_yaml_ng::Deserializer::from_str(text))
+    }
+}
+
+/// Charges the budget for each value visited.
+struct Measure<'a>(&'a mut Budget);
 
 impl Measure<'_> {
     fn take<E: de::Error>(&mut self, bytes: usize) -> Result<(), E> {
-        *self.0 = self
-            .0
-            .checked_sub(bytes + 1)
-            .ok_or_else(|| E::custom("too large once its aliases are copied out"))?;
-        Ok(())
+        self.0.spend(NODE + bytes)
+    }
+
+    fn number<E: de::Error>(mut self) -> Result<(), E> {
+        let bytes = self.0.number;
+        self.take(bytes)
     }
 }
 
@@ -87,16 +164,16 @@ impl<'de> Visitor<'de> for Measure<'_> {
         self.take(0)
     }
 
-    fn visit_i64<E: de::Error>(mut self, _: i64) -> Result<(), E> {
-        self.take(0)
+    fn visit_i64<E: de::Error>(self, _: i64) -> Result<(), E> {
+        self.number()
     }
 
-    fn visit_u64<E: de::Error>(mut self, _: u64) -> Result<(), E> {
-        self.take(0)
+    fn visit_u64<E: de::Error>(self, _: u64) -> Result<(), E> {
+        self.number()
     }
 
-    fn visit_f64<E: de::Error>(mut self, _: f64) -> Result<(), E> {
-        self.take(0)
+    fn visit_f64<E: de::Error>(self, _: f64) -> Result<(), E> {
+        self.number()
     }
 
     fn visit_str<E: de::Error>(mut self, text: &str) -> Result<(), E> {
@@ -138,7 +215,7 @@ impl<'de> Visitor<'de> for Measure<'_> {
 
 /// What is wrong, without the parser's own line and column numbers, which
 /// don't count from the top of the file.
-pub(crate) fn message(error: &Error) -> String {
+fn message(error: &Error) -> String {
     let mut message = error.to_string();
     while let Some(start) = message.find(" at line ") {
         let mut rest = &message[start + " at line ".len()..];
@@ -152,7 +229,7 @@ pub(crate) fn message(error: &Error) -> String {
 
 /// Quotes the value on `line` (counted from 1), if it is one Pico would take
 /// as it stands.
-fn quote_value(text: &str, line: usize) -> Option<String> {
+fn quote_value(text: &str, line: usize, budget: &mut Budget) -> Option<String> {
     let lines: Vec<&str> = text.split('\n').collect();
     let index = line.checked_sub(1)?;
     let whole = *lines.get(index)?;
@@ -196,7 +273,7 @@ fn quote_value(text: &str, line: usize) -> Option<String> {
         })
         .is_some_and(|next| indent_of(next) > limit);
     // Inside an unclosed bracket or quote, the line is not what it looks like.
-    let open = check(&lines[..index].join("\n")).is_err();
+    let open = budget.check(&lines[..index].join("\n")).is_err();
     if carries_on || open {
         return None;
     }

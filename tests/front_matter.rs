@@ -571,3 +571,62 @@ fn only_one_am_or_pm() {
         assert_eq!(p.warnings.len(), 1, "{date}");
     }
 }
+
+/// Every pass over a text copies its aliases out again.
+#[test]
+fn quoting_beside_aliases_is_bounded() {
+    let fixes: String = (0..101).map(|n| format!("k{n}: %x\n")).collect();
+    for (items, copies) in [(1_000, 1_000), (4_000, 250)] {
+        let list = vec!["1"; items].join(",");
+        let aliases = vec!["*a"; copies].join(",");
+        let e = rejected(&format!(
+            "---\na: &a [{list}]\nb: [{aliases}]\n{fixes}---\n"
+        ));
+        assert!(e.contains("too large"), "{e}");
+        assert!(!e.starts_with("a.md:1:"), "{e}");
+    }
+}
+
+/// A number is read again from its digits each time it is copied.
+#[test]
+fn long_numbers_are_charged_by_length() {
+    let digits = format!("{}1", "0".repeat(40_000));
+    let aliases = vec!["*a"; 3_000].join(",");
+    for number in [
+        format!("0x{digits}"),
+        format!("!!int \"0x{}\\\n  {digits}\"", "0".repeat(10)),
+    ] {
+        let e = rejected(&format!("---\na: &a {number}\nb: [{aliases}]\n---\n"));
+        assert!(e.contains("too large"), "{e}");
+    }
+}
+
+#[test]
+fn an_ordinary_page_with_aliases_and_quoted_values_loads() {
+    let tags: Vec<String> = (0..50).map(|n| format!("tag{n}")).collect();
+    let data = "Ab3+".repeat(2_000);
+    let raw = format!(
+        "---\nTitle: Hello: world\ntags: &t [{}]\nalso: *t\nagain: *t\nsizes: &s [1, 2.5, 300]\n\
+         more: *s\nimage: data:image/png;base64,{data}\nDescription: %site_title%: docs\n---\n",
+        tags.join(", ")
+    );
+    let meta = parse(&raw).meta;
+    assert_eq!(meta["title"], "Hello: world");
+    assert_eq!(meta["again"][49], "tag49");
+    assert_eq!(meta["more"], json!([1, 2.5, 300]));
+}
+
+/// A tag directive's prefix is copied onto every tag as the text is loaded.
+#[test]
+fn tag_prefixes_are_charged_for_each_tag() {
+    let prefix = "y".repeat(30_000);
+    let tags = "!e!x 1,".repeat(4_000);
+    let fixes: String = (0..101).map(|n| format!("k{n}: %x\n")).collect();
+    for end in ["\n", "\r"] {
+        let raw = format!("/*\n%TAG !e! x{prefix}{end}---\na: [{tags}1]\n{fixes}*/\n");
+        let e = rejected(&raw);
+        assert!(e.contains("too large"), "{e}");
+    }
+    let meta = parse("/*\n%TAG !e! tag:example.com,2020:\n---\nTitle: !e!x Hi\n*/\n").meta;
+    assert_eq!(meta["title"], "Hi");
+}

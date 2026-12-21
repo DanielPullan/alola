@@ -169,11 +169,11 @@ fn config_files(dir: &Path) -> Result<Vec<PathBuf>> {
 fn read_yaml_map(file: &Path, warnings: &mut Vec<String>) -> Result<Map<String, Value>> {
     let text =
         fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
-    let (yaml, _) = yaml::parse(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|e| {
-        let line = e.location().map_or(1, |at| at.line());
-        let msg = yaml::message(&e);
-        anyhow!("{}:{line}: invalid YAML: {msg}", file.display())
-    })?;
+    let (yaml, _) =
+        yaml::parse(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|fault| {
+            let line = fault.line.unwrap_or(1);
+            anyhow!("{}:{line}: invalid YAML: {}", file.display(), fault.msg)
+        })?;
     let value = serde_json::to_value(yaml)
         .with_context(|| format!("{}: unsupported YAML", file.display()))?;
     match value {

@@ -9,7 +9,7 @@ use serde_yaml_ng::Value as Yaml;
 
 use crate::config::is_truthy;
 use crate::date;
-use crate::yaml::{self, BadDate};
+use crate::yaml::{self, BadDate, Fault};
 
 /// The largest block read, in bytes.
 const BLOCK_LIMIT: usize = 64 * 1024;
@@ -188,16 +188,16 @@ fn read_block(
     if block.bytes().filter(|b| matches!(b, b'[' | b'{')).count() > BRACKET_LIMIT {
         return Err(error(1, "front matter has too many brackets".into()));
     }
-    let invalid = |e: serde_yaml_ng::Error| {
+    let invalid = |fault: Fault| {
         // The block starts on the second line of the file.
-        let line = e.location().map_or(1, |at| at.line() + 1);
-        error(line, format!("invalid YAML: {}", yaml::message(&e)))
+        let line = fault.line.map_or(1, |line| line + 1);
+        error(line, format!("invalid YAML: {}", fault.msg))
     };
     let (mut yaml, text) = yaml::parse(block).map_err(invalid)?;
     match yaml::number_dates(&text) {
         Some((numbered, bad)) => {
             if numbered != text {
-                yaml = serde_yaml_ng::from_str(&numbered).map_err(invalid)?;
+                yaml = serde_yaml_ng::from_str(&numbered).map_err(|e| invalid(e.into()))?;
             }
             for BadDate { line, text } in bad {
                 warnings.push(unreadable_date(file, line + 1, &text));
