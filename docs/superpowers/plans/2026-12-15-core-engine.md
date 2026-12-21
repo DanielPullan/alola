@@ -6,7 +6,7 @@
 
 **Architecture:** `Site::load` reads config, scans content, translates the theme's Twig to minijinja and compiles it once; an axum server renders requests from that in-memory `Site`, swapped atomically when files change. The translator only rewrites Twig syntax minijinja lacks; Pico's variables, filters and functions are registered natively.
 
-**Tech Stack:** Rust stable, minijinja 3.x, comrak, serde + serde_yaml_ng, axum + tokio, notify, arc-swap, thiserror/anyhow. Corpus harness: Docker + Pico 2.1.4 (PHP only inside the harness).
+**Tech Stack:** Rust stable, minijinja 3.x, comrak, serde + saphyr-parser (YAML), axum + tokio, notify, arc-swap, thiserror/anyhow. Corpus harness: Docker + Pico 2.1.4 (PHP only inside the harness).
 
 **Spec:** `docs/superpowers/specs/2026-12-15-engine-design.md`
 
