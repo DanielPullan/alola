@@ -88,7 +88,7 @@
 **Corrections (checked against Pico 2.1.4's source, 21 Dec; these override the text and tests below):**
 
 - A folder wins over a file: for `/x`, `x/index.md` comes before `x.md` (`resolveFilePath`). Test it.
-- `/404` and `/sub/404` are not served as pages; they give NotFound, like `_` names.
+- `/404` and `/sub/404` give NotFound, like `_` names. This is a deliberate difference: Pico means to do the same, but its check misses and it answers 200. The page body is the same; only the status differs.
 - Pico's own links with rewriting off look like `?sub%2Fpage`. So keep `resolve(url_path)` strict (a decoded `/` inside a segment is rejected), and add `resolve_decoded(&self, path: &str)` for an already decoded path, which splits on `/`. Both share the same `..`, NUL and `_` checks.
 
 **Files:**
