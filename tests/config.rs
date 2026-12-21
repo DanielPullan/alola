@@ -175,3 +175,44 @@ fn yaml_errors_name_one_line() {
     let e = Config::load(&fixture("broken")).unwrap_err().to_string();
     assert!(!e.contains(" at line ") && !e.contains(" column "), "{e}");
 }
+
+fn load_text(yaml: &str) -> anyhow::Result<(Config, Vec<String>)> {
+    let site = tempfile::tempdir().unwrap();
+    std::fs::create_dir(site.path().join("config")).unwrap();
+    std::fs::write(site.path().join("config/config.yml"), yaml).unwrap();
+    Config::load(site.path())
+}
+
+#[test]
+fn unquoted_dates_are_numbers() {
+    let (c, w) = load_text("theme_config:\n  since: 2020-01-02\n  until: 2020-13-01\n").unwrap();
+    assert_eq!(
+        c.raw["theme_config"],
+        json!({"since": 1_577_923_200, "until": false})
+    );
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(
+        w[0].ends_with("config.yml:3: cannot read the date \"2020-13-01\""),
+        "{w:?}"
+    );
+}
+
+#[test]
+fn large_config_files_are_bounded() {
+    let digits = "0".repeat(125_000);
+    let aliases = vec!["*a"; 40_000].join(",");
+    let start = std::time::Instant::now();
+    let (c, _) = load_text(&format!(
+        "a: &a !!int \"0x{digits}\\\n  1\"\nb: [{aliases}]\n"
+    ))
+    .unwrap();
+    assert_eq!(c.raw["b"][39_999], 1);
+    let took = start.elapsed();
+    assert!(took < std::time::Duration::from_secs(3), "{took:?}");
+
+    let e = load_text(&"# x\n".repeat(70_000)).unwrap_err().to_string();
+    assert!(
+        e.contains("config.yml:1:") && e.contains("too large"),
+        "{e}"
+    );
+}

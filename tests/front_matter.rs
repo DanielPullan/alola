@@ -314,12 +314,18 @@ fn a_block_that_is_not_a_map() {
     assert_eq!(parse("---\nfalse\n---\n").meta["title"], "");
 }
 
+/// Runs `raw`, which must not take long.
+fn quickly(raw: &str) -> Result<ParsedPage, ContentError> {
+    let start = Instant::now();
+    let result = parse_with(raw, &MetaOptions::default());
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    result
+}
+
 /// Runs `raw`, which must fail quickly.
 fn rejected(raw: &str) -> String {
-    let start = Instant::now();
-    let e = error(raw);
-    let took = start.elapsed();
-    assert!(took < Duration::from_secs(3), "{took:?}: {e}");
+    let e = quickly(raw).unwrap_err().to_string();
     assert!(e.starts_with("a.md:"), "{e}");
     e
 }
@@ -363,7 +369,8 @@ fn alias_heavy_yaml_is_an_error() {
 #[test]
 fn many_percent_values_do_not_hang() {
     let raw: String = (0..4_000).map(|n| format!("k{n}: %x\n")).collect();
-    rejected(&format!("---\n{raw}---\n"));
+    let meta = quickly(&format!("---\n{raw}---\n")).unwrap().meta;
+    assert_eq!(meta["k3999"], "%x");
 }
 
 #[test]
@@ -524,14 +531,14 @@ fn an_unreadable_date_warns() {
     assert_eq!(p.warnings, ["a.md:3: cannot read the date \"soon\""]);
 }
 
-/// Each quoted value costs more parses, which must not add up to seconds.
 #[test]
 fn quoting_many_values_in_a_big_block_is_bounded() {
     let fixes: String = (0..101).map(|n| format!("k{n}: %x\n")).collect();
     for depth in [1, 126] {
         let (open, close) = ("[".repeat(depth), "]".repeat(depth));
         let padding = "x, ".repeat(20_500);
-        rejected(&format!("---\na: {open}{padding}{close}\n{fixes}---\n"));
+        let raw = format!("---\na: {open}{padding}{close}\n{fixes}---\n");
+        assert_eq!(quickly(&raw).unwrap().meta["k100"], "%x");
     }
 }
 
@@ -572,7 +579,6 @@ fn only_one_am_or_pm() {
     }
 }
 
-/// Every pass over a text copies its aliases out again.
 #[test]
 fn quoting_beside_aliases_is_bounded() {
     let fixes: String = (0..101).map(|n| format!("k{n}: %x\n")).collect();
@@ -587,17 +593,23 @@ fn quoting_beside_aliases_is_bounded() {
     }
 }
 
-/// A number is read again from its digits each time it is copied.
+/// A number is read once, however often it is copied.
 #[test]
-fn long_numbers_are_charged_by_length() {
-    let digits = format!("{}1", "0".repeat(40_000));
+fn long_numbers_are_read_once() {
+    let zeros = "0".repeat(20_000);
     let aliases = vec!["*a"; 3_000].join(",");
-    for number in [
-        format!("0x{digits}"),
-        format!("!!int \"0x{}\\\n  {digits}\"", "0".repeat(10)),
-    ] {
-        let e = rejected(&format!("---\na: &a {number}\nb: [{aliases}]\n---\n"));
-        assert!(e.contains("too large"), "{e}");
+    let mut numbers = vec![format!("0x{zeros}{zeros}1")];
+    for end in ["\n", "\r", "\u{85}\\\n", "\u{2028}\\\n"] {
+        numbers.push(format!("!!int \"0x{zeros}\\{end}  {zeros}1\""));
+    }
+    for (index, number) in numbers.iter().enumerate() {
+        let result = quickly(&format!("---\na: &a {number}\nb: [{aliases}]\n---\n"));
+        // YAML has no escape for the last two line ends.
+        if index < 3 {
+            assert_eq!(result.unwrap().meta["b"][2_999], 1, "{index}");
+        } else {
+            result.unwrap_err();
+        }
     }
 }
 
@@ -629,4 +641,153 @@ fn tag_prefixes_are_charged_for_each_tag() {
     }
     let meta = parse("/*\n%TAG !e! tag:example.com,2020:\n---\nTitle: !e!x Hi\n*/\n").meta;
     assert_eq!(meta["title"], "Hi");
+}
+
+/// Text with a digit in it must not count against numbers elsewhere.
+#[test]
+fn ordinary_lists_load_beside_long_words() {
+    let entries: String = (0..700)
+        .map(|n| format!("  - {{src: photo{n}.jpg, w: 640, h: 480, n: {n}}}\n"))
+        .collect();
+    let notes: String = (0..10)
+        .map(|n| format!("note{n}: Opening hours: 9 to 5\n"))
+        .collect();
+    let hash = "3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855e";
+    for word in [
+        hash.to_string(),
+        "123e4567-e89b-12d3-a456-426614174000".into(),
+        format!("https://example.com/files/{hash}/photo.jpg"),
+    ] {
+        let raw = format!(
+            "---\nlist:\n{entries}s: &s [320, 640, 1280]\nt: *s\nu: *s\nword: {word}\n{notes}---\n"
+        );
+        assert!(raw.len() > 30_000, "{}", raw.len());
+        let meta = parse(&raw).meta;
+        assert_eq!(meta["list"][699]["n"], 699);
+        assert_eq!(meta["u"], json!([320, 640, 1280]));
+        assert_eq!(meta["word"], word);
+        assert_eq!(meta["note9"], "Opening hours: 9 to 5");
+    }
+    // About 5 KB with one long token.
+    let entries = &entries[..entries[..4_000].rfind('\n').unwrap() + 1];
+    let token = "a1b2c3d4".repeat(100);
+    let raw = format!("---\nlist:\n{entries}token: {token}\n{notes}---\n");
+    let meta = parse(&raw).meta;
+    assert_eq!(meta["token"], token);
+    assert_eq!(meta["note0"], "Opening hours: 9 to 5");
+}
+
+#[test]
+fn numbers_as_symfony_reads_them() {
+    for (text, value) in [
+        ("0", json!(0)),
+        ("12", json!(12)),
+        ("-12", json!(-12)),
+        ("010", json!(8)),
+        ("-010", json!(8)),
+        ("0123456789", json!(342391)),
+        ("0x1F", json!(31)),
+        ("1.10", json!(1.1)),
+        ("+12", json!(12)),
+        ("1e3", json!(1000)),
+        ("1,000", json!(1000)),
+        ("2.0", json!(2)),
+        ("-1,234.5", json!(-1234.5)),
+        ("9223372036854775807", json!(i64::MAX)),
+        // Too long for a whole number, so PHP keeps the text.
+        ("9223372036854775808", json!("9223372036854775808")),
+        ("1_000", json!("1_000")),
+        ("0o17", json!("0o17")),
+        ("0b11", json!("0b11")),
+        ("+inf", json!("+inf")),
+        ("1.2.3", json!("1.2.3")),
+        ("5 apples", json!("5 apples")),
+        ("yes", json!("yes")),
+        ("TRUE", json!(true)),
+        ("Null", Value::Null),
+        ("'010'", json!("010")),
+        ("!!str 010", json!("010")),
+        ("!!float 5", json!(5)),
+    ] {
+        let meta = parse(&format!("---\nx: {text}\n---\n")).meta;
+        assert_eq!(meta["x"], value, "{text}");
+    }
+}
+
+#[test]
+fn an_exclamation_mark_starts_text() {
+    let meta = parse("---\nTitle: !Hello World\nl: [!a, !b c]\n---\n").meta;
+    assert_eq!(meta["title"], "!Hello World");
+    assert_eq!(meta["l"], json!(["!a", "!b c"]));
+}
+
+#[test]
+fn the_first_of_two_keys_wins_with_a_warning() {
+    let p = parse("---\na: 1\nb: ~\na: 2\nb: 3\nm: {c: 1, c: 2}\n---\n");
+    assert_eq!(p.meta["a"], 1);
+    // One without a value does not count.
+    assert_eq!(p.meta["b"], 3);
+    assert_eq!(p.meta["m"], json!({"c": 1}));
+    assert_eq!(
+        p.warnings,
+        [
+            "a.md:4: \"a\" is given twice, so only the first is used",
+            "a.md:6: \"c\" is given twice, so only the first is used",
+        ]
+    );
+}
+
+#[test]
+fn merge_keys() {
+    let meta = parse(
+        "---\nbase: &b {x: 1, y: 2}\nmore: &m {y: 3, z: 4}\none:\n  x: 0\n  <<: *b\n  y: 5\n\
+         two: {<<: [*b, *m], w: 6}\n---\n",
+    )
+    .meta;
+    assert_eq!(meta["one"], json!({"x": 0, "y": 5}));
+    assert_eq!(meta["two"], json!({"x": 1, "y": 2, "z": 4, "w": 6}));
+    let e = error("---\na:\n  <<: text\n---\n");
+    assert!(e.starts_with("a.md:3:"), "{e}");
+}
+
+#[test]
+fn aliases_cannot_loop_or_nest_without_end() {
+    let e = rejected("---\na: &a [1, *a]\n---\n");
+    assert!(e.starts_with("a.md:2:"), "{e}");
+    // Each list is shallow, but holds the one before.
+    let (open, close) = ("[".repeat(50), "]".repeat(50));
+    let mut yaml = String::from("k0: &k0 1\n");
+    for n in 1..400 {
+        yaml += &format!("k{n}: &k{n} {open}*k{}{close}\n", n - 1);
+    }
+    let e = rejected(&format!("---\n{yaml}---\n"));
+    assert!(e.starts_with("a.md:5:") && e.contains("deep"), "{e}");
+}
+
+#[test]
+fn quoting_leaves_other_text_alone() {
+    // Lines which carry on a value are not keys and values of their own.
+    let meta = parse(
+        "---\na: @x\nb: |\n  c: d: e\n  - @f\ng: &g\n  h: i: j\nk: # note: @l\n  m: @n\n\
+         o: &p q: r\n---\n",
+    )
+    .meta;
+    assert_eq!(meta["a"], "@x");
+    assert_eq!(meta["b"], "c: d: e\n- @f\n");
+    assert_eq!(meta["g"], json!({"h": "i: j"}));
+    assert_eq!(meta["k"], json!({"m": "@n"}));
+    assert_eq!(meta["o"], "q: r");
+}
+
+#[test]
+fn many_brackets_in_text_or_short_lists_load() {
+    let raw: String = (0..1_500).map(|n| format!("k{n}: [{{a: 1}}]\n")).collect();
+    let meta = parse(&format!("---\n{raw}---\n")).meta;
+    assert_eq!(meta["k1499"], json!([{"a": 1}]));
+}
+
+#[test]
+fn only_one_document() {
+    let e = error("/*\na: 1\n---\nb: 2\n*/\n");
+    assert!(e.starts_with("a.md:3:"), "{e}");
 }

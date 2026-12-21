@@ -8,7 +8,10 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Map, Value};
 
 use crate::date;
-use crate::yaml;
+use crate::yaml::{self, Loaded};
+
+/// The largest settings file read, in bytes.
+const SIZE_LIMIT: usize = 256 * 1024;
 
 /// Pico's defaults. The keys here are also the known settings.
 const DEFAULTS: &str = r#"
@@ -169,14 +172,14 @@ fn config_files(dir: &Path) -> Result<Vec<PathBuf>> {
 fn read_yaml_map(file: &Path, warnings: &mut Vec<String>) -> Result<Map<String, Value>> {
     let text =
         fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
-    let (yaml, _) =
-        yaml::parse(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|fault| {
-            let line = fault.line.unwrap_or(1);
-            anyhow!("{}:{line}: invalid YAML: {}", file.display(), fault.msg)
-        })?;
-    let value = serde_json::to_value(yaml)
-        .with_context(|| format!("{}: unsupported YAML", file.display()))?;
-    match value {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let place = |line| format!("{}:{line}", file.display());
+    let loaded = yaml::parse(text, SIZE_LIMIT)
+        .map_err(|fault| anyhow!("{}: invalid YAML: {}", place(fault.line), fault.msg))?;
+    for warning in loaded.warnings {
+        warnings.push(format!("{}: {}", place(warning.line), warning.msg));
+    }
+    match loaded.value {
         Value::Object(map) => Ok(map),
         Value::Null => Ok(Map::new()),
         _ => {
@@ -190,7 +193,13 @@ fn read_yaml_map(file: &Path, warnings: &mut Vec<String>) -> Result<Map<String, 
 }
 
 fn parse_defaults(yaml: &str) -> Result<Map<String, Value>> {
-    serde_yaml_ng::from_str(yaml).context("built-in defaults are not valid")
+    match yaml::parse(yaml, SIZE_LIMIT) {
+        Ok(Loaded {
+            value: Value::Object(map),
+            ..
+        }) => Ok(map),
+        other => bail!("built-in defaults are not valid: {other:?}"),
+    }
 }
 
 /// PHP's idea of true, which Pico uses to test settings.

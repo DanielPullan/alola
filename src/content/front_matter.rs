@@ -4,18 +4,14 @@
 use std::path::{Path, PathBuf};
 
 use jiff::tz::TimeZone;
-use serde_json::{Map, Number, Value};
-use serde_yaml_ng::Value as Yaml;
+use serde_json::{Map, Value};
 
 use crate::config::is_truthy;
 use crate::date;
-use crate::yaml::{self, BadDate, Fault};
+use crate::yaml;
 
 /// The largest block read, in bytes.
 const BLOCK_LIMIT: usize = 64 * 1024;
-/// The most `[` and `{` in a block. The YAML parser's time grows with the
-/// block's size times how deep its brackets go.
-const BRACKET_LIMIT: usize = 1000;
 
 /// A page split into what it says about itself and its text.
 #[derive(Debug, PartialEq)]
@@ -102,7 +98,10 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
             })?;
             if let Some(date) = unreadable {
                 let line = date_line(block, &opts.headers);
-                warnings.push(unreadable_date(file, line, &date));
+                warnings.push(format!(
+                    "{}:{line}: cannot read the date \"{date}\"",
+                    file.display()
+                ));
             }
             meta
         }
@@ -112,10 +111,6 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
         body: body.into(),
         warnings,
     })
-}
-
-fn unreadable_date(file: &Path, line: usize, date: &str) -> String {
-    format!("{}:{line}: cannot read the date \"{date}\"", file.display())
 }
 
 /// The line of the file which gives the page's date, or 1 if none is found.
@@ -177,40 +172,18 @@ fn read_block(
     file: &Path,
     warnings: &mut Vec<String>,
 ) -> Result<Map<String, Value>, ContentError> {
-    let error = |line, msg: String| ContentError::Yaml {
+    // The block starts on the second line of the file.
+    let loaded = yaml::parse(block, BLOCK_LIMIT).map_err(|fault| ContentError::Yaml {
         file: file.into(),
-        line,
-        msg,
-    };
-    if block.len() > BLOCK_LIMIT {
-        return Err(error(1, "front matter is too large".into()));
-    }
-    if block.bytes().filter(|b| matches!(b, b'[' | b'{')).count() > BRACKET_LIMIT {
-        return Err(error(1, "front matter has too many brackets".into()));
-    }
-    let invalid = |fault: Fault| {
-        // The block starts on the second line of the file.
-        let line = fault.line.map_or(1, |line| line + 1);
-        error(line, format!("invalid YAML: {}", fault.msg))
-    };
-    let (mut yaml, text) = yaml::parse(block).map_err(invalid)?;
-    match yaml::number_dates(&text) {
-        Some((numbered, bad)) => {
-            if numbered != text {
-                yaml = serde_yaml_ng::from_str(&numbered).map_err(|e| invalid(e.into()))?;
-            }
-            for BadDate { line, text } in bad {
-                warnings.push(unreadable_date(file, line + 1, &text));
-            }
-        }
-        None => warnings.push(format!(
-            "{}:1: unquoted dates in the front matter are left as text",
-            file.display()
-        )),
+        line: fault.line + 1,
+        msg: format!("invalid YAML: {}", fault.msg),
+    })?;
+    for warning in loaded.warnings {
+        let line = warning.line + 1;
+        warnings.push(format!("{}:{line}: {}", file.display(), warning.msg));
     }
 
-    let value = to_json(yaml).map_err(|msg| error(2, msg.into()))?;
-    let meta = match value {
+    let meta = match loaded.value {
         // Pico drops anything PHP counts as false.
         value if !is_truthy(&value) => Map::new(),
         Value::Object(map) => map,
@@ -222,44 +195,6 @@ fn read_block(
         value => Map::from_iter([("title".to_string(), value)]),
     };
     Ok(meta)
-}
-
-/// Turns YAML into the values themes see, keeping the order of keys.
-fn to_json(yaml: Yaml) -> Result<Value, &'static str> {
-    Ok(match yaml {
-        Yaml::Null => Value::Null,
-        Yaml::Bool(b) => b.into(),
-        Yaml::Number(n) => {
-            if let Some(n) = n.as_i64() {
-                n.into()
-            } else if let Some(n) = n.as_u64() {
-                n.into()
-            } else {
-                n.as_f64()
-                    .and_then(Number::from_f64)
-                    .map_or(Value::Null, Value::Number)
-            }
-        }
-        Yaml::String(s) => s.into(),
-        Yaml::Sequence(list) => {
-            Value::Array(list.into_iter().map(to_json).collect::<Result<_, _>>()?)
-        }
-        Yaml::Mapping(map) => {
-            let mut object = Map::new();
-            for (key, value) in map {
-                let key = match to_json(key)? {
-                    Value::String(s) => s,
-                    Value::Null => String::new(),
-                    Value::Bool(b) => b.to_string(),
-                    Value::Number(n) => n.to_string(),
-                    _ => return Err("a key can't be a list or a map"),
-                };
-                object.insert(key, to_json(value)?);
-            }
-            Value::Object(object)
-        }
-        Yaml::Tagged(tagged) => to_json(tagged.value)?,
-    })
 }
 
 /// Moves registered headers to their keys and gives each key a value.
