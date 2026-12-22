@@ -3,22 +3,27 @@
 
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
+
+use unicode_normalization::UnicodeNormalization;
 
 use crate::config::Config;
 use crate::content::safe_url_segments;
 
-/// Never sent, whatever the site says. A name with one of these in the middle,
-/// such as `index.twig.bak`, is a copy of such a file.
-const PRIVATE: [&str; 13] = [
-    ".twig", ".yml", ".yaml", ".md", ".php", ".php3", ".php4", ".php5", ".php7", ".php8", ".phps",
-    ".phtml", ".phar",
-];
+/// Never sent, whatever the site says. Nor is a name which goes on after one
+/// of these, such as `index.twig.bak` or `a.yml2`, as it is a copy.
+const PRIVATE: [&str; 6] = [".twig", ".yml", ".yaml", ".php", ".phtml", ".phar"];
 
 /// Composer's own files, which name what a site has installed. The last one
-/// holds passwords.
+/// holds passwords. Copies of them count too.
 const COMPOSER: [&str; 3] = ["composer.json", "composer.lock", "auth.json"];
+
+/// The usual ending of content. A file with checksums ends with `.md5`.
+const MARKDOWN: &str = ".md";
+
+/// What people add to the name of a copy, besides numbers.
+const COPY: [&str; 4] = ["bak", "old", "orig", "save"];
 
 /// Where a request leads.
 #[derive(Debug, PartialEq)]
@@ -26,9 +31,13 @@ pub(crate) enum Target {
     /// Not here, so it may be a page. The path is still encoded, and has no
     /// base path any more.
     Page(String),
-    /// Perhaps a file, but surely no page.
+    /// Under a served folder, so perhaps a file, but surely no page. If the
+    /// file can't be sent, the answer is the site's 404, whatever the query.
+    /// Everywhere else a query can name a page, as in Pico: `/none?about`
+    /// shows the page `about`.
     File(Wanted),
-    /// Neither.
+    /// Neither, with the same rule for the query. Also for a path which is
+    /// unsafe or can't be decoded, wherever it leads.
     Nothing,
 }
 
@@ -53,7 +62,7 @@ pub(crate) struct StaticFiles {
     /// The path of the site's base URL, decoded.
     base: Vec<String>,
     folders: Vec<Folder>,
-    /// What the names of content files end with, in lower case.
+    /// What the names of content files end with, folded.
     content_ext: String,
 }
 
@@ -91,15 +100,24 @@ impl StaticFiles {
         if let Ok(dir) = setting.canonicalize()
             && dir.is_dir()
         {
+            let given = setting.strip_prefix(root).unwrap_or(Path::new(""));
             let root = root.canonicalize()?;
-            let config = root.join("config");
-            let config = config.canonicalize().unwrap_or(config);
+            let real = |name: &str| {
+                let folder = root.join(name);
+                folder.canonicalize().unwrap_or(folder)
+            };
+            let config = real("config");
+            let inside = dir.strip_prefix(&root).unwrap_or(Path::new(""));
             let why = if dir == root {
                 Some("is the whole site")
             } else if !dir.starts_with(&root) {
                 Some("is outside the site")
-            } else if dir.starts_with(config) {
+            } else if dir.starts_with(&config) || config.starts_with(&dir) {
                 Some("holds the site's settings")
+            } else if real("themes").starts_with(&dir) {
+                Some("holds the site's themes")
+            } else if is_hidden(given) || is_hidden(inside) {
+                Some("has a part that starts with `.` or `_`")
             } else {
                 None
             };
@@ -116,7 +134,7 @@ impl StaticFiles {
         Ok(StaticFiles {
             base,
             folders,
-            content_ext: cfg.content_ext.to_lowercase(),
+            content_ext: folded(&cfg.content_ext),
         })
     }
 
@@ -149,7 +167,7 @@ impl StaticFiles {
         if wanted.names.iter().any(|name| name.contains('\\')) {
             return Ok(None);
         }
-        match self.open_with(wanted, |path| File::open(path)) {
+        match self.open_with(wanted, open_file) {
             Err(e) => match e.kind() {
                 ErrorKind::NotFound
                 | ErrorKind::NotADirectory
@@ -179,7 +197,10 @@ impl StaticFiles {
             return Ok(None);
         };
         let content_type = content_type(name);
-        let file = open(&path)?;
+        let file = match open(&path) {
+            Err(e) if is_link_error(&e) => return Ok(None),
+            file => file?,
+        };
         let meta = file.metadata()?;
         let after = way_to(wanted)?;
         if after.as_ref() != Some(&before) || before.last() != Some(&identity(&meta)) {
@@ -208,19 +229,73 @@ impl StaticFiles {
     }
 
     fn is_private(&self, name: &str) -> bool {
-        let name = name.to_lowercase();
-        // `part` ends there, or something which isn't a word follows.
-        let holds = |part: &str| {
-            let mut found = name.match_indices(part);
-            found.any(|(at, _)| !name[at + part.len()..].starts_with(char::is_alphanumeric))
-        };
-        PRIVATE.into_iter().any(holds)
-            || (!self.content_ext.is_empty() && holds(&self.content_ext))
-            || COMPOSER.into_iter().any(|own| {
-                let rest = name.strip_prefix(own);
-                rest.is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
-            })
+        let name = folded(name);
+        PRIVATE.iter().any(|part| name.contains(part))
+            || COMPOSER.iter().any(|own| name.starts_with(own))
+            || is_content(&name, MARKDOWN)
+            || is_content(&name, &self.content_ext)
     }
+}
+
+/// In lower case, and with each accent as a character of its own. Then equal
+/// names are equal text, and an accent after `.yml` doesn't hide it.
+fn folded(name: &str) -> String {
+    name.to_lowercase().nfd().collect()
+}
+
+/// Whether this is a content file or a copy of one. Endings of content can be
+/// the start of other words, so not everything that follows makes a copy.
+fn is_content(name: &str, ext: &str) -> bool {
+    !ext.is_empty()
+        && name.match_indices(ext).any(|(at, _)| {
+            let rest = &name[at + ext.len()..];
+            let is_checksum = ext == MARKDOWN
+                && rest
+                    .strip_prefix('5')
+                    .is_some_and(|rest| !rest.starts_with(char::is_numeric));
+            let is_word = rest.starts_with(char::is_alphabetic)
+                && !COPY.iter().any(|copy| rest.starts_with(copy));
+            !is_checksum && !is_word
+        })
+}
+
+/// Opens a file without following a link, and without waiting for the other
+/// end of a named pipe. Neither can be here, unless someone has just put it
+/// here. For ordinary files these flags change nothing.
+#[cfg(unix)]
+fn open_file(path: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+}
+
+#[cfg(not(unix))]
+fn open_file(path: &Path) -> io::Result<File> {
+    File::open(path)
+}
+
+/// Whether this means that there is a link where none may be.
+#[cfg(unix)]
+fn is_link_error(e: &io::Error) -> bool {
+    e.raw_os_error() == Some(libc::ELOOP)
+}
+
+#[cfg(not(unix))]
+fn is_link_error(_: &io::Error) -> bool {
+    false
+}
+
+/// Whether one of the names in a path starts with `.` or `_`.
+fn is_hidden(path: &Path) -> bool {
+    path.components().any(|part| match part {
+        Component::Normal(name) => {
+            let name = name.as_encoded_bytes();
+            name.starts_with(b".") || name.starts_with(b"_")
+        }
+        _ => false,
+    })
 }
 
 /// What each step on the way to a file is, the file itself last. `None` if
@@ -355,6 +430,42 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
+
+    #[test]
+    fn a_pipe_or_link_which_comes_after_the_check_holds_nobody() {
+        for kind in ["pipe", "link"] {
+            let root = tempfile::tempdir().unwrap();
+            let dir = root.path().canonicalize().unwrap();
+            let path = dir.join("a.txt");
+            fs::write(&path, "asset").unwrap();
+            let files = StaticFiles {
+                base: Vec::new(),
+                folders: Vec::new(),
+                content_ext: ".md".into(),
+            };
+            let wanted = Wanted {
+                folder: dir,
+                names: vec!["a.txt".into()],
+            };
+            let (done, is_done) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let found = files.open_with(&wanted, |path| {
+                    fs::remove_file(path).unwrap();
+                    if kind == "pipe" {
+                        let made = std::process::Command::new("mkfifo").arg(path).status();
+                        assert!(made.unwrap().success());
+                    } else {
+                        symlink("/dev/null", path).unwrap();
+                    }
+                    open_file(path)
+                });
+                let _ = done.send(found.map(|found| found.is_none()));
+            });
+            let is_none = is_done.recv_timeout(std::time::Duration::from_secs(5));
+            let is_none = is_none.expect("opening it takes for ever");
+            assert!(is_none.unwrap(), "{kind}");
+        }
+    }
 
     /// Someone who may write to the folder puts a link into the way between
     /// the check and the opening, and perhaps takes it away again.

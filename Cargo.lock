@@ -12,6 +12,7 @@ dependencies = [
  "clap",
  "comrak",
  "jiff",
+ "libc",
  "memchr",
  "minijinja",
  "percent-encoding",

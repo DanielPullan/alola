@@ -459,6 +459,8 @@ fn many_placeholders_on_a_long_page_are_quick() {
     let took = start.elapsed();
     // 600 MB are searched here. That takes a tenth of a second, but several
     // seconds if the search itself isn't optimised.
-    let limit = if cfg!(debug_assertions) { 30 } else { 5 };
+    // CI has these checks in optimised code too, and says so.
+    let is_optimised = !cfg!(debug_assertions) || std::env::var_os("ALOLA_OPTIMISED").is_some();
+    let limit = if is_optimised { 5 } else { 30 };
     assert!(took < Duration::from_secs(limit), "took {took:?}");
 }

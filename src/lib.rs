@@ -1,6 +1,7 @@
 pub mod config;
 pub mod content;
 mod date;
+mod log;
 mod php;
 pub mod server;
 pub mod site;

@@ -146,6 +146,47 @@ fn it_serves_and_stops() {
     }
 }
 
+/// Then the pipe fills up. No request may wait for it.
+#[test]
+fn it_works_while_nobody_reads_its_log() {
+    let root = folder(&[
+        ("content/404.md", "---\na: [\n---\n"),
+        ("assets/a.txt", "asset"),
+    ]);
+    let mut server = Server::start(root.path(), &["serve", "--listen", "127.0.0.1:0"]);
+    let answer = |url: &str| {
+        let get = format!("GET {url} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        let stream = server.send(&get);
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        read_all(stream)
+    };
+    let long = format!("/{}", "a".repeat(7000));
+    for n in 0..1000 {
+        let page = answer(&long);
+        assert!(page.starts_with("HTTP/1.1 500 "), "request {n}: {page}");
+    }
+    assert!(answer("/").ends_with("<p>Welcome</p>"));
+    assert!(answer("/assets/a.txt").ends_with("asset"));
+    server.signal("-TERM");
+    let start = Instant::now();
+    while server.child.try_wait().unwrap().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(8), "it still runs");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(server.child.wait().unwrap().success());
+}
+
+#[test]
+fn the_help_says_that_it_needs_a_proxy() {
+    let output = alola(Path::new("."), &["serve", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("proxy such as nginx or Caddy"), "{help}");
+}
+
 #[test]
 fn a_site_which_cannot_load_is_an_error() {
     let root = tempfile::tempdir().unwrap();

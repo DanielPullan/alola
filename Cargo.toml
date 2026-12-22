@@ -25,6 +25,10 @@ tokio = { version = "1.55.0", default-features = false, features = ["fs", "io-ut
 tokio-util = { version = "0.7.20", default-features = false, features = ["io"] }
 unicode-normalization = "0.1.26"
 
+[target.'cfg(unix)'.dependencies]
+# Only for constants which the standard library lacks.
+libc = "0.2.192"
+
 [dev-dependencies]
 tempfile = "3.27.0"
 tower = { version = "0.5.3", default-features = false, features = ["util"] }

@@ -21,5 +21,7 @@ jobs:
       # only for the tests; released programs are built without them.
       - run: cargo test --locked --release
         env:
+          # For the tests, which can't see it themselves.
+          ALOLA_OPTIMISED: "true"
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"

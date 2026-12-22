@@ -16,12 +16,16 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Serve a site over HTTP
+    ///
+    /// Slow visitors and the number of connections are not limited. So if others
+    /// can reach the address, a proxy such as nginx or Caddy must be in front.
     Serve {
         /// The folder of the site
         // As text first, as clap refuses an empty path.
         #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
         root: PathBuf,
-        /// The address and port to listen on
+        /// The address and port to listen on. Any but a loopback address, such
+        /// as 127.0.0.1, needs a proxy in front
         #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:8080")]
         listen: SocketAddr,
     },

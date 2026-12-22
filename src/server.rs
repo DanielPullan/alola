@@ -1,6 +1,5 @@
 //! The HTTP server: turns requests into pages of a `Site` or static files.
 
-use std::fmt::Write as _;
 use std::future::IntoFuture;
 use std::io::{self, ErrorKind, Write as _};
 use std::net::SocketAddr;
@@ -27,6 +26,7 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::time::timeout;
 use tokio_util::io::ReaderStream;
 
+use crate::log::Log;
 use crate::site::{PageRequest, PageResponse, Site};
 use crate::static_files::{StaticFile, Target};
 
@@ -45,14 +45,25 @@ const GRACE: Duration = Duration::from_secs(5);
 /// How much of a file is read at once, in bytes.
 const CHUNK: usize = 64 * 1024;
 
+/// How long to wait for the last lines of the log.
+const LAST_LINES: Duration = Duration::from_millis(500);
+
+/// How much of a path is logged, in characters.
+const LOGGED_PATH: usize = 200;
+
 const PLAIN: &str = "text/plain; charset=utf-8";
 
 /// Answers requests with whatever site is in `site` at that time.
 pub fn router(site: Arc<ArcSwap<Site>>) -> Router {
+    router_with(site, Log::to_stderr())
+}
+
+fn router_with(site: Arc<ArcSwap<Site>>, log: Log) -> Router {
     let cpus = std::thread::available_parallelism().map_or(2, usize::from);
     with_server(Server {
         site,
         renders: Renders::new(cpus.max(2), QUEUE, PATIENCE),
+        log,
         page: |site, request| site.handle(request),
     })
 }
@@ -64,18 +75,42 @@ fn with_server(server: Server) -> Router {
 /// Serves the site in the folder `root` until the process is told to stop.
 pub fn run(root: &Path, listen: SocketAddr) -> Result<()> {
     let runtime = tokio::runtime::Runtime::new().context("cannot start the server")?;
-    let result = runtime.block_on(serve(root, listen));
+    let log = Log::to_stderr();
+    log_panics(log.clone());
+    let result = runtime.block_on(serve(root, listen, &log));
     // A page can't be cancelled, so don't wait for those still being made.
     runtime.shutdown_background();
+    log.finish(LAST_LINES);
     result
 }
 
-async fn serve(root: &Path, listen: SocketAddr) -> Result<()> {
+/// Without this, panics go to stderr directly, and in several lines.
+fn log_panics(log: Log) {
+    std::panic::set_hook(Box::new(move |panic| {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("without a name").to_owned();
+        log.line("panic", &format!("thread {name}: {panic}"));
+    }));
+}
+
+/// `axum::serve` has no time limit for a visitor who sends or reads slowly,
+/// and no limit on connections. A proxy has them.
+fn needs_proxy(listen: SocketAddr) -> Option<String> {
+    let is_local = listen.ip().to_canonical().is_loopback();
+    (!is_local).then(|| {
+        format!(
+            "others can reach {listen}, so a proxy such as nginx or Caddy must be in front: \
+             slow or very many connections aren't limited here"
+        )
+    })
+}
+
+async fn serve(root: &Path, listen: SocketAddr, log: &Log) -> Result<()> {
     let site =
         Site::load(root).with_context(|| format!("can't load the site in {}", root.display()))?;
-    for warning in &site.warnings {
-        log("warning", warning);
-    }
+    let mut warnings = site.warnings.clone();
+    warnings.extend(needs_proxy(listen));
+    log.lines("warning", &warnings);
     let stop = stop_signal().context("cannot wait for signals")?;
     let listener = TcpListener::bind(listen)
         .await
@@ -95,7 +130,7 @@ async fn serve(root: &Path, listen: SocketAddr) -> Result<()> {
     );
 
     let (stopping, told) = oneshot::channel::<()>();
-    let router = router(Arc::new(ArcSwap::from_pointee(site)));
+    let router = router_with(Arc::new(ArcSwap::from_pointee(site)), log.clone());
     let server = axum::serve(listener, router).with_graceful_shutdown(async {
         let _ = told.await;
     });
@@ -103,7 +138,7 @@ async fn serve(root: &Path, listen: SocketAddr) -> Result<()> {
     stop.await;
     drop(stopping);
     if timeout(GRACE, server).await.is_err() {
-        log("stopping", "some requests took too long and were cut off");
+        log.line("stopping", "some requests took too long and were cut off");
     }
     Ok(())
 }
@@ -134,6 +169,7 @@ fn stop_signal() -> io::Result<impl Future<Output = ()>> {
 struct Server {
     site: Arc<ArcSwap<Site>>,
     renders: Renders,
+    log: Log,
     /// `Site::handle`. Tests use a slow one.
     page: fn(&Site, &PageRequest) -> PageResponse,
 }
@@ -223,7 +259,7 @@ impl Server {
             host: host.to_owned(),
             https: false,
         };
-        let url = uri.path().to_owned();
+        let url = logged_path(uri.path());
         match site.files.target(uri.path()) {
             Target::Page(path) => {
                 request.path = path;
@@ -231,11 +267,11 @@ impl Server {
             }
             Target::File(wanted) => {
                 let files = site.clone();
-                let path = url.clone();
+                let (path, log) = (url.clone(), self.log.clone());
                 let open = move || {
                     let found = files.files.open(&wanted);
                     if let Err(e) = &found {
-                        log(&path, &format!("cannot read this file: {e}"));
+                        log.line(&path, &format!("cannot read this file: {e}"));
                     }
                     found
                 };
@@ -265,14 +301,14 @@ impl Server {
         request: PageRequest,
         make: fn(&Site, &PageRequest) -> PageResponse,
     ) -> Response {
-        let path = url.clone();
+        let (path, log) = (url.clone(), self.log.clone());
         let work = move || {
             let page = make(&site, &request);
             for warning in &page.warnings {
-                log(&path, &format!("warning: {warning}"));
+                log.line(&path, &format!("warning: {warning}"));
             }
             if let Some(error) = &page.error {
-                log(&path, &format!("error {}: {error}", page.status));
+                log.line(&path, &format!("error {}: {error}", page.status));
             }
             page
         };
@@ -287,18 +323,28 @@ impl Server {
                 response
             }
             Err(Failure::Busy) => {
-                log(&url, "error 503: too many pages are being made");
+                self.log
+                    .line(&url, "error 503: too many pages are being made");
                 let text = "The server is too busy. Please try again soon.";
                 let mut response = plain(StatusCode::SERVICE_UNAVAILABLE, text);
                 retry_later(&mut response);
                 response
             }
             Err(Failure::Panic) => {
-                log(&url, "error 500: the page stopped with a panic");
+                self.log
+                    .line(&url, "error 500: the page stopped with a panic");
                 server_error()
             }
         }
     }
+}
+
+fn logged_path(path: &str) -> String {
+    let mut short: String = path.chars().take(LOGGED_PATH).collect();
+    if short.len() < path.len() {
+        short.push_str("...");
+    }
+    short
 }
 
 fn retry_later(response: &mut Response) {
@@ -367,29 +413,6 @@ fn send_file(found: StaticFile, request: &HeaderMap) -> Response {
     response
 }
 
-/// Writes one line to stderr.
-fn log(about: &str, msg: &str) {
-    let mut line = one_line(&format!("{about}: {msg}"));
-    line.push('\n');
-    // In one go, so that lines don't mix. There is no one to tell if it fails.
-    let _ = io::stderr().write_all(line.as_bytes());
-}
-
-/// Escapes what could end the line, or change how a terminal shows it.
-fn one_line(text: &str) -> String {
-    let mut line = String::with_capacity(text.len());
-    for c in text.chars() {
-        // The others end lines or change the direction of the text.
-        let is_odd = matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-        if c.is_control() || is_odd {
-            let _ = write!(line, "{}", c.escape_default());
-        } else {
-            line.push(c);
-        }
-    }
-    line
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -399,28 +422,33 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::log::tests::{Kept, Stuck};
 
     /// A server with one place to make pages and one to wait. `/panic`
     /// panics, and `/slow` waits for the test.
-    fn server(root: &Path) -> Server {
+    fn server(root: &Path) -> (Server, Kept) {
         for (name, text) in [
             ("themes/default/index.twig", "{{ content }}"),
             ("themes/default/pico-theme.yml", "api_version: 3"),
             ("content/index.md", "Home"),
             ("assets/a.txt", "asset"),
+            ("content/bad.md", "---\na: [\n---\n"),
         ] {
             let path = root.join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         }
-        Server {
+        let kept = Kept::default();
+        let server = Server {
             site: Arc::new(ArcSwap::from_pointee(Site::load(root).unwrap())),
             renders: Renders::new(1, 1, Duration::from_millis(50)),
+            log: Log::new(kept.clone(), 100),
             page: |site, request| match &*request.path {
                 "/panic" => panic!("as the test wants"),
                 _ => site.handle(request),
             },
-        }
+        };
+        (server, kept)
     }
 
     async fn get(server: &Server, url: &str) -> (Response, String) {
@@ -451,7 +479,7 @@ mod tests {
     #[tokio::test]
     async fn a_busy_server_says_so_and_still_sends_files() {
         let root = tempfile::tempdir().unwrap();
-        let server = server(root.path());
+        let (server, kept) = server(root.path());
         let (work, has_begun, end) = slow();
         let renders = server.renders.clone();
         let running = tokio::spawn(async move { renders.run(work).await });
@@ -467,6 +495,8 @@ mod tests {
         end.send(()).unwrap();
         assert_eq!(running.await.unwrap(), Ok(()));
         assert_eq!(get(&server, "/").await.0.status(), 200);
+        server.log.finish(Duration::from_secs(20));
+        assert_eq!(kept.text(), "/: error 503: too many pages are being made\n");
     }
 
     #[tokio::test]
@@ -515,7 +545,7 @@ mod tests {
     #[tokio::test]
     async fn a_panic_is_a_500_and_the_server_carries_on() {
         let root = tempfile::tempdir().unwrap();
-        let server = server(root.path());
+        let (server, kept) = server(root.path());
         // More often than there are places.
         for _ in 0..3 {
             let (response, text) = get(&server, "/panic").await;
@@ -523,25 +553,86 @@ mod tests {
             assert!(!text.contains("test"), "{text}");
         }
         assert_eq!(get(&server, "/").await.0.status(), 200);
+        server.log.finish(Duration::from_secs(20));
+        let line = "/panic: error 500: the page stopped with a panic\n";
+        assert_eq!(kept.text(), line.repeat(3));
+    }
+
+    /// Other tests may panic as well at that time.
+    #[test]
+    fn a_panic_is_logged_in_one_line() {
+        let kept = Kept::default();
+        let log = Log::new(kept.clone(), 100);
+        let before = std::panic::take_hook();
+        log_panics(log.clone());
+        let failed = std::panic::catch_unwind(|| panic!("odd\n\u{1b}text"));
+        std::panic::set_hook(before);
+        assert!(failed.is_err());
+        log.finish(Duration::from_secs(20));
+        let text = kept.text();
+        let line = text.lines().find(|line| line.contains("odd")).unwrap();
+        assert!(line.starts_with("panic: thread "), "{line}");
+        assert!(line.contains("src/server.rs:"), "{line}");
+        assert!(line.ends_with("\\nodd\\n\\u{1b}text"), "{line}");
+    }
+
+    /// The end of `run` can't wait for the writer either.
+    #[tokio::test]
+    async fn a_log_which_nobody_reads_stops_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut server, _) = server(root.path());
+        let (stuck, _never, _) = Stuck::new();
+        server.log = Log::new(stuck, 2);
+        for _ in 0..20 {
+            assert_eq!(get(&server, "/bad").await.0.status(), 500);
+            assert_eq!(get(&server, "/").await.0.status(), 200);
+            assert_eq!(get(&server, "/assets/a.txt").await.1, "asset");
+        }
+        let start = std::time::Instant::now();
+        server.log.finish(LAST_LINES);
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[tokio::test]
+    async fn a_long_path_is_cut_in_the_log() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut server, kept) = server(root.path());
+        server.page = |site, request| {
+            let mut page = site.handle(request);
+            page.warnings.push("odd".into());
+            page
+        };
+        get(&server, &format!("/{}", "a".repeat(5000))).await;
+        server.log.finish(Duration::from_secs(20));
+        let wanted = format!("/{}...: warning: odd\n", "a".repeat(199));
+        assert_eq!(kept.text(), wanted);
+    }
+
+    #[test]
+    fn only_an_address_which_others_can_reach_needs_a_proxy() {
+        for (listen, is_needed) in [
+            ("127.0.0.1:80", false),
+            ("127.1.2.3:80", false),
+            ("[::1]:80", false),
+            ("[::ffff:127.0.0.1]:80", false),
+            ("0.0.0.0:80", true),
+            ("[::]:80", true),
+            ("192.168.1.2:80", true),
+        ] {
+            let warning = needs_proxy(listen.parse().unwrap());
+            assert_eq!(warning.is_some(), is_needed, "{listen}: {warning:?}");
+        }
     }
 
     #[tokio::test]
     async fn a_new_site_is_used_at_once() {
         let root = tempfile::tempdir().unwrap();
-        let server = server(root.path());
+        let (server, _) = server(root.path());
         fs::write(root.path().join("content/index.md"), "New").unwrap();
         assert_eq!(get(&server, "/").await.1, "<p>Home</p>");
         server
             .site
             .store(Arc::new(Site::load(root.path()).unwrap()));
         assert_eq!(get(&server, "/").await.1, "<p>New</p>");
-    }
-
-    #[test]
-    fn a_log_line_is_one_line() {
-        assert_eq!(
-            one_line("/a\r\nb\u{1b}[31m\0\u{85}\u{2028}\u{202e} caf\u{e9} \\n"),
-            "/a\\r\\nb\\u{1b}[31m\\u{0}\\u{85}\\u{2028}\\u{202e} caf\u{e9} \\n"
-        );
     }
 }

@@ -308,6 +308,21 @@ async fn an_unusual_assets_folder_is_not_served() {
             "assets_dir",
         ),
         (
+            "assets_dir: .git",
+            ["/.git/config", "/.git/a.txt"],
+            "assets_dir",
+        ),
+        (
+            "assets_dir: pub/_own",
+            ["/pub/_own/a.txt", "/_own/a.txt"],
+            "assets_dir",
+        ),
+        (
+            "assets_dir: themes",
+            ["/themes/other/a.txt", "/themes/a.txt"],
+            "assets_dir",
+        ),
+        (
             "assets_dir: config/sub",
             ["/config/sub/a.txt", "/a.txt"],
             "assets_dir",
@@ -330,6 +345,10 @@ async fn an_unusual_assets_folder_is_not_served() {
             ("config/config.yml", config),
             ("config/a.txt", "SECRET"),
             ("config/sub/a.txt", "SECRET"),
+            (".git/config", "SECRET"),
+            (".git/a.txt", "SECRET"),
+            ("pub/_own/a.txt", "SECRET"),
+            ("themes/other/a.txt", "SECRET"),
             ("a.txt", "SECRET"),
             ("assets/a.txt", "SECRET"),
             ("content/index.md", "Home"),
@@ -359,6 +378,56 @@ async fn an_unusual_assets_folder_is_not_served() {
     let app = router(Arc::new(ArcSwap::from_pointee(site)));
     assert_eq!(fetch(&app, "/assets").await.text(), "<p>PAGE</p>");
     assert_eq!(fetch(&app, "/assets/sub").await.text(), "<p>SUB</p>");
+}
+
+/// Links may put the settings or the themes into the folder with assets.
+#[cfg(unix)]
+#[tokio::test]
+async fn assets_may_not_hold_the_settings_or_the_themes() {
+    use std::os::unix::fs::symlink;
+    for (name, file) in [("config", "config.yml"), ("themes", "default/a.txt")] {
+        let root = folder(&[
+            ("config/config.yml", "assets_dir: pub"),
+            ("themes/default/a.txt", "SECRET"),
+            ("pub/a.txt", "SECRET"),
+        ]);
+        let moved = root.path().join("pub").join(name);
+        fs::rename(root.path().join(name), &moved).unwrap();
+        symlink(moved, root.path().join(name)).unwrap();
+        let site = Site::load(root.path()).unwrap_or_else(|e| panic!("{e:#}"));
+        let warned = site.warnings.iter().any(|w| w.contains("assets_dir"));
+        assert!(warned, "{name}: {:?}", site.warnings);
+        let app = router(Arc::new(ArcSwap::from_pointee(site)));
+        for url in ["/pub/a.txt".to_owned(), format!("/pub/{name}/{file}")] {
+            assert_eq!(fetch(&app, &url).await.status, 404, "{url}");
+        }
+    }
+}
+
+/// An accented letter can be one character or two.
+#[tokio::test]
+async fn the_ending_of_content_is_known_in_both_forms_of_unicode() {
+    let forms = ["\u{e9}", "e\u{301}"];
+    for ext in forms {
+        for name in forms {
+            let config = format!("content_ext: .pag{ext}");
+            let file = format!("assets/a.pag{name}");
+            let root = folder(&[("config/config.yml", &config), (&file, "SECRET")]);
+            let encoded = name
+                .replace('\u{e9}', "%C3%A9")
+                .replace('\u{301}', "%CC%81");
+            let got = fetch(&open(root.path()), &format!("/assets/a.pag{encoded}")).await;
+            assert_eq!(got.status, 404, "{ext:?} {name:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_large_file_is_sent_whole() {
+    let text = "0123456789abcde\n".repeat(200_000);
+    let root = folder(&[("assets/a.txt", &text)]);
+    let got = fetch(&open(root.path()), "/assets/a.txt").await;
+    assert!(got.text() == text, "{} bytes", got.body.len());
 }
 
 /// A site in which every file that must stay private holds `SECRET`.
@@ -406,6 +475,30 @@ fn private_site() -> TempDir {
             "s.page.bak",
             "#t.twig#",
             "u.twig 2",
+            "v.twig1",
+            "v.twig20261222",
+            "v.twigbak",
+            "v.yml1",
+            "v.yml20261222",
+            "v.ymlold",
+            "v.yamlsave",
+            "v.md1",
+            "v.md20261222",
+            "v.md52",
+            "v.mdbak",
+            "v.mdorig",
+            "v.mdsave.txt",
+            "v.md5.md",
+            "v.page2",
+            "v.pageold",
+            "v.php56",
+            "v.php74",
+            "v.phps",
+            "v.phtml1",
+            "v.phar2",
+            "composer.json1",
+            "composer.lockold",
+            "auth.jsonbak",
         ] {
             files.push((format!("{folder}/{name}"), "SECRET"));
         }
