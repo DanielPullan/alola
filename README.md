@@ -66,8 +66,12 @@ The new folder can't be inside the site.
   its name, such as `backup/` or `drafts/`.
 - **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. The rules in the site's own
   `.htaccess` count too, such as `RewriteRule ^members/ - [F]`. If Alola can't tell what one of them closes, it takes only linked
-  files from the site's own folder, and the first note says so. In `assets/` and the theme, keys, databases and
+  files from the site's own folder, and the first note says so. It doesn't read an `.htaccess` in a folder above the site, but
+  names it in a warning. In `assets/` and the theme, keys, databases and
   settings only come along if they are linked.
+- **It leaves out pages that the `.htaccess` closes** to visitors, such as with `RewriteRule ^intern(/|$) - [F]`. `alola serve`
+  doesn't show them either. A page on another part of the site can still have their titles, or some of their text, as in Pico.
+- **A password doesn't come along.** If the site has one in its `.htaccess`, everybody can see the export all the same.
 - **The notes name what was taken and what was left out.** Read them before you put the export online.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.

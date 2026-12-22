@@ -141,3 +141,36 @@ test('a rule that Alola can’t judge is said in plain words', () => {
   assert.equal(group.heading, 'Check these are meant to be public');
   assert.match(JSON.stringify(group.items), /can’t tell what: RewriteCond .* - \[F\]\. So files in the site’s own folder/);
 });
+
+const doubt = (more = '') =>
+  `the site's .htaccess may keep something private, and Alola can't tell what: SomethingNew yes. So files of the site's own folder that this could close are only taken if a page links to them. Files in assets/ and the theme, linked files and all pages that no clear rule closes go along.${more} Check that everything in the export may be public`;
+
+test('the note on unclear rules says what is in the zip all the same, and that a password is gone', () => {
+  const say = (text) => sortNotes([], [note(text, 'left-out')])[0].items[0].text;
+  assert.match(say(doubt()), /what: SomethingNew yes\. So .* all the same: the files in “assets” and the theme, linked files, and all pages/);
+  assert.doesNotMatch(say(doubt()), /password/);
+  assert.match(say(doubt(' An export has no password, and lets everybody in, also those that a line here keeps out.')), /what: SomethingNew yes\. So .* The zip has no password/);
+  assert.ok(hasUnclearRules([note(doubt())]));
+});
+
+test('a page that the .htaccess closes is no fault', () => {
+  const closed = (what) => ({ what, why: 'closed', file: `content/${what}.md`, line: null, text: "the site's .htaccess closes this page with RewriteRule ^intern(/|$) - [F]" });
+  const both = [closed('intern/index'), closed('intern/deep')];
+  const [group] = sortNotes(both, []);
+  assert.equal(group.heading, 'Pages that your .htaccess closes');
+  assert.equal(group.items.length, 1);
+  assert.match(group.items[0].text, /The rule is: RewriteRule \^intern\(\/\|\$\) - \[F\]$/);
+  assert.deepEqual(group.items[0].files, ['content/intern/index.md', 'content/intern/deep.md']);
+  assert.equal(sayLeftOut(both), '2 pages are left out, as your .htaccess closes them.');
+  assert.equal(sayLeftOut([...skipped.slice(3, 4), both[0], ...skipped.slice(5)]), '1 page couldn’t be made. 1 page is left out, as your .htaccess closes it. 1 other page is left out.');
+  assert.ok(isHidden(both[0]));
+});
+
+test('links to a closed page and a closed front page are in plain words', () => {
+  const [dead] = sortNotes([], [note("The page content/intern/deep.md isn't in the export, as the site's .htaccess closes it, but its title may show, with a dead link, on: /", 'left-out')]);
+  assert.equal(dead.heading, 'Links that lead nowhere');
+  assert.match(dead.items[0].text, /^A page that your \.htaccess closes may still be in a list/);
+  const [front] = sortNotes([], [note("the site's .htaccess closes the front page with RewriteRule ^$ - [F], so the export has no index.html at the top", 'left-out')]);
+  assert.equal(front.heading, 'Pages that your .htaccess closes');
+  assert.match(front.items[0].text, /The rule is: RewriteRule \^\$ - \[F\]$/);
+});

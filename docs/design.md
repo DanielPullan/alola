@@ -76,8 +76,13 @@ an address up, the rest of it goes, with a note.
   those files either.
 - If a line in the site's own `.htaccess` isn't clear, nothing comes from the site's own folder without a link, and the
   first note says why. A line isn't clear if Alola can't read it, or if it depends on something that nobody can know
-  here, such as the visitor's browser. The rules that come with Pico, and the usual ones for `https`, `www` and nice
-  addresses, are clear.
+  here, such as the scheme. A rule that sends visitors to another host isn't clear either, unless it is one of the usual
+  ones for `https` and `www`: the other host can have a sign-in. The rules that come with Pico, and those for nice addresses
+  and against bots, are clear. Files in `assets/` and the theme come along all the same, and so do linked files and pages.
+- Pages stay out if a rule refuses visitors or sends them to another host. `alola serve` answers 404 for them. A rule that
+  hands over to `index.php` closes files only, as Pico makes the page there. If all pages are closed, the export fails.
+- An `.htaccess` in a folder above the site isn't read. Both commands name it in a warning, but the report doesn't, as this
+  is a place on somebody's computer.
 
 **The report.** `--report` writes a JSON file, which can't be inside `--out`:
 
@@ -87,7 +92,7 @@ an address up, the rest of it goes, with a note.
 | `title`, `theme` | From the site's settings, or `null` |
 | `pages` | For each page its address in Pico, `url`, and its `file` |
 | `assets` | How many other files there are |
-| `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address` or `clash`), `text`, `file` and `line` |
+| `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address`, `closed` or `clash`), `text`, `file` and `line` |
 | `notes` | What the owner should know, the most urgent first: `kind` (`plugin`, `form`, `query`, `php`, `left-out`, `markdown` or `other`), `text`, `file` and `line` |
 | `error` | Why there is no export, or `null` |
 

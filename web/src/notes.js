@@ -18,6 +18,7 @@ const SKIPPED = [
 /// All other notes: what they look like, their group, and the plain words.
 const NOTES = [
   [/^The draft .* its title may show/, 'dead', () => 'A draft isn’t in the zip, but its title may still be in a list, with a link that leads nowhere.'],
+  [/^The page .*, as the site's \.htaccess closes it, but its title may show/, 'dead', () => 'A page that your .htaccess closes may still be in a list, with a link that leads nowhere. Its title, or a part of its text, can show there too.'],
   [/^The page .* its title may show/, 'dead', () => 'A page that couldn’t be made may still be in a list, with a link that leads nowhere.'],
   [/^(.+?) isn't there, but it is linked from/, 'dead', (_, link) => `${named(link)} doesn’t exist, but there is a link to it.`],
   [/^(.+?) is left out, but it is linked from .*content folder/s, 'dead', (_, file) => `${named(file)} is left out, but there is a link to it. Pico keeps files in the content folder private. If it may be public, move it to “assets” and change the link.`],
@@ -28,7 +29,8 @@ const NOTES = [
   [/^linked, but left out from the site's own folder/, 'dead', () => 'These are left out as they may be private, but there are links to them. If one may be public, move it to “assets” and change the link.'],
   [/^left out from the site's own folder, as/, 'left-out', () => 'These are in the site’s own folder but not in the zip, as they may be private or nothing links to them.'],
   [/^the front page couldn't be made/, 'skipped', () => 'The front page couldn’t be made, so the zip has no index.html at the top.'],
-  [/^the site's \.htaccess may keep something private, and Alola can't tell what: (.*)\. So files of/s, 'public', (_, rules) => `The site’s .htaccess may keep something private, but Alola can’t tell what: ${rules}. So files in the site’s own folder that it could close are only in the zip if a page links to them. Check all files in the zip.`],
+  [/^the site's \.htaccess may keep something private, and Alola can't tell what: (.*)\. So files of.*?( An export has no password.*)?$/s, 'public', (_, rules, open) => `The site’s .htaccess may keep something private, but Alola can’t tell what: ${rules}. So files in the site’s own folder that it could close are only in the zip if a page links to them. These are in the zip all the same: the files in “assets” and the theme, linked files, and all pages that no clear rule closes.${open ? ' The zip has no password, so everybody can see all of it.' : ''} Check all files in the zip.`],
+  [/^the site's \.htaccess closes the front page with (.*), so the export/s, 'closed', (_, rule) => `Your .htaccess closes the front page, so the zip has no index.html at the top. The rule is: ${rule}`],
   [/^the site's \.htaccess has rules/, 'public', () => 'The site’s .htaccess has rules of its own. A static site may not follow them, so check whether they keep something private.'],
   [/^unknown setting "([^"]+)"/, 'settings', (_, name) => name],
   [/^cannot read the date "([^"]*)"/, 'dates', (_, date) => `The date ${named(date)} can’t be read, so the page counts as one without a date.`],
@@ -40,7 +42,7 @@ const NOTES = [
 ];
 
 /// The group for each reason that isn't a fault. `hidden-name` is a `_` in front.
-const NO_FAULT = { 'hidden-name': 'drafts', 'error-page': 'unused', 'no-address': 'unused' };
+const NO_FAULT = { closed: 'closed', 'hidden-name': 'drafts', 'error-page': 'unused', 'no-address': 'unused' };
 
 /// The template that a page asks for and the theme lacks, or ''. Only the
 /// page's own choice counts, for which the engine names the page and tries two
@@ -59,10 +61,17 @@ function groupOf(item) {
   return NO_FAULT[item.why] ?? (lackedTemplate(item) ? 'no-template' : 'skipped');
 }
 
+/// The rule that closes a page, from the engine's words.
+function closingRule(text) {
+  const rule = /^the site's \.htaccess closes this page with (.*)$/s.exec(text)?.[1];
+  return rule ? ` The rule is: ${rule}` : '';
+}
+
 const GROUPS = [
   ['dead', 'Links that lead nowhere'],
   ['public', 'Check these are meant to be public'],
   ['skipped', 'Pages that couldn’t be made'],
+  ['closed', 'Pages that your .htaccess closes'],
   ['no-template', 'Pages whose template isn’t there'],
   ['unused', 'Pages left out'],
   ['left-out', 'Files left out'],
@@ -97,6 +106,7 @@ export function sortNotes(skipped, notes) {
     said.add(`${page.file}\n${own}`);
     const group = groupOf(page);
     const plain = {
+      closed: () => `These aren’t in the zip, as visitors can’t see them on your site either.${closingRule(own)}`,
       drafts: () => 'Their names, or those of their folders, start with “_”.',
       'no-template': () => `The theme has no template ${named(lackedTemplate(page))}, so Pico can’t show these either. Some people hide drafts this way. If you don’t, look whether the name is misspelt.`,
     }[group];
@@ -146,19 +156,20 @@ function apart(note) {
 /// what may be left out on purpose.
 export function sayLeftOut(skipped) {
   const number = (group) => skipped.filter((item) => groupOf(item) === group).length;
-  const [failed, files, lacking, others, drafts] = ['skipped', 'left-out', 'no-template', 'unused', 'drafts'].map(number);
+  const [failed, files, closed, lacking, others, drafts] = ['skipped', 'left-out', 'closed', 'no-template', 'unused', 'drafts'].map(number);
   const some = (number) => (number === 1 ? '1 page' : `${number.toLocaleString('en-GB')} pages`);
   return [
     failed > 0 ? `${some(failed)} couldn’t be made.` : '',
     files > 0 ? `${files === 1 ? '1 file has a name' : `${files.toLocaleString('en-GB')} files have names`} too much like another, so ${files === 1 ? 'it is' : 'they are'} left out.` : '',
+    closed > 0 ? `${some(closed)} ${closed === 1 ? 'is' : 'are'} left out, as your .htaccess closes ${closed === 1 ? 'it' : 'them'}.` : '',
     lacking > 0 ? `${some(lacking)} ${lacking === 1 ? 'asks' : 'ask'} for a template that isn’t there, so ${lacking === 1 ? 'it is' : 'they are'} left out. Some people hide drafts this way.` : '',
-    others > 0 ? `${some(others).replace(' ', failed + lacking > 0 ? ' other ' : ' ')} ${others === 1 ? 'is' : 'are'} left out.` : '',
+    others > 0 ? `${some(others).replace(' ', failed + closed + lacking > 0 ? ' other ' : ' ')} ${others === 1 ? 'is' : 'are'} left out.` : '',
     drafts > 0 ? `${drafts === 1 ? '1 draft is' : `${drafts.toLocaleString('en-GB')} drafts are`} left out, as Pico does.` : '',
   ].filter(Boolean).join(' ');
 }
 
-/// Whether a page may be left out on purpose, by its name or its template.
-export const isHidden = (page) => ['drafts', 'no-template'].includes(groupOf(page));
+/// Whether a page may be left out on purpose, by its name, its template or a rule.
+export const isHidden = (page) => ['closed', 'drafts', 'no-template'].includes(groupOf(page));
 
 /// The files in the zip that are no page and no part of a theme: they come from
 /// the site's own folder, and their owner may not know of each.
