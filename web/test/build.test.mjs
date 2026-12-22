@@ -81,13 +81,16 @@ test('a preview frame never has scripts', () => {
 
 test('nothing of a site is ever read as HTML twice', () => {
   const code = readFileSync(new URL('../src/preview.js', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-  assert.doesNotMatch(code, /(inner|outer)HTML|XMLSerializer|importNode|adoptNode|cloneNode|setHTML/);
+  assert.doesNotMatch(code, /(inner|outer)HTML|importNode|adoptNode|cloneNode|setHTML/);
   assert.equal(code.match(/srcdoc = /g).length, 1);
+  // Pictures are written as XML, into bytes of their own.
+  assert.equal(code.match(/XMLSerializer/g).length, 1);
+  assert.match(code, /return new TextEncoder\(\)\.encode\(new XMLSerializer\(\)\.serializeToString\(made\)\);/);
   assert.match(code, /srcdoc = `<!doctype html><meta [^$]*\$\{FRAME_POLICY\}[^$]*`;/);
 });
 
 test('the preview takes no element that loads, moves or runs something', () => {
-  for (const name of ['script', 'link', 'meta', 'base', 'iframe', 'object', 'embed', 'template', 'set', 'animate', 'animateMotion', 'animateTransform', 'foreignObject', 'math']) {
+  for (const name of ['script', 'link', 'meta', 'base', 'iframe', 'object', 'embed', 'template', 'set', 'animate', 'animateMotion', 'animateTransform', 'foreignObject', 'math', 'video', 'audio', 'track']) {
     assert.ok(!HTML.has(name) && !SVG.has(name), name);
   }
   for (const list of [HTML_ATTRIBUTES, SVG_ATTRIBUTES]) {

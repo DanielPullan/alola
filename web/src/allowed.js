@@ -7,7 +7,7 @@ export const HTML = words(`
   blockquote dd div dl dt figcaption figure hr li menu ol p pre ul center dir
   a abbr acronym b bdi bdo big br cite code data del dfn em font i ins kbd mark nobr q rp rt ruby s samp small span
   strike strong sub sup time tt u var wbr noscript
-  area audio img map picture source track video
+  area img map picture source
   caption col colgroup table tbody td tfoot th thead tr
   button datalist fieldset form input label legend meter optgroup option output progress select textarea
   details dialog summary`);
@@ -30,10 +30,10 @@ export const GONE = words(`
 /// None of these holds an address. Those that do are handled one by one.
 export const HTML_ATTRIBUTES = words(`
   id class title lang dir hidden tabindex role inert popover popovertarget popovertargetaction
-  abbr align alt bgcolor border cellpadding cellspacing char charoff checked clear color cols colspan compact controls
-  coords datetime default disabled face for frame headers height high hspace label link alink vlink text loop low max
-  maxlength media min minlength multiple muted name noshade nowrap open optimum pattern placeholder playsinline preload
-  readonly required reversed rows rowspan rules scope selected shape size sizes span srclang start step summary type
+  abbr align alt bgcolor border cellpadding cellspacing char charoff checked clear color cols colspan compact
+  coords datetime default disabled face for frame headers height high hspace label link alink vlink text low max
+  maxlength media min minlength multiple name noshade nowrap open optimum pattern placeholder
+  readonly required reversed rows rowspan rules scope selected shape size sizes span start step summary type
   usemap valign value vspace width wrap`);
 
 export const SVG_ATTRIBUTES = words(`

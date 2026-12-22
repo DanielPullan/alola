@@ -4,52 +4,39 @@
 //   has `allow-same-origin`, which is only dangerous together with scripts.
 //   With it, this page can fill the frame and see where a click in it leads.
 // - The frame takes over the policy of this page, so it can load nothing but
-//   what is written into it as `data:`.
+//   what is written into it as `data:`. A browser may open an SVG that a style
+//   uses as a document of its own, to which the policy doesn't apply, so that
+//   isn't relied on: what is written into it is made here as well.
 // - The policy doesn't stop all that makes a browser connect: hints such as
 //   `preconnect`, and links that are followed. So the page isn't put in as it
 //   is. It is read once, with DOMParser, which runs and loads nothing, and
 //   built anew in the frame, element by element, from what allowed.js names.
 //   It is never written out as HTML and read again, as the second reading can
-//   find other elements than the first did. No address of another place gets in.
+//   find other elements than the first did.
+// - No address of another place gets in. Styles are written anew by css.js, and
+//   SVG files from the same list. Other pictures and fonts are known by their
+//   bytes. All else, such as films, which can be lists of addresses, stays out.
 //
 // A page can give its fields names like `childNodes`, which then hide the real
 // thing, so its elements are only read through the browser's own functions.
 
 import { GONE, HTML, HTML_ATTRIBUTES, SVG, SVG_ATTRIBUTES } from './allowed.js';
-import { changeStyleAddresses, resolveAddress } from './paths.js';
+import { cleanStyle } from './css.js';
+import { hasPictures, makeDataAddress, readDataAddress, typeOfBytes } from './media.js';
+import { resolveAddress } from './paths.js';
 
 const LARGEST = 12 * 1024 * 1024;
 /// For all the files in one page together.
 const LARGEST_PAGE = 40 * 1024 * 1024;
-const DEEPEST_IMPORT = 5;
+/// Style sheets in style sheets, and pictures in pictures.
+const DEEPEST = 5;
 const NOTHING = 'data:,';
 const LINK = 'alola-page-';
 /// At least as strict as that of this page, which holds in the frame as well.
 const FRAME_POLICY =
-  "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline' data:; form-action 'none'; base-uri 'none'";
+  "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'";
 const HTML_SPACE = 'http://www.w3.org/1999/xhtml';
 const SVG_SPACE = 'http://www.w3.org/2000/svg';
-
-const TYPES = {
-  css: 'text/css',
-  svg: 'image/svg+xml',
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  avif: 'image/avif',
-  ico: 'image/x-icon',
-  bmp: 'image/bmp',
-  woff: 'font/woff',
-  woff2: 'font/woff2',
-  ttf: 'font/ttf',
-  otf: 'font/otf',
-  mp4: 'video/mp4',
-  webm: 'video/webm',
-  mp3: 'audio/mpeg',
-  ogg: 'audio/ogg',
-};
 
 const getter = (prototype, name) => {
   const { get } = Object.getOwnPropertyDescriptor(prototype, name);
@@ -60,6 +47,7 @@ const typeOf = getter(Node.prototype, 'nodeType');
 const textOf = getter(Node.prototype, 'textContent');
 const nameOf = getter(Element.prototype, 'localName');
 const spaceOf = getter(Element.prototype, 'namespaceURI');
+const rootOf = getter(Document.prototype, 'documentElement');
 const get = (element, name) => Element.prototype.getAttribute.call(element, name);
 const namesOf = (element) => Element.prototype.getAttributeNames.call(element);
 
@@ -74,11 +62,11 @@ export class Preview {
   /// its links lead to, and what was left out: addresses of other places, and
   /// files too large to show.
   build(path, into) {
-    const page = { into, path, targets: [], outside: new Set(), large: new Set(), scripts: false, away: false, ready: new Map(), size: 0 };
+    const page = { into, path, targets: [], outside: new Set(), large: new Set(), scripts: false, away: false, media: false, unread: 0, ready: new Map(), size: 0 };
+    page.whole = page;
     const parsed = new DOMParser().parseFromString(new TextDecoder().decode(this.files.get(path)), 'text/html');
-    const [root] = [...childrenOf(parsed)].filter((node) => typeOf(node) === Node.ELEMENT_NODE);
-    const [made] = this.element(root, page);
-    into.replaceChild(made, into.documentElement);
+    const [made] = this.element(rootOf(parsed), page);
+    into.replaceChild(made, rootOf(into));
     return page;
   }
 
@@ -101,6 +89,8 @@ export class Preview {
       if (address && name !== 'script') this.place(address, page.path, page);
       return [];
     }
+    if (page.isPicture && !isSvg) return [];
+    if (!isSvg && (name === 'video' || name === 'audio')) return this.mediaBox(element, name, page);
     if (space !== HTML_SPACE && !isSvg) return [page.into.createTextNode(textOf(element))];
 
     const children = [];
@@ -110,6 +100,17 @@ export class Preview {
     for (const attribute of namesOf(element)) this.attribute(element, made, attribute, isSvg, page);
     for (const child of children) made.appendChild(child);
     return [made];
+  }
+
+  /// Films and sound aren't taken in. Some browsers let such a file be a list
+  /// of addresses to load.
+  mediaBox(element, name, page) {
+    page.media = true;
+    const box = page.into.createElement('span');
+    const size = ['width', 'height'].map((side) => [side, parseInt(get(element, side), 10)]).filter(([, value]) => value > 0);
+    box.setAttribute('style', `${size.map(([side, value]) => `${side}:${value}px;`).join('')}display:inline-block;box-sizing:border-box;max-width:100%;padding:1em 2em;border:1px solid;font:1rem sans-serif;opacity:.7`);
+    box.textContent = name === 'video' ? 'video' : 'sound';
+    return [box];
   }
 
   attribute(element, made, name, isSvg, page) {
@@ -125,7 +126,7 @@ export class Preview {
     } else if (isSvg) {
       // Some of these are read as CSS, which may hold an address.
       if (SVG_ATTRIBUTES.has(name)) put(name, /[\\(]/.test(value) ? this.style(value, page.path, page) : value);
-    } else if (name === 'src' || name === 'poster' || name === 'background') {
+    } else if (name === 'src' || name === 'background') {
       put(name, this.data(value, page.path, page));
     } else if (name === 'srcset') {
       // One picture is enough here: the first that is in the site.
@@ -144,6 +145,7 @@ export class Preview {
       else if (isSvg && (tag === 'image' || tag === 'feImage')) made.setAttribute('href', this.data(value, page.path, page));
       return;
     }
+    if (page.isPicture) return;
     const place = this.place(value, page.path, null);
     if (place?.path === page.path) {
       made.setAttribute('href', `about:srcdoc#${encodeURIComponent(place.fragment)}`);
@@ -168,7 +170,7 @@ export class Preview {
   /// All styles go in as text of a new <style>, from a file or from the page.
   styleElement(css, media, type, page, file) {
     if (type && type.trim().toLowerCase() !== 'text/css') return [];
-    const style = page.into.createElement('style');
+    const style = page.into.createElementNS(page.isPicture ? SVG_SPACE : HTML_SPACE, 'style');
     if (media) style.setAttribute('media', media);
     style.textContent = file ? this.style(this.text(file), file, page) : this.style(css, page.path, page);
     return [style];
@@ -187,51 +189,96 @@ export class Preview {
     return null;
   }
 
+  /// A picture or a font as a `data:` address made here, or NOTHING. It never
+  /// has a `#` part: with one, a browser may look for more in it than a picture.
   data(address, from, page) {
-    if (/^\s*data:/i.test(address)) return address;
-    const place = this.place(address, from, page);
-    if (!place || /\.html?$/i.test(place.path)) return NOTHING;
-    if (!page.ready.has(place.path)) {
-      const bytes = this.files.get(place.path);
-      const fits = bytes.length <= LARGEST && this.fits(bytes.length, page);
-      if (!fits) page.large.add(place.path);
-      page.ready.set(place.path, fits ? dataAddress(bytes, place.path) : NOTHING);
+    const isData = /^\s*data:/i.test(address);
+    const place = isData ? null : this.place(address, from, page);
+    if (!isData && !place) return NOTHING;
+    const key = isData ? address : place.path;
+    const { ready } = page;
+    if (!ready.has(key)) {
+      // A picture that holds itself ends here.
+      ready.set(key, NOTHING);
+      ready.set(key, this.newData(isData ? readDataAddress(address) : this.file(place.path), place?.path ?? from, page, isData ? 'a picture in the page' : place.path));
     }
-    const data = page.ready.get(place.path);
-    return data !== NOTHING && place.fragment ? `${data}#${encodeURIComponent(place.fragment)}` : data;
+    return ready.get(key);
+  }
+
+  file(path) {
+    return { bytes: this.files.get(path), isSvg: /\.svg$/i.test(path) };
+  }
+
+  newData(found, path, page, name) {
+    if (!found) return NOTHING;
+    let { bytes } = found;
+    let type = typeOfBytes(bytes);
+    if (type.startsWith('font/') && hasPictures(bytes)) return NOTHING;
+    if (!type && !found.isSvg) return NOTHING;
+    if (bytes.length <= LARGEST && !type) {
+      bytes = this.svg(new TextDecoder().decode(bytes), path, page);
+      type = 'image/svg+xml';
+      if (!bytes) return NOTHING;
+    }
+    if (bytes.length > LARGEST || !this.fits(bytes.length, page)) {
+      page.large.add(name);
+      return NOTHING;
+    }
+    return makeDataAddress(bytes, type);
+  }
+
+  /// An SVG file built anew like a page, from its shapes alone. It is read as
+  /// XML and written as XML, which has one reading only.
+  svg(text, path, page) {
+    const depth = (page.depth ?? 0) + 1;
+    if (depth > DEEPEST) return null;
+    const parsed = new DOMParser().parseFromString(text, 'image/svg+xml');
+    const root = rootOf(parsed);
+    if (nameOf(root) !== 'svg' || spaceOf(root) !== SVG_SPACE) return null;
+    const into = document.implementation.createDocument(SVG_SPACE, 'svg');
+    const [made] = this.element(root, { ...page, into, path, depth, isPicture: true });
+    return new TextEncoder().encode(new XMLSerializer().serializeToString(made));
   }
 
   /// Counts what goes into the page, and says whether there is room for it.
-  fits(size, page) {
-    if (page.size + size > LARGEST_PAGE) return false;
-    page.size += size;
+  fits(size, { whole }) {
+    if (whole.size + size > LARGEST_PAGE) return false;
+    whole.size += size;
     return true;
   }
 
-  style(css, from, page, depth = 0) {
-    const changed = changeStyleAddresses(css, (address, isStyle) => {
-      if (address.startsWith('#')) return address;
-      if (!isStyle) {
+  /// The style without anything that leads elsewhere.
+  style(css, from, page) {
+    try {
+      return cleanStyle(css, this.rules(css, from, page, 0));
+    } catch {
+      page.whole.unread++;
+      return '';
+    }
+  }
+
+  /// What css.js asks about the addresses in a style from the file `from`.
+  rules(css, from, page, depth) {
+    return {
+      css,
+      change: (address) => {
+        if (/^\s*#/.test(address)) return address.trim();
         const data = this.data(address, from, page);
         // Here it is one more copy, as it becomes a part of the text.
         if (data.length < 10000 || this.fits(data.length, page)) return data;
-        page.large.add(this.place(address, from, page)?.path ?? 'data:');
+        page.large.add(this.place(address, from, null)?.path ?? 'a picture in a style');
         return NOTHING;
-      }
-      const place = this.place(address, from, page);
-      if (!place || depth >= DEEPEST_IMPORT) return NOTHING;
-      return dataAddress(new TextEncoder().encode(this.style(this.text(place.path), place.path, page, depth + 1)), 'a.css');
-    });
-    // Nobody reads this as HTML here, but someone may save the page.
-    return changed.replace(/<(?=[/!])/g, '\\3c ');
+      },
+      open: (address) => {
+        const isData = /^\s*data:/i.test(address);
+        const place = isData ? null : this.place(address, from, page);
+        if (depth >= DEEPEST || (!isData && !place)) return null;
+        const bytes = isData ? readDataAddress(address)?.bytes : this.files.get(place.path);
+        if (!bytes || !this.fits(bytes.length, page)) return null;
+        return this.rules(new TextDecoder().decode(bytes), place?.path ?? from, page, depth + 1);
+      },
+    };
   }
-}
-
-function dataAddress(bytes, path) {
-  const type = TYPES[path.split('.').pop().toLowerCase()] ?? 'application/octet-stream';
-  let binary = '';
-  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  return `data:${type};base64,${btoa(binary)}`;
 }
 
 /// Shows pages in `holder`. `onOpen` is called with each page shown, and
@@ -267,7 +314,7 @@ export class PreviewFrame {
     } catch {
       // Such as a page too large for the memory. Said below.
     }
-    if (!page || frame.contentDocument.documentElement?.childNodes.length === 0) {
+    if (!page || childrenOf(rootOf(frame.contentDocument)).length === 0) {
       this.close();
       this.onFail(path);
       return;

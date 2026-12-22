@@ -31,12 +31,11 @@ export function policy(scriptHash) {
     // The one script in the page, by its hash, and WebAssembly.
     `script-src 'sha256-${scriptHash}' 'wasm-unsafe-eval'`,
     'worker-src blob:',
-    // The preview shows the site's own styles, pictures and fonts, from the
-    // page itself. It takes the policy over from the page.
-    "style-src 'unsafe-inline' data:",
+    // The preview shows the site's own pictures and fonts, from the page
+    // itself. It takes the policy over from the page.
+    "style-src 'unsafe-inline'",
     'img-src data:',
     'font-src data:',
-    'media-src data:',
     "connect-src 'none'",
     "frame-src 'none'",
     "form-action 'none'",

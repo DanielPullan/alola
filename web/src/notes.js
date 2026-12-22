@@ -119,14 +119,14 @@ export function ownFiles(files, pages) {
   return files.filter((file) => !made.has(file) && !file.startsWith('themes/')).sort((a, b) => a.localeCompare(b));
 }
 
-/// Whether files of the theme are missing, so that all pages may look wrong.
+/// What to say if files of the theme are missing, as all pages may look wrong,
+/// or ''. If they never were there, Pico lacks them too.
 export function lacksTheme(notes) {
-  return notes.some(
-    ({ kind, text, file }) =>
-      /^left out, as they can't be read: (?:.*, )?themes\//s.test(text) ||
-      /^themes\/.* (?:isn't there|is left out), but it is linked from/s.test(text) ||
-      (kind === 'left-out' && file.startsWith('themes/')),
-  );
+  const isLost = ({ kind, text, file }) =>
+    /^left out, as they can't be read: (?:.*, )?themes\//s.test(text) || /^themes\/.* is left out, but it is linked from/s.test(text) || (kind === 'left-out' && file.startsWith('themes/'));
+  if (notes.some(isLost)) return 'Some files of the theme are missing, so the pages may look wrong.';
+  if (notes.some(({ text }) => /^themes\/.* isn't there, but it is linked from/s.test(text))) return 'Some files that the theme asks for don’t exist. Pico lacks them too.';
+  return '';
 }
 
 /// The files that a note is about: its own, or those at its end, which the

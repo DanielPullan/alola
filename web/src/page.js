@@ -50,7 +50,7 @@ function reset() {
     made = null;
   }
   // Nothing of the last site stays in the page.
-  for (const id of ['result-title', 'result-count', 'page-name', 'page-aside', 'page-list', 'note-groups', 'own-count', 'own-list', 'failure-what', 'failure-next', 'failure-details']) {
+  for (const id of ['result-title', 'result-count', 'page-name', 'page-aside', 'page-list', 'note-groups', 'own-count', 'own-list', 'theme-words', 'failure-what', 'failure-next', 'failure-details']) {
     $(id).replaceChildren();
   }
   $('page-aside').removeAttribute('title');
@@ -145,7 +145,8 @@ function finish({ report, files, zip, size, links, guessed }, address) {
     ...guessed.map((file) => ({ kind: 'other', text: 'Your zip doesn’t say in which alphabet this name is written. If a letter in it is wrong, drop the folder instead.', file })),
   ];
   const groups = sortNotes(report.skipped, notes);
-  $('theme-lacks').hidden = !lacksTheme(notes);
+  $('theme-words').textContent = lacksTheme(notes);
+  $('theme-lacks').hidden = $('theme-words').textContent === '';
   showNotes(groups);
   show('done');
   $('notes').hidden = $('to-notes').hidden = groups.length === 0;
@@ -161,12 +162,14 @@ const zipName = (title) =>
   title.normalize('NFD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'static-site';
 
 /// Called by the preview for each page it shows.
-function opened(file, { outside, large, scripts, away }) {
+function opened(file, { outside, large, scripts, away, media, unread }) {
   showName(file);
   const words = [];
   if (outside.size > 0) words.push(`${count(outside.size, 'thing from another place isn’t', 'things from other places aren’t')} shown, as nothing is loaded here.`);
   if (away) words.push('Links to other places don’t open here, but they work in the zip.');
   if (scripts) words.push('The page’s scripts don’t run here, so some parts may look different. They are in the zip.');
+  if (media) words.push('Films and sound aren’t played here, but they are in the zip.');
+  if (unread > 0) words.push(`${count(unread, 'style', 'styles')} couldn’t be read, so the page may look different here.`);
   if (large.size > 0) words.push(`${count(large.size, 'file is', 'files are')} too large for the preview, but in the zip.`);
   sayAside(words, [...outside]);
 }

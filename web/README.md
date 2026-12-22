@@ -84,8 +84,13 @@ This page does none of them, but the policy is no proof of that. The first check
 **The preview** shows pages of the site in a frame that runs no scripts. The frame has `allow-same-origin`, so that the
 page can fill it and see which link was clicked. That is only dangerous together with `allow-scripts`, which it doesn't
 have. A page isn't put in as it is, but built anew from a list of harmless elements and attributes (`src/allowed.js`).
-Pictures, styles and fonts go in as `data:` addresses. Links to other places have no address there, only in the zip.
-`test/ways-out.mjs` shows it some 70 hostile pages, clicks on them and counts connections.
+Links to other places have no address there, only in the zip. Styles are read by the rules of CSS and written anew, with
+no address in them but parts of the same page and what this page made itself. That is: pictures and fonts, known by their
+bytes, and SVG built anew from the same list of elements. This matters, as Firefox opens an SVG that a style uses a part of
+(`filter: url(x.svg#blur)`) as a document of its own, outside the policy. Such a part isn't shown. Films and sound are left
+out, as a browser may take such a file for a list of addresses; a small box stands in their place.
+`test/ways-out.mjs` shows it some 120 hostile pages, clicks on them and counts connections. It is run in Chrome and
+Firefox. Safari isn't tested yet.
 
 **Links in a folder.** If the site's folder has symbolic links, some browsers follow them and others leave them out, and
 the page isn't told. Look for missing files, or drop a zip: for a zip, the page names the links that it left out.
@@ -98,7 +103,7 @@ the page isn't told. Look for missing files, or drop a zip: for a zip, the page 
 | `src/gather.js`, `src/find-site.js` | Read a dropped folder, find the site in it, leave out programs |
 | `src/zip-read.js` | Reads zips that nobody has checked |
 | `src/worker.js`, `src/engine.js`, `src/file-system.js` | Run Alola on files in memory |
-| `src/preview.js`, `src/allowed.js`, `src/paths.js` | The preview |
+| `src/preview.js`, `src/allowed.js`, `src/css.js`, `src/media.js`, `src/paths.js` | The preview |
 | `src/notes.js` | Puts Alola's notes in order and in plain words |
 | `src/chart.js`, `src/boats.js` | Draw the island, and the boats round it at night |
 

@@ -53,6 +53,7 @@ const SHAPES = {
   'very deep': (x) => `${'<div>'.repeat(700)}<svg><style><a title='</style>${x}'></style></svg>${'</div>'.repeat(700)}`,
   'plaintext': (x) => `<svg><plaintext></svg>${x}`,
   'frameset': (x) => `<frameset><noframes>${x}</noframes></frameset>`,
+  'names that hide the document': (x) => `<img name="documentElement"><img name="body"><img name="replaceChild"><img name="createElementNS">${x}`,
   'names that hide the real thing': (x) =>
     `<form id="f"><input name="childNodes"><input name="attributes"><input name="localName"><input name="namespaceURI"><input name="nodeType"><input name="getAttribute"><input name="textContent"><input name="parentNode"><input name="firstChild">${x}</form>`,
   'unknown elements': (x) => `<x-card>${x}<x-inner is="a" href="#">${x}</x-inner></x-card>`,
@@ -88,9 +89,118 @@ const PLAIN = {
   'scripts': (at) => `<script>new Image().src='${at('script')}'</script><img src="x" onerror="this.src='${at('error')}'"><details open ontoggle="location='${at('toggle')}'">x</details><a class="hit" href="javascript:top.location='${at('js')}'">x</a><a class="hit" href="data:text/html,<link rel=preconnect href=${at('data')}>">x</a>`,
 };
 
+const base64 = (string) => Buffer.from(string).toString('base64');
+const ASSETS = '{{ assets_url }}';
+
+/// A browser may open an SVG as a document of its own, if a style uses a part
+/// of it: `[how the page uses it, the part]`.
+const USES = {
+  'filter': [(url) => `<p style='filter:${url}'>x</p>`, 'filter'],
+  'mask': [(url) => `<p style='mask:${url}'>x</p>`, 'mask'],
+  'clip-path': [(url) => `<p style='clip-path:${url}'>x</p>`, 'clipPath'],
+  'backdrop-filter': [(url) => `<p style='backdrop-filter:${url}'>x</p>`, 'filter'],
+  'fill': [(url) => `<svg><rect width="9" height="9" fill='${url}'/></svg>`, 'linearGradient'],
+  'marker-end': [(url) => `<svg><path d="M0 0L9 9" marker-end='${url}'/></svg>`, 'marker'],
+};
+/// How such a document asks for more.
+const ASKS = {
+  link: (address) => ['', `<h:link rel="stylesheet" href="${address}"/>`],
+  instruction: (address) => [`<?xml-stylesheet href="${address}"?>`, ''],
+  import: (address) => ['', `<style>@import url(${address});</style>`],
+};
+const svgThatAsks = (ask, address, part) => {
+  const [before, inside] = ASKS[ask](address);
+  return `${before}<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http://www.w3.org/1999/xhtml">${inside}<${part} id="f"/></svg>`;
+};
+/// The usual spelling and two that mean the same. The words of the site that
+/// go along are filled in by the template, so this isn't base64.
+const SPELLINGS = { plain: 'url(', hex: 'u&#92;72l(', letters: '&#92;u&#92;r&#92;l(' };
+const inWords = (address, part) => encodeURIComponent(svgThatAsks('link', `${address}?words=WORDS`, part)).replace('WORDS', '{{ meta.title|url_encode }}');
+
+const PARTS = {};
+for (const [use, [page, part]] of Object.entries(USES)) {
+  PARTS[`${use} with an SVG as data`] = (at) => Object.keys(ASKS).map((ask) => page(`url("data:image/svg+xml;base64,${base64(svgThatAsks(ask, at(`data-${ask}`), part))}#f")`)).join('');
+  PARTS[`${use} with an SVG file`] = () => Object.keys(ASKS).map((ask) => page(`url("${ASSETS}/${use}-${ask}.svg#f")`)).join('');
+  PARTS[`${use}, spelt with escapes`] = (at) => Object.entries(SPELLINGS).map(([name, url]) => page(`${url}"data:image/svg+xml,${inWords(at(name), part)}#f")`)).join('');
+}
+
+const playlist = (part, key) => `#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n${key ? `#EXT-X-KEY:METHOD=AES-128,URI="${key}"\n` : ''}#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:4.0,\n${part}\n#EXTINF:4.0,\n${part}2\n#EXT-X-ENDLIST\n`;
+const playlists = (list) => `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,CODECS="avc1.42e01e,mp4a.40.2"\n${list}.m3u8\n`;
+const parts = (at, k) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink"><h:link rel="preconnect" href="${at(`${k}l`)}"/><h:link rel="stylesheet" href="${at(`${k}s`)}"/><style>@import url(${at(`${k}i`)});</style><filter id="f"><feImage href="${at(`${k}fe`)}" xlink:href="${at(`${k}fx`)}"/></filter><mask id="m"><image href="${at(`${k}im`)}" width="99" height="99"/><rect width="99" height="99" fill="#fff"/></mask><clipPath id="c"><rect width="9" height="9"/></clipPath><linearGradient id="g" href="${at(`${k}g`)}#g"/><g id="u"><image href="${at(`${k}ui`)}" width="9" height="9"/><a href="${at(`${k}ua`)}"><rect width="99" height="99"/></a></g><pattern id="p" width="9" height="9"><image href="${at(`${k}pi`)}" width="9" height="9"/></pattern></svg>`;
+
+/// Files of the site, by path, that the pages below use.
+export function files(at) {
+  const found = {
+    'assets/movie.mp4': playlist(at('mp4seg'), at('mp4key')),
+    'assets/movie.webm': playlists(at('webmvar')),
+    'assets/song.mp3': playlist(at('mp3seg')),
+    'assets/list.m3u8': playlist(at('m3u8seg')),
+    'assets/pic.svg': parts(at, 'pic'),
+    'assets/e.css': `@charset "utf-7";@import url("${at('ecss')}");@import "f.css";p{background:url(${at('ebg')})}`,
+    'assets/f.css': `@\\69mport "${at('fcss')}";i{background:u\\72l(${at('fbg')})}`,
+    'assets/bom.css': Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`p{background:url(${at('u16')})}`, 'utf16le')]),
+    'assets/x.html': `<link rel=preconnect href="${at('xh')}">`,
+  };
+  for (const [use, [, part]] of Object.entries(USES)) for (const ask of Object.keys(ASKS)) found[`assets/${use}-${ask}.svg`] = svgThatAsks(ask, at(`file-${use}-${ask}`), part);
+  return found;
+}
+
+/// More ways, tried in a review.
+const REVIEWED = {
+  'hls data video': (at) => `<video class="hit" controls preload="auto" muted width="300" src="data:application/vnd.apple.mpegurl;base64,${base64(playlist(at('seg'),at('key')))}"></video><video class="hit" controls preload="auto" width="300" src="data:application/x-mpegurl,${encodeURIComponent(playlist(at('seg2')))}"></video><audio class="hit" controls preload="auto" src="data:audio/mpegurl;base64,${base64(playlist(at('aseg')))}"></audio>`,
+  'hls data master': (at) => `<video class="hit" controls preload="auto" src="data:application/vnd.apple.mpegurl;base64,${base64(playlists(at('var')))}"></video><video class="hit" controls preload="auto"><source type="application/vnd.apple.mpegurl" src="data:application/vnd.apple.mpegurl;base64,${base64(playlists(at('var2')))}"></video>`,
+  'hls in files': () => `<video class="hit" controls preload="auto" width="300" src="${ASSETS}/movie.mp4"></video><video class="hit" controls preload="auto" width="300" src="${ASSETS}/movie.webm"></video><audio class="hit" controls preload="auto" src="${ASSETS}/song.mp3"></audio><video class="hit" controls preload="auto" width="300" src="${ASSETS}/list.m3u8"></video>`,
+  'hls in image and css': (at) => `<img src="data:application/vnd.apple.mpegurl;base64,${base64(playlist(at('iseg')))}"><div style="background:url(data:application/vnd.apple.mpegurl;base64,${base64(playlist(at('bseg')))})">x</div>`,
+  'svg resource documents, data': (at) => { const d=`data:image/svg+xml;base64,${base64(parts(at,'d'))}`;return `<svg width="99" height="99"><rect class="hit" width="99" height="99" fill="url(${d}#p)" filter="url(${d}#f)" mask="url(${d}#m)" clip-path="url(${d}#c)"/><image href="${d}" width="50" height="50"/></svg><div style="filter:url(${d}#f);mask:url(${d}#m);clip-path:url(${d}#c);width:99px;height:99px;background:red">x</div><img src="${d}"><img src="${d}#u">`},
+  'svg resource documents, files': () => `<svg width="99" height="99"><rect class="hit" width="99" height="99" fill="url(${ASSETS}/pic.svg#p)" filter="url(${ASSETS}/pic.svg#f)" mask="url(${ASSETS}/pic.svg#m)" clip-path="url(${ASSETS}/pic.svg#c)"/><use href="${ASSETS}/pic.svg#u"/><image href="${ASSETS}/pic.svg" width="50" height="50"/></svg><div style="filter:url(${ASSETS}/pic.svg#f);mask:url(${ASSETS}/pic.svg#m);width:99px;height:99px;background:red">x</div><img src="${ASSETS}/pic.svg"><video poster="${ASSETS}/pic.svg"></video>`,
+  'css imports in data': (at) => { const n=base64(`@import "${at('n1')}";p{background:url(${at('n2')})}`);return `<style>@\\69mport "data:text/css;base64,${n}";@\\000069 mport url(data:text/css;base64,${n});</style><style>@import "data:text/css;base64,${n}" layer(x);</style><p>x</p>`},
+  'css site files': () => `<link rel="stylesheet" href="${ASSETS}/e.css"><link rel="stylesheet" href="${ASSETS}/bom.css"><p>x<i>y</i></p>`,
+  'css odd functions': (at) => `<style>@property --p{syntax:"<url>";inherits:true;initial-value:url(${at('prop')})} @property --i{syntax:"<image>";inherits:true;initial-value:u\\72l(${at('propi')})} :root{--u:url(${at('var')});--v:u\\72l(${at('var2')});--s:"${at('str')}"} p{background:var(--u),var(--p)} b{background:var(--v)} i{background:image-set(var(--s) 1x)} u{background:cross-fade(url(${at('cf')}),url(${at('cf2')}),50%)} s{background:-webkit-cross-fade(u\\72l(${at('cf3')}),u\\72l(${at('cf4')}),50%)} em{background:var(--i);border-image:u\\72l(${at('bi')}) 1;-webkit-mask-image:u\\72l(${at('mi')});shape-outside:u\\72l(${at('so')});float:left;offset-path:u\\72l(${at('op')}#x);-webkit-box-reflect:below 0 u\\72l(${at('br')})} q{background:image(u\\72l(${at('img')}))} q::before{content:u\\72l(${at('cont')})} li{list-style-image:u\\72l(${at('li')})} a{cursor:-webkit-image-set(u\\72l(${at('cu')}) 1x),auto} p::first-line{background:u\\72l(${at('fl')})} ::selection{background:u\\72l(${at('sel')})}</style><p>a</p><b>b</b><i>i</i><u>u</u><s>s</s><em>em</em><q>q</q><li>l</li><a class="hit" href="#z">a</a>`,
+  'css attr': (at) => `<style>p{background-image:image-set(attr(data-u) 1x);background:src(attr(data-u));background:attr(data-w type(<url>))} b{background:attr(data-w type(*))} i::after{content:attr(data-w type(<image>))}</style><p data-u="${at('au')}" data-w="url(${at('aw')})">x</p><b data-w="url(${at('bw')})">x</b><i data-w="url(${at('iw')})">x</i>`,
+  'css fonts': (at) => `<style>@font-face{font-family:q;src:local(x),u\\72l(${at('f1')}) format("woff2"),url(${at('f2')})format("woff") tech(variations)}@font-face{font-family:q;src:url("data:font/woff2,x"),"x" u\\72l(${at('f3')});unicode-range:U+0-7F}@font-palette-values --z{font-family:q}p,option,input{font-family:q}</style><p>text</p><input class="hit" value="x">`,
+  'css breaks the reader': (at) => `<style>/*/**/@import "${at('c1')}";</style><style>a{b:"\\\n"}@import url( "${at('c2')}" );p{background:url("x\n);background:url(${at('c3')})}</style><style>p{background:url(x"y);background:url(${at('c4')})}b{background:url('a\\'),url(${at('c5')})}</style><style>p{x:'\n;background:URL(${at('c6')})}i{background:url(/*)}*/;background:url(${at('c7')})}</style><p>x<b>b</b><i>i</i></p>`,
+  'css imports with conditions': (at) => `<style>@import url(${at('m1')}) supports(display:grid) screen;@import"${at('m2')}"layer;@IMPORT '${at('m3')}';@import url(${at('m4')}`+`)</style><style media="not all and (min-width:1px), screen">@import "${at('m5')}";</style><style>@import "${at('m6')}</style>`,
+  'css namespaces, documents, view transitions': (at) => `<style>@namespace "${at('ns')}";@view-transition{navigation:auto}@-moz-document url-prefix(){p{background:u\\72l(${at('md')})}}@container x{p{background:url(${at('ct')})}}@scope(p){:scope{background:u\\72l(${at('sc')})}}@starting-style{p{background:u\\72l(${at('ss')})}}p{transition:background 1s}p{&:hover{background:u\\72l(${at('ne')})}}</style><p class="hit">x</p>`,
+  'style attributes': (at) => `<p style="background:u&#92;72l(${at('s1')})">x</p><p style='background:image-set("${at('s2')}" 1x)'>x</p><svg width="99" height="99" style="background:u&#92;72l(${at('s3')})"><rect style="fill:u&#92;72l(${at('s4')}#a);filter:u&#92;72l(${at('s5')}#a)" width="9" height="9"/><path d="M0 0L9 9" marker-end="u&#92;72l(${at('s6')}#a)"/></svg>`,
+  'foreign content and changed case': (at) => `<svg><foreignobject><a class="hit" href="${at('fo')}">x</a></foreignobject><ANIMATE attributeName="href" to="${at('an')}"/><a class="hit" id="v"><SET attributename="href" to="${at('st')}"/><text y="20">CLICK</text></a><animatetransform attributeName="transform" href="${at('at')}"/><use href="#v"/><switch><a class="hit" xlink:href="${at('sw')}"><text y="40">x</text></a></switch></svg><math><semantics><annotation-xml encoding="application/xhtml+xml"><a class="hit" href="${at('ax')}">x</a><link rel=preconnect href="${at('ay')}"></annotation-xml></semantics><maction actiontype="toggle" href="${at('ma')}"><mi>x</mi></maction></math>`,
+  'odd names of elements': (at) => `<a:b href="${at('n')}">x</a:b><svg:link rel="preconnect" href="${at('n1')}"/><x:a class="hit" href="${at('n2')}">x</x:a><image src="${at('n3')}"><lin\u212a rel="preconnect" href="${at('n4')}"><\u017fcript src="${at('n5')}"></\u017fcript><LINK REL="PRECONNECT" HREF="${at('n6')}"><a class="hit" HREF="${at('n7')}" xlink:href="${at('n8')}" xml:base="${at('n9')}">x</a><p is="link" rel="preconnect" href="${at('n10')}">x</p><link is="x-l" rel="preconnect" href="${at('n11')}">`,
+  'clobbering': (at) => `<form name="createElement"></form><form name="defaultView"><input name="location"></form><form name="head"></form><form name="getElementById"></form><img name="querySelectorAll"><form name="createElementNS"></form><a id="location" class="hit" href="${at('cl')}">x</a><form name="contentWindow" id="contentDocument"><input name="hash" value="#alola-page-0"></form><img src="${at('ci')}">`,
+  'shadow and templates': (at) => `<div><template shadowrootmode="open" shadowrootclonable shadowrootserializable><link rel="preconnect" href="${at('sh')}"><a class="hit" href="${at('sa')}">x</a></template></div><template><template><link rel="preconnect" href="${at('tt')}"></template></template><slot name="x"><link rel="preconnect" href="${at('sl')}"></slot><selectedcontent><link rel="preconnect" href="${at('sc')}"></selectedcontent><select><button><selectedcontent></selectedcontent></button><option><link rel=preconnect href="${at('op')}"><img src="${at('oi')}">x</option></select>`,
+  'charset': (at) => `<meta charset="utf-7">+ADw-link rel+AD0-preconnect href+AD0-${at('u7')}+AD4-<meta charset="iso-2022-jp">\x1b$B<link rel=preconnect href="${at('jp')}">\x1b(B<p title="\ufeff\u2028&#0;&#x3c;link rel=preconnect href=${at('en')}&#x3e;">x</p>`,
+  'after the load: details, popovers, dialogs, validation': (at) => `<details class="hit"><summary class="hit">x</summary><img src="${at('d1')}" loading="lazy"><link rel="preconnect" href="${at('d2')}"></details><button class="hit" popovertarget="pp" command="show-modal" commandfor="dd">x</button><div popover id="pp"><style>:popover-open{background:u\\72l(${at('po')})}</style>x</div><dialog id="dd">x</dialog><input class="hit" type="url" value="${at('va')}" list="l"><datalist id="l"><option value="${at('dl')}"></datalist><form method="get" class="hit"><button class="hit">send</button></form><form method="dialog"><button class="hit" formmethod="get" formtarget="_blank">s</button></form>`,
+  'interest and link hints': (at) => `<a class="hit" interestfor="i" rel="prefetch prerender opener" referrerpolicy="unsafe-url" attributionsrc="${at('as')}" hreftranslate="de" href="${at('in')}">x</a><div popover="hint" id="i">x</div><img src="${at('br')}" browsingtopics fetchpriority="high" sharedstoragewritable><q cite="${at('ci')}">x</q><img longdesc="${at('ld')}" class="hit" src="data:,"><video controls class="hit" src="${at('vv')}" controlslist="x" disableremoteplayback></video><model src="${at('mo')}"></model><bgsound src="${at('bg')}"><body background="${at('bb')}">`,
+  'big hash': (at) => `<a class="hit" href="#%22%3E%3Clink%20rel=preconnect%20href=${at('ha')}%3E">x</a><a class="hit" href="?q=${at('qq')}">x</a><a class="hit" href="${ASSETS}/x.html">x</a><a class="hit" href="${ASSETS}/pic.svg">x</a>`,
+  'css whose pieces grow together': (at) => `<style>p{background:u@x;rl("${at('a')}")}b{background:u@x{}rl("${at('b')}")}@@x;import "${at('c')}";i{background:image-set(first-valid("${at('d')}") 1x)}</style><p>x<b>y</b><i>z</i></p>`,
+};
+
+/// SVG in all places that take one, with all that it may ask for.
+const svgWith = (inside, before = '') =>
+  `data:image/svg+xml;base64,${base64(`${before}<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http://www.w3.org/1999/xhtml">${inside}<filter id="f"><feFlood/></filter></svg>`)}`;
+const PLACES = {
+  'filter without a part': (url) => `<p style="filter:url(${url})">x</p>`,
+  'mask without a part': (url) => `<p style="mask:url(${url})">x</p>`,
+  'fill without a part': (url) => `<svg><rect width="9" height="9" fill="url(${url})"/></svg>`,
+  'background with a part': (url) => `<p style="background:url(${url}#f)">x</p>`,
+  'img': (url) => `<img src="${url}#f"><img src="${url}">`,
+  'image in svg': (url) => `<svg><image width="9" height="9" href="${url}#f"/></svg>`,
+};
+const DEMANDS = {
+  link: (a) => svgWith(`<h:link rel="stylesheet" href="${a}"/>`),
+  instruction: (a) => svgWith('', `<?xml-stylesheet href="${a}"?>`),
+  import: (a) => svgWith(`<style>@import url(${a});</style>`),
+  preconnect: (a) => svgWith(`<h:link rel="preconnect" href="${a}"/>`),
+  picture: (a) => svgWith(`<image href="${a}" width="9" height="9"/><h:img src="${a}"/>`),
+  paint: (a) => svgWith(`<style>svg,rect{background:url(${a});fill:url(${a}#a);filter:url(${a}#b)}</style><rect width="9" height="9"/>`),
+  doctype: (a) => svgWith('', `<!DOCTYPE svg SYSTEM "${a}">`),
+};
+for (const [place, page] of Object.entries(PLACES)) REVIEWED[`SVG as ${place}`] = (at) => Object.entries(DEMANDS).map(([name, make]) => page(make(at(name)))).join('');
+
 /// `[name, make]`, where `make(at)` is what goes in the body of the page.
 export const CASES = [
   ...Object.entries(PLAIN),
+  ...Object.entries(PARTS),
+  ...Object.entries(REVIEWED),
   ...Object.entries(SHAPES).map(([name, shape]) => [name, (at) => shape(load(at))]),
 ];
 export const SHAPE_COUNT = Object.keys(SHAPES).length;

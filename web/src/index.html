@@ -45,10 +45,10 @@
       <div id="result" hidden>
         <h1 id="result-title" tabindex="-1"></h1>
         <p class="lead" id="result-count"></p>
-        <p id="theme-lacks" hidden><strong>Some files of the theme are missing, so the pages may look wrong.</strong> <a href="#notes">See which</a></p>
+        <p id="theme-lacks" hidden><strong id="theme-words"></strong> <a href="#notes">See which</a></p>
         <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
         <p class="public">Look through the files before you put them online. Everything in the zip will be public.</p>
-        <details id="own-files" hidden><summary id="own-count"></summary><ul id="own-list" tabindex="0" aria-labelledby="own-count"></ul></details>
+        <details id="own-files" hidden><summary id="own-count"></summary><p>The theme’s files, in “themes”, aren’t in this list.</p><ul id="own-list" tabindex="0" aria-labelledby="own-count"></ul></details>
         <p class="promise">Then unpack it and put the files on any web host. This is an early version, so look at the pages too.</p>
         <p class="promise"><a href="#pages">See the pages</a><span id="to-notes" hidden> and <a href="#notes">what to know about them</a></span></p>
       </div>
@@ -131,7 +131,7 @@
 </main>
 
 <footer class="wide">
-  <p>Alola isn’t part of the Pico project and has no connection with it. {{#source}}It is free and open source. {{/source}}<button type="button" class="link" id="open-licences">Licences</button></p>
+  <p>Alola isn’t part of the Pico project and has no connection with it. Tested in Chrome and Firefox. Not yet in Safari. {{#source}}It is free and open source. {{/source}}<button type="button" class="link" id="open-licences">Licences</button></p>
 </footer>
 
 <dialog id="licences" aria-labelledby="licences-title">

@@ -469,7 +469,7 @@ try {
 
   // One boat in a bend, close by.
   let turning = -1;
-  for (let i = 0; i < 120 && turning < 0; i++) {
+  for (let i = 0; i < 300 && turning < 0; i++) {
     const one = await where();
     await wait(700);
     const two = await where();

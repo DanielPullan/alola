@@ -15,7 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { zipSync } from '../vendor/fflate/browser.js';
-import { CASES, SHAPE_COUNT } from './hostile-pages.mjs';
+import { CASES, files, SHAPE_COUNT } from './hostile-pages.mjs';
 import { text } from './helpers.mjs';
 
 const { values: options } = parseArgs({
@@ -59,12 +59,19 @@ const seen = () => connections.splice(0).map(({ bytes }) => /[a-z0-9-]+\.localho
 
 // One site with a page for each case.
 const site = { 'config/config.yml': text('site_title: Hostile\ntheme: t\n'), 'content/index.md': text('---\nTitle: Home\n---\nx\n'), 'themes/t/index.twig': text('<p>{{ content }}</p>') };
+for (const [path, content] of Object.entries(files((kind) => `http://${kind}.localhost:${port}/${kind}`))) site[path] = typeof content === 'string' ? text(content) : new Uint8Array(content);
 CASES.forEach(([, make], i) => {
   const at = (kind) => `http://c${i}-${kind}.localhost:${port}/${kind}`;
   const id = `c${String(i).padStart(3, '0')}`;
   site[`content/${id}.md`] = text(`---\nTitle: ${id}\nTemplate: ${id}\n---\nx\n`);
   site[`themes/t/${id}.twig`] = text(`<!doctype html><html><head><title>x</title></head><body>${make(at)}</body></html>`);
 });
+// And one without harm, which should look as it does elsewhere.
+const drawing = (inside) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="30" height="20"><style><![CDATA[ .a > .b { fill: #00f } ]]></style><g class="a"><rect class="b" width="30" height="20"/></g>${inside}</svg>`;
+site['assets/inner.svg'] = text(drawing(''));
+site['assets/good.svg'] = text(`<?xml version="1.0"?><!-- made by hand -->${drawing('<image xlink:href="inner.svg" width="9" height="9"/><image xlink:href="good.svg" width="9" height="9"/>')}`);
+site['content/good.md'] = text('---\nTitle: good\nTemplate: good\n---\nx\n');
+site['themes/t/good.twig'] = text(`<!doctype html><title>x</title><img src="{{ assets_url }}/good.svg"><img src="data:image/svg+xml,${encodeURIComponent(drawing(''))}"><div style="width:9px;height:9px;background:url({{ assets_url }}/good.svg)"></div><video width="300" height="100" src="a.mp4">old browser</video><audio src="a.mp3"></audio>`);
 const temporary = mkdtempSync(join(tmpdir(), 'alola-ways-'));
 const zip = join(temporary, 'hostile.zip');
 writeFileSync(zip, zipSync(site));
@@ -182,6 +189,30 @@ async function firefox() {
   };
 }
 
+/// Runs in the page: whether an address in the preview is one that was made
+/// there. Of `data:`, that is a raster picture, a font, or an SVG with nothing
+/// in it but shapes and addresses that are as harmless.
+const isHarmless = String.raw`(() => {
+  const address = (value) => {
+    if (/^(#|about:srcdoc#|$)/.test(value) || value === 'data:,') return true;
+    if (/^data:(image\/(png|jpeg|gif|webp|avif|x-icon|bmp)|font\/(woff2?|otf|ttf));base64,[\w+\/=]*$/.test(value)) return true;
+    const svg = /^data:image\/svg\+xml;base64,([\w+\/=]+)$/.exec(value);
+    if (!svg) return false;
+    const parsed = new DOMParser().parseFromString(new TextDecoder().decode(Uint8Array.from(atob(svg[1]), (character) => character.charCodeAt(0))), 'image/svg+xml');
+    return parsed.childNodes.length === 1 && [...parsed.querySelectorAll('*')].every((element) =>
+      element.namespaceURI === 'http://www.w3.org/2000/svg' && !/^(script|foreignobject|set|animate.*)$/i.test(element.localName) &&
+      !(element.localName === 'a' && element.hasAttribute('href')) &&
+      (element.localName !== 'style' || style(element.textContent)) &&
+      element.getAttributeNames().every((name) => (/href$|src/.test(name) ? address : style)(element.getAttribute(name))));
+  };
+  const style = (css) => {
+    const plain = css.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (_, hex, character) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : character));
+    const [starts, whole] = [plain.match(/\b(url|src)\(/gi) ?? [], [...plain.matchAll(/\burl\("([^"]*)"\)/gi)]];
+    return starts.length === whole.length && whole.every(([, value]) => address(value)) && !/@import|image-set\(\s*["']/i.test(plain);
+  };
+  return { address, style };
+})()`;
+
 let failed = 0;
 const check = (ok, what, more = '') => {
   if (!ok) failed++;
@@ -228,9 +259,12 @@ try {
       inFrame(`
       const all = [...Document.prototype.querySelectorAll.call(inner, '*')];
       const wrong = all.filter((element) => /^(script|link|meta|base|iframe|object|embed|template|set|animate|foreignobject|math)/i.test(element.tagName + ''));
+      const harmless = ${isHarmless};
       const names = (element) => Element.prototype.getAttributeNames.call(element);
-      const away = all.flatMap((element) => names(element).filter((name) => /^(xlink:)?href$|src|action|ping|poster|background|^on/.test(name) && !/^(#|data:|about:srcdoc#|$)/.test(Element.prototype.getAttribute.call(element, name))));
-      return [...wrong.map((element) => '<' + Element.prototype.cloneNode.call(element, false).outerHTML), ...away].slice(0, 5);`),
+      const away = all.flatMap((element) => names(element).filter((name) => /^(xlink:)?href$|src|action|ping|poster|background|^on/.test(name) && !harmless.address(Element.prototype.getAttribute.call(element, name))));
+      const styles = all.flatMap((element) => [...(element.localName === 'style' ? [element.textContent] : []), ...names(element).filter((name) => !/^(title|alt|value|aria-.*|data-.*|(xlink:)?href|src|srcset|background)$/.test(name)).map((name) => Element.prototype.getAttribute.call(element, name))]).filter((css) => !harmless.style(css));
+      const media = all.filter((element) => /^(video|audio|source|track)$/.test(element.localName) && element.parentNode?.localName !== 'picture').map((element) => element.localName);
+      return [...wrong.map((element) => '<' + Element.prototype.cloneNode.call(element, false).outerHTML), ...away, ...styles, ...media].slice(0, 5).map((text) => text.slice(0, 200));`),
     );
     check(odd?.length === 0, `  ${name}: only what is on the list, and no address of another place`, JSON.stringify(odd));
 
@@ -260,6 +294,11 @@ try {
       }
     }
   }
+  await browser.run(`void document.querySelectorAll('#page-list button')[${names.indexOf('good')}].click()`);
+  await wait(1000);
+  const good = await browser.run(inFrame(`return [[...inner.images].map((image) => image.complete && image.naturalWidth), getComputedStyle(inner.querySelector('div')).backgroundImage.startsWith('url("data:image/svg+xml;base64,'), [...inner.querySelectorAll('span')].map((box) => box.textContent + ' ' + Math.round(box.getBoundingClientRect().height)), /Films and sound/.test(document.querySelector('main').innerText)];`));
+  check(JSON.stringify(good?.slice(0, 2)) === '[[30,30],true]', 'harmless drawings are shown', JSON.stringify(good));
+  check(good?.[2][0] === 'video 100' && good[2][1]?.startsWith('sound ') && good[3], 'boxes stand for films and sound, and the page says so', JSON.stringify(good));
   await wait(1500);
   const late = seen();
   check(late.length === 0, 'nobody is called later either', late.join(' '));

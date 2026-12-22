@@ -58,12 +58,15 @@ test('nothing is told twice, and nothing is lost', () => {
   assert.equal(sortNotes([], [note('assets/a.svg is odd')])[0].items[0].text, 'assets/a.svg is odd');
 });
 
-test('missing files of the theme are noticed', () => {
+test('missing files of the theme are noticed, and whether Pico lacks them too', () => {
   const note = (text, kind = 'left-out', file = '') => ({ kind, text, file });
-  assert.ok(lacksTheme([note("left out, as they can't be read: assets/a.png, themes/t/style.css")]));
-  assert.ok(lacksTheme([note("themes/t/style.css isn't there, but it is linked from index.md", 'other')]));
-  assert.ok(lacksTheme([note('This is a link to another file.', 'left-out', 'themes/t/style.css')]));
-  assert.ok(!lacksTheme([note("left out, as they can't be read: assets/themes/a.png"), note("assets/a.png isn't there, but it is linked from themes/t/x.twig"), note('x', 'other', 'themes/t/index.twig')]));
+  const never = note("themes/t/style.css isn't there, but it is linked from index.md", 'other');
+  const lost = note("left out, as they can't be read: assets/a.png, themes/t/style.css");
+  assert.match(lacksTheme([lost]), /are missing/);
+  assert.match(lacksTheme([never, lost]), /are missing/);
+  assert.match(lacksTheme([note('This is a link to another file.', 'left-out', 'themes/t/style.css')]), /are missing/);
+  assert.match(lacksTheme([never]), /^Some files that the theme asks for don’t exist/);
+  assert.equal(lacksTheme([note("left out, as they can't be read: assets/themes/a.png"), note("assets/a.png isn't there, but it is linked from themes/t/x.twig"), note('x', 'other', 'themes/t/index.twig')]), '');
 });
 
 test('files left out from the site’s own folder are listed, the linked ones first', () => {

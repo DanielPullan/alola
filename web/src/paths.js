@@ -32,25 +32,3 @@ function decode(text) {
     return text;
   }
 }
-
-/// CSS with each address in it changed by `change(address, isStyle)`.
-/// Comments and other strings stay as they are.
-export function changeStyleAddresses(css, change) {
-  const string = String.raw`"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'`;
-  const url = String.raw`url\(\s*(?:${string}|(?:[^"'()\\\s]|\\[\da-fA-F]{1,6}\s?|\\[\s\S])*)\s*\)`;
-  const tokens = new RegExp(String.raw`\/\*[\s\S]*?(?:\*\/|$)|(@import\s+)(${url}|${string})|(${url})|${string}`, 'gi');
-  return css.replace(tokens, (all, atImport, imported, plain) => {
-    const token = imported ?? plain;
-    if (token === undefined) return all;
-    const quoted = token.replace(/^url\(\s*([\s\S]*?)\s*\)$/i, '$1');
-    const address = quoted.replace(/^(["'])([\s\S]*)\1$/, '$2').replace(/\\(?:([\da-f]{1,6})\s?|\n|([\s\S]))/gi, unescape);
-    return `${atImport ?? ''}url("${change(address, imported !== undefined).replace(/["\\\n\r\f]/g, escape)}")`;
-  });
-}
-
-const unescape = (_, hex, plain = '') => {
-  if (!hex) return plain;
-  const code = parseInt(hex, 16);
-  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
-};
-const escape = (character) => `\\${character.charCodeAt(0).toString(16)} `;
