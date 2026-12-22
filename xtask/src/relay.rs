@@ -14,6 +14,10 @@ pub const CONTAINER: &str = "alola-corpus-pico-1";
 /// Runs in the container. It hands on what it reads, and then the answer.
 const PIPE: &str = "exec 3<>/dev/tcp/127.0.0.1/8080 && cat >&3 && cat <&3";
 
+/// In seconds. The program in the container goes on if the one here is killed, so
+/// this ends it. It is longer than the harness waits for a page.
+const PIPE_LIMIT: &str = "60";
+
 /// The largest request, which only has a few headers.
 const REQUEST_LIMIT: usize = 16 << 10;
 
@@ -35,7 +39,9 @@ impl Relay {
                 reason.trim().replace(char::is_control, " ")
             );
         }
-        Relay::start(&["docker", "exec", "-i", CONTAINER, "bash", "-c", PIPE])
+        Relay::start(&[
+            "docker", "exec", "-i", CONTAINER, "timeout", PIPE_LIMIT, "bash", "-c", PIPE,
+        ])
     }
 
     /// Starts this program for each request. It gets the request, and has to
