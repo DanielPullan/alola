@@ -55,6 +55,8 @@ const NAME_LIMIT: usize = 4096;
 
 /// Why some links are not used.
 const OUTSIDE: &str = "left out, as it is a link to outside the theme";
+const NO_FILE: &str = "left out, as it is a link to no file";
+const LINKED_FOLDER: &str = "left out, as links to folders are not followed";
 
 /// What looking for one template counts for, in bytes.
 const NAME_BYTES: usize = 20 * 64;
@@ -82,6 +84,8 @@ pub struct ThemeEnv {
     pub(crate) uses: Vec<Use>,
     /// Whether a file could not be read. That may be over soon.
     pub(crate) has_unread: bool,
+    /// The links with the names of templates.
+    pub(crate) links: Vec<PathBuf>,
     /// How long one page may take.
     pub time_limit: Duration,
     pub(crate) stack: usize,
@@ -95,8 +99,12 @@ struct LoadedFiles {
     folder: Option<Arc<Path>>,
     /// What `source()` gives, by name, or why it can't.
     texts: Arc<BTreeMap<String, Result<Arc<str>, String>>>,
-    /// Files which a template names, but which can't be used. The owner knows.
+    /// The links to files and folders which aren't used, by name, and why.
+    unused: Arc<BTreeMap<String, &'static str>>,
+    /// Those of them which a tag names in full. The owner knows.
     refused: Arc<BTreeSet<String>>,
+    /// All names that tags have in full, and whether for the text of the file.
+    named: Arc<BTreeSet<(String, bool)>>,
 }
 
 /// The files which one tag of a template names.
@@ -180,6 +188,7 @@ impl ThemeEnv {
         }
         // What these name can name others in turn.
         let mut texts = BTreeMap::new();
+        let mut all_named = BTreeSet::new();
         let mut next = 0;
         while let Some(tag) = builder.theme.uses.get(next) {
             let named = tag.named.clone();
@@ -189,8 +198,17 @@ impl ThemeEnv {
                     if !texts.contains_key(&name)
                         && let Some((_, text)) = files.find(&name)
                     {
-                        let text = text.as_deref().map(Arc::from).map_err(ToString::to_string);
-                        texts.insert(name, text);
+                        let text = match text {
+                            Ok(text) => Ok(Arc::from(&**text)),
+                            Err(e) => {
+                                let whole = e.to_string();
+                                // Visitors see this one.
+                                let e = format!("{name}:{}: {} (hint: {})", e.line, e.msg, e.hint);
+                                files.warnings.push(whole);
+                                Err(e)
+                            }
+                        };
+                        texts.insert(name.clone(), text);
                     }
                 } else if !builder.theme.has(&name)
                     && let Some((path, source)) = files.find(&name)
@@ -198,18 +216,20 @@ impl ThemeEnv {
                     let source = source.as_deref().map_err(Clone::clone);
                     builder.add((&name, path.clone(), source));
                 }
+                all_named.insert((name, named.is_text));
             }
         }
-        let bad_texts = texts.values().filter_map(|text| text.as_ref().err());
-        files.warnings.extend(bad_texts.cloned());
         let mut theme = builder.finish();
         theme.files = LoadedFiles {
             folder: Some(theme_dir.into()),
             texts: Arc::new(texts),
+            unused: Arc::new(files.unused),
             refused: Arc::new(files.refused),
+            named: Arc::new(all_named),
         };
         theme.warnings = files.warnings;
         theme.has_unread = files.has_unread;
+        theme.links = files.links;
         Ok(theme)
     }
 
@@ -369,10 +389,9 @@ impl ThemeEnv {
                 "includes, macros or blocks are nested too deep, or use themselves without end"
                     .to_owned()
             }
-            (ErrorKind::TemplateNotFound, Some(detail)) => self
-                .lost_at(place, detail)
-                .map(|tag| no_template(&tag.named.files))
-                .or_else(|| self.files.not_loaded(quoted(detail)?, false))
+            (ErrorKind::TemplateNotFound, Some(detail)) => quoted(detail)
+                .and_then(|name| self.files.not_loaded(name, false))
+                .or_else(|| Some(no_template(&self.lost_at(place, detail)?.named.files)))
                 .unwrap_or_else(|| detail.to_owned()),
             (_, Some(detail)) => detail.to_owned(),
             (kind, None) => kind.to_string(),
@@ -426,6 +445,7 @@ impl Builder {
             broken: Vec::new(),
             uses: Vec::new(),
             has_unread: false,
+            links: Vec::new(),
             time_limit: TIME_LIMIT,
             stack: STACK,
             files: LoadedFiles::default(),
@@ -618,9 +638,16 @@ impl LoadedFiles {
         self.texts.get(&normal_name(name)?)
     }
 
-    /// What to say if the file is there but wasn't loaded, as no tag names it
-    /// outright. Pico would show it. `.twig` files are always loaded, but only
-    /// as templates.
+    /// Why this name isn't used: it is a link, or in a linked folder.
+    fn unused(&self, name: &str) -> Option<&'static str> {
+        let ends = name.match_indices('/').map(|(end, _)| end);
+        ends.chain([name.len()])
+            .find_map(|end| self.unused.get(&name[..end]).copied())
+    }
+
+    /// What to say if the file is there but wasn't loaded, most often as no tag
+    /// names it outright. Pico would show it. `.twig` files are always loaded,
+    /// but only as templates.
     fn not_loaded(&self, name: &str, is_text: bool) -> Option<String> {
         let normal = normal_name(name)?;
         let is_known = !is_text && normal.ends_with(".twig")
@@ -629,19 +656,26 @@ impl LoadedFiles {
         if is_known || !self.folder.as_ref()?.join(&normal).is_file() {
             return None;
         }
-        let (name, tag) = (
-            start_of(&normal),
-            if is_text { "source()" } else { "a tag" },
-        );
-        let example = if is_text {
-            "{{ source('…') }}"
+        let start = format!("the theme has the file \"{}\", but", start_of(&normal));
+        if let Some(reason) = self.unused(&normal) {
+            return Some(format!("{start} it is {reason}"));
+        }
+        if self.named.contains(&(normal, is_text)) {
+            // It has just come, or the disk takes other letters as the same.
+            return Some(format!(
+                "{start} there was none of exactly this name when the site was read (hint: look at \
+                 capital and small letters)"
+            ));
+        }
+        let (tag, example) = if is_text {
+            ("source()", "{{ source('…') }}")
         } else {
-            "{% include '…' %}"
+            ("a tag", "{% include '…' %}")
         };
         Some(format!(
-            "the theme has the file \"{name}\", but it isn't loaded, as this name is only known \
-             while the page is made (hint: write the whole name in {tag} somewhere, as in \
-             `{example}`; that can be inside an `if` which is never true)"
+            "{start} it isn't loaded, as this name is only known while the page is made (hint: \
+             write the whole name in {tag} somewhere, as in `{example}`; that can be inside an `if` \
+             which is never true)"
         ))
     }
 }
@@ -790,7 +824,8 @@ type FoundFile = (String, Result<String, TranslateError>);
 
 struct OtherFile {
     path: PathBuf,
-    leads_out: bool,
+    /// Why it can't be used, if it is such a link.
+    problem: Option<&'static str>,
 }
 
 /// The files in a theme's folder which can be templates.
@@ -800,8 +835,10 @@ struct Files {
     found: BTreeMap<String, FoundFile>,
     /// The other files, which are only read if something names them.
     others: BTreeMap<String, OtherFile>,
-    /// Links to outside the theme that something names.
+    /// See `LoadedFiles`.
+    unused: BTreeMap<String, &'static str>,
     refused: BTreeSet<String>,
+    links: Vec<PathBuf>,
     warnings: Vec<String>,
     has_unread: bool,
     /// Why the theme can't be used at all.
@@ -826,9 +863,9 @@ impl Files {
     /// Reads the file with this name, which has to be a normal one. `None` if
     /// there is none that can be used.
     fn find(&mut self, name: &str) -> Option<&FoundFile> {
-        if let Some(OtherFile { path, leads_out }) = self.others.remove(name) {
-            if leads_out {
-                self.warn(&path, OUTSIDE);
+        if let Some(OtherFile { path, problem }) = self.others.remove(name) {
+            if let Some(problem) = problem {
+                self.warn(&path, problem);
                 self.refused.insert(name.to_owned());
             } else {
                 let source = read_template(&path, &mut self.has_unread);
@@ -865,7 +902,10 @@ impl Files {
             }
             let is_template = file_name.as_encoded_bytes().ends_with(b".twig");
             if !is_template && kind.is_symlink() && path.is_dir() {
-                self.warn(&path, "left out, as links to folders are not followed");
+                self.warn(&path, LINKED_FOLDER);
+                if let Some(name) = file_name.to_str() {
+                    self.unused.insert(format!("{prefix}{name}"), LINKED_FOLDER);
+                }
                 continue;
             }
             let Some(name) = file_name.to_str().filter(|name| !name.contains('\\')) else {
@@ -879,14 +919,25 @@ impl Files {
                 self.scan(root, &path, &format!("{name}/"), depth + 1);
                 continue;
             }
-            let leads_out = kind.is_symlink()
-                && !(matches!(leads_out(&path, root), Ok(false)) && path.is_file());
+            let where_to = kind.is_symlink().then(|| leads_out(&path, root));
+            let problem = match where_to {
+                None => None,
+                Some(Ok(true)) => Some(OUTSIDE),
+                Some(Ok(false)) if path.is_file() => None,
+                _ => Some(NO_FILE),
+            };
+            if let Some(problem) = problem {
+                self.unused.insert(name.clone(), problem);
+            }
             if !is_template {
-                self.others.insert(name, OtherFile { path, leads_out });
+                self.others.insert(name, OtherFile { path, problem });
                 continue;
             }
-            if leads_out {
-                self.warn(&path, OUTSIDE);
+            if kind.is_symlink() {
+                self.links.push(path.clone());
+            }
+            if let Some(problem) = problem {
+                self.warn(&path, problem);
                 continue;
             }
             let source = read_template(&path, &mut self.has_unread);

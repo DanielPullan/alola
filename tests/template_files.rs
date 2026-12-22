@@ -149,6 +149,29 @@ fn source_without_its_file_is_an_error_in_its_place() {
     assert!(got.contains(wanted), "{got}");
 }
 
+/// Visitors see this one.
+#[test]
+fn a_text_that_cannot_be_read_does_not_name_the_folders_of_the_server() {
+    let root = folder(&[(INDEX, "{{ source('parts/a.html') }}")]);
+    std::fs::create_dir(root.path().join("themes/default/parts")).unwrap();
+    std::fs::write(root.path().join("themes/default/parts/a.html"), b"1\n\xff").unwrap();
+    let site = Site::load(root.path()).unwrap();
+    let got = get(&site, "/").body;
+    assert!(
+        got.contains(": parts/a.html:2: the text is not valid UTF-8"),
+        "{got}"
+    );
+    let place = root.path().display().to_string();
+    assert!(!got.contains(&place), "{got}");
+    // The owner gets the whole path.
+    let warnings = site.warnings.join("\n");
+    let whole = root.path().join("themes/default/parts/a.html:2:");
+    assert!(
+        warnings.contains(&*whole.display().to_string()),
+        "{warnings}"
+    );
+}
+
 /// The home page and `/post`, whose template is `template`.
 fn pages(version: i64, template: &str, files: &[(&str, &str)]) -> [String; 2] {
     let root = folder(files);
@@ -435,6 +458,74 @@ fn a_linked_html_file_outside_the_theme_is_refused() {
     assert_eq!(warnings.len(), 1, "{warnings:?}");
 }
 
+/// Writing the name in full doesn't help with these.
+#[cfg(unix)]
+#[test]
+fn a_link_that_is_not_followed_is_named_as_such() {
+    use std::os::unix::fs::symlink;
+    let root = folder(&[
+        (INDEX, ""),
+        ("secret.html", "secret"),
+        ("away/x.html", "x"),
+        ("themes/default/real/x.html", "x"),
+    ]);
+    let theme = root.path().join("themes/default");
+    symlink("../../secret.html", theme.join("out.html")).unwrap();
+    symlink("../../secret.html", theme.join("out.twig")).unwrap();
+    symlink("../../away", theme.join("away")).unwrap();
+    symlink("real", theme.join("in")).unwrap();
+    symlink("nowhere.html", theme.join("gone.html")).unwrap();
+    let outside = "it is a link to outside the theme";
+    let folders = "links to folders are not followed";
+    for (tag, name, reason) in [
+        ("{% include 'out' ~ '.html' %}", "out.html", outside),
+        (
+            "{% include 'out' ~ '.html' ignore missing %}",
+            "out.html",
+            outside,
+        ),
+        ("{{ source('out' ~ '.html', true) }}", "out.html", outside),
+        ("{{ source('out.twig') }}", "out.twig", outside),
+        ("{% include 'away/x.html' %}", "away/x.html", folders),
+        ("{% include 'in/x.html' only %}", "in/x.html", folders),
+        (
+            "{% include 'in/x' ~ '.html' ignore missing %}",
+            "in/x.html",
+            folders,
+        ),
+        ("{{ source('in/x.html') }}", "in/x.html", folders),
+    ] {
+        write(root.path(), INDEX, tag);
+        let site = Site::load(root.path()).unwrap();
+        let got = get(&site, "/").body.replace("&quot;", "'");
+        let wanted = format!("the theme has the file '{name}', but it is left out, as {reason}");
+        assert!(got.contains(&wanted), "{tag}: {got}");
+        assert!(!got.contains("hint"), "{tag}: {got}");
+    }
+    write(
+        root.path(),
+        INDEX,
+        "{% include 'gone.html' ignore missing %}ok",
+    );
+    let site = Site::load(root.path()).unwrap();
+    assert_eq!(get(&site, "/").body, "ok");
+    let warnings = site.warnings.join("\n");
+    let wanted = "gone.html: left out, as it is a link to no file";
+    assert!(warnings.contains(wanted), "{warnings}");
+}
+
+/// The disk of a Mac takes `A.html` and `a.html` as the same name.
+#[test]
+fn a_name_in_full_never_gets_the_advice_to_write_it_in_full() {
+    let root = folder(&[(INDEX, "{% include 'late.html' %}")]);
+    let site = Site::load(root.path()).unwrap();
+    write(root.path(), "themes/default/late.html", "late");
+    let got = get(&site, "/").body.replace("&quot;", "'");
+    let wanted = "the theme has the file 'late.html', but there was none of exactly this name when \
+                  the site was read (hint: look at capital and small letters)";
+    assert!(got.contains(wanted), "{got}");
+}
+
 #[test]
 fn a_file_too_large_to_read_is_an_error_of_its_own() {
     let large = "x".repeat(4 * 1024 * 1024 + 1);
@@ -483,6 +574,43 @@ fn changing_an_html_include_reloads() {
     wait_for(&site, "3<svg>");
     write(root.path(), "themes/default/c.html", "4");
     wait_for(&site, "4<svg>");
+}
+
+/// Links to a file which comes later, or has other links on the way.
+#[cfg(unix)]
+#[test]
+fn a_linked_file_which_comes_later_or_changes_reloads() {
+    use std::os::unix::fs::symlink;
+    let root = folder(&[
+        (
+            INDEX,
+            "{% include 'a.html' ignore missing %}{% include 'b.twig' ignore missing %}!",
+        ),
+        ("themes/default/parts/other.html", ""),
+        ("themes/default/parts/one.html", "1"),
+    ]);
+    let theme = root.path().join("themes/default");
+    symlink("parts/next.html", theme.join("a.html")).unwrap();
+    symlink("late.html", theme.join("parts/next.html")).unwrap();
+    symlink("parts/late2.html", theme.join("b.twig")).unwrap();
+    let site = Arc::new(ArcSwap::from_pointee(Site::load(root.path()).unwrap()));
+    let _watching = watch(root.path().to_owned(), site.clone()).unwrap();
+    wait_for(&site, "!");
+    for (name, text, wanted) in [
+        ("late.html", "a", "a!"),
+        ("late2.html", "b", "ab!"),
+        ("late.html", "c", "cb!"),
+        ("late2.html", "d", "cd!"),
+    ] {
+        write(&theme, &format!("parts/{name}"), text);
+        wait_for(&site, wanted);
+    }
+    std::fs::remove_file(theme.join("parts/late.html")).unwrap();
+    wait_for(&site, "d!");
+    // The link in between leads elsewhere.
+    symlink("one.html", theme.join("parts/new")).unwrap();
+    std::fs::rename(theme.join("parts/new"), theme.join("parts/next.html")).unwrap();
+    wait_for(&site, "1d!");
 }
 
 /// The running theme stays while the new one lacks a file, and has to go once

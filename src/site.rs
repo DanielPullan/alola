@@ -20,7 +20,7 @@ use crate::content::{
 use crate::date::{self, Basis};
 use crate::left_out;
 use crate::php;
-use crate::real_path::real_path;
+use crate::real_path::{link_targets, real_path};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData, meta_value};
 use crate::theme::version::{ThemeVersion, is_unreadable};
@@ -724,7 +724,7 @@ fn doubts<'p>(pages: impl Iterator<Item = &'p Page>, cfg: &Config) -> Vec<(&'p P
 }
 
 /// The files which make the theme in the folder `dir` and which don't end with
-/// `.twig`. A link counts with what it leads to.
+/// `.twig`. A link counts with everything on its way, also if nothing is there.
 fn theme_files(
     dir: &Path,
     theme: &ThemeEnv,
@@ -738,7 +738,8 @@ fn theme_files(
         .chain(html)
         .map(|name| dir.join(name))
         .collect();
-    let targets: Vec<PathBuf> = files.iter().flat_map(|file| real_path(file)).collect();
+    let links = files.iter().chain(&theme.links);
+    let targets: Vec<PathBuf> = links.flat_map(|file| link_targets(file)).collect();
     files.extend(targets);
     files
 }

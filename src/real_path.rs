@@ -9,6 +9,28 @@ pub(crate) fn real_path(path: &Path) -> io::Result<PathBuf> {
     path.canonicalize()
 }
 
+/// How many links a system follows one after the other, at most.
+const LINK_LIMIT: usize = 40;
+
+/// Every place that a link leads to, one after the other. The last one may not
+/// be there. The folders in these are without links.
+pub(crate) fn link_targets(path: &Path) -> Vec<PathBuf> {
+    let mut targets = Vec::new();
+    let mut next = path.to_owned();
+    while targets.len() < LINK_LIMIT
+        && let Ok(target) = next.read_link()
+    {
+        let target = next.parent().unwrap_or(path).join(target);
+        let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else {
+            break;
+        };
+        let Ok(folder) = real_path(folder) else { break };
+        next = folder.join(name);
+        targets.push(next.clone());
+    }
+    targets
+}
+
 /// WASI can't tell, so this goes by the names. A link could lead anywhere, so
 /// there may be none on the way.
 #[cfg(target_os = "wasi")]
