@@ -6,9 +6,10 @@ use serde_json::Value;
 
 use crate::config::{Config, is_truthy};
 
-/// Stands for a line end when reading a single line. It counts as a space in
-/// Markdown and in HTML.
-const LINE_END: char = '\u{c}';
+/// Stands for a line end when reading a single line. The tabs count as space
+/// on both sides, so an address stops or starts there. The form feed tells it
+/// from tabs in the page, and is never in the page itself by then.
+const LINE_END: &str = "\t\u{c}\t";
 
 /// How Markdown is read, from Pico's `content_config`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,8 +107,10 @@ fn to_html(root: Node<'_>, options: &Options) -> String {
 /// A heading ends with its line, so line ends are swapped out and back.
 fn render_line(md: &str, options: &MarkdownOptions) -> String {
     let text = md
+        .trim()
+        .replace('\u{c}', " ")
         .replace("\r\n", "\n")
-        .replace(['\n', '\r'], &LINE_END.to_string());
+        .replace(['\n', '\r'], LINE_END);
     let arena = Arena::new();
     let comrak_options = options.for_comrak();
     // The last `#` closes the heading, so one in the text is kept.
@@ -129,7 +132,7 @@ fn render_line(md: &str, options: &MarkdownOptions) -> String {
 fn restore_line_ends<'a>(node: Node<'a>, arena: &'a Arena<'a>, breaks: bool) {
     let mut ast = node.data_mut();
     let text = match &mut ast.value {
-        NodeValue::Text(text) if text.contains(LINE_END) => text.clone().into_owned(),
+        NodeValue::Text(text) => text,
         NodeValue::Code(code) => {
             // Markdown turns a line end in code into a space.
             code.literal = code.literal.replace(LINE_END, " ");
@@ -139,15 +142,22 @@ fn restore_line_ends<'a>(node: Node<'a>, arena: &'a Arena<'a>, breaks: bool) {
             *html = html.replace(LINE_END, "\n");
             return;
         }
+        NodeValue::Link(link) | NodeValue::Image(link) => {
+            link.url = link.url.replace(LINE_END, "\n");
+            link.title = link.title.replace(LINE_END, "\n");
+            return;
+        }
         _ => return,
     };
     // The node keeps the last line, and the others go in front of it.
-    let mut lines = text.split(LINE_END);
-    let last = lines.next_back().unwrap_or_default();
-    ast.value = NodeValue::Text(last.to_owned().into());
+    let Some((lines, last)) = text.rsplit_once(LINE_END) else {
+        return;
+    };
+    let (lines, last) = (lines.to_owned(), last.to_owned());
+    *text = last.into();
     drop(ast);
     let insert = |value: NodeValue| node.insert_before(arena.alloc(value.into()));
-    for line in lines {
+    for line in lines.split(LINE_END) {
         let trimmed = line.trim_end_matches(' ');
         let (line, end) = if let Some(line) = line.strip_suffix('\\') {
             (line, NodeValue::LineBreak)
@@ -203,23 +213,19 @@ fn split_attributes(text: &str) -> Option<(&str, Attributes)> {
     if !list.starts_with(['#', '.']) {
         return None;
     }
+    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     let mut attributes = Attributes::default();
     for word in list.split(' ').filter(|word| !word.is_empty()) {
-        // `.a.b#c` is three attributes.
-        let mut rest = word;
-        while !rest.is_empty() {
-            let (mark, name) = rest.split_at_checked(1)?;
-            let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-            let end = name.find(|c| !is_name(c)).unwrap_or(name.len());
-            if end == 0 {
-                return None;
-            }
-            match mark {
-                "#" => attributes.id = Some(name[..end].into()),
-                "." => attributes.classes.push(name[..end].into()),
-                _ => return None,
-            }
-            rest = &name[end..];
+        // As in Parsedown Extra, `.a.b` is one class called `a.b`.
+        let name = word.strip_prefix(['#', '.'])?;
+        let mut parts = name.split(['#', '.']);
+        if !parts.all(|part| !part.is_empty() && part.chars().all(is_name)) {
+            return None;
+        }
+        if word.starts_with('#') {
+            attributes.id = Some(name.into());
+        } else {
+            attributes.classes.push(name.into());
         }
     }
     Some((before, attributes))

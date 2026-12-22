@@ -31,12 +31,15 @@ pub struct PlaceholderCtx<'a> {
 ///
 /// They are replaced one after another in Pico's order. So a value may hold a
 /// placeholder, which is filled in too if its turn is still to come. Unknown
-/// names, and names of lists and maps, are left as they are. So is a
-/// placeholder which would make the page grow by more than `GROWTH_LIMIT`.
-pub fn substitute(body: &str, ctx: &PlaceholderCtx) -> String {
+/// names, and names of lists and maps, are left as they are.
+///
+/// So is a placeholder which would make the page grow by more than
+/// `GROWTH_LIMIT`. The second value is then a warning which names it.
+pub fn substitute(body: &str, ctx: &PlaceholderCtx) -> (String, Option<String>) {
     let mut page = Substitution {
         text: body.to_owned(),
         limit: body.len() + GROWTH_LIMIT,
+        skipped: Vec::new(),
     };
     let trim = |url: &str| url.trim_end_matches('/').to_owned();
     let query = if ctx.rewrite { "" } else { "?" };
@@ -53,12 +56,15 @@ pub fn substitute(body: &str, ctx: &PlaceholderCtx) -> String {
     if let Value::Object(config) = ctx.config {
         page.replace_all("%config.", config);
     }
-    page.text
+    let warning = page.warning();
+    (page.text, warning)
 }
 
 struct Substitution {
     text: String,
     limit: usize,
+    /// Placeholders which would have gone over the limit.
+    skipped: Vec<String>,
 }
 
 impl Substitution {
@@ -70,6 +76,7 @@ impl Substitution {
         }
         let length = self.text.len() - found.len() * name.len() + found.len() * value.len();
         if length > self.limit {
+            self.skipped.push(name.to_owned());
             return;
         }
         let mut text = String::with_capacity(length);
@@ -93,5 +100,18 @@ impl Substitution {
                 self.replace(&format!("{prefix}{key}%"), &value);
             }
         }
+    }
+
+    fn warning(&self) -> Option<String> {
+        let first = self.skipped.first()?;
+        let others = match self.skipped.len() - 1 {
+            0 => String::new(),
+            count => format!(" and {count} more"),
+        };
+        Some(format!(
+            "placeholder {first}{others} left as it is, because its value would make the page \
+             more than {} KiB longer",
+            GROWTH_LIMIT / 1024
+        ))
     }
 }

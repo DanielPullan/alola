@@ -355,6 +355,17 @@ fn rewriting_is_on_unless_the_site_turns_it_off() {
 
 /// Replaces placeholders with these page and site settings.
 fn fill(text: &str, rewrite: bool, meta: Value, config: Value) -> String {
+    let (text, warning) = fill_with_warning(text, rewrite, meta, config);
+    assert_eq!(warning, None);
+    text
+}
+
+fn fill_with_warning(
+    text: &str,
+    rewrite: bool,
+    meta: Value,
+    config: Value,
+) -> (String, Option<String>) {
     let empty = Map::new();
     let ctx = PlaceholderCtx {
         base_url: "http://x/",
@@ -430,9 +441,12 @@ fn placeholders_that_multiply_are_stopped() {
         meta.insert(format!("k{n}"), next.repeat(10).into());
     }
     let start = Instant::now();
-    let out = fill("%meta.k0%", true, meta.into(), json!({}));
+    let (out, warning) = fill_with_warning("%meta.k0%", true, meta.into(), json!({}));
     assert!(out.len() < 2 * 1024 * 1024, "{}", out.len());
-    assert!(out.contains("%meta.k"));
+    // Each step is ten times as many, and a million of `%meta.k6%` is too much.
+    assert!(out.starts_with("%meta.k5%"), "{}", &out[..20]);
+    let warning = warning.unwrap();
+    assert!(warning.contains("%meta.k5%"), "{warning}");
     assert!(start.elapsed() < Duration::from_secs(2));
 }
 

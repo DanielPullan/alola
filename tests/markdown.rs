@@ -27,7 +27,10 @@ fn md_header_attributes() {
     for (md, html) in [
         ("## Hi {#top .big}", r#"<h2 id="top" class="big">Hi</h2>"#),
         ("## Hi {.a .b}", r#"<h2 class="a b">Hi</h2>"#),
-        ("## Hi {.a.b #x#y}", r#"<h2 id="y" class="a b">Hi</h2>"#),
+        // Only a space separates them, as in Parsedown Extra.
+        ("## Hi {.a.b #x#y}", r#"<h2 id="x#y" class="a.b">Hi</h2>"#),
+        ("## Hi {.a. b}", "<h2>Hi {.a. b}</h2>"),
+        ("## Hi {.a #}", "<h2>Hi {.a #}</h2>"),
         ("## Hi {#my_top_id}  ", r#"<h2 id="my_top_id">Hi</h2>"#),
         ("## Hi {#top} ##", r#"<h2 id="top">Hi</h2>"#),
         ("## Hi ## {#top}", r#"<h2 id="top">Hi</h2>"#),
@@ -146,6 +149,56 @@ fn single_line_only_reads_inline_markup() {
         o.breaks = true;
     });
     assert_eq!(both, "a<br />\nb");
+}
+
+#[test]
+fn single_line_keeps_line_ends_out_of_links() {
+    let link = |url: &str, text: &str| format!(r#"<a href="{url}">{text}</a>"#);
+    let https = link("https://x.org/a", "https://x.org/a");
+    let www = link("http://www.x.org", "www.x.org");
+    let mail = link("mailto:a@x.org", "a@x.org");
+    for (md, html) in [
+        (
+            "See https://x.org/a\nfor more",
+            format!("See {https}\nfor more"),
+        ),
+        ("a\r\nhttps://x.org/a  \nb", format!("a\n{https}<br />\nb")),
+        ("www.x.org\nb", format!("{www}\nb")),
+        ("a\nwww.x.org", format!("a\n{www}")),
+        ("a@x.org\na@x.org", format!("{mail}\n{mail}")),
+        (
+            "[a](b \"t\nu\")",
+            "<a href=\"b\" title=\"t\nu\">a</a>".into(),
+        ),
+        ("[a](b\n\"t\")", "<a href=\"b\" title=\"t\">a</a>".into()),
+        (
+            "![a](b \"t\nu\")",
+            "<img src=\"b\" alt=\"a\" title=\"t\nu\" />".into(),
+        ),
+        ("<b\nid=\"c\">d</b>", "<b\nid=\"c\">d</b>".into()),
+        ("`a\nb`", "<code>a b</code>".into()),
+        ("a\tb", "a\tb".into()),
+    ] {
+        assert_eq!(line(md), html, "{md:?}");
+    }
+}
+
+#[test]
+fn a_form_feed_is_not_a_line_end_in_a_single_line() {
+    let breaks = |md| {
+        with(md, |o| {
+            o.single_line = true;
+            o.breaks = true;
+        })
+    };
+    assert_eq!(line("a\u{c}b"), "a b");
+    assert_eq!(breaks("a\u{c}b"), "a b");
+    assert_eq!(breaks("a\t\u{c}\tb"), "a\t \tb");
+    assert_eq!(breaks("a\u{c}\nb"), "a<br />\nb");
+    assert_eq!(
+        line("[a](b \"t\u{c}u\")"),
+        r#"<a href="b" title="t u">a</a>"#
+    );
 }
 
 #[test]
