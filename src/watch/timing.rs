@@ -22,6 +22,9 @@ const LOOK: Duration = Duration::from_secs(1);
 /// The longest time between two tries after something failed.
 const LONGEST: Duration = Duration::from_secs(30);
 
+/// How many files that the site doesn't use to keep in mind.
+const OTHERS: usize = 1000;
+
 /// Changes since the site was last read.
 #[derive(Debug, Default)]
 pub(super) struct Pending {
@@ -129,6 +132,11 @@ impl Shared {
             return Change::Files;
         }
         state.other_files.extend(paths);
+        if state.other_files.len() > OTHERS {
+            // One which the site begins to use may be among them.
+            state.other_files.clear();
+            return Change::Files;
+        }
         Change::Nothing
     }
 
@@ -253,6 +261,23 @@ mod tests {
         assert!(change("a.html") && !change("a.css") && !change("b.html"));
         assert!(!reads(&[]));
         assert!(!change("a.html"));
+    }
+
+    /// A program may write files with ever new names into a theme.
+    #[test]
+    fn many_other_files_lead_to_one_reload_and_are_forgotten() {
+        let root = folder("");
+        let shared = Shared::new(places(root.path()), Log::to_stderr());
+        let theme = root.path().canonicalize().unwrap().join("themes/default");
+        let mut reloads = 0;
+        for i in 0..OTHERS * 2 {
+            let event = Event::new(EventKind::Any).add_path(theme.join(format!("{i}.css")));
+            shared.notice(Ok(event));
+            let pending = std::mem::take(&mut shared.lock().pending);
+            reloads += usize::from(pending.times.is_some());
+            assert!(shared.lock().other_files.len() <= OTHERS);
+        }
+        assert_eq!(reloads, 1);
     }
 
     #[test]
