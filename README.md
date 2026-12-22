@@ -1,7 +1,10 @@
 # Alola
 
-Alola serves websites made with [Pico CMS](https://github.com/picocms/Pico) 2.x. It is written in Rust and needs no PHP.
-It reads the folders you already have: `content/`, `config/`, `themes/` and `assets/`.
+Alola serves websites made with [Pico CMS](https://github.com/picocms/Pico) 2.x. Pico makes a site from Markdown files,
+without a database. Alola does the same, but it is written in Rust and needs no PHP. It reads the folders you already
+have: `content/`, `config/`, `themes/` and `assets/`.
+
+Alola is an independent project. It is not made by, or connected with, the Pico CMS project.
 
 It is an early version. Try it on your own computer first, and compare the pages with your old site.
 
@@ -15,9 +18,15 @@ The program is then `target/release/alola`.
 
 ## Run it
 
+To try it without a site of your own, take the small one from the tests:
+
+    target/release/alola serve --root tests/fixtures/site_basic
+
+Open <http://127.0.0.1:8080/>. For your own site, name its folder:
+
     target/release/alola serve --root /path/to/your/site
 
-Open <http://127.0.0.1:8080/>. To use another port, add `--listen`:
+To use another port, add `--listen`:
 
     target/release/alola serve --root /path/to/your/site --listen 127.0.0.1:9000
 
@@ -84,7 +93,13 @@ with `http://`:
 
 ## More
 
-What was put off, and until when, is in [docs/roadmap.md](docs/roadmap.md). Alola has the [MIT licence](LICENSE).
-Parts of it follow other programs step by step, which have the MIT licence too: its Markdown is a port of Parsedown,
-its YAML of Symfony YAML, and its reading of dates of timelib, the library in PHP. Their notices are in
-[licences](licences) and belong with every copy of the program.
+- [docs/design.md](docs/design.md) says how Alola works, and how it is checked against real Pico.
+- [docs/roadmap.md](docs/roadmap.md) has what isn't done yet.
+- [CONTRIBUTING.md](CONTRIBUTING.md) is for those who want to change something.
+- [SECURITY.md](SECURITY.md) says how to report a security problem.
+
+## Licence
+
+Alola has the [MIT licence](LICENSE). It also contains code by others, and parts of it are ports of other programs, such
+as Parsedown, Symfony YAML and timelib. Their licences and notices are in
+[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). That file and `LICENSE` must go with every copy of the program.
