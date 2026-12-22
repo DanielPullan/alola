@@ -66,6 +66,7 @@ fn pico_deprecated_has_a_word_of_its_own() {
     assert_eq!(site.warnings.len(), 1, "{:?}", site.warnings);
     assert!(site.warnings[0].contains("PicoDeprecated"));
     assert!(!site.warnings[0].contains("aren't run"));
+    assert!(site.warnings[0].contains("Themes for older versions work"));
 }
 
 #[test]

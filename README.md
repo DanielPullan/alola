@@ -47,9 +47,9 @@ Ctrl-C stops it. `alola serve --help` shows the options.
   - If a paragraph starts with a line that has only an inline tag, such as `<span>`, the Markdown in the lines straight
     after it stays as it is.
   - HTML elements that are never closed, or end in the middle of a line, can end in another place.
-- **Old themes with `.html` templates**, as many for Pico 1.0 and before have. Only `.twig` files are templates here.
-  Other old themes work, as they do in Pico with its plugin PicoDeprecated: see below.
 - **Some of Twig.** A template with something Alola doesn't know gives an error with the file and line.
+- **Names of files that are put together**, as in `{% include name ~ '.html' %}`, work for `.twig` files. Any other file
+  has to be named in full in some tag, as in `{% include 'header.html' %}`. Otherwise you get an error that says so.
 - **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. Let a web server in
   front send them, or move them to `assets/`. Then their addresses change, so links to them have to change too:
   `/images/a.jpg` becomes `/assets/images/a.jpg`.
@@ -57,14 +57,15 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 - **More than one site.** Each site needs a program of its own.
 
 **How it does with real themes.** 40 public themes were tried against real Pico 2.1.4, on a small sample site.
-Pico can show 36 of them. None passes, which means the same HTML on every page with every template used:
+Pico can show 36 of them. 8 pass, which means the same HTML on every page with every template used. These 8 don't show
+the text of the pages that test Markdown, so for them it didn't count. Of the other 28:
 
-- 20 were refused, as they are for older versions of Pico, which Alola didn't know then. Many well-known themes are
-  among them.
-- 4 stop at something else in the theme.
-- 12 work. In these the theme's own parts, such as menus and titles, are the same. In 11 of them some of the Markdown
-  above looks different, and in 3 a template gives an error. Three addresses are left out here, as Alola differs
-  there on purpose: `/404`, `/_private` and `/_drafts/plan`. All 12 differ at the first, and 10 at the other two.
+- 6 stop at something in the theme on nearly every page.
+- 22 work. In these the theme's own parts, such as menus and titles, are the same. In 21 of them some of the Markdown
+  above looks different. In 3 of those a template gives an error, and in one a template needs a plugin, so Pico can't
+  show it either. The last of the 22 is the same on every page, but has a template that was never used.
+
+Three addresses are left out here, as Alola differs there on purpose: `/404`, `/_private` and `/_drafts/plan`.
 
 [corpus/README.md](corpus/README.md) has the numbers and what they can't say.
 
@@ -82,6 +83,8 @@ none, means an older one. Such a theme gets what Pico's plugin PicoDeprecated gi
 - **Below version 2** it also has `rewrite_url` and `is_front_page`, and finds every name in front matter in lower case
   too: `Thumbnail: a.jpg` is `meta.thumbnail` as well. One difference is left: with `HIDDEN:` or `TIME:` in capitals,
   Pico can give a page another place among the others while it is shown. Alola doesn't, and warns.
+- **Below version 2** a page's template can also be an `.html` file, such as `index.html`, if there is no `.twig` file with
+  that name.
 
 ## Before others can see it
 

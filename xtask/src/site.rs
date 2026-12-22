@@ -123,13 +123,20 @@ impl Staged {
     }
 
     /// The theme's templates, such as `parts/menu.twig`. Hidden ones are none,
-    /// as neither side needs them.
+    /// as neither side needs them. An old theme can have an `index.html` as its
+    /// index. Then its `.html` files are its templates.
     pub fn theme_templates(&self, theme: &str) -> Vec<String> {
         let folder = Path::new("themes").join(theme);
+        let has = |name: &str| self.written.contains(&folder.join(name));
+        let ending = if !has("index.twig") && has("index.html") {
+            ".html"
+        } else {
+            ".twig"
+        };
         let names = self.written.iter().filter_map(|path| {
             let name = path.strip_prefix(&folder).ok()?.to_str()?;
             let is_hidden = name.split('/').any(|part| part.starts_with('.'));
-            let is_template = name.ends_with(".twig") && self.root.join(path).is_file();
+            let is_template = name.ends_with(ending) && self.root.join(path).is_file();
             (is_template && !is_hidden).then(|| name.to_owned())
         });
         names.collect()
@@ -139,7 +146,7 @@ impl Staged {
     /// what all its pages use.
     fn add_template_pages(&mut self, theme: &str) -> Result<()> {
         for file in self.theme_templates(theme) {
-            let name = file.strip_suffix(".twig").unwrap_or(&file);
+            let name = file.rsplit_once('.').map_or(&*file, |(name, _)| name);
             if name.contains('/') || name.starts_with('_') || name == "index" {
                 continue;
             }

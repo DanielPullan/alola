@@ -104,6 +104,7 @@ impl Reloader {
         if site.keeps_theme() {
             msg += ", with the theme from before";
         }
+        self.shared.use_theme_files(site.theme_files().clone());
         self.retired.push(self.site.swap(Arc::new(site)));
         if is_news {
             self.log.line("reload", &msg);

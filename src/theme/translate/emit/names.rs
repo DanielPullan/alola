@@ -98,7 +98,7 @@ pub(super) fn filter_rule(name: &str, at: usize) -> Result<&'static Rule, Fail> 
 
 pub(super) fn unknown_function(name: &str, at: usize) -> Fail {
     let hint = match name {
-        "source" | "constant" | "template_from_string" => "there is nothing like it here".into(),
+        "constant" | "template_from_string" => "there is nothing like it here".into(),
         "date" => "sums with dates don't work; use the `date` filter to print one".into(),
         _ => {
             let names: Vec<_> = FUNCTIONS.iter().map(|f| f.name).collect();

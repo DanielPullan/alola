@@ -1,5 +1,6 @@
 //! A site: its settings, pages and theme, and how it answers a request.
 
+use std::collections::{BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::Ipv6Addr;
 use std::path::{Component, Path, PathBuf};
@@ -20,11 +21,14 @@ use crate::php;
 use crate::static_files::StaticFiles;
 use crate::theme::request::{Request, SiteData, meta_value};
 use crate::theme::version::{ThemeVersion, is_unreadable};
-use crate::theme::{Content, RenderError, ThemeEnv, escape, no_template};
+use crate::theme::{Content, RenderError, ThemeEnv, escape, html_name, no_template, normal_name};
 use crate::theme_choice::{self, Kept};
 
 /// What a page is always sent as.
 const HTML: &str = "text/html; charset=utf-8";
+
+/// The template of a page which names none.
+pub(crate) const INDEX: &str = "index.twig";
 
 /// Pico's own page for a site without a `404.md`.
 const NOT_FOUND: &str = "---\nTitle: Error 404\nRobots: noindex,nofollow\n---\n\n\
@@ -48,6 +52,9 @@ pub struct Site {
     theme_source: ThemeSource,
     /// Whether templates escape what they print.
     escapes: bool,
+    /// Files of the theme on the disk which it uses, or would if they were
+    /// there. Those which always count are left out.
+    theme_files: HashSet<PathBuf>,
     keeps_theme: bool,
     needs_retry: bool,
     data: Arc<SiteData>,
@@ -139,7 +146,12 @@ impl Site {
     pub fn reload(&self) -> Result<Site> {
         let mut new = Site::build(&self.root, None)?;
         match theme_choice::choose(&new, self) {
-            Some(kept) => Site::build(&self.root, Some(&kept)),
+            Some(kept) => {
+                let mut site = Site::build(&self.root, Some(&kept))?;
+                // The change to wait for is one to the theme on the disk.
+                site.theme_files = new.theme_files;
+                Ok(site)
+            }
             None => {
                 new.warnings.extend(new.stops_escaping(self));
                 Ok(new)
@@ -174,6 +186,12 @@ impl Site {
         self.keeps_theme
     }
 
+    /// The real places of the files that make the theme, other than `.twig`
+    /// files and its settings. Some may not be there yet.
+    pub(crate) fn theme_files(&self) -> &HashSet<PathBuf> {
+        &self.theme_files
+    }
+
     /// Whether something failed that may be over soon, such as reading a page
     /// or template.
     pub(crate) fn needs_retry(&self) -> bool {
@@ -190,29 +208,21 @@ impl Site {
         }
         let maybe_old = left_out::maybe_old_plugins(root);
         let mut kept_escapes = None;
-        let (theme_source, mut theme) = match kept {
+        let theme_source = match kept {
             Some(kept) => {
                 warnings.extend(kept.warnings.iter().cloned());
                 kept_escapes = keep_theme(&mut cfg, kept.running);
-                (
-                    kept.running.theme_source.clone(),
-                    kept.running.theme.clone(),
-                )
+                kept.running.theme_source.clone()
             }
-            None => {
-                let source = ThemeSource::load(root, &cfg.theme, &mut warnings)?;
-                let theme = load_theme(root, &cfg.theme)?;
-                warnings.extend(theme.warnings.iter().cloned());
-                warnings.extend(theme.errors.iter().map(ToString::to_string));
-                (source, theme)
-            }
+            None => ThemeSource::load(root, &cfg.theme, &mut warnings)?,
         };
-        if theme_source.version.is_old() && kept_escapes.is_none() {
-            warnings.extend(old_theme_warnings(&cfg, &theme, &maybe_old));
+        let warns_as_old = theme_source.version.is_old() && kept_escapes.is_none();
+        if warns_as_old {
+            // The theme's own settings are about to join them.
+            warnings.extend(autoescape_warning(&cfg, &maybe_old));
         }
         let settings = theme_source.settings(&mut cfg, &maybe_old, &mut warnings)?;
         let escapes = kept_escapes.unwrap_or(settings.escapes);
-        theme.set_escapes(escapes);
 
         // What Pico works out for itself.
         for (name, value) in [
@@ -236,6 +246,27 @@ impl Site {
             .filter(is_error_page)
             .map(|file| Page::read(file, String::new(), &opts))
             .collect();
+        // Only now, as pages can need templates that nothing else names.
+        let mut page_templates = BTreeSet::new();
+        if theme_source.version.is_before_pico_2() {
+            page_templates.insert(INDEX.to_owned());
+            let own = pages.iter().chain(&error_pages).map(Site::template_of);
+            page_templates.extend(own.flatten().flatten());
+        }
+        let mut theme = match kept {
+            Some(kept) => kept.running.theme.clone(),
+            None => {
+                let theme = load_theme(root, &cfg.theme, &page_templates)?;
+                warnings.extend(theme.warnings.iter().cloned());
+                warnings.extend(theme.errors.iter().map(ToString::to_string));
+                theme
+            }
+        };
+        if warns_as_old {
+            warnings.extend(folders_warning(&cfg.theme, &theme));
+        }
+        theme.set_escapes(escapes);
+        let theme_files = theme_files(&theme_source.dir, &theme, &page_templates);
         for page in pages.iter().chain(&error_pages) {
             warnings.extend(page.warnings.iter().cloned());
             warnings.extend(page.error.as_ref().map(ContentError::to_string));
@@ -270,6 +301,7 @@ impl Site {
             files,
             theme_source,
             escapes,
+            theme_files,
             keeps_theme: kept.is_some(),
             needs_retry,
             not_found: built_in_page(&opts)?,
@@ -415,6 +447,22 @@ impl Site {
         Some(php::to_text(name).map(|name| format!("{name}.twig")))
     }
 
+    /// The files that can be the template with this name, the first choice
+    /// first.
+    fn template_files(&self, name: &str) -> Vec<String> {
+        let mut files = vec![name.to_owned()];
+        if self.theme_source.version.is_before_pico_2() {
+            files.push(html_name(name));
+        }
+        files
+    }
+
+    /// The one of them which is there.
+    pub(crate) fn template_file(&self, name: &str) -> Option<String> {
+        let mut files = self.template_files(name).into_iter();
+        files.find(|file| self.theme.has(file))
+    }
+
     /// The page with this id, also if it is an error page. Without an id, the
     /// one for what isn't there.
     pub(crate) fn page(&self, id: Option<&str>) -> Option<&Page> {
@@ -467,11 +515,11 @@ impl Site {
             Some(name) => {
                 name.ok_or_else(|| anyhow!("{file}: the template must be a name, not a list"))?
             }
-            None => "index.twig".into(),
+            None => INDEX.into(),
         };
-        if !self.theme.has(&template) {
-            bail!("{file}: {}", no_template(&[template]));
-        }
+        let Some(template) = self.template_file(&template) else {
+            bail!("{file}: {}", no_template(&self.template_files(&template)));
+        };
         let context = self.variables(shown, request)?;
         self.theme
             .render(&template, context)
@@ -547,6 +595,26 @@ impl Asked<'_> {
     }
 }
 
+/// The files which make the theme in the folder `dir` and which don't end with
+/// `.twig`. A link counts with what it leads to.
+fn theme_files(
+    dir: &Path,
+    theme: &ThemeEnv,
+    page_templates: &BTreeSet<String>,
+) -> HashSet<PathBuf> {
+    let html = page_templates
+        .iter()
+        .filter_map(|name| normal_name(&html_name(name)));
+    let mut files: HashSet<PathBuf> = theme
+        .other_files()
+        .chain(html)
+        .map(|name| dir.join(name))
+        .collect();
+    let targets: Vec<PathBuf> = files.iter().flat_map(|file| file.canonicalize()).collect();
+    files.extend(targets);
+    files
+}
+
 /// Whether the site's own `autoescape` counts for an old theme.
 ///
 /// PicoDeprecated means to let it win, but it only sees the setting if its part
@@ -559,41 +627,44 @@ fn own_autoescape_wins(cfg: &Config, maybe_old: &[String]) -> bool {
     cfg.raw["twig_config"]["autoescape"] == "html" && !maybe_old.is_empty()
 }
 
-/// What the owner of a site with an old theme should know.
-fn old_theme_warnings(cfg: &Config, theme: &ThemeEnv, maybe_old: &[String]) -> Vec<String> {
-    let mut warnings = Vec::new();
+/// What the site's own `autoescape` does with an old theme, if it is on. The
+/// settings mustn't have those of the theme in them yet.
+fn autoescape_warning(cfg: &Config, maybe_old: &[String]) -> Option<String> {
     let own = &cfg.raw["twig_config"]["autoescape"];
     if own_autoescape_wins(cfg, maybe_old) {
-        warnings.push(format!(
+        Some(format!(
             "setting \"twig_config\": autoescape is on, so the templates of the theme \"{}\" escape \
              text. The theme is for a version before Pico 2.1, and for such a theme Pico only does so \
              if a plugin for an older version of Pico is there too. Alola can't tell whether one of \
              these is: {}",
             cfg.theme,
             left_out::listed(maybe_old)
-        ));
+        ))
     } else if is_truthy(own) {
         let unless = if *own == true {
             ""
         } else {
             " without plugins for older versions"
         };
-        warnings.push(format!(
+        Some(format!(
             "setting \"twig_config\": autoescape has no effect, as in Pico{unless}, because the theme \
              \"{}\" is for a version before Pico 2.1: its templates print text as it is (hint: they \
              can use the filter `escape`)",
             cfg.theme
-        ));
+        ))
+    } else {
+        None
     }
-    if let Some(template) = theme.reader_of(&ServerFolders::NAMES) {
-        warnings.push(format!(
-            "themes/{}/{template}: this uses {}, which are folders on the server; as in Pico, \
-             visitors can see them if the page prints them",
-            cfg.theme,
-            ServerFolders::NAMES.join(" or ")
-        ));
-    }
-    warnings
+}
+
+/// What an old theme can show of the server.
+fn folders_warning(name: &str, theme: &ThemeEnv) -> Option<String> {
+    let template = theme.reader_of(&ServerFolders::NAMES)?;
+    Some(format!(
+        "themes/{name}/{template}: this uses {}, which are folders on the server; as in Pico, \
+         visitors can see them if the page prints them",
+        ServerFolders::NAMES.join(" or ")
+    ))
 }
 
 /// Without this, the first thing that is missing would be the theme.
@@ -609,8 +680,9 @@ fn check_folder(root: &Path) -> Result<()> {
     }
 }
 
-fn load_theme(root: &Path, name: &str) -> Result<ThemeEnv> {
-    ThemeEnv::load_lenient(&root.join("themes").join(name)).map_err(|errors| {
+fn load_theme(root: &Path, name: &str, page_templates: &BTreeSet<String>) -> Result<ThemeEnv> {
+    let dir = root.join("themes").join(name);
+    ThemeEnv::load_for_pages(&dir, page_templates).map_err(|errors| {
         let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
         anyhow!("the theme \"{name}\" can't be used:\n{}", errors.join("\n"))
     })

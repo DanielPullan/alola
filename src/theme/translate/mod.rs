@@ -51,13 +51,16 @@ pub(crate) struct Translated {
     pub(crate) named: Vec<NamedFiles>,
 }
 
-/// The files which one tag of a template names, not with a variable.
+/// The files which one tag or `source()` of a template names, not with a
+/// variable.
 #[derive(Debug, Clone)]
 pub(crate) struct NamedFiles {
     pub(crate) line: usize,
     pub(crate) files: Vec<String>,
     /// Whether the page fails if none of them is there.
     pub(crate) is_needed: bool,
+    /// Whether it wants their text, and not a template.
+    pub(crate) is_text: bool,
 }
 
 /// Translates one template. `file` is only used in errors.
@@ -79,6 +82,7 @@ pub(crate) fn translate_and_list(src: &str, file: &str) -> Result<Translated, Tr
                 line: line_at(tag.at),
                 files: tag.files,
                 is_needed: tag.is_needed,
+                is_text: tag.is_text,
             })
             .collect(),
     });
@@ -244,13 +248,14 @@ const FILTERS: [Rule; 36] = [
 
 /// `include`, `block`, `parent` and `attribute` are not here: they become
 /// something else.
-const FUNCTIONS: [Rule; 7] = [
+const FUNCTIONS: [Rule; 8] = [
     renamed(rule("cycle", &["values", "position"], 2), "twig_cycle"),
     rule("form_param", &["name", "filter", "options", "flags"], 1),
     renamed(rule("max", MANY, 1), "twig_max"),
     renamed(rule("min", MANY, 1), "twig_min"),
     rule("pages", &["start", "depth", "depthOffset", "offset"], 0),
     renamed(rule("range", &["low", "high", "step"], 2), "twig_range"),
+    renamed(safe("source", &["name", "ignoreMissing"], 1), "twig_source"),
     rule("url_param", &["name", "filter", "options", "flags"], 1),
 ];
 

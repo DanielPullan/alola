@@ -44,13 +44,16 @@ pub(super) fn emit(pieces: &[Piece]) -> Result<(String, Vec<FileTag>), Fail> {
     Ok((emitter.finish()?, named))
 }
 
-/// The files which one tag names in the source, not with a variable.
+/// The files which one tag or `source()` names in the source, not with a
+/// variable.
 #[derive(Debug)]
 pub(super) struct FileTag {
     pub(super) at: usize,
     pub(super) files: Vec<String>,
     /// Whether the page fails if none of them is there.
     pub(super) is_needed: bool,
+    /// Whether it wants their text, and not a template.
+    pub(super) is_text: bool,
 }
 
 fn tag_name(piece: &Piece) -> Option<&str> {

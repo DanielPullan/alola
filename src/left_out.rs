@@ -114,8 +114,8 @@ pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
     let mut warnings = Vec::new();
     if names.len() < count {
         warnings.push(
-            "the plugin PicoDeprecated isn't run: themes and plugins for older versions of Pico, \
-             and an old config.php, don't work. A site without these doesn't need it"
+            "the plugin PicoDeprecated isn't run: plugins for older versions of Pico, and an old \
+             config.php, don't work. Themes for older versions work without it"
                 .into(),
         );
     }

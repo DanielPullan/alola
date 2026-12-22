@@ -5,46 +5,56 @@ and gives a score.
 
 ## The score
 
-**0 of 36 public themes pass.** For that, every page has to be the same as in Pico,
+**8 of 36 public themes pass.** For that, every page has to be the same as in Pico,
 and every template has to be used. One more is the same on every page, but has a
-template that was never used. That is the first whole run, of 22 December 2026, with 40 themes from GitHub. Pico itself can't show
-four of them, as they use filters or functions of plugins, so they don't count. `report.json` has it all.
+template that was never used. That is the run of 22 December 2026 after themes for
+older versions of Pico began to work, with 40 themes from GitHub. In the first run
+none passed. Pico itself can't show four of the 40, as they use filters or functions
+of plugins, so they don't count. `report.json` has it all.
 
 | Themes | What happens in Alola |
 |---|---|
-| 20 | It refuses them, as they have no `pico-theme.yml` and so no `api_version: 3` |
-| 4 | It stops at something in the theme, on nearly every page |
-| 3 | They work, but one or two templates give an error. The texts differ as below |
-| 8 | They work. Only the pages' own text differs, on 7 pages |
+| 8 | They pass |
 | 1 | All its pages are the same, but one template was never used |
+| 17 | They work. Only the pages' own text differs, on 7 pages, or on 2 in one theme |
+| 1 | As those 17, and it has a template that Pico can't show without a plugin |
+| 3 | They work, but one or two templates give an error. The texts differ as above |
+| 6 | It stops at something in the theme, on nearly every page |
 
-By pages, 490 of 1679 are the same. 44 of these are pages of `stellar-pico`, which
+By pages, 1256 of 1680 are the same. 44 of these are pages of `stellar-pico`, which
 all show the error of our broken sample page. Its wording differs between Pico and
-Alola and isn't counted. Without this rule it would be 446 of 1679, with no theme
-the same. The notes in `report.json` say where the rule was used.
+Alola and isn't counted. Without this rule it would be 1212 of 1680, and 8 themes
+would still pass. The notes in `report.json` say where the rule was used.
 
-In the 12 themes of the last three rows it is 487 of 568. Of the rest, 77 differ
-only inside the page's own text, from Markdown, and 4 give an error. Nothing else
-differed there: no menu, link, date or title. But three addresses are left out for
-public themes, as Alola differs there on purpose: `/404`, `/_private` and
-`/_drafts/plan`. In a trial with them, all 12 differed at `/404`, by the status
-code, and 10 at the other two. There Pico's `current_page` is still the hidden page.
-Most themes write its address in the `head`, and some show a heading or a link that
-Alola's page lacks. See "Different on purpose".
+In the 30 themes of the first five rows it is 1253 of 1400. Of the rest, 142 differ
+only in what comes from the page's own Markdown, 4 give an error in Alola, and 1
+gives one in Pico. Nothing else differed there: no menu, link, date or title.
+`report.json` has another kind than `markdown` for some of the 142: in `single`, which
+shows a page's text without its tags, and in `pico-pure`, whose own tags are right
+next to it.
+
+Three addresses are left out for public themes, as Alola differs there on purpose:
+`/404`, `/_private` and `/_drafts/plan`. In a trial with them, before old themes
+worked, all of the 12 themes that did differed at `/404`, by the status code, and 10
+at the other two. There Pico's `current_page` is still the hidden page. Most themes
+write its address in the `head`, and some show a heading or a link that Alola's page
+lacks. See "Different on purpose".
 
 What to keep in mind:
 
 - **The 7 pages are the Markdown test pages**, which are there to show such
   differences. A site with plain texts has fewer. The count can't say how many.
+- **The 8 themes that pass never show the text of these 7 pages.** 5 show no page's
+  text at all, and 3 only with a template that these pages don't name. So a pass
+  says nothing about Markdown yet. 6 of the 8 come from one author.
 - **One theme that is the same proves little.** `stellar-pico` shows the whole site
   on one page, without the Markdown test pages, so its 45 pages are one page 45 times.
 - **The sample site is one small site of ours.** It has hardly any of the settings
   and front matter that themes ask for, so parts of many themes are never shown.
-- **The 40 themes come from 24 authors**, and 9 of them from one. The 12 that work
-  come from 8.
-- **The refused themes are the best known ones.** All themes on the list with a
-  `pico-theme.yml` ask for version 3. No theme with version 1 or 2 written down was
-  found.
+- **The 40 themes come from 24 authors**, and 9 of them from one. The 30 that work
+  come from 18.
+- **All themes on the list with a `pico-theme.yml` ask for version 3.** The 20 without
+  one count as version 0. No theme with version 1 or 2 written down was found.
 - **Nobody looked at the pages in a browser for this.** The HTML was compared.
 
 ## What is compared
@@ -55,7 +65,9 @@ and Alola read the very same files. For each address in
 
 The sample site can't know which templates a theme has. So the copy also gets one
 page for each template at the top of the theme, such as
-`/corpus-templates/template-post` with `Template: post`. Templates whose name
+`/corpus-templates/template-post` with `Template: post`. If the theme's index is an
+`index.html`, as in themes for Pico 1.0 and before, its `.html` files are its
+templates. Templates whose name
 starts with `_`, hidden ones and those in folders are parts of others, and get
 none. Then the harness looks for templates that no page used: it puts an error
 into one after the other, and sees whether a page has it. An `include` that is
@@ -225,9 +237,7 @@ Pico's starter has it. Alola does the same for old themes by itself.
   2 it turns escaping off for the theme and gives it `prev_page`, `base_dir` and
   `theme_dir`. For version 1 it also takes `.html` templates and gives
   `rewrite_url` and `is_front_page`, and names in front matter in lower case. Alola
-  does all of this but for the `.html` templates. When `report.json` was made it
-  still refused such themes, so there they are `translate_error` and count as
-  failures. The table lists them by name.
+  does all of this.
 
 To leave it out:
 

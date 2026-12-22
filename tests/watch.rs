@@ -852,11 +852,7 @@ fn a_site_with_many_pages_gets_its_mended_theme() {
 
 #[test]
 fn a_file_which_is_never_loaded_is_named_as_such() {
-    for (name, part) in [
-        ("logo.svg", "only `.twig` files can be"),
-        (".part.twig", "hidden"),
-        (".parts/a.twig", "hidden"),
-    ] {
+    for (name, part) in [(".part.twig", "hidden"), (".parts/a.twig", "hidden")] {
         let root = folder(&[]);
         let root = root.path();
         let site = Site::load(root).unwrap();

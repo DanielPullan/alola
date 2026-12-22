@@ -376,7 +376,7 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
         4,
         "template_from_string",
     ),
-    ("{{ source('a') }}", 1, 4, "source"),
+    ("{{ source() }}", 1, 4, "source"),
     ("{{ constant('A') }}", 1, 4, "constant"),
     ("{{ x is constant('A') }}", 1, 9, "constant"),
     ("{{ dump(x) }}", 1, 4, "dump"),

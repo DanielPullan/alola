@@ -77,6 +77,11 @@ pub(super) struct State {
     /// The folders and links that were in these places. Once something is
     /// gone, nothing else tells whether it was a folder.
     pub(super) known: Arc<HashSet<PathBuf>>,
+    /// The theme's files which the site uses, besides those which always count.
+    theme_files: HashSet<PathBuf>,
+    /// Other files of themes which changed since the site was last read. It may
+    /// have just begun to use one.
+    other_files: HashSet<PathBuf>,
     pub(super) closed: bool,
 }
 
@@ -97,6 +102,8 @@ impl Shared {
                 pending: Pending::default(),
                 places: Arc::new(places),
                 known: Arc::default(),
+                theme_files: HashSet::new(),
+                other_files: HashSet::new(),
                 closed: false,
             }),
             wake: Condvar::new(),
@@ -112,6 +119,29 @@ impl Shared {
         if change != Change::Nothing {
             self.lock().pending.add(change, Instant::now());
             self.wake.notify_all();
+        }
+    }
+
+    /// What a change to these files of a theme means.
+    fn theme_change(&self, paths: Vec<PathBuf>) -> Change {
+        let mut state = self.lock();
+        if paths.iter().any(|path| state.theme_files.contains(path)) {
+            return Change::Files;
+        }
+        state.other_files.extend(paths);
+        Change::Nothing
+    }
+
+    /// Notes which files a site uses that was just read. One which changed
+    /// meanwhile may have been read before that.
+    pub(super) fn use_theme_files(&self, files: HashSet<PathBuf>) {
+        let mut state = self.lock();
+        let others = std::mem::take(&mut state.other_files);
+        let has_changed = !others.is_disjoint(&files);
+        state.theme_files = files;
+        drop(state);
+        if has_changed {
+            self.add(Change::Files);
         }
     }
 
@@ -134,7 +164,10 @@ impl Shared {
                 let state = self.lock();
                 let (places, known) = (state.places.clone(), state.known.clone());
                 drop(state);
-                places.change(&event, &known)
+                match places.change(&event, &known) {
+                    Change::ThemeFile => self.theme_change(event.paths),
+                    change => change,
+                }
             }
         };
         self.add(change);
@@ -197,6 +230,29 @@ mod tests {
             pending.add(Change::Files, at(ms));
         }
         assert_eq!(pending.due(), Some(at(2000)));
+    }
+
+    /// A site which begins to use a file may have read it just before it changed.
+    #[test]
+    fn a_theme_file_counts_once_the_site_uses_it() {
+        let root = folder("");
+        let shared = Shared::new(places(root.path()), Log::to_stderr());
+        let theme = root.path().canonicalize().unwrap().join("themes/default");
+        let change = |name: &str| {
+            let event = Event::new(EventKind::Any).add_path(theme.join(name));
+            shared.notice(Ok(event));
+            std::mem::take(&mut shared.lock().pending).times.is_some()
+        };
+        let reads = |names: &[&str]| {
+            shared.use_theme_files(names.iter().map(|name| theme.join(name)).collect());
+            std::mem::take(&mut shared.lock().pending).times.is_some()
+        };
+        assert!(!change("a.html") && !change("a.css"));
+        assert!(reads(&["a.html"]));
+        assert!(!reads(&["a.html"]));
+        assert!(change("a.html") && !change("a.css") && !change("b.html"));
+        assert!(!reads(&[]));
+        assert!(!change("a.html"));
     }
 
     #[test]

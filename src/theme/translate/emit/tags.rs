@@ -356,19 +356,29 @@ impl Emitter {
     /// Notes the files in the argument of a tag. A name which is only known
     /// later could be one that is there.
     pub(super) fn name_files(&mut self, name: &Expr, is_needed: bool) {
+        self.note_files(name, is_needed, false);
+    }
+
+    /// The same for `source()`, which gives the text of a file.
+    pub(super) fn name_text(&mut self, name: &Expr, is_needed: bool) {
+        self.note_files(name, is_needed, true);
+    }
+
+    fn note_files(&mut self, name: &Expr, is_needed: bool, is_text: bool) {
         let names = match &name.kind {
             Kind::List(names) => names.as_slice(),
             _ => std::slice::from_ref(name),
         };
-        let fixed = |name: &Expr| match &name.kind {
-            Kind::Str(name) => Some(name.clone()),
-            _ => None,
-        };
-        let files: Vec<String> = names.iter().filter_map(fixed).collect();
+        let is_fixed = |name: &Expr| matches!(name.kind, Kind::Str(_));
+        let mut files = Vec::new();
+        for name in names {
+            possible_names(name, &mut files);
+        }
         self.named.push(FileTag {
             at: name.at,
-            is_needed: is_needed && !files.is_empty() && files.len() == names.len(),
+            is_needed: is_needed && !names.is_empty() && names.iter().all(is_fixed),
             files,
+            is_text,
         });
     }
 
@@ -562,6 +572,29 @@ impl Emitter {
             Block::Autoescape(_) => self.drop_tag(tag),
         }
         Ok(())
+    }
+}
+
+/// The names which are written out in an expression that gives one of them, as
+/// in `wide ? 'a.html' : 'b.html'`.
+fn possible_names(expr: &Expr, names: &mut Vec<String>) {
+    match &expr.kind {
+        Kind::Str(name) => names.push(name.clone()),
+        Kind::If { test, yes, no } => {
+            possible_names(yes.as_ref().unwrap_or(test), names);
+            possible_names(no, names);
+        }
+        Kind::Binary { op, left, right } if *op == "??" => {
+            possible_names(left, names);
+            possible_names(right, names);
+        }
+        Kind::Filter { node, name, args } if name == "default" => {
+            possible_names(node, names);
+            for (_, value) in args {
+                possible_names(value, names);
+            }
+        }
+        _ => {}
     }
 }
 

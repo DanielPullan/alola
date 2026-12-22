@@ -547,6 +547,27 @@ fn templates_get_a_page_of_their_own() {
     assert!(!world.root.path().join("cache/probe").exists());
 }
 
+/// In an old theme they can be `.html` files.
+#[test]
+fn html_templates_get_a_page_too() {
+    let world = World::new();
+    let theme = world.theme("t", TEMPLATE);
+    let dir = world.root.path().join("themes/t");
+    fs::remove_file(dir.join("pico-theme.yml")).unwrap();
+    fs::rename(dir.join("index.twig"), dir.join("index.html")).unwrap();
+    put(&world, "wide.html", "<i>{{ meta.title }}</i>");
+    put(&world, "_lost.html", "x");
+    let mut pages = good().to_vec();
+    let url = "/corpus-templates/template-wide";
+    pages.push((url, 200, "<i>Template wide</i>"));
+    let pico = world.recorded("t", &pages);
+    let report = world.corpus().run(&[theme], &pico).unwrap();
+    let json = report.json();
+    assert_eq!(json["themes"][0]["pages"]["same"], 4, "{}", report.table());
+    let unused = serde_json::json!(["_lost.html"]);
+    assert_eq!(json["themes"][0]["unused_templates"], unused);
+}
+
 /// An include that is never reached is no use of a template.
 #[test]
 fn knows_which_templates_were_really_used() {

@@ -1,10 +1,11 @@
 //! A theme's templates, translated and ready to render.
 
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -49,11 +50,15 @@ const FOLDER_LIMIT: usize = 32;
 /// The longest name a template can have, in bytes. No file has a longer one.
 const NAME_LIMIT: usize = 4096;
 
+/// Why some links are not used.
+const OUTSIDE: &str = "left out, as it is a link to outside the theme";
+
 /// What looking for one template counts for, in bytes.
 const NAME_BYTES: usize = 20 * 64;
 
 const INCLUDE: Helper = function("twig_include", &["", "", ""], twig_include);
 const NAMES: Helper = function("twig_names", &["", ""], twig_names);
+const SOURCE: Helper = function("twig_source", &["name", "ignoreMissing"], twig_source);
 
 /// The function which stands in for a bad template. Themes can't use such
 /// names.
@@ -77,6 +82,18 @@ pub struct ThemeEnv {
     /// How long one page may take.
     pub time_limit: Duration,
     pub(crate) stack: usize,
+    files: LoadedFiles,
+}
+
+/// What a page needs of the theme besides its templates.
+#[derive(Clone, Default)]
+struct LoadedFiles {
+    /// The theme's folder, if it comes from one.
+    folder: Option<Arc<Path>>,
+    /// What `source()` gives, by name, or why it can't.
+    texts: Arc<BTreeMap<String, Result<Arc<str>, String>>>,
+    /// Files which a template names, but which can't be used. The owner knows.
+    refused: Arc<BTreeSet<String>>,
 }
 
 /// The files which one tag of a template names.
@@ -116,9 +133,9 @@ impl std::fmt::Debug for ThemeEnv {
 }
 
 impl ThemeEnv {
-    /// Loads every `.twig` file under `theme_dir` which isn't hidden, with
-    /// escaping on. It is strict: one bad template is an error, and all of them
-    /// are given.
+    /// Loads every `.twig` file under `theme_dir` which isn't hidden, and the
+    /// other files which these name, with escaping on. It is strict: one bad
+    /// template is an error, and all of them are given.
     pub fn load(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
         ThemeEnv::load_lenient(theme_dir)?.strict()
     }
@@ -126,11 +143,26 @@ impl ThemeEnv {
     /// Loads a theme which may have bad templates. They are in `errors`. It
     /// only fails if the folder can't be read or has no templates.
     pub fn load_lenient(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
+        ThemeEnv::load_for_pages(theme_dir, &BTreeSet::new())
+    }
+
+    /// The same for an old theme, whose pages can have an `.html` file as their
+    /// template. `page_templates` are the names with `.twig` that pages need.
+    pub(crate) fn load_for_pages(
+        theme_dir: &Path,
+        page_templates: &BTreeSet<String>,
+    ) -> Result<ThemeEnv, Vec<TranslateError>> {
         let mut files = Files::default();
         match fs::canonicalize(theme_dir) {
             Ok(root) if root.is_dir() => files.scan(&root, theme_dir, "", 0),
             Ok(_) => files.fail(theme_dir, "the theme is not a folder"),
             Err(e) => files.fail(theme_dir, format!("cannot read the theme folder: {e}")),
+        }
+        for name in page_templates {
+            let is_there = normal_name(name).is_some_and(|name| files.found.contains_key(&name));
+            if let Some(html) = normal_name(&html_name(name)).filter(|_| !is_there) {
+                files.find(&html);
+            }
         }
         if files.errors.is_empty() && files.found.is_empty() {
             files.fail(theme_dir, "the theme has no templates");
@@ -138,11 +170,41 @@ impl ThemeEnv {
         if !files.errors.is_empty() {
             return Err(files.errors);
         }
-        let sources = files.found.iter().map(|(name, (path, source))| {
+        let mut builder = Builder::new(true);
+        for (name, (path, source)) in &files.found {
             let source = source.as_deref().map_err(Clone::clone);
-            (name.as_str(), path.clone(), source)
-        });
-        let mut theme = ThemeEnv::build(sources, true);
+            builder.add((name, path.clone(), source));
+        }
+        // What these name can name others in turn.
+        let mut texts = BTreeMap::new();
+        let mut next = 0;
+        while let Some(tag) = builder.theme.uses.get(next) {
+            let named = tag.named.clone();
+            next += 1;
+            for name in named.files.iter().filter_map(|name| normal_name(name)) {
+                if named.is_text {
+                    if !texts.contains_key(&name)
+                        && let Some((_, text)) = files.find(&name)
+                    {
+                        let text = text.as_deref().map(Arc::from).map_err(ToString::to_string);
+                        texts.insert(name, text);
+                    }
+                } else if !builder.theme.has(&name)
+                    && let Some((path, source)) = files.find(&name)
+                {
+                    let source = source.as_deref().map_err(Clone::clone);
+                    builder.add((&name, path.clone(), source));
+                }
+            }
+        }
+        let bad_texts = texts.values().filter_map(|text| text.as_ref().err());
+        files.warnings.extend(bad_texts.cloned());
+        let mut theme = builder.finish();
+        theme.files = LoadedFiles {
+            folder: Some(theme_dir.into()),
+            texts: Arc::new(texts),
+            refused: Arc::new(files.refused),
+        };
         theme.warnings = files.warnings;
         theme.has_unread = files.has_unread;
         Ok(theme)
@@ -162,67 +224,16 @@ impl ThemeEnv {
         sources: &[(&str, &str)],
         escapes: bool,
     ) -> Result<ThemeEnv, Vec<TranslateError>> {
-        let sources = sources
+        let mut builder = Builder::new(escapes);
+        for (name, source) in sources {
+            builder.add((name, (*name).to_owned(), Ok(source)));
+        }
+        let mut theme = builder.finish();
+        let texts = sources
             .iter()
-            .map(|(name, source)| (*name, (*name).to_owned(), Ok(*source)));
-        ThemeEnv::build(sources, escapes).strict()
-    }
-
-    fn build<'a>(sources: impl Iterator<Item = Source<'a>>, escapes: bool) -> ThemeEnv {
-        let mut env = environment(escapes);
-        let mut errors = Vec::new();
-        let mut reasons = HashMap::new();
-        let mut broken = Vec::new();
-        let mut uses = Vec::new();
-        for (name, file, source) in sources {
-            let translated = source.and_then(|source| translate_and_list(source, &file));
-            let added = translated.and_then(|translated| {
-                let added = env.add_template_owned(name.to_owned(), translated.source);
-                let place = file.clone();
-                added
-                    .map(|()| {
-                        uses.extend(translated.named.into_iter().map(|named| Use {
-                            template: name.to_owned(),
-                            place: format!("{place}:{}", named.line),
-                            named,
-                        }));
-                    })
-                    .map_err(|error| TranslateError {
-                        file,
-                        line: error.line().unwrap_or(1),
-                        col: 1,
-                        msg: error.detail().unwrap_or("syntax error").to_owned(),
-                        hint: "check that every tag on this line is right and closed".into(),
-                    })
-            });
-            if let Err(error) = added {
-                broken.push(name.to_owned());
-                reasons.insert(
-                    name.to_owned(),
-                    format!("{} (hint: {})", error.msg, error.hint),
-                );
-                // A template which fails on the same line, however it is used.
-                let lines = "\n".repeat(error.line.saturating_sub(1));
-                let stand_in = format!("{lines}{{{{ {BROKEN}() }}}}");
-                let added = env.add_template_owned(name.to_owned(), stand_in);
-                debug_assert!(added.is_ok());
-                errors.push(error);
-            }
-        }
-        env.add_function(BROKEN, move |state: &State| -> Result<Value, Error> {
-            let reason = reasons.get(state.name()).cloned();
-            Err(fail(reason.unwrap_or_default()))
-        });
-        ThemeEnv {
-            env,
-            warnings: Vec::new(),
-            errors,
-            broken,
-            uses,
-            has_unread: false,
-            time_limit: TIME_LIMIT,
-            stack: STACK,
-        }
+            .map(|(name, source)| ((*name).to_owned(), Ok(Arc::from(*source))));
+        theme.files.texts = Arc::new(texts.collect());
+        theme.strict()
     }
 
     /// Whether templates escape what they print. It is off for a site with
@@ -268,6 +279,7 @@ impl ThemeEnv {
                 .stack_size(self.stack)
                 .spawn_scoped(scope, move || {
                     pico_api::enter(&ctx);
+                    FILES.set(self.files.clone());
                     start_clock(self.time_limit);
                     let template = self
                         .env
@@ -284,9 +296,23 @@ impl ThemeEnv {
 
     /// The tags for which no file is there.
     pub(crate) fn lost(&self) -> impl Iterator<Item = &Use> {
-        self.uses
-            .iter()
-            .filter(|tag| tag.named.is_needed && !tag.named.files.iter().any(|name| self.has(name)))
+        let is_there = |tag: &Use, name: &str| match tag.named.is_text {
+            true => self.files.text(name).is_some(),
+            false => self.has(name),
+        };
+        self.uses.iter().filter(move |tag| {
+            let mut files = tag.named.files.iter();
+            tag.named.is_needed && !files.any(|name| is_there(tag, name))
+        })
+    }
+
+    /// The names of the files that templates name, other than `.twig` files. They
+    /// may not be there.
+    pub(crate) fn other_files(&self) -> impl Iterator<Item = String> {
+        let names = self.uses.iter().flat_map(|tag| &tag.named.files);
+        names
+            .filter_map(|name| normal_name(name))
+            .filter(|name| !name.ends_with(".twig"))
     }
 
     /// The one of them that `error`, which says `detail`, is about.
@@ -319,7 +345,9 @@ impl ThemeEnv {
             }
             (ErrorKind::TemplateNotFound, Some(detail)) => self
                 .lost_at(place, detail)
-                .map_or_else(|| detail.to_owned(), |tag| no_template(&tag.named.files)),
+                .map(|tag| no_template(&tag.named.files))
+                .or_else(|| self.files.not_loaded(quoted(detail)?, false))
+                .unwrap_or_else(|| detail.to_owned()),
             (_, Some(detail)) => detail.to_owned(),
             (kind, None) => kind.to_string(),
         };
@@ -356,6 +384,84 @@ impl ThemeEnv {
     }
 }
 
+/// Makes a theme of one template after the other.
+struct Builder {
+    theme: ThemeEnv,
+    /// What is wrong with each broken template.
+    reasons: HashMap<String, String>,
+}
+
+impl Builder {
+    fn new(escapes: bool) -> Builder {
+        let theme = ThemeEnv {
+            env: environment(escapes),
+            warnings: Vec::new(),
+            errors: Vec::new(),
+            broken: Vec::new(),
+            uses: Vec::new(),
+            has_unread: false,
+            time_limit: TIME_LIMIT,
+            stack: STACK,
+            files: LoadedFiles::default(),
+        };
+        Builder {
+            theme,
+            reasons: HashMap::new(),
+        }
+    }
+
+    fn add(&mut self, (name, file, source): Source) {
+        let ThemeEnv {
+            env,
+            errors,
+            broken,
+            uses,
+            ..
+        } = &mut self.theme;
+        let translated = source.and_then(|source| translate_and_list(source, &file));
+        let added = translated.and_then(|translated| {
+            let added = env.add_template_owned(name.to_owned(), translated.source);
+            let place = file.clone();
+            added
+                .map(|()| {
+                    uses.extend(translated.named.into_iter().map(|named| Use {
+                        template: name.to_owned(),
+                        place: format!("{place}:{}", named.line),
+                        named,
+                    }));
+                })
+                .map_err(|error| TranslateError {
+                    file,
+                    line: error.line().unwrap_or(1),
+                    col: 1,
+                    msg: error.detail().unwrap_or("syntax error").to_owned(),
+                    hint: "check that every tag on this line is right and closed".into(),
+                })
+        });
+        if let Err(error) = added {
+            broken.push(name.to_owned());
+            let reason = format!("{} (hint: {})", error.msg, error.hint);
+            self.reasons.insert(name.to_owned(), reason);
+            // A template which fails on the same line, however it is used.
+            let lines = "\n".repeat(error.line.saturating_sub(1));
+            let stand_in = format!("{lines}{{{{ {BROKEN}() }}}}");
+            let added = env.add_template_owned(name.to_owned(), stand_in);
+            debug_assert!(added.is_ok());
+            errors.push(error);
+        }
+    }
+
+    fn finish(self) -> ThemeEnv {
+        let Builder { mut theme, reasons } = self;
+        let broken = move |state: &State| -> Result<Value, Error> {
+            let reason = reasons.get(state.name()).cloned();
+            Err(fail(reason.unwrap_or_default()))
+        };
+        theme.env.add_function(BROKEN, broken);
+        theme
+    }
+}
+
 fn environment(escapes: bool) -> Environment<'static> {
     let mut env = Environment::new();
     env.set_debug(false);
@@ -376,7 +482,7 @@ fn environment(escapes: bool) -> Environment<'static> {
     // use its `range`, `namespace` and `defined`.
     for helper in twig_api::helpers()
         .chain(pico_api::HELPERS)
-        .chain([&INCLUDE, &NAMES])
+        .chain([&INCLUDE, &NAMES, &SOURCE])
     {
         twig_api::register(&mut env, helper);
     }
@@ -419,11 +525,15 @@ pub(crate) fn normal_name(name: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// The other name that a page's template can have in an old theme. As in Pico,
+/// it has no folder.
+pub(crate) fn html_name(template: &str) -> String {
+    let file = template.rsplit('/').next().unwrap_or_default();
+    format!("{}.html", file.strip_suffix(".twig").unwrap_or(file))
+}
+
 /// Why a theme never has a template with this name, whatever its files are.
 pub(crate) fn never_loaded(name: &str) -> Option<&'static str> {
-    if !name.ends_with(".twig") {
-        return Some("only `.twig` files can be templates");
-    }
     let is_hidden = normal_name(name)?
         .split('/')
         .any(|part| is_ignored(part.as_bytes()));
@@ -472,6 +582,51 @@ impl SourceOf for Error {
 thread_local! {
     /// How many `include … only` are open. Each render has its own thread.
     static INCLUDES: Cell<u32> = const { Cell::new(0) };
+
+    /// Those of the theme which this thread renders.
+    static FILES: RefCell<LoadedFiles> = RefCell::default();
+}
+
+impl LoadedFiles {
+    fn text(&self, name: &str) -> Option<&Result<Arc<str>, String>> {
+        self.texts.get(&normal_name(name)?)
+    }
+
+    /// What to say if the file is there but wasn't loaded, as no tag names it
+    /// outright. Pico would show it. `.twig` files are always loaded, but only
+    /// as templates.
+    fn not_loaded(&self, name: &str, is_text: bool) -> Option<String> {
+        let normal = normal_name(name)?;
+        let is_known = !is_text && normal.ends_with(".twig")
+            || never_loaded(&normal).is_some()
+            || self.refused.contains(&normal);
+        if is_known || !self.folder.as_ref()?.join(&normal).is_file() {
+            return None;
+        }
+        let (name, tag) = (
+            start_of(&normal),
+            if is_text { "source()" } else { "a tag" },
+        );
+        let example = if is_text {
+            "{{ source('…') }}"
+        } else {
+            "{% include '…' %}"
+        };
+        Some(format!(
+            "the theme has the file \"{name}\", but it isn't loaded, as this name is only known \
+             while the page is made (hint: write the whole name in {tag} somewhere, as in \
+             `{example}`; that can be inside an `if` which is never true)"
+        ))
+    }
+}
+
+/// The name in one of minijinja's messages, such as `template "a.html" does not
+/// exist`. `include` and `import` have another message, with `'`.
+fn quoted(detail: &str) -> Option<&str> {
+    let start = detail.find(['"', '\''])?;
+    let quote = char::from(detail.as_bytes()[start]);
+    let name = &detail[start + 1..];
+    Some(&name[..name.rfind(quote)?])
 }
 
 /// The start of a name, for errors.
@@ -492,16 +647,62 @@ fn check_names(names: &[Value], ignore: &Value) -> Result<(), Error> {
 
 /// The names `include` has to try, which count here. The second argument is
 /// whether it has `ignore missing`.
-fn twig_names(_: &State, args: &Args) -> Result<Value, Error> {
+fn twig_names(state: &State, args: &Args) -> Result<Value, Error> {
     let names = args.get(0);
-    if !is_array(names) {
-        return Ok(names.clone());
+    let is_list = is_array(names);
+    let tried = if is_list {
+        values(names)
+    } else {
+        vec![names.clone()]
+    };
+    if is_list {
+        check_names(&tried, args.get(1))?;
     }
-    let names = values(names);
-    check_names(&names, args.get(1))?;
-    note(names.len() * NAME_BYTES);
-    Ok(list(names))
+    note(tried.len() * NAME_BYTES);
+    charge(state, 0)?;
+    for name in tried.iter().filter_map(Value::as_str) {
+        if find_template(state, name)?.is_some() {
+            break;
+        }
+    }
+    Ok(if is_list { list(tried) } else { names.clone() })
 }
+
+/// The name of a template as it is loaded. Fails if the file is there but isn't
+/// loaded, as leaving it out would give another page than Pico's.
+fn find_template(state: &State, name: &str) -> Result<Option<String>, Error> {
+    let found = normal_name(name).filter(|name| state.env().get_template(name).is_ok());
+    if found.is_none()
+        && let Some(reason) = FILES.with_borrow(|files| files.not_loaded(name, false))
+    {
+        return Err(fail(reason));
+    }
+    Ok(found)
+}
+
+/// The text of a file.
+fn twig_source(state: &State, args: &Args) -> Result<Value, Error> {
+    note(NAME_BYTES);
+    charge(state, 0)?;
+    let name = text(args.get(0))?;
+    let found = FILES.with_borrow(|files| match files.text(&name) {
+        Some(found) => Some(found.clone()),
+        None => files.not_loaded(&name, true).map(Err),
+    });
+    match found {
+        Some(Ok(text)) => {
+            note(text.len());
+            Ok(text.into())
+        }
+        Some(Err(reason)) => Err(fail(reason)),
+        None if truth(args.get(1)) => Ok(().into()),
+        None => {
+            let reason = none_of(&[missing(&name)]);
+            Err(Error::new(ErrorKind::TemplateNotFound, reason))
+        }
+    }
+}
+
 /// Renders a file, or the first there is of a list, with only `vars`.
 fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
     let (names, vars) = (args.get(0), args.get(1));
@@ -517,7 +718,7 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
         note(NAME_BYTES);
         charge(state, 0)?;
         let name = text(&name)?;
-        found = normal_name(&name).filter(|name| state.env().get_template(name).is_ok());
+        found = find_template(state, &name)?;
         if found.is_some() {
             break;
         }
@@ -558,11 +759,23 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
     Ok(Value::from_safe_string(captured.into_output()))
 }
 
-/// The templates in a theme's folder.
+/// A file as errors name it, and what is in it.
+type FoundFile = (String, Result<String, TranslateError>);
+
+struct OtherFile {
+    path: PathBuf,
+    leads_out: bool,
+}
+
+/// The files in a theme's folder which can be templates.
 #[derive(Default)]
 struct Files {
     /// By name, with the file and what is in it.
-    found: BTreeMap<String, (String, Result<String, TranslateError>)>,
+    found: BTreeMap<String, FoundFile>,
+    /// The other files, which are only read if something names them.
+    others: BTreeMap<String, OtherFile>,
+    /// Links to outside the theme that something names.
+    refused: BTreeSet<String>,
     warnings: Vec<String>,
     has_unread: bool,
     /// Why the theme can't be used at all.
@@ -582,6 +795,22 @@ fn unreadable(file: &Path, line: usize, msg: impl Into<String>) -> TranslateErro
 impl Files {
     fn fail(&mut self, file: &Path, msg: impl Into<String>) {
         self.errors.push(unreadable(file, 1, msg));
+    }
+
+    /// Reads the file with this name, which has to be a normal one. `None` if
+    /// there is none that can be used.
+    fn find(&mut self, name: &str) -> Option<&FoundFile> {
+        if let Some(OtherFile { path, leads_out }) = self.others.remove(name) {
+            if leads_out {
+                self.warn(&path, OUTSIDE);
+                self.refused.insert(name.to_owned());
+            } else {
+                let source = read_template(&path, &mut self.has_unread);
+                let file = (path.display().to_string(), source);
+                self.found.insert(name.to_owned(), file);
+            }
+        }
+        self.found.get(name)
     }
 
     /// `root` is the real path of the theme. `prefix` goes before the names.
@@ -609,10 +838,8 @@ impl Files {
                 continue;
             }
             let is_template = file_name.as_encoded_bytes().ends_with(b".twig");
-            if !kind.is_dir() && !is_template {
-                if kind.is_symlink() && path.is_dir() {
-                    self.warn(&path, "left out, as links to folders are not followed");
-                }
+            if !is_template && kind.is_symlink() && path.is_dir() {
+                self.warn(&path, "left out, as links to folders are not followed");
                 continue;
             }
             let Some(name) = file_name.to_str().filter(|name| !name.contains('\\')) else {
@@ -626,14 +853,15 @@ impl Files {
                 self.scan(root, &path, &format!("{name}/"), depth + 1);
                 continue;
             }
-            if kind.is_symlink() {
-                match leads_out(&path, root) {
-                    Ok(false) if path.is_file() => {}
-                    _ => {
-                        self.warn(&path, "left out, as it is a link to outside the theme");
-                        continue;
-                    }
-                }
+            let leads_out = kind.is_symlink()
+                && !(matches!(leads_out(&path, root), Ok(false)) && path.is_file());
+            if !is_template {
+                self.others.insert(name, OtherFile { path, leads_out });
+                continue;
+            }
+            if leads_out {
+                self.warn(&path, OUTSIDE);
+                continue;
             }
             let source = read_template(&path, &mut self.has_unread);
             self.found

@@ -5,11 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use crate::content::Page;
-use crate::site::Site;
+use crate::site::{INDEX, Site};
 use crate::theme::{never_loaded, no_template, normal_name};
-
-/// The template of a page which names none.
-const INDEX: &str = "index.twig";
 
 /// How long to try out pages.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -173,9 +170,10 @@ fn templates_of_pages(site: &Site) -> PageTemplates<'_> {
 fn has_newly_broken(new: &Site, running: &Site, pages: &PageTemplates) -> bool {
     let is_used = |name: &str| {
         let is_it = |other: &String| is_same(other, name);
+        let of_page = |page: &str| new.template_file(page).is_some_and(|file| is_it(&file));
         let mut tags = new.theme.uses.iter();
-        name == INDEX
-            || pages.keys().any(is_it)
+        of_page(INDEX)
+            || pages.keys().any(|page| of_page(page))
             || tags.any(|tag| tag.named.files.iter().any(is_it))
     };
     let is_same_theme = new.cfg.theme == running.cfg.theme;
@@ -203,7 +201,10 @@ fn is_same(a: &str, b: &str) -> bool {
 /// What needs a template which isn't there, and is no old fault. The index and
 /// those of pages only count if they work in the running theme.
 fn newly_missing(new: &Site, running: &Site, pages: &PageTemplates) -> Vec<String> {
-    let is_gone = |name: &str| !new.theme.has(name) && running.theme.has_working(name);
+    let is_gone = |name: &str| {
+        let old = running.template_file(name);
+        new.template_file(name).is_none() && old.is_some_and(|old| running.theme.has_working(&old))
+    };
     let mut missing = Vec::new();
     if is_gone(INDEX) {
         missing.push(format!("themes/{}: {INDEX} is missing", new.cfg.theme));

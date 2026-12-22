@@ -4,23 +4,19 @@ What the first stage left out, by the stage that should take it up. `CLAUDE.md` 
 
 ## Stage 2: DrPepper
 
-What the first comparison with real Pico showed, by how many of 36 themes it stops or changes
+What the comparison with real Pico shows, by how many of 36 themes it stops or changes
 (`corpus/README.md` has the score):
 
-- Themes without `api_version: 3`: 20 themes. Pico's plugin for old themes turns escaping off for them, gives them
-  front matter names in lower case, `prev_page`, `base_dir`, `theme_dir`, `rewrite_url` and `is_front_page`, and takes
-  `.html` templates. To accept them without that would give wrong pages without a word.
-- The seven Markdown test pages: 11 themes, so all that work and show them.
+- The seven Markdown test pages: 21 themes, so all that work and show them.
 - `random()`: 2 themes. Pico's own page differs each time then, so the check needs an answer for that too.
 - Arrow functions, such as `filter(p => not p.hidden)`: 2 themes, and 2 more in templates that weren't reached.
 - A loop whose condition reads what the loop sets: 2 themes, in feeds.
 - One theme each: `date()`, a macro before its definition.
 - A list where a text is wanted. Pico prints `Array`, and Alola gives an error for the page. 1 theme.
+- `e('html_attr')` and `_context`: 1 theme each.
 
 Also seen, but not in these counts:
 
-- `e('html_attr')` and `_context`: 1 theme each. Both are among the 20 that are refused, so these only showed in a
-  trial that let them through.
 - `embed`: 1 theme, which is not one of the 36, as Pico can't show it without a plugin.
 
 Known before:
@@ -35,7 +31,9 @@ Known before:
 - Month names by `locale`.
 - A higher work limit for pages that render many others.
 - A simpler way to charge for work in the Twig helpers.
-- Includes of files that are not `.twig`, such as `header.html`. Pico allows them; Alola refuses them.
+- Files that are not `.twig` and whose name is only made while the page renders, as in `include name ~ '.html'`. Alola
+  gives an error, unless some tag names the file in full.
+- The tag `use`.
 
 ## Stage 3: Ribena
 

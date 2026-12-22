@@ -158,6 +158,8 @@ pub(super) enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Change {
     Nothing,
+    /// A theme's file, which only matters if a template or a page names it.
+    ThemeFile,
     /// The site must be read again.
     Files,
     /// The folders must be watched anew as well. The watcher adds new folders
@@ -265,10 +267,10 @@ impl Folder {
                 _ => {}
             }
         }
-        if is_wanted {
-            Change::Files
-        } else {
-            Change::Nothing
+        match self.kind {
+            _ if is_wanted => Change::Files,
+            Kind::Themes => Change::ThemeFile,
+            _ => Change::Nothing,
         }
     }
 }
@@ -333,8 +335,9 @@ mod tests {
             (written, "themes/default/index.twig", Change::Files),
             (removed, "themes/default/gone.twig", Change::Files),
             (written, "themes/default/pico-theme.yml", Change::Files),
-            (written, "themes/default/a.css", Change::Nothing),
-            (written, "themes/default/img/a.png", Change::Nothing),
+            (written, "themes/default/a.css", Change::ThemeFile),
+            (removed, "themes/default/img/gone.html", Change::ThemeFile),
+            (written, "themes/default/.a.html", Change::Nothing),
             (any, "themes/default/img", Change::Folders),
             (any, "themes", Change::Folders),
             (written, "config/config.yml", Change::Files),

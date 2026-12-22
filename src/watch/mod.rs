@@ -111,6 +111,8 @@ impl Prepared {
     }
 
     fn reloader(self, site: Arc<ArcSwap<Site>>) -> Reloader {
+        let files = site.load().theme_files().clone();
+        self.shared.use_theme_files(files);
         let is_fine = self.problems.is_empty() && !site.load().needs_retry();
         Reloader {
             warnings: site.load().warnings.clone(),

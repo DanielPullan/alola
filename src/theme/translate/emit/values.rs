@@ -88,6 +88,7 @@ impl Emitter {
             Kind::Str(_) => true,
             Kind::Filter { name, .. } => FILTERS.iter().any(|f| f.name == *name && f.safe),
             Kind::Call { name, .. } if name == "include" => true,
+            Kind::Call { name, .. } if FUNCTIONS.iter().any(|f| f.name == *name && f.safe) => true,
             _ => self.is_ready(expr),
         }
     }
@@ -380,6 +381,13 @@ impl Emitter {
         let args = match_arguments(rule, args, at)?;
         if let Some(this) = self.macro_mut() {
             this.calls.entry(name.into()).or_insert(at);
+        }
+        if rule.name == "source" {
+            let mut places = args.iter().enumerate();
+            let name = places.find(|(i, (index, _))| index.unwrap_or(*i) == 0);
+            if let Some((_, (_, name))) = name {
+                self.name_text(name, args.len() == 1);
+            }
         }
         let args = self.arguments(rule, &args)?;
         Ok(atom(format!("{}({args})", rule.output)))

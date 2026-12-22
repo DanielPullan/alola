@@ -53,7 +53,7 @@ The owner doesn't like PHP and wants a modern, efficient, low-maintenance codeba
 
 ### 5.1 How translation runs (decided)
 
-- **Automatic at load (default):** on startup, each theme `.twig` file is translated in memory and compiled once. A file watcher re-translates only changed files. Requests render precompiled templates — no per-request translation.
+- **Automatic at load (default):** on startup, each theme `.twig` file, and each other file that a template names, is translated in memory and compiled once. A file watcher re-translates only changed files. Requests render precompiled templates — no per-request translation.
 - **`convert` command (optional):** writes translated native templates to a **new** folder (never overwrites), prints a report of every change and every untranslatable line (file:line).
 - Both share one translator.
 
