@@ -25,7 +25,7 @@ const DEPTH_LIMIT: usize = 128;
 /// and values, and `NODE` more for each.
 const SIZE_LIMIT: usize = 4 * 1024 * 1024;
 const NODE: usize = 8;
-/// The most warnings a text gets.
+/// The most different warnings a text gets.
 const WARNING_LIMIT: usize = 20;
 
 /// Why a text can't be read.
@@ -70,6 +70,11 @@ pub(crate) fn parse(text: &str, limit: usize, count: &mut Count) -> Result<Loade
     *count = shared.count;
     let value = value?;
     let mut warnings = shared.warnings;
+    for (warning, count) in warnings.iter_mut().zip(shared.repeats) {
+        if count > 0 {
+            warning.msg += &format!(" ({count} more like this further on)");
+        }
+    }
     if shared.unnamed > 1 {
         let more = &mut warnings[WARNING_LIMIT];
         more.msg = format!("{} more warnings from here on aren't shown", shared.unnamed);
@@ -86,6 +91,8 @@ struct Shared {
     copied: usize,
     /// Up to `WARNING_LIMIT`, and the first of the others.
     warnings: Vec<Fault>,
+    /// How often each of `warnings` came again.
+    repeats: Vec<usize>,
     /// How many more there are.
     unnamed: usize,
     count: Count,
@@ -101,9 +108,15 @@ struct Anchored {
 impl Shared {
     fn warn(&mut self, line: usize, msg: String) {
         let line = line + 1;
+        let named = &self.warnings[..self.warnings.len().min(WARNING_LIMIT)];
+        if let Some(at) = named.iter().position(|warning| warning.msg == msg) {
+            self.repeats[at] += 1;
+            return;
+        }
         self.unnamed += usize::from(self.warnings.len() >= WARNING_LIMIT);
         if self.warnings.len() <= WARNING_LIMIT {
             self.warnings.push(Fault { line, msg });
+            self.repeats.push(0);
         }
     }
 

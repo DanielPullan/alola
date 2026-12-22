@@ -87,20 +87,31 @@ fn other_values_are_those_of_symfony() {
 
 #[test]
 fn only_the_first_warnings_are_named() {
-    let read = |count| {
-        let text = "a: 1\n".repeat(count);
-        let loaded = super::parse(&text, 1 << 20, &mut Count::default()).unwrap();
+    let read = |text: &str| {
+        let loaded = super::parse(text, 1 << 20, &mut Count::default()).unwrap();
         let named = loaded.warnings.into_iter();
         named
             .map(|warning| format!("{}: {}", warning.line, warning.msg))
             .collect::<Vec<_>>()
     };
-    let twice = "\"a\" is given twice, so only the first is used";
-    assert_eq!(read(22).last(), Some(&format!("22: {twice}")));
-    let named = read(1000);
+    let twice = |name| format!("\"{name}\" is given twice, so only the first is used");
+    let all: String = (0..1000).map(|n| format!("k{n}: 1\nk{n}: 1\n")).collect();
+    let named = read(&all);
     assert_eq!(named.len(), 21);
-    assert_eq!(named[19], format!("21: {twice}"));
-    assert_eq!(named[20], "22: 979 more warnings from here on aren't shown");
+    assert_eq!(named[19], format!("40: {}", twice("k19")));
+    assert_eq!(named[20], "42: 980 more warnings from here on aren't shown");
+    let few: String = (0..21).map(|n| format!("k{n}: 1\nk{n}: 1\n")).collect();
+    assert_eq!(read(&few).last(), Some(&format!("42: {}", twice("k20"))));
+
+    // The same one many times takes the room of one.
+    let same = "a: 1\n".repeat(30) + "b: 1\nb: 2\n";
+    assert_eq!(
+        read(&same),
+        [
+            format!("2: {} (28 more like this further on)", twice("a")),
+            format!("32: {}", twice("b")),
+        ]
+    );
 }
 
 /// The largest settings file has this size.
