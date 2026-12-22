@@ -92,6 +92,11 @@ out, as a browser may take such a file for a list of addresses; a small box stan
 `test/ways-out.mjs` shows it some 150 hostile pages, clicks on them and counts connections. It is run in Chrome and
 Firefox. Safari isn't tested yet.
 
+**Hidden files in a folder.** Alola leaves out what an `.htaccess` closes, so the page has to get those files. Chrome 159
+and Firefox 162 on a Mac give it all hidden files, from a chosen folder, a dropped one and a zip. They stay behind if
+someone picks the visible files in a folder and drops or packs only those. So if the `.htaccess` at the top of the site is
+missing, the page warns before the download. It can't tell if only one further down is.
+
 **Links in a folder.** If the site's folder has symbolic links, some browsers follow them and others leave them out, and
 the page isn't told. Look for missing files, or drop a zip: for a zip, the page names the links that it left out.
 

@@ -6,7 +6,9 @@ const named = (name) => `“${name}”`;
 
 /// Why a page was left out. The first that fits is taken.
 const SKIPPED = [
-  [/the theme has no template "([^"]+?)(?:\.twig)?"/, (_, name) => `Its template, ${named(name)}, isn’t in the theme.`],
+  [/the theme has no template "([^"]+?)(?:\.twig)?"/, (_, name) => `The template ${named(name)} isn’t in the theme.`],
+  [/^its file (.+) would have the same name as/, (_, file) => `Its file would be ${named(file)}, but that is the name of another page’s file. Pico shows both. Give this page another name to get it in the zip.`],
+  [/^this system takes (?:its name|the name of its file) for that of another/, () => 'Its name is too much like another one. Give it another name to get it in the zip.'],
   [/only the 404 page of the whole site/, () => 'Only the 404 page of the whole site is used, as web hosts know no other.'],
   [/another page or a folder has the address/, () => 'Another page or folder has the same address, so visitors don’t see this one in Pico either.'],
   [/invalid YAML/, () => 'There is a mistake in the settings at the top of the page.'],
@@ -39,10 +41,28 @@ const NOTES = [
 /// The group for each reason that isn't a fault. `hidden-name` is a `_` in front.
 const NO_FAULT = { 'hidden-name': 'drafts', 'error-page': 'unused', 'no-address': 'unused' };
 
+/// The template that a page asks for and the theme lacks, or ''. Only the
+/// page's own choice counts, for which the engine names the page and tries two
+/// endings. A real fault is a template that lacks a part, a theme without
+/// `index`, which pages get without asking, and a site without its front page.
+function lackedTemplate({ what, why, text = '', file = '', line = null }) {
+  if (why !== 'error' || what === '/' || line !== null || !/^content\//.test(file ?? '')) return '';
+  const name = /^the theme has no template "([^"]+)\.twig" or "[^"]+\.html"$/.exec(text)?.[1] ?? '';
+  return name === 'index' ? '' : name;
+}
+
+/// The group for something that was left out. A clash is a real fault, as Pico
+/// shows both. It can be about a file that is no page.
+function groupOf(item) {
+  if (item.why === 'clash' && /^this system takes its name/.test(item.text)) return 'left-out';
+  return NO_FAULT[item.why] ?? (lackedTemplate(item) ? 'no-template' : 'skipped');
+}
+
 const GROUPS = [
   ['dead', 'Links that lead nowhere'],
   ['public', 'Check these are meant to be public'],
   ['skipped', 'Pages that couldn’t be made'],
+  ['no-template', 'Pages whose template isn’t there'],
   ['unused', 'Pages left out'],
   ['left-out', 'Files left out'],
   ['form', 'Forms need a server'],
@@ -74,8 +94,12 @@ export function sortNotes(skipped, notes) {
   for (const page of skipped) {
     const own = page.text || page.why;
     said.add(`${page.file}\n${own}`);
-    const group = NO_FAULT[page.why] ?? 'skipped';
-    add(group, group === 'drafts' ? 'Their names, or those of their folders, start with “_”.' : inWords(SKIPPED, own), withFiles({ ...page, text: own, file: page.file || page.what }), own);
+    const group = groupOf(page);
+    const plain = {
+      drafts: () => 'Their names, or those of their folders, start with “_”.',
+      'no-template': () => `The theme has no template ${named(lackedTemplate(page))}, so Pico can’t show these either. Some people hide drafts this way. If you don’t, look whether the name is misspelt.`,
+    }[group];
+    add(group, plain ? plain() : inWords(SKIPPED, own), withFiles({ ...page, text: own, file: page.file || page.what }), own);
   }
   for (const given of notes.flatMap(apart)) {
     // A page's fault can be told twice, once with the page.
@@ -117,20 +141,23 @@ function apart(note) {
   ].filter(({ files }) => files.length > 0);
 }
 
-/// What to say of pages that aren't in the zip: drafts apart from the rest.
+/// What to say of what isn't in the zip: real faults first, and apart from
+/// what may be left out on purpose.
 export function sayLeftOut(skipped) {
-  const drafts = skipped.filter(isDraft).length;
-  const failed = skipped.filter(({ why }) => !NO_FAULT[why]).length;
-  const others = skipped.length - drafts - failed;
+  const number = (group) => skipped.filter((item) => groupOf(item) === group).length;
+  const [failed, files, lacking, others, drafts] = ['skipped', 'left-out', 'no-template', 'unused', 'drafts'].map(number);
   const some = (number) => (number === 1 ? '1 page' : `${number.toLocaleString('en-GB')} pages`);
   return [
     failed > 0 ? `${some(failed)} couldn’t be made.` : '',
-    others > 0 ? `${some(others).replace(' ', failed > 0 ? ' other ' : ' ')} ${others === 1 ? 'is' : 'are'} left out.` : '',
+    files > 0 ? `${files === 1 ? '1 file has a name' : `${files.toLocaleString('en-GB')} files have names`} too much like another, so ${files === 1 ? 'it is' : 'they are'} left out.` : '',
+    lacking > 0 ? `${some(lacking)} ${lacking === 1 ? 'asks' : 'ask'} for a template that isn’t there, so ${lacking === 1 ? 'it is' : 'they are'} left out. Some people hide drafts this way.` : '',
+    others > 0 ? `${some(others).replace(' ', failed + lacking > 0 ? ' other ' : ' ')} ${others === 1 ? 'is' : 'are'} left out.` : '',
     drafts > 0 ? `${drafts === 1 ? '1 draft is' : `${drafts.toLocaleString('en-GB')} drafts are`} left out, as Pico does.` : '',
   ].filter(Boolean).join(' ');
 }
 
-export const isDraft = ({ why }) => NO_FAULT[why] === 'drafts';
+/// Whether a page may be left out on purpose, by its name or its template.
+export const isHidden = (page) => ['drafts', 'no-template'].includes(groupOf(page));
 
 /// The files in the zip that are no page and no part of a theme: they come from
 /// the site's own folder, and their owner may not know of each.

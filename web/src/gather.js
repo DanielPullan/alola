@@ -24,6 +24,27 @@ export async function gatherDropped(entries) {
   return pick(found.files, found.folders);
 }
 
+/// A handle, the newer way to read what was dropped, in the shape of an entry.
+export function entryOf(handle) {
+  if (handle.kind === 'file') return { isFile: true, name: handle.name, file: (done, stop) => handle.getFile().then(done, stop) };
+  const children = async () => {
+    const all = [];
+    for await (const child of handle.values()) all.push(entryOf(child));
+    return all;
+  };
+  const createReader = () => {
+    let isRead = false;
+    return {
+      readEntries(done, stop) {
+        if (isRead) return done([]);
+        isRead = true;
+        return children().then(done, stop);
+      },
+    };
+  };
+  return { isFile: false, name: handle.name, createReader };
+}
+
 async function pick(files, folders) {
   const root = findSite([...files.map(([path]) => path), ...folders.map((path) => `${path}/`)]);
   const inUse = foldersInUse(await readSettings(files, root));

@@ -167,6 +167,7 @@ pre, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu S
 .lead { max-width: 38rem; margin-top: 1.1rem; font-size: 1.25rem; }
 .promise { margin-top: 0.8rem; }
 .public { margin-top: 1rem; font-weight: 600; }
+#rules-lack { margin-top: 1rem; border: 2px solid var(--over); padding: 0.7rem 0.9rem; background: var(--sheet); }
 #own-files { margin-top: 0.3rem; }
 #own-list { max-height: 11rem; margin-top: 0.4rem; overflow: auto; border: 1px solid var(--soft); padding: 0.5rem 0.8rem; background: var(--sheet); font-size: 0.95rem; }
 #own-list li { list-style: none; overflow-wrap: anywhere; }
@@ -193,6 +194,9 @@ small { display: block; color: var(--soft); font-size: 1rem; line-height: 1.4; }
 .small { margin-top: 0.2rem; color: var(--soft); font: italic 1.2rem var(--water); }
 .actions { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.2rem; }
 .landing .actions { justify-content: center; max-width: 21rem; }
+#drop .actions button { min-width: 11.5rem; }
+#zip-words { max-width: 16rem; margin: 1.1rem auto 0; line-height: 1.3; }
+#zip-words + .actions { margin-top: 0.6rem; }
 button, .button {
   border: 1px solid var(--over);
   border-radius: 2px;
@@ -266,10 +270,18 @@ pre { max-height: 24rem; overflow: auto; border: 1px solid var(--soft); padding:
 @media (max-width: 56rem) {
   .chart { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .title-block { max-width: 40rem; padding-bottom: 0.5rem; }
-  .landing { min-height: 25rem; }
+  .landing { min-height: 27rem; }
   .checks { grid-template-columns: 1fr; }
   .viewer { grid-template-columns: minmax(0, 1fr); grid-template-rows: 11rem minmax(0, 1fr); height: 44rem; }
   .viewer nav { border-right: 0; border-bottom: 1px solid var(--ink); }
+}
+
+/* On a phone the island is small, and the line at the button says it too. */
+@media (max-width: 30rem) {
+  #drop-words { font-size: 1.55rem; }
+  #drop-words + .small { display: none; }
+  #drop .actions { margin-top: 0.7rem; }
+  #zip-words { margin-top: 0.7rem; font-size: 1.1rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -57,6 +57,16 @@ test('style sheets in a style sheet are put in, with their conditions', () => {
   for (const css of ['p{color:red}@import "b.css";', '@media screen{@import "b.css";}', '@import "missing.css";']) assert.doesNotMatch(read(css, sheets).css, /i\{|import/, css);
 });
 
+test('a list of layers leaves the imports after it as they are', () => {
+  const sheets = { 'a.css': 'i{top:0}' };
+  for (const list of ['@layer a;', '@layer a, b.c;', '@layer a;/* x */ @layer b;', '@layer a/* x */;', '@LAYER a;']) {
+    assert.match(read(`${list}@import "a.css";`, sheets).css, /i\{\s*top:\s*0/, list);
+  }
+  for (const other of ['@layer a{}', '@layer a{b{top:1px}}', 'b{top:1px}', '@layer a;b{top:1px}', '@media print{}']) {
+    assert.doesNotMatch(read(`${other}@import "a.css";`, sheets).css, /i\{/, other);
+  }
+});
+
 test('a broken style ends where it does in a browser', () => {
   assert.match(read('p{x:"\n;background:url(a)}').css, /x: ! \n;background:url\(/);
   assert.deepEqual(read('p{background:url(x"y);background:url(z)}').asked, ['z']);

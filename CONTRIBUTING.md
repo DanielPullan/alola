@@ -20,6 +20,21 @@ These are the checks of [CI](.github/workflows/ci.yml), which uses Rust 1.89.0:
 `--release` matters, as some tests measure time. `--workspace` takes in `xtask/`, the tools for working on Alola. Without
 it, cargo only looks at Alola itself. The tests need neither PHP nor Docker.
 
+The same program runs in the [web page](web/README.md), so CI checks that too. This needs Node 22 or later, Chrome, and
+`rustup target add wasm32-wasip1`:
+
+    web/build-engine.sh
+    cargo build --locked --release
+    node web/test/compare.mjs
+    node --test web/test/*.test.mjs
+    node web/build.mjs
+    node web/test/browser.mjs --profile /tmp/alola-chrome --shots /tmp/alola-shots
+    node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
+
+The folders for `--profile` must be new, never your own profile. On Linux, say where Chrome is: `--chrome FILE` for
+`browser.mjs`, and `--program FILE` for `ways-out.mjs`. If you change the preview, run `ways-out.mjs` with
+`--browser firefox` too, as CI doesn't.
+
 ## Expected answers come from real Pico, not from memory
 
 If a change is about what Pico does, add a case for it, and let real Pico give the answer. It runs in a container.

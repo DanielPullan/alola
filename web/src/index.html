@@ -26,7 +26,7 @@
 
       <div id="welcome">
         <h1>Turn your Pico site into plain files</h1>
-        <p class="lead">Drop the site’s folder on the island. You get back a zip of ordinary web pages that any host can serve, with no PHP.</p>
+        <p class="lead">Drop the site’s folder on the island, or a zip of it. You get back a zip of ordinary web pages that any host can serve, with no PHP.</p>
         <p class="promise">It all happens in this tab. Your files stay on your computer, and you can <a href="#check">check that yourself</a>.</p>
         <p class="field">
           <label for="address">Where will the site live? <span>You can leave this empty</span></label>
@@ -46,6 +46,7 @@
         <h1 id="result-title" tabindex="-1"></h1>
         <p class="lead" id="result-count"></p>
         <p id="theme-lacks" hidden><strong id="theme-words"></strong> <a href="#notes">See which</a></p>
+        <p id="rules-lack" hidden><strong>The site’s .htaccess didn’t come along, so files that it keeps private may be in this zip.</strong> It is a hidden file at the top of the site, so it stays behind if you pick files one by one. Drop the whole folder instead. If your site has none, look through the files with care.</p>
         <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
         <p class="public">Look through the files before you put them online. Everything in the zip will be public.</p>
         <details id="own-files" hidden><summary id="own-count"></summary><p>The theme’s files, in “themes”, aren’t in this list.</p><ul id="own-list" tabindex="0" aria-labelledby="own-count"></ul></details>
@@ -58,10 +59,9 @@
       <div id="drop">
         <p class="big" id="drop-words">Drop your site here</p>
         <p class="small">A folder or a zip</p>
-        <p class="actions">
-          <button type="button" id="choose-folder">Choose a folder</button>
-          <button type="button" id="choose-zip">Choose a zip</button>
-        </p>
+        <p class="actions"><button type="button" id="choose-folder">Choose a folder</button></p>
+        <p class="small" id="zip-words">Got a zip? Choose it here, or just drop it on the page.</p>
+        <p class="actions"><button type="button" id="choose-zip" aria-describedby="zip-words">Choose a zip</button></p>
         <input type="file" id="folder" webkitdirectory hidden>
         <input type="file" id="zip" accept=".zip,application/zip" hidden>
       </div>
@@ -83,7 +83,7 @@
       <div class="sheet">
         <p class="bar"><b id="page-name"></b></p>
         <div id="frame" tabindex="-1"></div>
-        <p class="aside" id="page-aside"></p>
+        <p class="aside" id="page-aside" role="status"></p>
       </div>
     </div>
   </section>

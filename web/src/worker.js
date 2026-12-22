@@ -39,6 +39,8 @@ async function work({ engine, address, zip, site }) {
   step(zip ? 'Opening the zip' : 'Reading your files');
   const { files, folders, links, guessed } = zip ? await fromZip(zip) : await fromFolder(site);
   step(`Making pages from ${files.size.toLocaleString('en-GB')} ${files.size === 1 ? 'file' : 'files'}`);
+  // Pico comes with this file. It is hidden, so it is easily left behind.
+  const hasRules = files.has('.htaccess');
   const module = await WebAssembly.compile(await unpackEngine(engine));
   const made = await build(module, { files, folders, address });
   files.clear();
@@ -56,6 +58,7 @@ async function work({ engine, address, zip, site }) {
     size: sizeInWords(total),
     links,
     guessed,
+    hasRules,
   });
 }
 

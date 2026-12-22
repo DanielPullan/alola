@@ -4,8 +4,8 @@
 import { Fleet } from './boats.js';
 import { drawChart, markOpen } from './chart.js';
 import { Failure } from './failure.js';
-import { gatherDropped, gatherList } from './gather.js';
-import { isDraft, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
+import { entryOf, gatherDropped, gatherList } from './gather.js';
+import { isHidden, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
 import { Preview, PreviewFrame } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -57,6 +57,7 @@ function reset() {
   $('download').removeAttribute('href');
   $('download').removeAttribute('download');
   $('theme-lacks').hidden = true;
+  $('rules-lack').hidden = true;
   $('own-files').hidden = true;
   $('own-files').open = false;
 }
@@ -106,15 +107,15 @@ function fail({ what, next, details }) {
   $('failure-what').focus();
 }
 
-function finish({ report, files, zip, size, links, guessed }, address) {
+function finish({ report, files, zip, size, links, guessed, hasRules }, address) {
   stop();
   const pages = report.pages
     .map((page) => ({ ...page, name: nameOf(page, report) }))
     .sort((a, b) => (a.url !== '') - (b.url !== '') || a.url.localeCompare(b.url));
   made = {
     pages,
-    // Rocks on the chart. Drafts are left out on purpose, so they are none.
-    skipped: report.skipped.filter((item) => !isDraft(item)).map((item) => item.what || item.file || 'a page'),
+    // Rocks on the chart. What may be hidden on purpose is none.
+    skipped: report.skipped.filter((item) => !isHidden(item)).map((item) => item.what || item.file || 'a page'),
     seed: report.title + pages.length,
     zip: URL.createObjectURL(zip),
     frame: new PreviewFrame($('frame'), new Preview(files, address), opened, unshown),
@@ -148,6 +149,7 @@ function finish({ report, files, zip, size, links, guessed }, address) {
   const groups = sortNotes(report.skipped, notes);
   $('theme-words').textContent = lacksTheme(notes);
   $('theme-lacks').hidden = $('theme-words').textContent === '';
+  $('rules-lack').hidden = hasRules;
   showNotes(groups);
   show('done');
   $('notes').hidden = $('to-notes').hidden = groups.length === 0;
@@ -291,9 +293,11 @@ addEventListener('drop', (event) => {
   // Both lists are empty once this function has ended.
   const files = [...event.dataTransfer.files];
   const entries = [...event.dataTransfer.items].map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+  // Chrome can't look into such an entry on a page that was opened from the disk.
+  const handles = location.protocol === 'file:' ? [...event.dataTransfer.items].map((item) => item.getAsFileSystemHandle?.()).filter(Boolean) : [];
   if (worker) return;
   if (files.length === 1 && isZip(files[0]) && !entries[0]?.isDirectory) start(async () => ({ zip: files[0] }));
-  else start(async () => ({ site: await gatherDropped(entries) }));
+  else start(async () => ({ site: await gatherDropped(handles.length > 0 ? (await Promise.all(handles)).map(entryOf) : entries) }));
 });
 
 $('cancel').addEventListener('click', () => {
