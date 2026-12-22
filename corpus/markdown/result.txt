@@ -1,6 +1,6 @@
 Written by `cargo xtask markdown`.
 
-76 of 104 the same as in Pico, 67 of them exactly. By the rules for whole pages: 69.
+69 of 104 the same as in Pico, 67 of them exactly.
 
 ## hard break backslash
 text:  "One\\\ntwo"
@@ -26,6 +26,41 @@ alola: "<p><em>a</em> <strong>b</strong> <em><strong>c</strong></em> <em>d</em> 
 text:  "~one~"
 pico:  "<p>~one~</p>"
 alola: "<p><del>one</del></p>"
+
+## fenced
+text:  "```php\n<?php echo 1;\n```"
+pico:  "<pre><code class=\"language-php\">&lt;?php echo 1;</code></pre>"
+alola: "<pre><code class=\"language-php\">&lt;?php echo 1;\n</code></pre>"
+
+## fenced tilde
+text:  "~~~\nx\n~~~"
+pico:  "<pre><code>x</code></pre>"
+alola: "<pre><code>x\n</code></pre>"
+
+## fence info words
+text:  "```js title\nx\n```"
+pico:  "<pre><code class=\"language-js\">x</code></pre>"
+alola: "<pre><code class=\"language-js\">x\n</code></pre>"
+
+## indented code
+text:  "    a\n    b\n\ntext"
+pico:  "<pre><code>a\nb</code></pre>\n<p>text</p>"
+alola: "<pre><code>a\nb\n</code></pre>\n<p>text</p>"
+
+## fence after text
+text:  "text\n```\ncode\n```\nmore"
+pico:  "<p>text</p>\n<pre><code>code</code></pre>\n<p>more</p>"
+alola: "<p>text</p>\n<pre><code>code\n</code></pre>\n<p>more</p>"
+
+## nested list 4
+text:  "- a\n    - b\n- c"
+pico:  "<ul>\n<li>a<ul>\n<li>b</li>\n</ul>\n</li>\n<li>c</li>\n</ul>"
+alola: "<ul>\n<li>a\n<ul>\n<li>b</li>\n</ul>\n</li>\n<li>c</li>\n</ul>"
+
+## nested list 2
+text:  "- a\n  - b\n- c"
+pico:  "<ul>\n<li>a<ul>\n<li>b</li>\n</ul>\n</li>\n<li>c</li>\n</ul>"
+alola: "<ul>\n<li>a\n<ul>\n<li>b</li>\n</ul>\n</li>\n<li>c</li>\n</ul>"
 
 ## link attrs
 text:  "[a](b){.c}"
@@ -83,16 +118,6 @@ with:  {"escape":true}
 pico:  "<p>a &lt;b&gt;x&lt;/b&gt;</p>\n<p>&lt;div&gt;y&lt;/div&gt;</p>"
 alola: "<p>a &lt;b&gt;x&lt;/b&gt;</p>\n&lt;div&gt;y&lt;/div&gt;"
 
-## entities
-text:  "&copy; &amp; & &#169; &nbsp;x"
-pico:  "<p>&copy; &amp; &amp; &#169; &nbsp;x</p>"
-alola: "<p>© &amp; &amp; © \u{a0}x</p>"
-
-## quotes
-text:  "\"a\" 'b' < >"
-pico:  "<p>\"a\" 'b' &lt; &gt;</p>"
-alola: "<p>&quot;a&quot; 'b' &lt; &gt;</p>"
-
 ## table align
 text:  "|a|b|c|\n|:-|:-:|-:|\n|1|2|3|"
 pico:  "<table>\n<thead>\n<tr>\n<th style=\"text-align: left;\">a</th>\n<th style=\"text-align: center;\">b</th>\n<th style=\"text-align: right;\">c</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: left;\">1</td>\n<td style=\"text-align: center;\">2</td>\n<td style=\"text-align: right;\">3</td>\n</tr>\n</tbody>\n</table>"
@@ -132,6 +157,16 @@ alola: "<p>The HTML spec</p>\n<p>*[HTML]: Hyper Text</p>"
 text:  "[a](%base_url%?sub)"
 pico:  "<p><a href=\"%base_url%?sub\">a</a></p>"
 alola: "<p><a href=\"%base_url%25?sub\">a</a></p>"
+
+## code in list
+text:  "- a\n\n      code\n- b"
+pico:  "<ul>\n<li>\n<p>a</p>\n<pre><code>code</code></pre>\n</li>\n<li>\n<p>b</p>\n</li>\n</ul>"
+alola: "<ul>\n<li>\n<p>a</p>\n<pre><code>code\n</code></pre>\n</li>\n<li>\n<p>b</p>\n</li>\n</ul>"
+
+## fence in list
+text:  "- a\n    ```\n    x\n    ```\n- b"
+pico:  "<ul>\n<li>a<pre><code>  x</code></pre>\n</li>\n<li>b</li>\n</ul>"
+alola: "<ul>\n<li>a\n<pre><code>x\n</code></pre>\n</li>\n<li>b</li>\n</ul>"
 
 ## SAMPLE index.md
 (long)

@@ -4,12 +4,18 @@
 
 $part = isset($_SERVER['HTTP_X_CORPUS_PART']) ? $_SERVER['HTTP_X_CORPUS_PART'] : '';
 $part = $part === 'about' ? 'about' : 'page';
-// So the harness knows that this answered, also after a fatal error.
-header('X-Corpus: ' . $part);
+// Until Pico has its turn, any failure is this router's own, and the harness
+// stops at it. A theme can't be to blame.
+header('X-Corpus: fault');
 
 require '/pico/vendor/autoload.php';
 
 if ($part === 'about') {
+    // Pico loads the plugins that are named in this file, and no others.
+    $file = '/pico/vendor/pico-plugin.php';
+    $plugins = is_file($file) ? require $file : array();
+    $deprecated = 'picocms/pico-deprecated';
+    header('X-Corpus: about');
     header('Content-Type: application/json');
     echo json_encode(array(
         'pico' => Pico::VERSION,
@@ -17,7 +23,9 @@ if ($part === 'about') {
         'twig' => Twig_Environment::VERSION,
         'url_rewriting' => getenv('PICO_URL_REWRITING') === '1',
         'timezone' => date_default_timezone_get(),
-        'pico_deprecated' => class_exists('PicoDeprecated'),
+        'pico_deprecated' => isset($plugins[$deprecated])
+            ? ltrim(Composer\InstalledVersions::getPrettyVersion($deprecated), 'v')
+            : null,
     ));
     return;
 }
@@ -37,6 +45,8 @@ $_SERVER['SCRIPT_FILENAME'] = $site . '/index.php';
 $_SERVER['PICO_URL_REWRITING'] = getenv('PICO_URL_REWRITING');
 unset($_SERVER['PATH_INFO']);
 
+// From here on it is Pico, also after a fatal error.
+header('X-Corpus: page');
 try {
     $pico = new Pico($site, 'config/', 'plugins/', 'themes/');
     echo $pico->run();

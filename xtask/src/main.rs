@@ -8,7 +8,7 @@ use clap::{Args, Parser, Subcommand};
 use xtask::corpus::{Corpus, ThemeFiles};
 use xtask::fetch::{Fetcher, Limits};
 use xtask::known::parse_known;
-use xtask::pico::{HOST, HttpPico, PicoPages, RecordedPico, Recorder};
+use xtask::pico::{HOST, HttpPico, Versions};
 use xtask::site::SampleSite;
 use xtask::themes::parse_themes;
 use xtask::{markdown, twig_cases};
@@ -25,7 +25,7 @@ enum Command {
     /// Compare Alola's pages with Pico's, for each theme in corpus/themes.txt
     ///
     /// Pico has to run in its container. corpus/README.md says how. The result
-    /// goes to corpus/report.json.
+    /// goes to corpus/report.json, but only that of a whole run.
     Corpus(CorpusArgs),
     /// Compare Alola's Markdown with what Pico made of the same texts
     Markdown,
@@ -48,12 +48,12 @@ struct CorpusArgs {
     /// Where the container listens
     #[arg(long, value_name = "ADDR", default_value = HOST)]
     pico: SocketAddr,
-    /// Keep Pico's answers in this folder
-    #[arg(long, value_name = "DIR", conflicts_with_all = ["recorded", "alola_only", "prepare"])]
-    record: Option<PathBuf>,
-    /// Take Pico's answers from this folder, and not from the container
-    #[arg(long, value_name = "DIR", conflicts_with_all = ["alola_only", "prepare"])]
-    recorded: Option<PathBuf>,
+    /// The container was built with this version of PHP
+    #[arg(long, value_name = "VERSION")]
+    php: Option<String>,
+    /// The container was built without PicoDeprecated
+    #[arg(long)]
+    without_pico_deprecated: bool,
 }
 
 fn main() -> ExitCode {
@@ -71,6 +71,10 @@ fn main() -> ExitCode {
     }
 }
 
+/// Below `corpus`. iCloud leaves folders with this ending alone. Elsewhere it
+/// makes copies of files, which Pico and Alola would read.
+const CACHE: &str = "cache.nosync";
+
 /// The folder with Alola's `Cargo.toml`.
 fn root() -> PathBuf {
     let own = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -84,7 +88,7 @@ fn corpus(args: &CorpusArgs) -> Result<()> {
         parse_known(&fs::read_to_string(&known)?).with_context(|| known.display().to_string())?;
     let corpus = Corpus {
         site: SampleSite::load(&dir.join("sites/demo"))?,
-        stage: dir.join("cache/stage"),
+        cache: dir.join(CACHE),
         known,
     };
     let is_wanted = |name: &str| args.theme.as_ref().is_none_or(|theme| theme == name);
@@ -97,6 +101,7 @@ fn corpus(args: &CorpusArgs) -> Result<()> {
             dir: root().join("tests/fixtures/site_basic/themes/default"),
             commit: None,
             is_own: false,
+            by_name: false,
             notes: Vec::new(),
         });
     } else {
@@ -126,38 +131,40 @@ fn corpus(args: &CorpusArgs) -> Result<()> {
         println!(
             "{} themes are ready in {}",
             themes.len(),
-            corpus.stage.display()
+            corpus.stage().display()
         );
         return Ok(());
     }
 
-    let pico: Box<dyn PicoPages> = match &args.recorded {
-        Some(dir) => Box::new(RecordedPico { dir: dir.clone() }),
-        None => Box::new(HttpPico::new(args.pico)?),
-    };
-    let report = match &args.record {
-        Some(dir) => {
-            let recorder = Recorder::new(&*pico, dir);
-            let report = corpus.run(&themes, &recorder)?;
-            recorder.save()?;
-            report
-        }
-        None => corpus.run(&themes, &*pico)?,
-    };
-    let mut json = report.json();
-    // A report on one theme isn't the score.
-    json["only_theme"] = args.theme.clone().into();
-    let path = dir.join("report.json");
-    fs::write(&path, serde_json::to_string_pretty(&json)? + "\n")?;
+    let usual = Versions::default();
+    let mut versions = usual.clone();
+    if let Some(php) = &args.php {
+        versions.php.clone_from(php);
+    }
+    if args.without_pico_deprecated {
+        versions.pico_deprecated = None;
+    }
+    let is_whole = args.theme.is_none() && versions == usual;
+    let mut report = corpus.run(&themes, &HttpPico::new(args.pico, versions)?)?;
+    report.only_theme.clone_from(&args.theme);
     print!("{}", report.table());
+    // The shared report is about all themes, and about the usual versions.
+    let path = match (is_whole, report.fault()) {
+        (true, None) => dir.join("report.json"),
+        _ => corpus.cache.join("last-report.json"),
+    };
+    fs::write(&path, serde_json::to_string_pretty(&report.json())? + "\n")?;
     println!("\nThe details are in {}", path.display());
-    Ok(())
+    match report.fault() {
+        Some(fault) => bail!("{fault}"),
+        None => Ok(()),
+    }
 }
 
 /// The themes in `themes.txt`, which are fetched if they aren't here yet.
 fn public_themes(dir: &Path, is_wanted: impl Fn(&str) -> bool) -> Result<Vec<ThemeFiles>> {
     let fetcher = Fetcher {
-        cache: dir.join("cache"),
+        cache: dir.join(CACHE),
         protocol: "https",
         limits: Limits::default(),
     };
@@ -173,6 +180,7 @@ fn public_themes(dir: &Path, is_wanted: impl Fn(&str) -> bool) -> Result<Vec<The
             dir: fetched.dir,
             commit: Some(theme.commit),
             is_own: false,
+            by_name: false,
             notes: fetched
                 .left_out
                 .iter()
@@ -183,19 +191,24 @@ fn public_themes(dir: &Path, is_wanted: impl Fn(&str) -> bool) -> Result<Vec<The
     .collect()
 }
 
-/// The themes that come with the sample site.
+/// The themes that come with the sample site. Each is there a second time, for a
+/// site whose pages are in the order of their names.
 fn own_themes(dir: &Path) -> Result<Vec<ThemeFiles>> {
     let mut themes = Vec::new();
     for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
         let entry = entry?;
         if entry.file_type()?.is_dir() {
-            themes.push(ThemeFiles {
-                name: entry.file_name().to_string_lossy().into_owned(),
-                dir: entry.path(),
-                commit: None,
-                is_own: true,
-                notes: Vec::new(),
-            });
+            let name = entry.file_name().to_string_lossy().into_owned();
+            for (name, by_name) in [(format!("{name}-by-name"), true), (name, false)] {
+                themes.push(ThemeFiles {
+                    name,
+                    dir: entry.path(),
+                    commit: None,
+                    is_own: true,
+                    by_name,
+                    notes: Vec::new(),
+                });
+            }
         }
     }
     themes.sort_by(|a, b| a.name.cmp(&b.name));

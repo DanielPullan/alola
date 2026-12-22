@@ -1,10 +1,9 @@
 # The sample site of the compatibility check. It names no theme, as each theme
-# gets its own copy of the site.
+# gets its own copy of the site. Nor does it say in which order the pages are,
+# as our own theme is shown with two.
 site_title: Island Notes & "Co"
 timezone: UTC
 date_format: "%d %B %Y, %H:%M"
-pages_order_by: date
-pages_order: desc
 theme_config:
     widescreen: true
     accent: sea

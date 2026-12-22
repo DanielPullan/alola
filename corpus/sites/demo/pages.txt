@@ -2,16 +2,20 @@
 #
 #   STATUS  URL  [THEME]
 #
-# STATUS is what Alola should answer. URL is written as a browser sends it.
+# STATUS is what Alola should answer. 500 is for a page which can't be made. Pico
+# has to fail there too, and then the page counts as the same. The two messages
+# are not compared. URL is written as a browser sends it.
 # With THEME, only that theme has the template which the page names.
 
 # Pages and folders
 200 /
 200 /about
 200 /about/
+200 /index
 200 /unlisted
 200 /both
 200 /guides
+200 /guides/index
 200 /guides/first
 200 /guides/second
 200 /guides/deep/tides
@@ -39,6 +43,7 @@
 404 /_drafts/plan
 
 # Front matter and dates
+500 /broken
 200 /front-matter/comment
 200 /front-matter/windows
 200 /front-matter/none

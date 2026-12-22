@@ -4,9 +4,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use xtask::compare::compare;
 use xtask::corpus::{Corpus, ThemeFiles};
-use xtask::known::{Known, parse_known};
+use xtask::known::parse_known;
 use xtask::markdown::{self, Case};
 use xtask::site::SampleSite;
 use xtask::themes::parse_themes;
@@ -23,9 +22,9 @@ fn markdown_gets_no_worse() {
     let cases = markdown::load(&root()).unwrap();
     println!("Markdown: {}", markdown::score(&cases));
     let count = |is: fn(&Case) -> bool| cases.iter().filter(|case| is(case)).count();
-    let (close, exact) = (count(Case::is_close), count(Case::is_exact));
+    let (same, exact) = (count(Case::is_same_page), count(Case::is_exact));
     assert_eq!(cases.len(), 104);
-    assert!(close >= 76, "{close} are the same, and it was 76");
+    assert!(same >= 69, "{same} are the same, and it was 69");
     assert!(exact >= 67, "{exact} are exactly the same, and it was 67");
 }
 
@@ -51,24 +50,6 @@ fn the_lists_can_be_read() {
         let page = known.page.as_ref();
         let is_there = page.is_none_or(|page| site.pages.iter().any(|p| p.url == *page));
         assert!(is_there, "{}: pages.txt has no {page:?}", known.id);
-    }
-}
-
-/// The links that `known-differences.json` expects are written as the
-/// comparison writes them.
-#[test]
-fn known_links_have_the_right_form() {
-    let text = fs::read_to_string(root().join("corpus/known-differences.json")).unwrap();
-    let known = parse_known(&text).unwrap();
-    for page in ["/_private", "/_drafts/plan"] {
-        let head = |link: &str| {
-            format!("<head><title>a</title>{link}<link rel=\"stylesheet\" href=\"b\" /></head>")
-        };
-        let link = format!("<link rel=\"canonical\" href=\"http://127.0.0.1:8421{page}\" />\n");
-        let found = compare(&head(&link), &head(""), None);
-        assert_eq!(found.len(), 1);
-        let covers = |known: &Known| known.covers("default", page, &found[0]);
-        assert!(known.iter().any(covers), "{page}: {}", found[0]);
     }
 }
 
@@ -123,6 +104,7 @@ fn the_sample_site_works() {
         dir,
         commit: None,
         is_own: true,
+        by_name: false,
         notes: Vec::new(),
     };
     let themes = [
@@ -134,9 +116,11 @@ fn the_sample_site_works() {
     ];
     let corpus = Corpus {
         site,
-        stage: stage.path().to_owned(),
+        cache: stage.path().to_owned(),
         known: Vec::new(),
     };
     let (text, is_fine) = corpus.alola_only(&themes).unwrap();
     assert!(is_fine, "{text}");
+    // Ours uses all of its templates, so it can pass.
+    assert!(!text.contains("no page uses"), "{text}");
 }

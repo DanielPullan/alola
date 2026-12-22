@@ -1,16 +1,20 @@
 //! The sample site, and the copy of it that each theme gets.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+
+use crate::corpus::ThemeFiles;
 
 /// One line of `pages.txt`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SamplePage {
     /// With its query, percent-encoded.
     pub url: String,
-    /// What Alola should answer.
+    /// What Alola should answer. With 500 the page can't be made, and Pico has
+    /// to fail as well.
     pub status: u16,
     /// The only theme that has the template for it.
     pub only: Option<String>,
@@ -35,44 +39,175 @@ impl SampleSite {
 
     /// Makes the site with this theme in the folder `stage`. Pico and Alola
     /// both read this copy, and neither may write to it.
-    pub fn stage(&self, stage: &Path, theme: &str, files: &Path) -> Result<PathBuf> {
-        let root = stage.join(theme);
+    pub fn stage(&self, stage: &Path, theme: &ThemeFiles) -> Result<Staged> {
+        let name = &theme.name;
+        let root = stage.join(name);
         if root.exists() {
             fs::remove_dir_all(&root)?;
         }
-        for name in ["config", "content", "assets"] {
-            let from = self.dir.join(name);
+        fs::create_dir_all(&root)?;
+        let mut staged = Staged {
+            root,
+            written: BTreeSet::new(),
+            templates: Vec::new(),
+        };
+        for folder in ["config", "content", "assets"] {
+            let from = self.dir.join(folder);
             if from.exists() {
-                copy(&from, &root.join(name))?;
+                staged.copy(&from, Path::new(folder))?;
             }
         }
-        copy(files, &root.join("themes").join(theme))?;
+        staged.folder(Path::new("themes"))?;
+        staged.copy(&theme.dir, &Path::new("themes").join(name))?;
         // Pico wants to look into it.
-        fs::create_dir(root.join("plugins"))?;
-        // The sample site itself names no theme. The first file to do so wins.
-        let setting = format!("theme: \"{theme}\"\n");
-        fs::write(root.join("config/zz-corpus-theme.yml"), setting)?;
-        Ok(root)
+        staged.folder(Path::new("plugins"))?;
+        // The sample site names neither. The first file to do so wins.
+        let order = if theme.by_name {
+            "pages_order_by: alpha\npages_order: asc\n"
+        } else {
+            "pages_order_by: date\npages_order: desc\n"
+        };
+        staged.folder(Path::new("config"))?;
+        let settings = format!("theme: \"{name}\"\n{order}");
+        staged.file("config/zz-corpus.yml", &settings)?;
+        staged.add_template_pages(name)?;
+        Ok(staged)
     }
 }
 
-/// Copies plain files and folders. A link could lead anywhere.
-fn copy(from: &Path, to: &Path) -> Result<()> {
-    fs::create_dir_all(to)?;
-    let entries = fs::read_dir(from).with_context(|| format!("cannot read {}", from.display()))?;
-    for entry in entries {
-        let entry = entry?;
-        let (from, to) = (entry.path(), to.join(entry.file_name()));
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            copy(&from, &to)?;
-        } else if kind.is_file() {
-            fs::copy(&from, &to)?;
-        } else {
-            bail!("{} is not a plain file", from.display());
+/// The copy of the site for one theme.
+#[derive(Debug)]
+pub struct Staged {
+    pub root: PathBuf,
+    /// Every file and folder in it.
+    written: BTreeSet<PathBuf>,
+    /// A page for each template at the top of the theme.
+    pub templates: Vec<SamplePage>,
+}
+
+/// Where the pages for the templates are. The sample site has no such folder.
+const TEMPLATE_PAGES: &str = "corpus-templates";
+
+impl Staged {
+    fn folder(&mut self, path: &Path) -> Result<()> {
+        fs::create_dir_all(self.root.join(path))?;
+        self.written.insert(path.to_owned());
+        Ok(())
+    }
+
+    fn file(&mut self, path: &str, text: &str) -> Result<()> {
+        fs::write(self.root.join(path), text)?;
+        self.written.insert(path.into());
+        Ok(())
+    }
+
+    /// Copies plain files and folders. A link could lead anywhere.
+    fn copy(&mut self, from: &Path, to: &Path) -> Result<()> {
+        self.folder(to)?;
+        let entries =
+            fs::read_dir(from).with_context(|| format!("cannot read {}", from.display()))?;
+        for entry in entries {
+            let entry = entry?;
+            let (from, to) = (entry.path(), to.join(entry.file_name()));
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                self.copy(&from, &to)?;
+            } else if kind.is_file() {
+                fs::copy(&from, self.root.join(&to))?;
+                self.written.insert(to);
+            } else {
+                bail!("{} is not a plain file", from.display());
+            }
         }
+        Ok(())
+    }
+
+    /// The theme's templates, such as `parts/menu.twig`. Hidden ones are none,
+    /// as neither side needs them.
+    pub fn theme_templates(&self, theme: &str) -> Vec<String> {
+        let folder = Path::new("themes").join(theme);
+        let names = self.written.iter().filter_map(|path| {
+            let name = path.strip_prefix(&folder).ok()?.to_str()?;
+            let is_hidden = name.split('/').any(|part| part.starts_with('.'));
+            let is_template = name.ends_with(".twig") && self.root.join(path).is_file();
+            (is_template && !is_hidden).then(|| name.to_owned())
+        });
+        names.collect()
+    }
+
+    /// The sample site can't know the names of a theme's templates. `index` is
+    /// what all its pages use.
+    fn add_template_pages(&mut self, theme: &str) -> Result<()> {
+        for file in self.theme_templates(theme) {
+            let name = file.strip_suffix(".twig").unwrap_or(&file);
+            if name.contains('/') || name.starts_with('_') || name == "index" {
+                continue;
+            }
+            if self.templates.is_empty() {
+                self.folder(&Path::new("content").join(TEMPLATE_PAGES))?;
+            }
+            // With a word before it, as a page can't be called `404`.
+            let page = format!("{TEMPLATE_PAGES}/template-{name}");
+            // YAML reads JSON's texts.
+            let quoted = serde_json::to_string(name)?;
+            let title = serde_json::to_string(&format!("Template {name}"))?;
+            let text = format!(
+                "---\nTitle: {title}\nDescription: A page for one template\nDate: 2024-02-03\n\
+                 Template: {quoted}\n---\n\n# One template\n\nThis page shows a *template* of \
+                 the theme.\n"
+            );
+            self.file(&format!("content/{page}.md"), &text)?;
+            self.templates.push(SamplePage {
+                url: format!("/{}", encode(&page)),
+                status: 200,
+                only: None,
+            });
+        }
+        Ok(())
+    }
+
+    /// Fails if something else changed the copy. iCloud does, for example: it
+    /// makes files such as `about 2.md`, and both sides would read them.
+    pub fn check(&self) -> Result<()> {
+        let mut found = BTreeSet::new();
+        list(&self.root, Path::new(""), &mut found)?;
+        if let Some(path) = found.difference(&self.written).next() {
+            bail!(
+                "{} is not from this harness; remove it and find out what made it",
+                self.root.join(path).display()
+            );
+        }
+        if let Some(path) = self.written.difference(&found).next() {
+            bail!("{} is gone", self.root.join(path).display());
+        }
+        Ok(())
+    }
+}
+
+/// Everything in the folder `at` of `root`.
+fn list(root: &Path, at: &Path, out: &mut BTreeSet<PathBuf>) -> Result<()> {
+    for entry in fs::read_dir(root.join(at))? {
+        let entry = entry?;
+        let path = at.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            list(root, &path, out)?;
+        }
+        out.insert(path);
     }
     Ok(())
+}
+
+/// A page's name as a browser sends it.
+pub fn encode(name: &str) -> String {
+    let mut out = String::new();
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte) {
+            out.push(byte.into());
+        } else {
+            out += &format!("%{byte:02X}");
+        }
+    }
+    out
 }
 
 /// Reads lines such as `200 /about` or `200 /landing demo`.

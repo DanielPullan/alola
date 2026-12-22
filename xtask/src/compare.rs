@@ -128,6 +128,20 @@ pub fn compare(pico: &str, alola: &str, content: Option<&str>) -> Vec<Difference
     found
 }
 
+/// Whether there is nothing at all in the page's `body`.
+pub fn is_empty(html: &str) -> bool {
+    let is_part = |token: &Token| match token {
+        Token::Open { name, .. } | Token::Close(name) => name == "body" || name == "html",
+        _ => false,
+    };
+    let tokens = tokens(html);
+    let is_body = |token: &Token| matches!(token, Token::Open { name, .. } if name == "body");
+    match tokens.iter().position(is_body) {
+        Some(at) => tokens[at..].iter().all(is_part),
+        None => tokens.is_empty(),
+    }
+}
+
 /// Where the page's own text is among the pieces of the page. `None` if the
 /// theme changed it, or it holds nothing but text.
 fn find_content(page: &[Token], html: &str) -> Option<Range<usize>> {

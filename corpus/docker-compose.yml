@@ -9,7 +9,7 @@ services:
       context: pico
       args:
         PHP_IMAGE: ${PHP_IMAGE:-php:7.4.33-cli-bullseye@sha256:620a6b9f4d4feef2210026172570465e9d0c1de79766418d3affd09190a7fda5}
-        PICO_DEPRECATED: ${PICO_DEPRECATED:-0}
+        PICO_DEPRECATED: ${PICO_DEPRECATED:-1}
     environment:
       PICO_URL_REWRITING: "1"
       TZ: UTC
@@ -18,7 +18,7 @@ services:
     dns: [127.0.0.1]
     volumes:
       # `cargo xtask corpus --prepare` makes this folder.
-      - { type: bind, source: ./cache/stage, target: /sites, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./cache.nosync/stage, target: /sites, read_only: true, bind: { create_host_path: false } }
       - { type: bind, source: ./twig, target: /corpus/twig, read_only: true, bind: { create_host_path: false } }
       - { type: bind, source: ./markdown, target: /corpus/markdown, read_only: true, bind: { create_host_path: false } }
     user: "65534:65534"
@@ -42,6 +42,9 @@ services:
     entrypoint: [nginx, -e, stderr, -c, /etc/corpus/gate.conf, -g, "daemon off;"]
     depends_on: [pico]
     networks: [inside, outside]
+    # It only has to find `pico`, which Docker's own name server knows. Other
+    # names are asked for here, where nothing answers.
+    dns: [127.0.0.1]
     ports: ["127.0.0.1:8421:8080"]
     volumes:
       - { type: bind, source: ./pico/gate.conf, target: /etc/corpus/gate.conf, read_only: true, bind: { create_host_path: false } }
@@ -67,5 +70,8 @@ networks:
       com.docker.network.bridge.gateway_mode_ipv4: isolated
   outside:
     driver_opts:
-      # Answers go back, but the gate can't start a connection to elsewhere.
+      # Without this, no answer from the internet or the local network finds its
+      # way back, so the gate can't open a connection there. It does not cut the
+      # gate off: packets can still leave, and the machine that runs Docker (on a
+      # Mac, its virtual machine) can be reached at its address in this network.
       com.docker.network.bridge.enable_ip_masquerade: "false"

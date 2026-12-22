@@ -19,8 +19,8 @@ Rust rewrite of Pico CMS, compatible with existing Pico 2.x sites.
 ## Tools
 
 - `cargo xtask` has the tools in `xtask/`. `cargo xtask corpus` compares Alola's pages with real Pico's: see `corpus/README.md`.
-- `cargo test --release` and `cargo clippy --all-targets` at the root take in both crates.
-- Build releases with `cargo build --release -p alola`, so that nothing `xtask` needs has a part in them.
+- `cargo test --release --workspace` and `cargo clippy --workspace --all-targets` take in both crates. Without `--workspace` they leave out `xtask`.
+- `cargo build --release` builds Alola alone, so nothing that `xtask` needs has a part in it.
 
 ## Versioning
 

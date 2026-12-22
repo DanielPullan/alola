@@ -291,3 +291,59 @@ fn has_limits() {
         assert!(start.elapsed() < Duration::from_secs(20));
     }
 }
+
+/// Not a test by itself. `ctrl_c_stops_git_too` runs it in another process.
+#[test]
+#[ignore = "only for ctrl_c_stops_git_too"]
+fn fetches_without_end() {
+    let Ok(url) = std::env::var("XTASK_TEST_URL") else {
+        return;
+    };
+    let cache = tempfile::tempdir().unwrap();
+    let mut fetcher = fetcher(cache.path());
+    fetcher.protocol = "http";
+    let theme = Theme {
+        name: "a".into(),
+        url,
+        commit: COMMIT.into(),
+    };
+    fetcher.fetch(&theme).unwrap();
+}
+
+/// git has to go when the harness does. It runs apart from it, so the terminal
+/// doesn't stop it.
+#[cfg(unix)]
+#[test]
+fn ctrl_c_stops_git_too() {
+    use std::io::Read;
+    // A server which takes the request and never answers.
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/a", server.local_addr().unwrap());
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "fetches_without_end", "--ignored"])
+        .env("XTASK_TEST_URL", url)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let (mut git, _) = server.accept().unwrap();
+    let pid = child.id().to_string();
+    let sent = Command::new("kill").args(["-INT", &pid]).status().unwrap();
+    assert!(sent.success());
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait().unwrap() {
+            Some(status) => break status,
+            None if start.elapsed() > Duration::from_secs(20) => {
+                child.kill().unwrap();
+                panic!("it goes on");
+            }
+            None => std::thread::sleep(Duration::from_millis(20)),
+        }
+    };
+    assert!(!status.success());
+    // The connection only ends if git does.
+    git.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let end = git.read_to_end(&mut Vec::new());
+    assert!(end.is_ok(), "git is still there: {end:?}");
+}

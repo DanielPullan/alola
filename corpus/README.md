@@ -12,19 +12,42 @@ Each theme in `themes.txt` gets a copy of the sample site in `sites/demo/`. Pico
 and Alola read the very same files. For each address in
 `sites/demo/pages.txt`, the two pages and their status codes are compared.
 
+The sample site can't know which templates a theme has. So the copy also gets one
+page for each template at the top of the theme, such as
+`/corpus-templates/template-post` with `Template: post`. Templates whose name
+starts with `_`, hidden ones and those in folders are parts of others, and get
+none. Then the harness looks for templates that no page used: it puts an error
+into one after the other, and sees whether a page has it. An `include` that is
+never reached is no use.
+
 The theme in `sites/demo/themes/demo/` is ours. It uses everything that Pico
-gives to themes. It is shown in the table, but it is not part of the score.
+gives to themes. It is shown twice, for a site in the order of dates and for one
+in the order of names (`demo-by-name`). Neither is part of the score. Public
+themes are only shown in the order of dates.
+
+No two themes may have the same name, also not in another case.
 
 | Result | Meaning |
 |---|---|
-| `pass` | Every page is the same |
+| `pass` | Every page is the same, and every template was used |
+| `partly_tested` | Every page is the same, but no page used some templates. The report names them. Not a pass |
 | `known_diff` | Pages differ, but only as `known-differences.json` says. Not a pass |
-| `diff` | At least one page differs, or Pico could not make it |
+| `diff` | At least one page differs, or Pico could not make it, or it was empty |
 | `translate_error` | Alola can't use the theme, or can't make a page that Pico can |
 | `not_scored` | Pico can't make any page with it. Not in the total |
 
-The score is the number of `pass` out of all but `not_scored`. `report.json` has
-every difference with its place and its kind:
+The score is the number of `pass` out of all but `not_scored`. Two numbers next to
+it say how far off the rest is, and are never part of it: the pages that are the
+same out of all pages, and the themes whose only new differences are in the
+Markdown. In `report.json` they are `pages_same`, `pages_total` and
+`markdown_only` in `core`.
+
+A page with 500 in `pages.txt` can't be made, as its front matter is broken. If
+both sides fail there, it counts as the same. Their messages are not compared. If
+only one fails, that is `alola_error` or `pico_error`. On all other pages it is
+always `pico_error` if Pico fails, also if Alola does too.
+
+`report.json` has every difference with its place and its kind:
 
 | Kind | Meaning |
 |---|---|
@@ -52,7 +75,8 @@ difference. These don't count either:
 - **White space at the start and end of `body`**, in `head`, and between the
   parts of a table.
 - **Comments.**
-- **The version** in `<meta name="generator">`, if it names Pico or Alola.
+- **The version** in `<meta name="generator">`, if there is nothing but `Pico` or
+  `Alola` and a version number.
 
 Everything else is a difference, also if few would see it. Whether there is a
 space between two tags counts, as a style sheet can make it visible, such as
@@ -68,6 +92,13 @@ writes them in the same form, so they can be copied. `*` stands for any theme
 or page. The table shows how often each was seen. The entries so far come from
 reading Pico's source.
 
+One entry has a `cause` instead of two sides: `hidden-page-as-current`. If
+`/_private` is asked for, Pico shows the 404 page, but has the hidden page as its
+`current_page`. What a theme does with that can be anything. So the harness makes
+Alola's 404 page once more with the hidden page as `current_page`. Only what
+changes in exactly the same way as on Pico's page is known. Anything else on
+these pages is a new difference.
+
 ## How to run it
 
 It needs Docker 28 or newer, and git. From Alola's folder:
@@ -79,10 +110,20 @@ It needs Docker 28 or newer, and git. From Alola's folder:
 
 `--prepare` comes first, as the container shows the folder that it makes.
 
-- `cargo xtask corpus --theme NAME` takes one theme. It also replaces
-  `report.json`, and says there which theme it was.
-- `--record DIR` keeps Pico's answers, and `--recorded DIR` uses them again
-  without the container.
+The run ends with an error, and leaves `report.json` as it was, if it would say
+nothing about Alola:
+
+- the router in the container fails, or something else answers,
+- the container has other versions or settings than expected,
+- Pico can't show its own default theme,
+- or no theme has a score.
+
+It also stops if there is a file in a staged site that it didn't write. iCloud
+makes such copies. That is why the harness's files are in `cache.nosync/`, which
+iCloud leaves alone.
+
+- `cargo xtask corpus --theme NAME` takes one theme. The details go to
+  `cache.nosync/last-report.json`, as this is not the score.
 - `cargo xtask corpus --alola-only` needs no Docker and no network. It lists the
   status of each page as Alola makes it. It checks the sample site and is no
   score.
@@ -108,22 +149,34 @@ To check Alola's template tests against the real Twig:
 
       PHP_IMAGE=php:7.3.33-cli-bullseye docker compose -f corpus/docker-compose.yml up -d --build
 
-  7.2 is the oldest that Twig 1.44.8 takes.
+  7.2 is the oldest that Twig 1.44.8 takes. The harness has to be told, with
+  `cargo xtask corpus --php 7.3.33`. The details then go to
+  `cache.nosync/last-report.json`.
 - Alola compares values as PHP 8 does. In PHP 7, `0 == 'a'` is true. A few
   template cases can differ for that reason alone. They use no block text, so they
   can be tried with an image of PHP 8 too.
 
-**PicoDeprecated** is Pico's plugin for old themes and plugins. It is off, and
-Alola has nothing like it. Without it, Pico refuses themes whose
-`pico-theme.yml` has an `api_version` below 3 or none, as Alola does. To switch
-it on:
+**PicoDeprecated** is Pico's plugin for old themes and plugins. It is on, as
+Pico's starter has it. Alola has nothing like it.
 
-    PICO_DEPRECATED=1 docker compose -f corpus/docker-compose.yml up -d --build
+- **For themes with `api_version: 3` it changes nothing** in this check. By its
+  source, it only loads the parts for older themes and plugins if there are any.
+  The one part that is always there reads an old `config.php` in the site's folder
+  or in `config/`, and the sample site has none.
+- **Themes with a lower `api_version`, or none**, work in Pico with it. For version
+  2 it turns escaping off for the theme and gives it `prev_page`, `base_dir` and
+  `theme_dir`. For version 1 it also takes `.html` templates and gives
+  `rewrite_url` and `is_front_page`. Alola refuses such themes. They are
+  `translate_error`, so they are in the total and count as failures. The table
+  lists them by name.
 
-Then Pico takes such themes, and gives them variables that later versions
-dropped, such as `is_front_page`. Alola still refuses them, so they turn from
-`not_scored` into `translate_error`. Scores with and without it can't be
-compared. `report.json` says under `pico` which one it was.
+To leave it out:
+
+    PICO_DEPRECATED=0 docker compose -f corpus/docker-compose.yml up -d --build
+    cargo xtask corpus --without-pico-deprecated
+
+Then Pico refuses those themes too, and they are `not_scored`. Scores with and
+without it can't be compared, so this doesn't replace `report.json`.
 
 ## Safety
 
@@ -143,8 +196,15 @@ PHP 7.4 has known holes. So:
 - **Network.** Pico is only on an internal network, with no way out and no
   address of the machine that runs Docker. Docker opens no port for such a
   container. So a second one, `gate`, listens on 127.0.0.1:8421 and hands
-  requests on. It is an nginx that sees no themes and runs none of their code,
-  is locked up in the same way, and can't open connections to the outside.
+  requests on. It is an nginx that sees no themes and runs none of their code. It
+  is locked up in the same way.
+- **What the gate can reach.** Pico, and the machine that runs Docker, at that
+  machine's address in the network `outside`. On a Mac that is Docker's virtual
+  machine, with any port that it has open to all. It can't open a connection to
+  the internet or the local network, as no answer finds its way back. But single
+  packets can still leave. It can't look up names other than those of the
+  containers. So a theme would have to break out of PHP and then take over nginx
+  to get that far. None of this has been tried yet.
 - **Building the image** needs the network. No theme but Pico's own takes part.
 - The harness only talks to addresses of this machine and follows no redirects.
 

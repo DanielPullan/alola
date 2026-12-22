@@ -205,7 +205,7 @@ fn collapse(text: &str) -> String {
 }
 
 /// The tag which names the program that made the page. Pico and Alola are the
-/// same here. Any other name stays.
+/// same here. Any other text stays.
 fn hide_version(attrs: &mut [(String, String)]) {
     let is_generator = attrs
         .iter()
@@ -214,9 +214,22 @@ fn hide_version(attrs: &mut [(String, String)]) {
         return;
     }
     for (name, value) in attrs {
-        let maker = value.split([' ', '/']).next().unwrap_or("");
-        if name == "content" && ["pico", "alola"].contains(&&*maker.to_lowercase()) {
+        if name == "content" && is_maker(value) {
             *value = "Pico or Alola".into();
         }
     }
+}
+
+/// Whether this is `Pico` or `Alola`, alone or with a version number.
+fn is_maker(text: &str) -> bool {
+    let (name, version) = match text.split_once([' ', '/']) {
+        Some((name, version)) => (name, Some(version)),
+        None => (text, None),
+    };
+    let is_number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    ["pico", "alola"].contains(&&*name.to_ascii_lowercase())
+        && version.is_none_or(|version| {
+            let version = version.strip_prefix('v').unwrap_or(version);
+            version.split('.').all(is_number)
+        })
 }

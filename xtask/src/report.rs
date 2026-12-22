@@ -17,6 +17,8 @@ const DETAIL: usize = 160;
 #[derive(Debug)]
 pub struct PageResult {
     pub url: String,
+    /// Whether neither side should be able to make it.
+    pub is_broken: bool,
     /// The first value is the place of a known difference in the list of them.
     pub differences: Vec<(Option<usize>, Difference)>,
 }
@@ -46,12 +48,22 @@ pub struct ThemeResult {
     /// The first difference that isn't known, or an empty text.
     pub detail: String,
     pub pages: Vec<PageResult>,
+    /// Templates that no page used.
+    pub unused: Vec<String>,
+    /// Whether Alola can't use the theme at all.
+    pub is_refused: bool,
 }
 
 impl ThemeResult {
-    pub fn new(theme: &ThemeFiles, pages: Vec<PageResult>) -> ThemeResult {
+    pub fn new(
+        theme: &ThemeFiles,
+        pages: Vec<PageResult>,
+        unused: Vec<String>,
+        is_refused: bool,
+    ) -> ThemeResult {
         let is_new = |page: &&PageResult| page.new_differences().next().is_some();
-        let status = if pages.iter().all(|page| page.has(Kind::PicoError)) {
+        let mut whole = pages.iter().filter(|page| !page.is_broken);
+        let status = if whole.all(|page| page.has(Kind::PicoError)) {
             Status::NotScored
         } else if pages.iter().any(|page| page.has(Kind::AlolaError)) {
             Status::TranslateError
@@ -59,6 +71,8 @@ impl ThemeResult {
             Status::Diff
         } else if pages.iter().any(|page| !page.is_same()) {
             Status::KnownDiff
+        } else if !unused.is_empty() {
+            Status::PartlyTested
         } else {
             Status::Pass
         };
@@ -87,7 +101,14 @@ impl ThemeResult {
             status,
             detail,
             pages,
+            unused,
+            is_refused,
         }
+    }
+
+    /// Whether the differences in the Markdown are all that is new.
+    fn is_markdown_only(&self) -> bool {
+        self.status != Status::NotScored && self.kinds().keys().eq([&Kind::Markdown])
     }
 
     /// How many differences of each kind there are, without the known ones.
@@ -136,6 +157,7 @@ impl ThemeResult {
             "commit": self.commit,
             "own": self.is_own,
             "notes": self.notes,
+            "unused_templates": self.unused,
             "pages": {
                 "total": self.pages.len(),
                 "same": same,
@@ -156,6 +178,8 @@ pub struct Report {
     pub themes: Vec<ThemeResult>,
     /// With how often each was seen.
     known: Vec<(Known, usize)>,
+    /// If the run was about one theme, which is not the score.
+    pub only_theme: Option<String>,
 }
 
 impl Report {
@@ -170,6 +194,7 @@ impl Report {
             known: known.map(|(at, known)| (known, seen(at))).collect(),
             pico,
             themes,
+            only_theme: None,
         }
     }
 
@@ -180,8 +205,53 @@ impl Report {
     }
 
     fn total(&self) -> usize {
-        let public = self.themes.iter().filter(|theme| !theme.is_own).count();
-        public - self.count(Status::NotScored)
+        self.scored().count()
+    }
+
+    /// Public themes that Pico can show.
+    fn scored(&self) -> impl Iterator<Item = &ThemeResult> {
+        let is_scored = |theme: &&ThemeResult| !theme.is_own && theme.status != Status::NotScored;
+        self.themes.iter().filter(is_scored)
+    }
+
+    /// The pages of these themes that are the same, and all of them.
+    fn pages(&self) -> (usize, usize) {
+        let same = self.scored().map(|theme| theme.counts().0).sum();
+        (same, self.scored().map(|theme| theme.pages.len()).sum())
+    }
+
+    fn markdown_only(&self) -> usize {
+        self.scored().filter(|t| t.is_markdown_only()).count()
+    }
+
+    fn refused(&self) -> Vec<&str> {
+        let refused = self.scored().filter(|theme| theme.is_refused);
+        refused.map(|theme| theme.name.as_str()).collect()
+    }
+
+    /// Why this run says nothing about Alola, if so. Then something is wrong
+    /// with the harness or the container.
+    pub fn fault(&self) -> Option<String> {
+        let default = self
+            .themes
+            .iter()
+            .find(|t| t.name == "default" && !t.is_own);
+        let errors = default.iter().flat_map(|theme| &theme.pages);
+        let mut errors = errors.filter(|page| page.has(Kind::PicoError));
+        if let Some(page) = errors.next() {
+            let reason = page.differences.iter().map(|(_, d)| d.pico.join(" "));
+            let reason: String = reason.collect::<Vec<_>>().join(" ");
+            return Some(format!(
+                "Pico can't show its own default theme at {}: {}",
+                page.url,
+                reason.replace(char::is_control, " ")
+            ));
+        }
+        let is_own_alone = self.only_theme.is_some() && self.themes.iter().all(|t| t.is_own);
+        if self.total() == 0 && !is_own_alone {
+            return Some("no theme has a score, as Pico can show none that counts".into());
+        }
+        None
     }
 
     pub fn json(&self) -> Value {
@@ -191,12 +261,19 @@ impl Report {
             .iter()
             .map(|(known, seen)| json!({"id": known.id, "reason": known.reason, "seen": seen}))
             .collect();
+        let (pages_same, pages_total) = self.pages();
         json!({
+            "only_theme": self.only_theme,
             "core": {
                 "pass": self.count(Status::Pass),
                 "total": self.total(),
+                "partly_tested": self.count(Status::PartlyTested),
                 "known": self.count(Status::KnownDiff),
                 "not_scored": self.count(Status::NotScored),
+                "pages_same": pages_same,
+                "pages_total": pages_total,
+                "markdown_only": self.markdown_only(),
+                "refused": self.refused(),
             },
             "pico": self.pico,
             "themes": themes,
@@ -269,11 +346,35 @@ impl Report {
                 out += &format!("  {}, {seen}: {}\n", known.id, known.reason);
             }
         }
+        if self.themes.iter().any(|theme| !theme.unused.is_empty()) {
+            out += "\nTemplates that no page used:\n";
+            for theme in self.themes.iter().filter(|theme| !theme.unused.is_empty()) {
+                let names = theme.unused.join(", ").replace(char::is_control, " ");
+                out += &format!("  {}: {names}\n", theme.name);
+            }
+        }
+        let refused = self.refused();
+        if !refused.is_empty() {
+            out += &format!(
+                "\nAlola can't use: {}. They count as failures.\n",
+                refused.join(", ")
+            );
+        }
+        if let Some(theme) = &self.only_theme {
+            out += &format!("\nThis run had only the theme {theme}. It is not the score.\n");
+        }
+        let (pages_same, pages_total) = self.pages();
+        let markdown = match self.markdown_only() {
+            1 => "1 theme differs only in Markdown".to_owned(),
+            count => format!("{count} themes differ only in Markdown"),
+        };
         out += &format!(
-            "\nCore score: {} of {} themes are the same as in Pico. {} more differ only in known \
-             ways. {} have no score, as Pico can't show them.\n",
+            "\nCore score: {} of {} themes are the same as in Pico. {} more are the same, but have \
+             templates that no page used. {} more differ only in known ways. {} have no score, as \
+             Pico can't show them. {pages_same} of {pages_total} pages are the same. {markdown}.\n",
             self.count(Status::Pass),
             self.total(),
+            self.count(Status::PartlyTested),
             self.count(Status::KnownDiff),
             self.count(Status::NotScored),
         );

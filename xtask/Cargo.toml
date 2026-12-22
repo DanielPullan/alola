@@ -13,10 +13,16 @@ clap = { version = "4.6.10", default-features = false, features = ["std", "deriv
 # Reads HTML as browsers do. It is built on html5ever, and gives an ego-tree.
 scraper = { version = "0.29.0", default-features = false }
 ego-tree = "0.11.1"
+# As Alola has it, to make a page with other variables.
+minijinja = { version = "3", default-features = false }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 similar = "3.3.0"
 # Only ever talks to the Pico container, so it has no TLS.
 ureq = { version = "3.6.0", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+# Stops git when the harness is stopped.
+libc = "0.2.192"
 
 [dev-dependencies]
 tempfile = "3.27.0"

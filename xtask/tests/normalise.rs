@@ -144,3 +144,27 @@ fn deep_nesting() {
     let deep = "<div>".repeat(20_000) + "x";
     assert!(normalise_html(&deep).contains("\"x\""));
 }
+
+/// Only a name and a version number. Anything more is the theme's own text.
+#[test]
+fn the_generator_is_no_place_to_hide_things() {
+    let page = |maker: &str| {
+        normalise_html(&format!(
+            "<meta name=\"generator\" content=\"{maker}\"><p>a</p>"
+        ))
+    };
+    for same in ["Pico 2.1.4", "pico/2.1", "Alola v0.1.4", "Alola"] {
+        assert_eq!(page(same), page("Alola 0.1.0"), "{same}");
+    }
+    for other in [
+        "Pico 2.1.4 with theme A by B",
+        "Pico CMS",
+        "Pico 2.1.4 ",
+        "Pico 2.x",
+        "Pico 2..1",
+        "Pico ",
+        "Picos 2.1.4",
+    ] {
+        assert_ne!(page(other), page("Alola"), "{other}");
+    }
+}

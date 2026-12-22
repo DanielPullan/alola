@@ -1,20 +1,58 @@
-//! Where Pico's pages come from: the container, or answers recorded earlier.
+//! Where Pico's pages come from: the container, or files in the tests.
 
-use std::cell::RefCell;
 use std::fs;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 /// The site's address, for Pico and Alola alike. It is in every link, so it
 /// stays the same wherever the container really is.
 pub const HOST: &str = "127.0.0.1:8421";
 
-/// The version of Pico that the scores are about.
-const VERSION: &str = "2.1.4";
+/// What can be chosen when the container is built. All the rest is fixed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Versions {
+    pub php: String,
+    /// Pico's plugin for old themes and plugins. `None` if it is left out.
+    pub pico_deprecated: Option<String>,
+}
+
+/// These are what the scores are about.
+impl Default for Versions {
+    fn default() -> Versions {
+        Versions {
+            php: "7.4.33".into(),
+            pico_deprecated: Some("2.1.4".into()),
+        }
+    }
+}
+
+impl Versions {
+    /// `about` is what the container says of itself.
+    fn check(&self, about: &Value) -> Result<()> {
+        let wanted = json!({
+            "pico": "2.1.4",
+            "twig": "1.44.8",
+            "php": self.php,
+            "pico_deprecated": self.pico_deprecated,
+            "url_rewriting": true,
+            "timezone": "UTC",
+        });
+        for (name, wanted) in wanted.as_object().into_iter().flatten() {
+            // A name that is missing is wrong too, also if null is wanted.
+            if about.get(name) != Some(wanted) {
+                bail!(
+                    "the container has {name} {}, not {wanted}; see corpus/README.md",
+                    about[name]
+                );
+            }
+        }
+        Ok(())
+    }
+}
 
 /// The largest page taken, in bytes.
 const PAGE_LIMIT: u64 = 16 << 20;
@@ -39,11 +77,12 @@ pub trait PicoPages {
 /// The container of `corpus/docker-compose.yml`.
 pub struct HttpPico {
     addr: SocketAddr,
+    versions: Versions,
     agent: ureq::Agent,
 }
 
 impl HttpPico {
-    pub fn new(addr: SocketAddr) -> Result<HttpPico> {
+    pub fn new(addr: SocketAddr, versions: Versions) -> Result<HttpPico> {
         if !addr.ip().is_loopback() {
             bail!("{addr} is not on this machine");
         }
@@ -55,6 +94,7 @@ impl HttpPico {
             .build();
         Ok(HttpPico {
             addr,
+            versions,
             agent: config.into(),
         })
     }
@@ -73,11 +113,16 @@ impl HttpPico {
         let status = response.status().as_u16();
         // The gate in front of it, or some other program, could answer too.
         let sender = response.headers().get("X-Corpus");
-        if sender.is_none_or(|sender| sender != part) {
+        let is_fault = sender.is_some_and(|sender| sender == "fault");
+        if !is_fault && sender.is_none_or(|sender| sender != part) {
             bail!("something else than Pico answered, with the status {status}");
         }
         let body = response.body_mut().with_config().limit(PAGE_LIMIT);
         let body = String::from_utf8(body.read_to_vec()?).context("the page is not UTF-8")?;
+        if is_fault {
+            let body: String = body.chars().filter(|c| !c.is_control()).take(500).collect();
+            bail!("the router in the container failed, and not Pico: {body}");
+        }
         Ok(Answer { status, body })
     }
 }
@@ -98,9 +143,7 @@ impl PicoPages for HttpPico {
             }
         };
         let about: Value = serde_json::from_str(&answer.body)?;
-        if about["pico"] != VERSION {
-            bail!("the container has Pico {}, not {VERSION}", about["pico"]);
-        }
+        self.versions.check(&about)?;
         Ok(about)
     }
 
@@ -140,48 +183,5 @@ impl PicoPages for RecordedPico {
             }),
             _ => bail!("no answer for {url} was recorded with the theme {theme}"),
         }
-    }
-}
-
-/// Keeps what another source answers, to use it again as [`RecordedPico`].
-pub struct Recorder<'a> {
-    from: &'a dyn PicoPages,
-    dir: PathBuf,
-    files: RefCell<Map<String, Value>>,
-}
-
-impl<'a> Recorder<'a> {
-    pub fn new(from: &'a dyn PicoPages, dir: &Path) -> Recorder<'a> {
-        Recorder {
-            from,
-            dir: dir.to_owned(),
-            files: RefCell::default(),
-        }
-    }
-
-    pub fn save(&self) -> Result<()> {
-        fs::create_dir_all(&self.dir)?;
-        for (name, value) in &*self.files.borrow() {
-            let text = serde_json::to_string_pretty(value)? + "\n";
-            fs::write(self.dir.join(format!("{name}.json")), text)?;
-        }
-        Ok(())
-    }
-}
-
-impl PicoPages for Recorder<'_> {
-    fn about(&self) -> Result<Value> {
-        let about = self.from.about()?;
-        self.files
-            .borrow_mut()
-            .insert("about".into(), about.clone());
-        Ok(about)
-    }
-
-    fn page(&self, theme: &str, url: &str) -> Result<Answer> {
-        let answer = self.from.page(theme, url)?;
-        self.files.borrow_mut().entry(theme).or_insert(json!({}))[url] =
-            json!({"status": answer.status, "body": answer.body});
-        Ok(answer)
     }
 }

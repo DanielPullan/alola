@@ -8,19 +8,10 @@
     "reason": "The page for what isn't there is always sent as such. By its source, Pico sends it as an ordinary page if its own address is asked for."
   },
   {
-    "id": "hidden-page-link",
-    "theme": "default",
-    "page": "/_private",
-    "pico": ["<link href=\"http://127.0.0.1:8421/_private\" rel=\"canonical\">"],
-    "alola": [],
+    "id": "hidden-page-as-current",
+    "theme": "*",
+    "page": "*",
+    "cause": "hidden-page-as-current",
     "reason": "A page whose name starts with _ can't be seen, so Alola doesn't say that it is there. By its source, Pico has it as current_page of the 404 page."
-  },
-  {
-    "id": "hidden-page-in-folder-link",
-    "theme": "default",
-    "page": "/_drafts/plan",
-    "pico": ["<link href=\"http://127.0.0.1:8421/_drafts/plan\" rel=\"canonical\">"],
-    "alola": [],
-    "reason": "As for hidden-page-link."
   }
 ]

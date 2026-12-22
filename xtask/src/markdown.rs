@@ -27,27 +27,10 @@ impl Case {
         self.pico == self.alola
     }
 
-    /// The measure of the first comparison: white space next to tags and the
-    /// slash of `<br />` don't count. It hides spaces that can be seen, so it
-    /// is only here to go on with the same score.
-    pub fn is_close(&self) -> bool {
-        without_spaces(&self.pico) == without_spaces(&self.alola)
-    }
-
     /// Whether the check of whole pages takes the two for the same.
     pub fn is_same_page(&self) -> bool {
         normalise_html(&self.pico) == normalise_html(&self.alola)
     }
-}
-
-fn without_spaces(html: &str) -> String {
-    let words: Vec<&str> = html.split_whitespace().collect();
-    words
-        .join(" ")
-        .replace(" <", "<")
-        .replace("> ", ">")
-        .replace(" />", ">")
-        .replace("/>", ">")
 }
 
 pub fn load(root: &Path) -> Result<Vec<Case>> {
@@ -94,18 +77,17 @@ fn options(changes: &Value) -> Result<MarkdownOptions> {
 pub fn score(cases: &[Case]) -> String {
     let count = |is: fn(&Case) -> bool| cases.iter().filter(|case| is(case)).count();
     format!(
-        "{} of {} the same as in Pico, {} of them exactly. By the rules for whole pages: {}.",
-        count(Case::is_close),
+        "{} of {} the same as in Pico, {} of them exactly.",
+        count(Case::is_same_page),
         cases.len(),
         count(Case::is_exact),
-        count(Case::is_same_page),
     )
 }
 
 /// The score, and each case that differs.
 fn result(cases: &[Case]) -> Result<String> {
     let mut out = format!("Written by `cargo xtask markdown`.\n\n{}\n", score(cases));
-    for case in cases.iter().filter(|case| !case.is_close()) {
+    for case in cases.iter().filter(|case| !case.is_same_page()) {
         writeln!(out, "\n## {}", case.name)?;
         if case.markdown.len() > 1000 {
             writeln!(out, "(long)")?;

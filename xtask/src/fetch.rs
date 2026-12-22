@@ -241,6 +241,7 @@ impl Git<'_> {
             .stderr(File::create(&err)?);
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let _running = interrupt::Running::new();
         let mut child = command.spawn().context("can't run git")?;
         let start = Instant::now();
         let status = loop {
@@ -249,6 +250,8 @@ impl Git<'_> {
                 Some(format!("it is larger than {} bytes", self.limits.download))
             } else if status.is_none() && start.elapsed() >= self.limits.time {
                 Some(format!("it took longer than {:?}", self.limits.time))
+            } else if interrupt::is_asked() {
+                Some("it was stopped".to_owned())
             } else {
                 None
             };
@@ -352,4 +355,70 @@ fn stop_group(child: &mut std::process::Child) {
     }
     let _ = child.kill();
     let _ = child.wait();
+}
+
+/// git runs in a group of its own, so that all of it can be stopped. Then
+/// Ctrl-C only reaches this program, which has to pass it on.
+#[cfg(unix)]
+mod interrupt {
+    use std::sync::Once;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    static RUNNING: AtomicUsize = AtomicUsize::new(0);
+    static ASKED: AtomicBool = AtomicBool::new(false);
+
+    /// While there is one, a signal to stop only sets a mark.
+    pub struct Running;
+
+    impl Running {
+        pub fn new() -> Running {
+            static ONCE: Once = Once::new();
+            RUNNING.fetch_add(1, Ordering::SeqCst);
+            ONCE.call_once(|| {
+                for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+                    let handler = on_signal as extern "C" fn(libc::c_int);
+                    // SAFETY: `on_signal` only does what a handler may do.
+                    unsafe { libc::signal(signal, handler as libc::sighandler_t) };
+                }
+            });
+            Running
+        }
+    }
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            RUNNING.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    extern "C" fn on_signal(signal: libc::c_int) {
+        ASKED.store(true, Ordering::SeqCst);
+        if RUNNING.load(Ordering::SeqCst) == 0 {
+            // As if there were no handler.
+            // SAFETY: both may be called in a handler.
+            unsafe {
+                libc::signal(signal, libc::SIG_DFL);
+                libc::raise(signal);
+            }
+        }
+    }
+
+    pub fn is_asked() -> bool {
+        ASKED.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(not(unix))]
+mod interrupt {
+    pub struct Running;
+
+    impl Running {
+        pub fn new() -> Running {
+            Running
+        }
+    }
+
+    pub fn is_asked() -> bool {
+        false
+    }
 }

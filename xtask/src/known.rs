@@ -13,22 +13,46 @@ pub struct Known {
     pub theme: Option<String>,
     /// `None` for any page.
     pub page: Option<String>,
-    pub pico: Vec<String>,
-    pub alola: Vec<String>,
+    pub what: What,
     pub reason: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum What {
+    /// Exactly this on both sides.
+    Sides {
+        pico: Vec<String>,
+        alola: Vec<String>,
+    },
+    /// Whatever comes from Pico having a hidden page as `current_page` of the
+    /// 404 page. The harness finds out by making the page that way.
+    HiddenPage,
+}
+
 impl Known {
-    /// Both sides must be exactly as they were agreed to.
-    pub fn covers(&self, theme: &str, page: &str, difference: &Difference) -> bool {
+    /// `by_hidden_page` is whether the harness found that cause.
+    pub fn covers(
+        &self,
+        theme: &str,
+        page: &str,
+        difference: &Difference,
+        by_hidden_page: bool,
+    ) -> bool {
         self.theme.as_deref().is_none_or(|name| name == theme)
             && self.page.as_deref().is_none_or(|url| url == page)
-            && self.pico == difference.pico
-            && self.alola == difference.alola
+            && match &self.what {
+                What::Sides { pico, alola } => {
+                    *pico == difference.pico && *alola == difference.alola
+                }
+                What::HiddenPage => by_hidden_page,
+            }
     }
 }
 
-const FIELDS: [&str; 6] = ["id", "theme", "page", "pico", "alola", "reason"];
+const FIELDS: [&str; 7] = ["id", "theme", "page", "pico", "alola", "cause", "reason"];
+
+/// The value of `cause` for [`What::HiddenPage`].
+const HIDDEN_PAGE: &str = "hidden-page-as-current";
 
 pub fn parse_known(text: &str) -> Result<Vec<Known>> {
     let list: Vec<Value> = serde_json::from_str(text)?;
@@ -61,16 +85,26 @@ fn read(entry: &Value) -> Result<Known> {
         let lines = lines.iter().map(|line| line.as_str().map(str::to_owned));
         lines.collect::<Option<_>>().ok_or_else(wrong)
     };
-    let known = Known {
+    let what = if map.contains_key("cause") {
+        if map.contains_key("pico") || map.contains_key("alola") {
+            bail!("it has a cause, so it can't have sides");
+        }
+        match &*text("cause")? {
+            HIDDEN_PAGE => What::HiddenPage,
+            cause => bail!("unknown cause \"{cause}\""),
+        }
+    } else {
+        let (pico, alola) = (side("pico")?, side("alola")?);
+        if pico == alola {
+            bail!("both sides are the same");
+        }
+        What::Sides { pico, alola }
+    };
+    Ok(Known {
         id: text("id")?,
         theme: any("theme")?,
         page: any("page")?,
-        pico: side("pico")?,
-        alola: side("alola")?,
+        what,
         reason: text("reason")?,
-    };
-    if known.pico == known.alola {
-        bail!("both sides are the same");
-    }
-    Ok(known)
+    })
 }
