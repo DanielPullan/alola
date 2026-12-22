@@ -27,14 +27,36 @@ pub(super) struct OutFolder {
 
 impl OutFolder {
     pub(super) fn new(out: &Path, limit: Option<u64>) -> Result<OutFolder> {
-        fs::create_dir_all(out).with_context(|| format!("cannot make {}", out.display()))?;
-        let folder = real_path(out).with_context(|| format!("cannot use {}", out.display()))?;
-        Ok(OutFolder {
-            folder,
+        let mut missing: Vec<&Path> = out
+            .ancestors()
+            .take_while(|path| !path.as_os_str().is_empty() && !path.exists())
+            .collect();
+        missing.reverse();
+        let mut folder = OutFolder {
+            folder: PathBuf::new(),
             made: Vec::new(),
             folders: HashSet::new(),
             left: limit,
-        })
+        };
+        for path in missing {
+            match fs::create_dir(path) {
+                Ok(()) => folder.made.push(path.to_owned()),
+                // Such as `new/..`, or somebody else was faster.
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                Err(e) => {
+                    folder.undo();
+                    return Err(e).with_context(|| format!("cannot make {}", out.display()));
+                }
+            }
+        }
+        match real_path(out) {
+            Ok(real) => folder.folder = real,
+            Err(e) => {
+                folder.undo();
+                return Err(e).with_context(|| format!("cannot use {}", out.display()));
+            }
+        }
+        Ok(folder)
     }
 
     /// Writes a new file. It never replaces one, and follows no link.

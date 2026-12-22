@@ -111,16 +111,20 @@ fn build(
         );
     }
     // Before anything is made, as an export without its report is half a one.
+    // What is in the file stays until there is something to put in its place.
     let report_file = report_file
         .map(|file| {
-            let opened = std::fs::File::create(file).with_context(|| cannot(file))?;
+            let mut options = std::fs::File::options();
+            let options = options.write(true).create(true).truncate(false);
+            let opened = options.open(file).with_context(|| cannot(file))?;
             anyhow::Ok((file, opened))
         })
         .transpose()?;
     let report = alola::export::build(root, out, address);
     let written = report_file.map_or(Ok(()), |(file, mut opened)| {
         opened
-            .write_all(report.to_json().as_bytes())
+            .set_len(0)
+            .and_then(|()| opened.write_all(report.to_json().as_bytes()))
             .with_context(|| cannot(file))
     });
     if let Some(error) = report.error {

@@ -1,15 +1,18 @@
 //! What an `.htaccess` keeps private. Alola follows none of its other lines.
+//! `Rules` are for any folder, and `Top` is for the site's own.
 
 mod pattern;
+mod top;
 
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
 use pattern::Pattern;
+pub(crate) use top::{Top, by_folder};
 
 /// Directives of `.htaccess` that keep nothing private. Anything else might.
-const HARMLESS: [&str; 61] = [
+const HARMLESS: [&str; 62] = [
     "acceptpathinfo",
     "addcharset",
     "adddefaultcharset",
@@ -70,6 +73,7 @@ const HARMLESS: [&str; 61] = [
     "setenvifnocase",
     "setinputfilter",
     "setoutputfilter",
+    "sslrequiressl",
     "unsetenv",
 ];
 
@@ -99,20 +103,25 @@ impl Rules {
             folder: Access::Unclear,
             files: Vec::new(),
         };
-        let file = folder.join(".htaccess");
-        match file.symlink_metadata() {
-            Err(e) if e.kind() == ErrorKind::NotFound => Rules::default(),
-            Ok(meta) if meta.is_file() => match fs::read(&file) {
-                Ok(text) => Rules::new(&directives(&String::from_utf8_lossy(&text))),
-                Err(_) => unclear,
-            },
-            _ => unclear,
-        }
+        read(folder).map_or(unclear, |text| {
+            Rules::new(&directives(&text.unwrap_or_default()))
+        })
+    }
+
+    /// Whether this line alone keeps more than some files from visitors, or may.
+    fn closes_all(line: &str) -> bool {
+        let (name, rest) = parts(line);
+        let is_files = name.starts_with("<files");
+        is_files && names(&name, &rest).is_none()
+            || Rules::new(&[line.to_owned()]).folder != Access::Open
     }
 
     /// About a file with this name.
     pub(crate) fn file(&self, name: &str) -> Access {
-        let found = self.files.iter().filter(|(names, _)| names.matches(name));
+        let found = self
+            .files
+            .iter()
+            .filter(|(names, _)| names.matches(name, true));
         found
             .map(|(_, access)| *access)
             .max()
@@ -209,6 +218,20 @@ impl Rules {
             }
         }
         rules
+    }
+}
+
+/// The text of the `.htaccess` in a folder, if there is one. An error if it
+/// can't be read.
+fn read(folder: &Path) -> Result<Option<String>, ()> {
+    let file = folder.join(".htaccess");
+    match file.symlink_metadata() {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Ok(meta) if meta.is_file() => match fs::read(&file) {
+            Ok(text) => Ok(Some(String::from_utf8_lossy(&text).into_owned())),
+            Err(_) => Err(()),
+        },
+        _ => Err(()),
     }
 }
 

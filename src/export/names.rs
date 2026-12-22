@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use unicode_normalization::UnicodeNormalization;
+use crate::private_names::folded;
 
 /// Names that Windows keeps for devices, also with an ending.
 const DEVICES: [&str; 4] = ["aux", "con", "nul", "prn"];
@@ -55,10 +55,6 @@ impl Names {
         }
         alike.map_or(Claim::Free, Claim::Alike)
     }
-}
-
-fn folded(name: &str) -> String {
-    name.to_lowercase().nfc().collect()
 }
 
 /// Whether Windows can have a file with this name.

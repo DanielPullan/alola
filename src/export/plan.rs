@@ -6,15 +6,14 @@ use anyhow::{Context, Result, bail};
 
 use super::links::folder_of;
 use super::names::{Claim, Names, fits_windows};
-use super::own_files::{self, CLOSED, CLOSED_AT_TOP, CLOSED_FILE, Fate, Left, UNREAD};
+use super::own_files::{self, Fate, Left, UNREAD};
 use super::report::{Rank, Report};
 use super::{FRONT, NOT_FOUND};
 use crate::content::{Page, page_url};
-use crate::htaccess::Access;
 use crate::left_out::listed;
 use crate::real_path::real_path;
 use crate::site::Site;
-use crate::static_files::Wanted;
+use crate::static_files::{Wanted, is_html};
 
 const NO_ADDRESS: &str =
     "another page or a folder has the address of this page, so visitors can't see it";
@@ -151,6 +150,18 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
                 .is_some_and(|name| name.ends_with(&site.cfg.content_ext))
     };
     let own = own_files::find(&root, &tops, is_page)?;
+    if !own.unclear.is_empty() {
+        report.note_early(
+            Rank::Doubt,
+            "left-out",
+            format!(
+                "the site's .htaccess may keep something private, and Alola can't tell what: {}. So \
+                 files of the site's own folder that this could close are only taken if a page links \
+                 to them. Check that everything in the export may be public",
+                Vec::from_iter(own.unclear).join("; ")
+            ),
+        );
+    }
     if !own.rules.is_empty() {
         report.note_early(
             Rank::Rules,
@@ -169,18 +180,15 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
     for (folder, access) in &served.closed {
         let why = match access {
             None => UNREAD,
-            Some(_) if folder.ends_with('/') => CLOSED,
-            Some(_) => CLOSED_FILE,
+            Some(access) => own_files::why(*access, folder.ends_with('/')),
         };
         files.left.add_for(folder, why);
     }
-    let at_top = own_files::rules_at_top(&root);
-    let mut has_lost_theme = served.has_lost_theme;
+    let mut closed_at_top = own.closed_at_top;
+    closed_at_top.extend(served.closed_at_top);
+    let has_lost_theme = served.has_lost_theme;
     let served = served.files.into_iter().map(|(name, wanted)| {
-        // Old themes have their templates in such files.
-        let lower = name.to_ascii_lowercase();
-        let is_template = lower.ends_with(".html") || lower.ends_with(".htm");
-        let is_template = is_template && site.files.is_of_theme(&wanted);
+        let is_template = is_html(&name) && site.files.is_of_theme(&wanted);
         let last = name.rsplit('/').next().unwrap_or("");
         // Pico's web server sends them too, but nobody may know of them.
         let is_private = own_files::fate(last, false) == Fate::Left;
@@ -212,12 +220,6 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
         if files.all.contains_key(&name) {
             continue;
         }
-        let last = name.rsplit('/').next().unwrap_or("");
-        if at_top.file(last) == Access::Closed {
-            has_lost_theme |= !file.is_template && site.files.is_of_theme(&file.wanted);
-            files.left.add_for(&name, CLOSED_AT_TOP);
-            continue;
-        }
         // Now, as a page can only link to what is there.
         let opened = site.files.open(&file.wanted);
         if file.is_own && matches!(opened, Ok(None)) {
@@ -245,6 +247,7 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
         }
         files.all.insert(name, file);
     }
+    files.left.close(&closed_at_top, files.all.keys());
     // A template can't be missed by visitors.
     let has_theme = files
         .all

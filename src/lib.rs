@@ -10,6 +10,7 @@ mod left_out;
 #[cfg(feature = "server")]
 mod log;
 mod php;
+mod private_names;
 mod real_path;
 #[cfg(feature = "server")]
 pub mod server;

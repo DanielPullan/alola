@@ -139,14 +139,20 @@ impl ServerFolders {
     /// The variables of a template which hold these.
     const NAMES: [&str; 2] = ["base_dir", "theme_dir"];
 
+    /// What an export has in their place, as others see it.
+    const IN_EXPORT: &str = "/site";
+
     fn new(root: &Path, theme: &str) -> ServerFolders {
         // PHP gives the place without links.
         let root = real_path(root).unwrap_or_else(|_| root.to_owned());
         let base_dir = root.display().to_string();
-        let base_dir = base_dir.trim_end_matches('/').to_owned();
+        ServerFolders::at(base_dir.trim_end_matches('/'), theme)
+    }
+
+    fn at(base_dir: &str, theme: &str) -> ServerFolders {
         ServerFolders {
             theme_dir: format!("{base_dir}/themes/{theme}"),
-            base_dir,
+            base_dir: base_dir.to_owned(),
         }
     }
 }
@@ -321,7 +327,7 @@ impl Site {
             }
         };
         if warns_as_old {
-            warnings.extend(folders_warning(&cfg.theme, &theme));
+            warnings.extend(folders_warning(&cfg.theme, &theme, export.is_some()));
         }
         theme.set_escapes(escapes);
         let theme_files = theme_files(&theme_source.dir, &theme, &page_templates);
@@ -386,7 +392,10 @@ impl Site {
             reread_at,
             not_found,
             data: Arc::new(data),
-            folders: ServerFolders::new(root, &cfg.theme),
+            folders: match export {
+                Some(_) => ServerFolders::at(ServerFolders::IN_EXPORT, &cfg.theme),
+                None => ServerFolders::new(root, &cfg.theme),
+            },
             root: root.to_owned(),
             cfg,
             tree,
@@ -817,18 +826,24 @@ fn autoescape_warning(cfg: &Config, maybe_old: &[String]) -> Option<String> {
 }
 
 /// What an old theme can show of the server.
-fn folders_warning(name: &str, theme: &ThemeEnv) -> Option<String> {
+fn folders_warning(name: &str, theme: &ThemeEnv, is_export: bool) -> Option<String> {
+    let seen = match is_export {
+        true => format!(
+            "an export doesn't show yours, and has {} in their place",
+            ServerFolders::IN_EXPORT
+        ),
+        false => "as in Pico, visitors can see them if the page prints them".to_owned(),
+    };
     if let Some(template) = theme.reader_of(&ServerFolders::NAMES) {
         return Some(format!(
-            "themes/{name}/{template}: this uses {}, which are folders on the server; as in Pico, \
-             visitors can see them if the page prints them",
+            "themes/{name}/{template}: this uses {}, which are folders on the server; {seen}",
             ServerFolders::NAMES.join(" or ")
         ));
     }
     let template = theme.reader_of(&["twig_variable"])?;
     Some(format!(
         "themes/{name}/{template}: this uses `_context`, which has {} as well, folders on the \
-         server; as in Pico, visitors can see them if the page prints them",
+         server; {seen}",
         ServerFolders::NAMES.join(" and ")
     ))
 }

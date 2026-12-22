@@ -878,7 +878,7 @@ async fn rules_for_some_files_close_only_those() {
         ("assets/deep/a.png", "x"),
         (
             "themes/default/.htaccess",
-            "<FilesMatch \"\\.p..$\">\nDeny from all\n</FilesMatch>",
+            "<FilesMatch \"(a)\\1$\">\nDeny from all\n</FilesMatch>",
         ),
         ("themes/default/a.png", "x"),
     ]);
@@ -894,4 +894,122 @@ async fn rules_for_some_files_close_only_those() {
     let closed = "not served, as an .htaccess closes them: assets/deep/a.csv";
     assert!(warnings.contains(closed), "{warnings}");
     assert!(warnings.contains("themes/default/.htaccess"), "{warnings}");
+}
+
+/// `alola build` leaves out the same files.
+#[tokio::test]
+async fn what_the_top_htaccess_closes_is_not_served() {
+    let site = folder(&[
+        (
+            ".htaccess",
+            "RewriteRule ^(config|assets/members)(/|$) index.php [L]\nRedirect 404 /assets/old\n\
+             <Files *.csv>\nDeny from all\n</Files>",
+        ),
+        ("assets/members/a.png", "SECRET"),
+        ("assets/old/a.png", "SECRET"),
+        ("assets/a.csv", "SECRET"),
+        ("assets/a.png", "x"),
+        ("themes/default/style.css", "a {}"),
+    ]);
+    let app = open(site.path());
+    for (url, status) in [
+        ("/assets/members/a.png", 404),
+        ("/assets/members/%61.png", 404),
+        ("/assets/old/a.png", 404),
+        ("/assets/a.csv", 404),
+        ("/assets/a.png", 200),
+        ("/themes/default/style.css", 200),
+    ] {
+        assert_eq!(fetch(&app, url).await.status, status, "{url}");
+    }
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    let closed =
+        "not served, as an .htaccess closes them: assets/a.csv, assets/members/, assets/old/";
+    assert!(warnings.contains(closed), "{warnings}");
+
+    // It counts at once. A rule that isn't clear closes nothing here.
+    let unclear = "RewriteCond %{HTTPS} on\nRewriteRule ^assets/ - [F]";
+    write(site.path(), ".htaccess", unclear);
+    assert_eq!(fetch(&app, "/assets/members/a.png").await.status, 200);
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    let unclear = "Check whether these are to be private: .htaccess";
+    assert!(warnings.contains(unclear), "{warnings}");
+}
+
+/// Both take the files in `assets/` and `themes/` by the same rules. This has
+/// each difference that is meant.
+#[tokio::test]
+async fn build_takes_the_files_that_serve_sends() {
+    let same = [
+        // Sent by both.
+        "assets/a.png",
+        "assets/_a.png",
+        "assets/a.zip",
+        "assets/a.pdf",
+        "assets/data.json",
+        "assets/deep/config.js",
+        "assets/private/a.png",
+        "themes/default/style.css",
+        "themes/default/js/vendor/a.js",
+        // Sent by none.
+        "assets/.hidden",
+        "assets/a.md",
+        "assets/a.md.sample",
+        "assets/a.md.bak",
+        "assets/a.mdkopie",
+        "assets/a.yml",
+        "assets/a.php",
+        "assets/auth.json",
+        "assets/closed/a.png",
+        "assets/top/a.png",
+        "assets/part/a.csv",
+        "assets/part/a.png",
+        "themes/default/index.twig",
+        "themes/default/composer.json",
+        "themes/other/style.css",
+    ];
+    let only_served = [
+        // Nobody may know of them: nothing links to them, and by their names
+        // they are private.
+        "assets/dump.sql",
+        "assets/keys.txt",
+        "themes/default/error_log",
+        // They may be templates.
+        "themes/default/nav.html",
+        // Lines that aren't clear. `alola serve` warns, and the owner can look.
+        // An export goes to others, so there they count as closed.
+        "assets/odd/a.png",
+        "assets/odd2/a.png",
+    ];
+    let mut files: Vec<(&str, &str)> = vec![
+        (".htaccess", "RewriteRule ^assets/top/ - [F]"),
+        ("assets/closed/.htaccess", "Require all denied"),
+        (
+            "assets/part/.htaccess",
+            "<Files *.csv>\nDeny from all\n</Files>",
+        ),
+        ("assets/odd/.htaccess", "SomethingNew yes"),
+        (
+            "assets/odd2/.htaccess",
+            "<Files a.png>\nSomethingNew yes\n</Files>",
+        ),
+    ];
+    files.extend(same.iter().chain(&only_served).map(|name| (*name, "x")));
+    files.retain(|(name, _)| *name != "themes/default/index.twig");
+    files.push(("themes/default/index.twig", "x"));
+    let site = folder(&files);
+    let out = tempfile::tempdir().unwrap();
+    let report = alola::export::build(site.path(), out.path(), None);
+    assert_eq!(report.error, None);
+    let app = open(site.path());
+    let mut found = Vec::new();
+    for name in same.iter().chain(&only_served) {
+        let is_served = fetch(&app, &format!("/{name}")).await.status == 200;
+        let is_built = out.path().join(name).exists();
+        assert!(is_served || !is_built, "only built: {name}");
+        if is_served && !is_built {
+            found.push(*name);
+        }
+    }
+    assert_eq!(found, only_served);
 }
