@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use anyhow::Result;
 use arc_swap::ArcSwap;
 
 use super::places::{Change, Places, Wanted};
@@ -14,7 +13,7 @@ use super::timing::{Retry, Shared, Work};
 use super::{Armed, End, FileWatcher, arm};
 use crate::config::Config;
 use crate::log::Log;
-use crate::site::{Site, is_unread};
+use crate::site::Site;
 
 /// Reads the site, on a thread of its own.
 pub(super) struct Reloader {
@@ -66,36 +65,30 @@ impl Reloader {
         let is_retry = retry.is_some();
         let reload = AssertUnwindSafe(|| self.reload(has_folders, is_retry));
         let result = catch_unwind(reload);
-        let (failure, may_pass) = match result {
-            Ok(Ok(())) => (None, self.site.load().needs_retry()),
-            Ok(Err(e)) => (Some(format!("{e:#}")), is_unread(&e)),
-            Err(_) => (Some("it stopped with a panic".into()), false),
-        };
-        let needs_retry = may_pass || !self.problems.is_empty();
-        self.retry = needs_retry.then(|| Retry::after(retry, Instant::now()));
+        let failure = result
+            .unwrap_or_else(|_| Err("it stopped with a panic".into()))
+            .err();
         if let Some(reason) = &failure
             && self.failure != failure
         {
-            let next = if needs_retry {
-                "It is tried again"
-            } else {
-                "The next change is read again"
-            };
             let msg = format!(
                 "failed, so the site stays as it was, and its old rules still decide which files \
-                 are private. {next}: {reason}"
+                 are private. It is tried again: {reason}"
             );
             self.log.line("reload", &msg);
         }
+        let is_whole = failure.is_none() && !self.site.load().needs_retry();
         self.failure = failure;
+        let is_fine = is_whole && self.problems.is_empty();
+        self.retry = (!is_fine).then(|| Retry::after(retry, Instant::now()));
     }
 
-    fn reload(&mut self, has_folders: bool, is_retry: bool) -> Result<()> {
+    fn reload(&mut self, has_folders: bool, is_retry: bool) -> Result<(), String> {
         let start = Instant::now();
         // First watch, then read. So no change can fall in between.
         self.watch_again(has_folders);
         let running = self.site.load_full();
-        let site = running.reload()?;
+        let site = running.reload().map_err(|e| format!("{e:#}"))?;
         drop(running);
         if Wanted::new(&self.root, &site.cfg) != self.places.wanted {
             // The settings changed after the places were found.
@@ -272,57 +265,51 @@ mod tests {
         assert!(kept.text().contains("reload: done"), "{}", kept.text());
     }
 
-    /// Only an edit can help, and that is noticed.
+    /// Nothing tells that the file was mended, as it is behind a link to a
+    /// hidden folder or from another name.
+    #[cfg(unix)]
     #[test]
-    fn what_is_wrong_in_a_file_is_not_tried_again() {
-        for (name, text) in [
-            ("config/config.yml", &b"a: ["[..]),
-            ("config/config.yml", b"a: \xff"),
-            ("themes/default/pico-theme.yml", b"a: ["),
+    fn a_mended_file_which_is_not_watched_is_read_after_a_while() {
+        use std::os::unix::fs::symlink;
+        for (link, target, file) in [
+            (
+                "themes/default/pico-theme.yml",
+                "real.yml",
+                "themes/default/real.yml",
+            ),
+            ("themes/default", ".rel/v1", "themes/.rel/v1/pico-theme.yml"),
         ] {
             let root = folder("");
+            let link = root.path().join(link);
+            let moved = link.parent().unwrap().join(target);
+            std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+            std::fs::rename(&link, moved).unwrap();
+            symlink(target, &link).unwrap();
             let site = Site::load(root.path()).unwrap();
             let site = Arc::new(ArcSwap::from_pointee(site));
             let kept = Kept::default();
             let log = Log::new(kept.clone(), 100);
             let prepared = Prepared::new(root.path().to_owned(), log.clone()).unwrap();
-            let mut reloader = prepared.reloader(site);
-            std::fs::write(root.path().join(name), text).unwrap();
-            reloader.work(Work::Reload { has_folders: false });
-            log.finish(LIMIT);
-            let log = kept.text();
-            assert!(log.contains("reload: failed"), "{name}: {log}");
-            assert!(!log.contains("tried again"), "{name}: {log}");
-            assert!(reloader.retry.is_none(), "{name}");
-        }
-    }
+            let mut reloader = prepared.reloader(site.clone());
+            let look_soon = |reloader: &mut Reloader| {
+                if let Some(retry) = &mut reloader.retry {
+                    retry.at = Instant::now();
+                }
+                reloader.work(Work::Look);
+            };
 
-    #[cfg(unix)]
-    #[test]
-    fn a_theme_folder_which_can_not_be_read_is_tried_again() {
-        use std::os::unix::fs::PermissionsExt;
-        let root = folder("");
-        let site = Site::load(root.path()).unwrap();
-        let site = Arc::new(ArcSwap::from_pointee(site));
-        let log = Log::new(Kept::default(), 100);
-        let prepared = Prepared::new(root.path().to_owned(), log).unwrap();
-        let mut reloader = prepared.reloader(site);
-        let parts = root.path().join("themes/default/parts");
-        std::fs::create_dir(&parts).unwrap();
-        let set_mode = |mode| {
-            let mode = std::fs::Permissions::from_mode(mode);
-            std::fs::set_permissions(&parts, mode).unwrap();
-        };
-        set_mode(0);
-        if std::fs::read_dir(&parts).is_ok() {
-            // The administrator can read everything.
-            return;
+            write(root.path(), file, "a: [");
+            write(root.path(), "content/index.md", "Edited");
+            reloader.work(Work::Reload { has_folders: false });
+            look_soon(&mut reloader);
+            log.finish(LIMIT);
+            let text = kept.text();
+            assert_eq!(text.matches("reload: failed").count(), 1, "{text}");
+            write(root.path(), file, "api_version: 3");
+            look_soon(&mut reloader);
+            assert_eq!(site.load().pages[0].raw_content, "Edited", "{file}");
+            assert!(reloader.retry.is_none(), "{file}");
         }
-        reloader.work(Work::Reload { has_folders: false });
-        set_mode(0o755);
-        assert!(reloader.problems.is_empty(), "{:?}", reloader.problems);
-        assert!(reloader.failure.is_some());
-        assert!(reloader.retry.is_some());
     }
 
     #[cfg(unix)]

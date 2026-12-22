@@ -1,6 +1,5 @@
 //! A site: its settings, pages and theme, and how it answers a request.
 
-use std::io;
 use std::net::Ipv6Addr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -431,29 +430,9 @@ impl Site {
 }
 
 fn load_theme(root: &Path, name: &str) -> Result<ThemeEnv> {
-    ThemeEnv::load_lenient(&root.join("themes").join(name)).map_err(|unusable| {
-        let errors: Vec<String> = unusable.errors.iter().map(ToString::to_string).collect();
-        let msg = format!("the theme \"{name}\" can't be used:\n{}", errors.join("\n"));
-        if unusable.has_unread {
-            Unread(msg).into()
-        } else {
-            anyhow!(msg)
-        }
-    })
-}
-
-/// Something could not be read, for which there is no `io::Error` any more.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-struct Unread(String);
-
-/// Whether a site can't be used because the system failed to read something.
-/// That may be over soon, but a mistake in a file won't be.
-pub(crate) fn is_unread(error: &anyhow::Error) -> bool {
-    error.chain().any(|cause| {
-        // Text which isn't UTF-8 is such a mistake.
-        let is_failure = |e: &io::Error| e.kind() != io::ErrorKind::InvalidData;
-        cause.is::<Unread>() || cause.downcast_ref().is_some_and(is_failure)
+    ThemeEnv::load_lenient(&root.join("themes").join(name)).map_err(|errors| {
+        let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        anyhow!("the theme \"{name}\" can't be used:\n{}", errors.join("\n"))
     })
 }
 
@@ -646,13 +625,9 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
         bail!("setting \"theme\": \"{name}\" is not the name of a theme");
     }
     let dir = themes.join(name);
-    let real = match dir.canonicalize() {
-        // A mistake in the settings, so nothing that may be over soon.
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            bail!("setting \"theme\": there is no folder {}", dir.display())
-        }
-        real => real.with_context(|| format!("cannot read {}", dir.display()))?,
-    };
+    let real = dir
+        .canonicalize()
+        .with_context(|| format!("setting \"theme\": there is no folder {}", dir.display()))?;
     let real_themes = themes
         .canonicalize()
         .with_context(|| format!("cannot read {}", themes.display()))?;

@@ -4,14 +4,18 @@
 //! there yet, or of a link on the way to one. So the few places themselves are
 //! also looked at once a second, and so are settings files which are links.
 //!
-//! What can't be read is tried again after a while, as it may only be that the
-//! server has too many files open. A mistake in a file is not, as only an edit
-//! can mend it.
+//! A site which can't be read is tried again after a while, whatever the reason.
+//! The server may only have too many files open, or the mended file is one whose
+//! changes aren't noticed. The same goes for a page or template which can't be
+//! read, but not for a mistake in one.
 //!
 //! Limits:
 //! - On a network or shared disk, the system only tells of changes made on this
 //!   machine. After an edit on another one, restart the server, or change any
 //!   page or settings file from this machine.
+//! - Inside `themes`, changes behind a link to a hidden folder, or to a
+//!   `pico-theme.yml` that is a link to a file with another name, are only seen
+//!   with the next reload.
 //! - While a broken theme is on the disk, its templates from before stay in use,
 //!   but its CSS, scripts and images are sent from the disk. So changes to those
 //!   are live at once, beside the old templates.

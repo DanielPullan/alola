@@ -120,28 +120,23 @@ impl ThemeEnv {
     /// escaping on. It is strict: one bad template is an error, and all of them
     /// are given.
     pub fn load(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
-        ThemeEnv::load_lenient(theme_dir)
-            .map_err(|unusable| unusable.errors)?
-            .strict()
+        ThemeEnv::load_lenient(theme_dir)?.strict()
     }
 
     /// Loads a theme which may have bad templates. They are in `errors`. It
     /// only fails if the folder can't be read or has no templates.
-    pub(crate) fn load_lenient(theme_dir: &Path) -> Result<ThemeEnv, Unusable> {
+    pub fn load_lenient(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
         let mut files = Files::default();
         match fs::canonicalize(theme_dir) {
             Ok(root) if root.is_dir() => files.scan(&root, theme_dir, "", 0),
             Ok(_) => files.fail(theme_dir, "the theme is not a folder"),
-            Err(e) => files.cannot_read(theme_dir, "the theme folder", &e),
+            Err(e) => files.fail(theme_dir, format!("cannot read the theme folder: {e}")),
         }
         if files.errors.is_empty() && files.found.is_empty() {
             files.fail(theme_dir, "the theme has no templates");
         }
         if !files.errors.is_empty() {
-            return Err(Unusable {
-                errors: files.errors,
-                has_unread: files.has_unread,
-            });
+            return Err(files.errors);
         }
         let sources = files.found.iter().map(|(name, (path, source))| {
             let source = source.as_deref().map_err(Clone::clone);
@@ -554,14 +549,6 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
     Ok(Value::from_safe_string(captured.into_output()))
 }
 
-/// Why a theme can't be used at all.
-#[derive(Debug)]
-pub(crate) struct Unusable {
-    pub(crate) errors: Vec<TranslateError>,
-    /// Whether something could not be read. That may be over soon.
-    pub(crate) has_unread: bool,
-}
-
 /// The templates in a theme's folder.
 #[derive(Default)]
 struct Files {
@@ -588,11 +575,6 @@ impl Files {
         self.errors.push(unreadable(file, 1, msg));
     }
 
-    fn cannot_read(&mut self, file: &Path, what: &str, error: &std::io::Error) {
-        self.has_unread = true;
-        self.fail(file, format!("cannot read {what}: {error}"));
-    }
-
     /// `root` is the real path of the theme. `prefix` goes before the names.
     fn scan(&mut self, root: &Path, folder: &Path, prefix: &str, depth: usize) {
         if depth > FOLDER_LIMIT {
@@ -601,14 +583,14 @@ impl Files {
         let entries = fs::read_dir(folder).and_then(|all| all.collect::<Result<Vec<_>, _>>());
         let entries = match entries {
             Ok(entries) => entries,
-            Err(e) => return self.cannot_read(folder, "the folder", &e),
+            Err(e) => return self.fail(folder, format!("cannot read the folder: {e}")),
         };
         for entry in entries {
             let path = entry.path();
             let kind = match entry.file_type() {
                 Ok(kind) => kind,
                 Err(e) => {
-                    self.cannot_read(&path, "it", &e);
+                    self.fail(&path, format!("cannot read it: {e}"));
                     continue;
                 }
             };
