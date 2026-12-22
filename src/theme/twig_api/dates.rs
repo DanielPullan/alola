@@ -35,6 +35,34 @@ pub(crate) struct Date {
     zone: Zone,
 }
 
+/// Whether this is a method of PHP's `DateTime`, as Twig looks for one.
+pub(crate) fn is_method(name: &str) -> bool {
+    const NAMES: [&str; 19] = [
+        "__construct",
+        "__set_state",
+        "__wakeup",
+        "add",
+        "createfromformat",
+        "createfromimmutable",
+        "diff",
+        "format",
+        "lasterrors",
+        "modify",
+        "offset",
+        "setdate",
+        "setisodate",
+        "settime",
+        "settimestamp",
+        "settimezone",
+        "sub",
+        "timestamp",
+        "timezone",
+    ];
+    let lower = name.to_ascii_lowercase();
+    let without_get = lower.strip_prefix("get").unwrap_or(&lower);
+    NAMES.contains(&without_get)
+}
+
 impl Date {
     /// Twig's `twig_date_converter`.
     fn read(state: &State, value: &Value, zone: Option<&Value>) -> Result<Date, Error> {
@@ -99,14 +127,14 @@ impl Date {
     }
 
     /// What Twig finds as the methods `getTimestamp` and `getOffset`, whose case
-    /// doesn't matter.
+    /// doesn't matter. The other methods are errors, and all else is undefined.
     pub(super) fn get(&self, name: &str) -> Result<Value, Error> {
         let lower = name.to_ascii_lowercase();
         let letter = match lower.strip_prefix("get").unwrap_or(&lower) {
             "timestamp" => "U",
             "offset" => "Z",
+            _ if !is_method(name) => return Ok(Value::UNDEFINED),
             _ => {
-                let name: String = name.chars().take(40).collect();
                 return Err(fail(format!(
                     "a date has no `{name}` here, only `timestamp` and `offset`; the `date` filter \
                      gives the rest"

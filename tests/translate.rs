@@ -56,7 +56,7 @@ const CASES: &[(&str, &str)] = &[
     ("{{ a['1'] }}", "{{ twig_get(a, 1) }}"),
     ("{{ a['01'] }}", "{{ a['01'] }}"),
     ("{{ a[b].c }}", "{{ twig_get(a, b).c }}"),
-    ("{{ attribute(a, b) }}", "{{ twig_get(a, b) }}"),
+    ("{{ attribute(a, b) }}", "{{ twig_get(a, b, true) }}"),
     ("{{ TRUE }}{{ null }}", "{{ true }}{{ none }}"),
     (
         "{{ 1.50 }}{{ 08 }}{{ 1e+3 }}",

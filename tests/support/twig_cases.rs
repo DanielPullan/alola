@@ -718,6 +718,32 @@ pub const PRINTS: &[(&str, &str)] = &[
         "{{ date(5).timestamp }} {{ date('2020-07-01', 'Asia/Tokyo').offset }} {{ date('now')|date('Y') == 'now'|date('Y') ? 1 }}{{ 0|date('Z', 'Asia/Tokyo') }}",
         "5 32400 132400",
     ),
+    // What a date has are methods, which brackets don't find.
+    (
+        "{{ date(5).nope }}|{{ date(5).nope|default('d') }}|{{ date(5).nope is defined ? 1 : 0 }}|{{ date(5).nope ?? 'q' }}|{{ date(5).nope ? 1 : 0 }}|{{ date(5).year.month }}",
+        "|d|0|q|0|",
+    ),
+    (
+        "{% set d = date(5) %}{{ d.timestamp is defined ? 1 : 0 }}{{ d.timestamp ?? 'q' }}{{ d.TimeStamp|default('d') }}{{ d.getOffset is defined ? 1 : 0 }}",
+        "1551",
+    ),
+    (
+        "{% set d = date(5) %}{{ d['timestamp'] }}|{{ d['timestamp'] is defined ? 1 : 0 }}{{ d['timestamp'] ?? 'q' }}{{ d['offset']|default('d') }}{{ d['nope'] }}{{ d['nope'] ?? 'n' }}{{ d['timezone'] ?? 'z' }}",
+        "|0qdnz",
+    ),
+    (
+        "{% set d = date(5) %}{% set k = 'timestamp' %}{{ d[k] }}|{{ d[k] ?? 'q' }}{{ attribute(d, k) }}{{ attribute(d, 'timestamp') }}{{ attribute(d, 'nope') ?? 'n' }}{{ attribute(d, 'no' ~ 'pe') is defined ? 1 : 0 }}{{ attribute(d, k) is defined ? 1 : 0 }}",
+        "|q55n01",
+    ),
+    ("{% set d = date(5) %}{{ d.timezone_type ?? 'q' }}", "q"),
+    (
+        "{% set d = date(5) %}{{ d.0 }}|{{ d[0] }}|{{ d.0 ?? 'q' }}|{{ d[0] ?? 'q' }}|{{ d[''] ?? 'e' }}|{{ d[null] ?? 'n' }}|{{ d[true] ?? 't' }}",
+        "||q|q|e|n|t",
+    ),
+    (
+        "{% set p = pages.index %}{{ p['time'] ?? 'x' }}{{ {timestamp: 3}['timestamp'] }}{{ {timestamp: 3}.timestamp }}{{ [1]['timestamp'] ?? 'u' }}{{ missing['offset'] ?? 'm' }}{{ {a: {offset: 4}}['a']['offset'] }}{{ {timestamp: 3}['timestamp'] is defined ? 1 : 0 }}{{ {}['format']|default('f') }}{{ 'abc'['date'] ?? 's' }}",
+        "33um41fs",
+    ),
     // Only what is the same each time.
     (
         "{{ random(['a']) }}{{ random({k: 'v'}) }}{{ random('é') }}[{{ random('') }}{{ random(false) }}]{{ random(true) }}{{ random(0) }}{{ random(7, 7) }}{{ random(max=0) }}{{ random(5, 2) }}",

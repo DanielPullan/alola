@@ -9,6 +9,7 @@ use super::names::{
 use super::{Arrow, Block, Emitter, Escape, Level, LoopPart, Open, Out, UNDEFINED, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind};
 use crate::theme::translate::{ESCAPES, FILTERS, FUNCTIONS, Fail, Rule};
+use crate::theme::twig_api::is_date_method;
 
 /// `a ?: b` writes `a` twice, so nested ones could grow without end.
 const MAX_EXPRESSION: usize = 64 * 1024;
@@ -111,10 +112,13 @@ impl Emitter {
             Kind::Str(text) => atom(quote(text)),
             Kind::Name(name) => atom(self.name(name, expr.at)?),
             Kind::Attr {
-                node, key, args, ..
+                node,
+                key,
+                args,
+                in_brackets,
             } => {
                 self.check_brackets(expr)?;
-                self.attribute(node, key, args.as_ref())?
+                self.attribute(node, key, args.as_ref(), *in_brackets)?
             }
             Kind::Filter { node, name, args } => self.filter(node, name, args, expr.at)?,
             Kind::Call { name, args } => self.call(name, args, expr.at)?,
@@ -328,7 +332,13 @@ impl Emitter {
         ))
     }
 
-    fn attribute(&mut self, node: &Expr, key: &Expr, args: Option<&Args>) -> Result<Out, Fail> {
+    fn attribute(
+        &mut self,
+        node: &Expr,
+        key: &Expr,
+        args: Option<&Args>,
+        in_brackets: bool,
+    ) -> Result<Out, Fail> {
         if self.is_import(node) {
             let Kind::Str(name) = &key.kind else {
                 let hint = "write its name after a dot";
@@ -352,8 +362,15 @@ impl Emitter {
                 _ => self.context_value(key),
             };
         }
+        // A number is no method.
+        let looks = match in_brackets || array_key(key).is_some() {
+            true => "",
+            false => ", true",
+        };
         let key = match (&key.kind, array_key(key)) {
             (_, Some(whole)) => whole.to_string(),
+            // Twig doesn't look for methods here, and the node may be a date.
+            (Kind::Str(name), None) if in_brackets && is_date_method(name) => quote(name),
             (Kind::Str(name), None) => {
                 let out = self.expr(node)?.at_least(ATOM);
                 return Ok(atom(if is_identifier(name) {
@@ -365,7 +382,7 @@ impl Emitter {
             _ => self.expr(key)?.text,
         };
         let node = self.expr(node)?.text;
-        Ok(atom(format!("twig_get({node}, {key})")))
+        Ok(atom(format!("twig_get({node}, {key}{looks})")))
     }
 
     /// `_context[key]`, where the name is only known later.
@@ -485,7 +502,7 @@ impl Emitter {
                 let hint = "use it with a value and a key";
                 return Err(Fail::new(at, "`attribute()` with these arguments", hint));
             };
-            return self.attribute(node, key, None);
+            return self.attribute(node, key, None, false);
         }
         let Some(rule) = FUNCTIONS.iter().find(|f| f.name == name) else {
             return Err(unknown_function(name, at));

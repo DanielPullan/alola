@@ -13,6 +13,8 @@ mod numbers;
 mod text;
 pub(crate) mod value;
 
+pub(super) use dates::is_method as is_date_method;
+
 use minijinja::value::{Kwargs, Rest, Value, ValueOrKwargs};
 use minijinja::{Environment, Error, ErrorKind, State};
 

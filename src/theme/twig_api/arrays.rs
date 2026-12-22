@@ -19,12 +19,14 @@ pub(super) const HELPERS: &[Helper] = &[
         let pairs = entries(args.get(0)).into_iter();
         Ok(list(pairs.map(|(k, v)| list(vec![k, v])).collect()))
     }),
-    function("twig_get", &["", ""], |_, args| {
+    // The last argument is whether methods count, as with a dot.
+    function("twig_get", &["", "", ""], |_, args| {
         // Looked up even if there is nothing to look in, as in PHP.
         let (from, key) = (args.get(0), key(args.get(1))?);
         match php(from) {
-            // Its attributes are methods, and an unknown one is an error.
-            Php::Date(date) => date.get(&key.to_string()),
+            Php::Date(date) if truth(args.get(2)) => date.get(&key.to_string()),
+            // All that it has are methods.
+            Php::Date(_) => Ok(Value::UNDEFINED),
             _ => Ok(item(from, &key)),
         }
     }),
