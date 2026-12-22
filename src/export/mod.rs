@@ -5,6 +5,8 @@
 //! path that starts at the page, so that the export works in any folder.
 
 mod address;
+#[cfg(not(target_os = "wasi"))]
+mod convert;
 mod folder;
 mod html;
 mod links;
@@ -24,6 +26,8 @@ use anyhow::{Result, bail};
 use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
+#[cfg(not(target_os = "wasi"))]
+pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
 use links::{Links, Place, folder_of};
 use names::Names;

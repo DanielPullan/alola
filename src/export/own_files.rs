@@ -245,7 +245,7 @@ impl Left {
 const LISTED: usize = 5;
 
 /// What systems leave in folders. It is nothing of the owner's.
-fn is_litter(name: &str) -> bool {
+pub(super) fn is_litter(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let names = [
         ".ds_store",
@@ -290,7 +290,7 @@ pub(super) fn find(
     Ok(found)
 }
 
-fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
+pub(super) fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
     let mut entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
     entries.sort_by_key(DirEntry::file_name);
     Ok(entries)

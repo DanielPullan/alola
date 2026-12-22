@@ -68,9 +68,13 @@ pub(crate) fn listed(names: &[String]) -> String {
     }
 }
 
+/// `alola convert` leaves this file where there was a plugin which could be for
+/// an older version of Pico, if the theme's templates depend on that.
+pub(crate) const OLD_PLUGIN: &str = "plugins/older-plugin.txt";
+
 /// The plugins in `plugins/`, in order, also those which are switched off.
 /// Without Pico's example, which does nothing.
-fn installed(root: &Path) -> Vec<String> {
+pub(crate) fn installed(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = names_in(&root.join("plugins"))
         .into_iter()
         .filter_map(|(file, is_folder)| {
@@ -94,12 +98,26 @@ fn installed(root: &Path) -> Vec<String> {
     names
 }
 
+/// The plugins that Pico finds through Composer, in the file that Composer's
+/// part for Pico writes. They needn't be in `plugins/`.
+#[cfg(not(target_os = "wasi"))]
+pub(crate) fn composer_plugins(root: &Path) -> Vec<String> {
+    let list = fs::read(root.join("vendor/pico-plugin.php")).unwrap_or_default();
+    let list = String::from_utf8_lossy(&list);
+    let names = list.split("'installerName' => '").skip(1);
+    let names = names.filter_map(|rest| Some(rest.split_once('\'')?.0.to_owned()));
+    names.collect()
+}
+
 /// The plugins which could be for an older version of Pico. PicoDeprecated
 /// looks at their versions before the settings are read, so one which is
-/// switched off counts as well.
+/// switched off counts as well. So does the file that stands for one.
 pub(crate) fn maybe_old_plugins(root: &Path) -> Vec<String> {
     let mut names = installed(root);
     names.retain(|name| name != "PicoDeprecated");
+    if root.join(OLD_PLUGIN).is_file() {
+        names.push(OLD_PLUGIN.into());
+    }
     names
 }
 

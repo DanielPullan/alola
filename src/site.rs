@@ -170,22 +170,34 @@ struct Shown<'a> {
 impl Site {
     /// Reads the site in the folder `root`.
     pub fn load(root: &Path) -> Result<Site> {
-        Site::build(root, None, None)
+        Site::build(root, None, None, Timestamp::now())
     }
 
     /// Reads the site for an export. `address` takes the place of its
     /// `base_url`. What isn't used of the site isn't among the warnings.
     pub(crate) fn load_for_export(root: &Path, address: &str) -> Result<Site> {
-        Site::build(root, None, Some(address))
+        Site::load_at(root, address, Timestamp::now())
+    }
+
+    /// The same as if it were read at the time `now`, as dates can depend on it.
+    pub(crate) fn load_at(root: &Path, address: &str, now: Timestamp) -> Result<Site> {
+        Site::build(root, None, Some(address), now)
+    }
+
+    /// Whether the templates only escape text as a plugin is there: see
+    /// `own_autoescape_wins`.
+    #[cfg(not(target_os = "wasi"))]
+    pub(crate) fn escapes_for_plugin(&self) -> bool {
+        self.theme_source.version.is_old() && self.escapes
     }
 
     /// Reads the site again. If the theme got worse, the new site keeps the
     /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        let mut new = Site::build(&self.root, None, None)?;
+        let mut new = Site::build(&self.root, None, None, Timestamp::now())?;
         match theme_choice::choose(&new, self) {
             Some(kept) => {
-                let mut site = Site::build(&self.root, Some(&kept), None)?;
+                let mut site = Site::build(&self.root, Some(&kept), None, Timestamp::now())?;
                 // The change to wait for is one to the theme on the disk.
                 site.theme_files = new.theme_files;
                 Ok(site)
@@ -246,7 +258,12 @@ impl Site {
         self.needs_retry
     }
 
-    fn build(root: &Path, kept: Option<&Kept>, export: Option<&str>) -> Result<Site> {
+    fn build(
+        root: &Path,
+        kept: Option<&Kept>,
+        export: Option<&str>,
+        now: Timestamp,
+    ) -> Result<Site> {
         check_folder(root)?;
         let (mut cfg, mut warnings) = Config::load(root)?;
         let mut own_address = None;
@@ -293,7 +310,6 @@ impl Site {
             cfg.raw[name] = value;
         }
         let mut opts = settings.meta;
-        let now = Timestamp::now();
         opts.now = Some(now.as_second());
         opts.date_format = cfg.date_format.clone();
         opts.timezone = cfg.timezone.clone();
@@ -878,7 +894,7 @@ fn folders_warning(name: &str, theme: &ThemeEnv, is_export: bool) -> Option<Stri
 }
 
 /// Without this, the first thing that is missing would be the theme.
-fn check_folder(root: &Path) -> Result<()> {
+pub(crate) fn check_folder(root: &Path) -> Result<()> {
     let hint = "(hint: --root gives the folder of the site)";
     match root.metadata() {
         Ok(meta) if meta.is_dir() => Ok(()),

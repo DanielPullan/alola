@@ -25,6 +25,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/theme/` | Translates the templates, and gives them the variables, filters and functions of Pico and Twig |
 | `src/site.rs` | Turns a request into a page |
 | `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
+| `src/export/convert.rs` | Copies a site without Pico and PHP, and compares the pages of both |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the export and for the server |
 | `src/private_names.rs` | Which names of files and folders say that they are private |
 | `web/` | The web page that does the same in a browser |
@@ -98,6 +99,31 @@ an address up, the rest of it goes, with a note.
 
 **Exit codes.** 0 means that there is an export, also if some pages are missing: the notes and the report name them. 1 means
 that there is none, or that the report couldn't be written. 2 means that the command itself was wrong.
+
+## How a site leaves Pico behind
+
+`alola convert --root DIR --out DIR` copies the sources of a site. The rules for `--out` are those of `alola build`.
+
+**What goes along.** Everything in the site's folder, but for what has no use without Pico: its program and its own texts,
+`plugins/`, `vendor/`, Composer's files, all PHP, version control, and what isn't a settings file in `config/`. `content-sample/`
+stays behind if there is a `content/`. A page always goes along, wherever it is, and so do the folders that `content_dir` and
+`assets_dir` name. All that is left out is named, but for what systems leave in folders, such as `.DS_Store`.
+
+**Folders of the settings.** If `content_dir` leads out of the site, or if one of the two is a whole path, it would lead out of the
+copy. So Alola changes this line in the copy, and says so. An `assets_dir` outside stays as it is, as Alola doesn't send those
+files anyway.
+
+**Links on disk.** A link to something in the copy is made again, as a path that starts at the link. No other is followed. If
+`content` or `themes` itself is a link out of the site, that is an error.
+
+**Without plugins.** One thing in Alola depends on them: with `autoescape: html`, an old theme only escapes text if there is a
+plugin that may be old too. Then the copy gets the file `plugins/older-plugin.txt`, which stands for it. It says in plain words why
+it is there. No setting of Pico has this effect, and a new one would show up among the variables of the theme.
+
+**The check.** Alola reads both folders as if at the same moment, and compares the pages, what becomes of each file for visitors,
+and the HTML of every page. One difference is an error, and the copy is taken away again. If a page isn't twice the same from the
+site itself, as it shows something random, it can't be compared, and a note names it. A page that can't be made from the site
+needn't be made from the copy.
 
 ## How it is checked against real Pico
 

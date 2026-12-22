@@ -54,6 +54,20 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         report: Option<PathBuf>,
     },
+    /// Copy a site without Pico and PHP, to go on with it in Alola
+    ///
+    /// The copy has the pages, settings, themes and files of the site. `alola
+    /// serve` and `alola build` make the same pages from it, which is checked.
+    /// The site itself isn't changed.
+    #[cfg(not(target_os = "wasi"))]
+    Convert {
+        /// The folder of the site
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
+        root: PathBuf,
+        /// The folder for the copy. It must be new or empty
+        #[arg(long, value_name = "DIR", value_parser = folder)]
+        out: PathBuf,
+    },
 }
 
 fn folder(name: &str) -> Result<PathBuf, Infallible> {
@@ -86,6 +100,8 @@ fn main() -> ExitCode {
             address,
             report,
         } => build(&root, &out, address.as_deref(), report.as_deref()),
+        #[cfg(not(target_os = "wasi"))]
+        Command::Convert { root, out } => convert(&root, &out),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -94,6 +110,26 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn convert(root: &Path, out: &Path) -> anyhow::Result<()> {
+    let made = alola::export::convert(root, out)?;
+    for note in made.notes.into_iter().chain(alola::htaccess_above(root)) {
+        eprintln!("note: {note}");
+    }
+    let count = |count: usize, what: &str| match count {
+        1 => format!("1 {what}"),
+        _ => format!("{count} {what}s"),
+    };
+    println!(
+        "Copied the site to {}: {} and {}. The pages are the same as before, and \
+         need neither Pico nor PHP",
+        out.display(),
+        count(made.pages, "page"),
+        count(made.files, "other file")
+    );
+    Ok(())
 }
 
 fn build(

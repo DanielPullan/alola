@@ -59,8 +59,39 @@ impl OutFolder {
         Ok(folder)
     }
 
-    /// Writes a new file. It never replaces one, and follows no link.
-    pub(super) fn write(&mut self, name: &str, from: &mut impl Read) -> Result<Written> {
+    /// Its real place.
+    #[cfg(not(target_os = "wasi"))]
+    pub(super) fn place(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Makes a folder that has nothing in it.
+    #[cfg(not(target_os = "wasi"))]
+    pub(super) fn make_folder(&mut self, name: &str) -> Result<()> {
+        // The folders on the way to a file in it.
+        self.path_of(&format!("{name}/file")).map(|_| ())
+    }
+
+    /// Makes a link to `target`, which is in this folder too. `name` and
+    /// `target` are paths in it.
+    #[cfg(unix)]
+    pub(super) fn link(&mut self, name: &str, target: &str) -> Result<Written> {
+        let Some(path) = self.path_of(name)? else {
+            return Ok(Written::Taken);
+        };
+        let target = "../".repeat(name.matches('/').count()) + target;
+        let target = if target.is_empty() { "." } else { &*target };
+        match std::os::unix::fs::symlink(target, &path) {
+            Ok(()) => self.made.push(path),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => return Ok(Written::Taken),
+            Err(e) => return Err(cannot_write(name, e)),
+        }
+        Ok(Written::Yes)
+    }
+
+    /// The place of a new file. This makes the folders on the way. `None` if one
+    /// of them has the name of a file.
+    fn path_of(&mut self, name: &str) -> Result<Option<PathBuf>> {
         let mut path = self.folder.clone();
         let mut parts = name.split('/').peekable();
         while let Some(part) = parts.next() {
@@ -77,7 +108,7 @@ impl OutFolder {
                     Err(e) if e.kind() == ErrorKind::AlreadyExists => {
                         // It may be ours, with other capitals.
                         if !fs::symlink_metadata(&path)?.is_dir() {
-                            return Ok(Written::Taken);
+                            return Ok(None);
                         }
                     }
                     Err(e) => return Err(cannot_write(name, e)),
@@ -85,6 +116,14 @@ impl OutFolder {
                 self.folders.insert(path.clone());
             }
         }
+        Ok(Some(path))
+    }
+
+    /// Writes a new file. It never replaces one, and follows no link.
+    pub(super) fn write(&mut self, name: &str, from: &mut impl Read) -> Result<Written> {
+        let Some(path) = self.path_of(name)? else {
+            return Ok(Written::Taken);
+        };
         let mut file = match File::options().write(true).create_new(true).open(&path) {
             Ok(file) => file,
             Err(e) if matches!(e.kind(), ErrorKind::AlreadyExists | ErrorKind::IsADirectory) => {

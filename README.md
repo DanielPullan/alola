@@ -4,13 +4,14 @@ Alola turns a website made with [Pico CMS](https://github.com/picocms/Pico) 2.x 
 send, without PHP. Pico makes a site from Markdown files, without a database. Alola reads the same folders, `content/`,
 `config/`, `themes/` and `assets/`, and makes the same pages from them. It is written in Rust.
 
-There are three ways to use it:
+There are four ways to use it:
 
 - **On a web page.** Drop your site on it, look through the pages, and save a zip. All of it happens in your browser, and
   nothing is sent anywhere. For now you have to build the page yourself: [web/README.md](web/README.md) says how, and how to
   check that nothing is sent.
 - **`alola build`** makes the same files from the command line.
 - **`alola serve`** shows the site as Pico does, straight from its folders. It is for your own computer so far.
+- **`alola convert`** makes a copy of the site without Pico and PHP, so that you can go on writing without them.
 
 Alola is an independent project. It is not made by, or connected with, the Pico CMS project.
 
@@ -79,6 +80,23 @@ The new folder can't be inside the site.
 
 The web page runs this same program, and gives the same files.
 
+## Leave Pico and PHP behind
+
+`alola convert` copies a site without Pico's program:
+
+    target/release/alola convert --root /path/to/your/site --out /path/to/a/new/folder
+
+From then on, change your pages, settings and theme in the new folder, and use `alola serve` and `alola build` with it.
+
+- **It has all that is yours**: pages, settings, themes, `assets/`, `.htaccess` files and other files of the site. If a setting
+  names a folder for the pages outside the site, that is copied too, and the setting is changed in the copy.
+- **It has nothing of Pico's program and no PHP.** `plugins/`, `vendor/`, Composer's files, Pico's own texts and the folders of
+  Git stay behind. Alola prints what was left out, and which plugins you lose.
+- **It is checked.** Alola makes each page from both folders. If one isn't the same, you get an error with its name and no copy.
+- **Links on the disk that lead out of the site aren't followed.** Alola names them.
+- **Don't put the copy on a web host.** It can have private files, and Alola names those that look so. `alola build` makes the
+  files for a host.
+
 ## What isn't there yet
 
 - **Plugins.** None are run. The ones you have are named at the start.
@@ -117,7 +135,8 @@ none, means an older one. Such a theme gets what Pico's plugin PicoDeprecated gi
 - **Its templates don't escape text.** A `<` in a title goes into the page as it is. `autoescape` in the site's
   `twig_config` doesn't change that, but for one case: with `autoescape: html`, Pico does escape if a plugin for an
   older version of Pico is in `plugins/`, even one that is switched off. Alola can't tell which version a plugin is for,
-  so it escapes if there is any besides PicoDeprecated and DummyPlugin. If `autoescape` is on, a warning says which it is.
+  so it escapes if there is any besides PicoDeprecated and DummyPlugin. In a copy by `alola convert`, the file
+  `plugins/older-plugin.txt` stands for such a plugin. If `autoescape` is on, a warning says which it is.
   With such a plugin and `autoescape: js`, Pico escapes for JavaScript. Alola doesn't escape then.
 - **It has the variables** `prev_page`, `base_dir` and `theme_dir`. The last two are folders on your server, so you get
   a warning if a template uses them. In an export they are `/site` and `/site/themes/NAME`, so nobody sees the folders of your

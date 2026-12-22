@@ -513,7 +513,7 @@ fn names_below(dir: &Path) -> io::Result<Below> {
 /// end of a named pipe. Neither can be here, unless someone has just put it
 /// here. For ordinary files these flags change nothing.
 #[cfg(unix)]
-fn open_file(path: &Path) -> io::Result<File> {
+pub(crate) fn open_file(path: &Path) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
     File::options()
         .read(true)
@@ -522,7 +522,7 @@ fn open_file(path: &Path) -> io::Result<File> {
 }
 
 #[cfg(not(unix))]
-fn open_file(path: &Path) -> io::Result<File> {
+pub(crate) fn open_file(path: &Path) -> io::Result<File> {
     File::open(path)
 }
 
