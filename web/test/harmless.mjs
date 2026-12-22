@@ -28,7 +28,7 @@ export const isHarmless = String.raw`(() => {
     return false;
   };
   const style = (css) => {
-    const bare = css.replace(/("(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*')|\/\*[^]*?(?:\*\/|$)/g, (_, string) => string ?? ' ');
+    const bare = css.replace(/("(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*'|\\[^])|\/\*[^]*?(?:\*\/|$)/g, (_, kept) => kept ?? ' ');
     const plain = bare.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (_, hex, character) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : character).replace(/[()"']/, '_'));
     const [starts, whole] = [plain.match(/(?<![-#@\w])(url|src)\(/gi) ?? [], [...plain.matchAll(/(?<![-#@\w])url\("([^"]*)"\)/gi)]];
     return starts.length === whole.length && whole.every(([, value]) => address(value)) && !/@import/i.test(plain) && !hasLooseString(plain);

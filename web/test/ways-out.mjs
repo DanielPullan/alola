@@ -82,7 +82,9 @@ site['content/good.md'] = text('---\nTitle: good\nTemplate: good\n---\nx\n');
 site['themes/t/good.twig'] = text(`<!doctype html><title>x</title><img src="{{ assets_url }}/good.svg"><img src="data:image/svg+xml,${encodeURIComponent(drawing(''))}"><div style="width:9px;height:9px;background:url({{ assets_url }}/good.svg)"></div><video width="300" height="100" src="a.mp4">old browser</video><audio src="a.mp3"></audio>`);
 const temporary = mkdtempSync(join(tmpdir(), 'alola-ways-'));
 const zip = join(temporary, 'hostile.zip');
-writeFileSync(zip, zipSync(site));
+// The site is in a folder, with rules above it.
+const inFolder = Object.fromEntries(Object.entries(site).map(([path, data]) => [`harbour/${path}`, data]));
+writeFileSync(zip, zipSync({ ...inFolder, '.htaccess': text('RewriteEngine On\n') }));
 
 function talk(url) {
   const socket = new WebSocket(url);
@@ -223,6 +225,8 @@ try {
   check(await browser.run('!result.hidden'), 'the site is made', await browser.run('failure.innerText'));
   const kept = await browser.run(`[document.getElementById('own-list').textContent.includes('crew.csv'), /logbook\\/.*closed by its \\.htaccess/.test(document.getElementById('notes').textContent), document.getElementById('rules-lack').hidden].join()`);
   check(kept === 'false,true,true', 'a folder that its .htaccess closes stays out of the zip', kept);
+  const above = await browser.run(`document.getElementById('rules-above').innerText`);
+  check(/ in \.htaccess\./.test(above), 'rules above the site are named', above);
   const names = await browser.run(`[...document.querySelectorAll('#page-list button')].map((button) => button.textContent)`);
   const inFrame = (code) => `(() => { const frame = document.querySelector('#frame iframe'); const inner = frame?.contentDocument; if (!inner) return null; ${code} })()`;
   let looked = 0;

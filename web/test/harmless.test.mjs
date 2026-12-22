@@ -19,6 +19,7 @@ test('the check on styles refuses each address of another place', () => {
     'url("http://a.example/x")',
     'url(http://a.example/x)',
     'url(/**/"http://a.example/x")',
+    '\\/*;background:url(http://a.example/x)/**/',
     '@im/**/port "x"; @import "http://a.example/x"',
   ]) assert.equal(style(`p{background:${css}}`), false, css);
 });
@@ -30,5 +31,7 @@ test('and lets through what the page makes', () => {
     'url("data:,")',
     'none;content:"/* image-set( */"',
     'none/* url(http://a.example/x) */',
+    '\\"/*";background:url(http://a.example/x)/*"*/',
+    '"\\\\"/* url(http://a.example/x) */',
   ]) assert.equal(style(`p{background:${css}}`), true, css);
 });
