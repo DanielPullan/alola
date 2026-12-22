@@ -17,6 +17,7 @@ import { parseArgs } from 'node:util';
 import { zipSync } from '../vendor/fflate/browser.js';
 import { CASES, files, SHAPE_COUNT } from './hostile-pages.mjs';
 import { cleanStyle } from '../src/css.js';
+import { isHarmless } from './harmless.mjs';
 import { text } from './helpers.mjs';
 import { oddStyles, pageOf } from './odd-styles.mjs';
 
@@ -71,6 +72,10 @@ CASES.forEach(([, make], i) => {
 });
 // And one without harm, which should look as it does elsewhere.
 const drawing = (inside) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="30" height="20"><style><![CDATA[ .a > .b { fill: #00f } ]]></style><g class="a"><rect class="b" width="30" height="20"/></g>${inside}</svg>`;
+// The rules of a folder come along in a zip, hidden as the file is.
+site['.htaccess'] = text('Options -Indexes\n');
+site['assets/logbook/.htaccess'] = text('Require all denied\n');
+site['assets/logbook/crew.csv'] = text('Ada,1\n');
 site['assets/inner.svg'] = text(drawing(''));
 site['assets/good.svg'] = text(`<?xml version="1.0"?><!-- made by hand -->${drawing('<image xlink:href="inner.svg" width="9" height="9"/><image xlink:href="good.svg" width="9" height="9"/>')}`);
 site['content/good.md'] = text('---\nTitle: good\nTemplate: good\n---\nx\n');
@@ -192,30 +197,6 @@ async function firefox() {
   };
 }
 
-/// Runs in the page: whether an address in the preview is one that was made
-/// there. Of `data:`, that is a raster picture, a font, or an SVG with nothing
-/// in it but shapes and addresses that are as harmless.
-const isHarmless = String.raw`(() => {
-  const address = (value) => {
-    if (/^(#|about:srcdoc#|$)/.test(value) || value === 'data:,') return true;
-    if (/^data:(image\/(png|jpeg|gif|webp|avif|x-icon|bmp)|font\/(woff2?|otf|ttf));base64,[\w+\/=]*$/.test(value)) return true;
-    const svg = /^data:image\/svg\+xml;base64,([\w+\/=]+)$/.exec(value);
-    if (!svg) return false;
-    const parsed = new DOMParser().parseFromString(new TextDecoder().decode(Uint8Array.from(atob(svg[1]), (character) => character.charCodeAt(0))), 'image/svg+xml');
-    return parsed.childNodes.length === 1 && [...parsed.querySelectorAll('*')].every((element) =>
-      element.namespaceURI === 'http://www.w3.org/2000/svg' && !/^(script|foreignobject|set|animate.*)$/i.test(element.localName) &&
-      !(element.localName === 'a' && element.hasAttribute('href')) &&
-      (element.localName !== 'style' || style(element.textContent)) &&
-      element.getAttributeNames().every((name) => (/href$|src/.test(name) ? address : style)(element.getAttribute(name))));
-  };
-  const style = (css) => {
-    const plain = css.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (_, hex, character) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : character).replace(/[()"']/, '_'));
-    const [starts, whole] = [plain.match(/(?<![-#@\w])(url|src)\(/gi) ?? [], [...plain.matchAll(/(?<![-#@\w])url\("([^"]*)"\)/gi)]];
-    return starts.length === whole.length && whole.every(([, value]) => address(value)) && !/@import|image-set\(\s*["']/i.test(plain);
-  };
-  return { address, style };
-})()`;
-
 let failed = 0;
 const check = (ok, what, more = '') => {
   if (!ok) failed++;
@@ -240,6 +221,8 @@ try {
   await browser.choose(zip);
   await until('!result.hidden || !failure.hidden', 'the site');
   check(await browser.run('!result.hidden'), 'the site is made', await browser.run('failure.innerText'));
+  const kept = await browser.run(`[document.getElementById('own-list').textContent.includes('crew.csv'), /logbook\\/.*closed by its \\.htaccess/.test(document.getElementById('notes').textContent), document.getElementById('rules-lack').hidden].join()`);
+  check(kept === 'false,true,true', 'a folder that its .htaccess closes stays out of the zip', kept);
   const names = await browser.run(`[...document.querySelectorAll('#page-list button')].map((button) => button.textContent)`);
   const inFrame = (code) => `(() => { const frame = document.querySelector('#frame iframe'); const inner = frame?.contentDocument; if (!inner) return null; ${code} })()`;
   let looked = 0;
