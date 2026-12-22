@@ -59,6 +59,11 @@ pub fn router(site: Arc<ArcSwap<Site>>) -> Router {
     router_with(site, Log::to_stderr())
 }
 
+/// The same without a log, for tools that only want the answers.
+pub fn quiet_router(site: Arc<ArcSwap<Site>>) -> Router {
+    router_with(site, Log::new(io::sink(), 1))
+}
+
 fn router_with(site: Arc<ArcSwap<Site>>, log: Log) -> Router {
     let cpus = std::thread::available_parallelism().map_or(2, usize::from);
     with_server(Server {

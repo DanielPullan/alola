@@ -100,6 +100,16 @@ pub(crate) struct Loaded {
     pub value: Value,
     /// Things that are wrong but were read all the same.
     pub warnings: Vec<Warning>,
+    pub close_end: Option<CloseEnd>,
+}
+
+/// A long text whose last line end hangs on how far Pico's parser has counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CloseEnd {
+    /// The line of its `key: |`, counted from 0.
+    pub line: usize,
+    /// It ends in another way once this many more lines were left out before.
+    pub room: usize,
 }
 
 /// How far Pico's parser has counted lines. One reads all files and never counts
@@ -113,6 +123,13 @@ pub struct Count {
     offset: usize,
 }
 
+impl Count {
+    /// How many lines were left out since `before`.
+    pub(crate) fn left_out_since(self, before: Count) -> usize {
+        self.offset - before.offset
+    }
+}
+
 /// Reads YAML of up to `limit` bytes. `count` is that of the files read before it.
 pub(crate) fn parse(text: &str, limit: usize, count: &mut Count) -> Result<Loaded, Fault> {
     if text.len() > limit {
@@ -122,7 +139,10 @@ pub(crate) fn parse(text: &str, limit: usize, count: &mut Count) -> Result<Loade
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let lines = text.split('\n').enumerate();
     let lines = lines.map(|(number, text)| Line { text, number });
-    let mut shared = Shared::default();
+    let mut shared = Shared {
+        is_first: count.total.is_none(),
+        ..Shared::default()
+    };
     let block = Block::new(count.offset, lines.collect(), count.total, 0, Vec::new());
     let value = block.parse(&mut shared);
     *count = shared.count;
@@ -132,7 +152,11 @@ pub(crate) fn parse(text: &str, limit: usize, count: &mut Count) -> Result<Loade
         let more = &mut warnings[WARNING_LIMIT];
         more.msg = format!("{} more warnings from here on aren't shown", shared.unnamed);
     }
-    Ok(Loaded { value, warnings })
+    Ok(Loaded {
+        value,
+        warnings,
+        close_end: shared.close_end,
+    })
 }
 
 /// What all parts of a text share.
@@ -147,6 +171,10 @@ struct Shared {
     /// How many more there are.
     unnamed: usize,
     count: Count,
+    /// Whether no file was read before.
+    is_first: bool,
+    /// The one with the least room.
+    close_end: Option<CloseEnd>,
 }
 
 struct Anchored {
@@ -167,6 +195,17 @@ impl Shared {
         self.unnamed += usize::from(self.warnings.len() >= WARNING_LIMIT);
         if self.warnings.len() <= WARNING_LIMIT {
             self.warnings.push(Warning::new(line, msg));
+        }
+    }
+
+    /// Notes a long text that begins on `line` and ends `room` lines before the
+    /// end of the first file, by the parser's count.
+    fn ends_close(&mut self, line: usize, room: usize) {
+        // Another file could have been the first, with any number of lines.
+        let room = if self.is_first { 0 } else { room };
+        let is_new = self.close_end.is_none_or(|other| room < other.room);
+        if is_new && (room > 0 || self.is_first) {
+            self.close_end = Some(CloseEnd { line, room });
         }
     }
 

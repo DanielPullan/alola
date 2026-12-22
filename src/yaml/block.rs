@@ -283,14 +283,15 @@ impl<'a, 's> Block<'a, 's> {
                 .map_err(|msg| self.fault(msg));
         }
         if let Some(header) = Header::read(value) {
-            return Ok(self.long_text(&header).into());
+            return Ok(self.long_text(&header, shared).into());
         }
         let (number, depth) = (self.number(), self.depth);
         Inline::parse(value, number, depth, shared).map_err(|msg| self.fault(msg))
     }
 
     /// Reads the lines after `|` or `>`.
-    fn long_text(&mut self, header: &Header) -> String {
+    fn long_text(&mut self, header: &Header, shared: &mut Shared) -> String {
+        let start = self.number();
         let mut has_line = self.next();
         if !has_line {
             return String::new();
@@ -317,11 +318,15 @@ impl<'a, 's> Block<'a, 's> {
         if has_line {
             lines.push("");
             self.back();
-        } else if self
-            .total
-            .is_some_and(|total| self.offset + self.begun < total)
-        {
-            lines.push("");
+        } else {
+            let total = self.total.unwrap_or(0);
+            let room = total.saturating_sub(self.offset + self.begun);
+            if room > 0 {
+                lines.push("");
+            }
+            if header.ending != Some('-') {
+                shared.ends_close(start, room);
+            }
         }
         let mut text = if header.is_folded {
             fold(&lines)

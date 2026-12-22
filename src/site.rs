@@ -325,6 +325,7 @@ impl Site {
             warnings.extend(page.warnings.iter().cloned());
             warnings.extend(page.error.as_ref().map(ContentError::to_string));
         }
+        warnings.extend(close_ends(&pages, &error_pages, &tree, &cfg));
         // An export makes each page anyway, and finds them then.
         let doubts = match export {
             Some(_) => Vec::new(),
@@ -875,6 +876,36 @@ fn keep_theme(cfg: &mut Config, running: &Site) -> Option<bool> {
         other => *other = Map::from_iter([("autoescape".to_owned(), escapes)]).into(),
     }
     Some(running.escapes)
+}
+
+/// Warnings for long texts in front matter that Pico may end in another way in a
+/// list of pages. Its YAML parser counts lines from page to page, beginning with the
+/// one that was asked for. Alola reads each as when it is shown itself.
+fn close_ends(
+    pages: &[Page],
+    error_pages: &[Page],
+    tree: &ContentTree,
+    cfg: &Config,
+) -> Vec<String> {
+    let all: usize = pages.iter().map(|page| page.counted.left_out).sum();
+    // Only the page that is shown can be one of these, so it is one at most.
+    let error_pages = error_pages.iter().map(|page| page.counted.left_out);
+    let all = all + error_pages.max().unwrap_or(0);
+    let close = pages.iter().filter_map(|page| {
+        let end = page.counted.close_end?;
+        let is_alone = pages.len() == 1;
+        (!is_alone && end.room <= all - page.counted.left_out).then(|| {
+            let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
+            format!(
+                "{}:{}: in a list of pages, Pico can end this text with one line end more or less than \
+                 Alola, as it depends on the page that is shown (hint: write `|-` or `>-`, which \
+                 has none)",
+                file.display(),
+                end.line
+            )
+        })
+    });
+    close.collect()
 }
 
 /// A theme's folder and what its `pico-theme.yml` says.

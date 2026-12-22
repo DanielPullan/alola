@@ -31,3 +31,47 @@ fn long_texts_end_as_in_pico_after_other_files() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// In a list, real Pico gives `b` and `c` with a line end on all pages but `/a`, or
+/// without settings on none but `/b`, where only `c` has one.
+#[test]
+fn a_text_that_ends_in_another_way_on_another_page_gets_a_warning() {
+    let warned = |settings: Option<&str>, more: &[(&str, &str)]| {
+        let root = tempfile::tempdir().unwrap();
+        let write = |file: &str, text: &str| support::write(root.path(), file, text);
+        write("themes/default/index.twig", "{{ content }}");
+        if let Some(settings) = settings {
+            write("config/config.yml", settings);
+            write("themes/default/pico-theme.yml", "api_version: 3\n");
+        }
+        write("content/index.md", "---\nTitle: Home\n---\n");
+        write("content/b.md", "---\nx: 1\nDescription: |\n  x\n---\n");
+        write("content/c.md", "---\nDescription: |\n  x\n---\n");
+        write("content/d.md", "---\nDescription: |-\n  x\n---\n");
+        for (file, text) in more {
+            write(file, text);
+        }
+        let site = Site::load(root.path()).unwrap();
+        let warnings = site.warnings.iter();
+        let warnings = warnings.filter(|warning| warning.contains("one line end more or less"));
+        let mut names: Vec<String> = warnings
+            .map(|warning| {
+                let (file, _) = warning.split_once(": ").unwrap();
+                file.rsplit('/').next().unwrap().to_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    let settings = "k1: 1\nk2: 1\nk3: 1\nk4: 1\nk5: 1\nk6: 1\nk7: 1";
+    let comments = [(
+        "content/a.md",
+        "---\n# c\n# c\n# c\n# c\n# c\n# c\nx: 1\n---\n",
+    )];
+    assert_eq!(warned(Some(settings), &comments), ["b.md:3", "c.md:2"]);
+    assert_eq!(warned(None, &comments), ["b.md:3", "c.md:2"]);
+    // No page leaves out a line.
+    assert!(warned(Some(settings), &[]).is_empty());
+    // The settings are so short that no text ends with a line end anyway.
+    assert!(warned(Some("k1: 1"), &comments).is_empty());
+}

@@ -9,7 +9,7 @@ use std::path::Path;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Map, Value};
 
-use super::front_matter::{PAGE_LIMIT, split, unix_time};
+use super::front_matter::{Counted, PAGE_LIMIT, split, unix_time};
 use super::{ContentError, ContentTree, MetaOptions, PageFile, ParsedPage, parse_page};
 use crate::config::{Config, is_truthy};
 use crate::date::Basis;
@@ -51,6 +51,7 @@ pub struct Page {
     pub(crate) lower_names: bool,
     /// Whether the date moves with the clock.
     pub(crate) basis: Basis,
+    pub(crate) counted: Counted,
     /// Where the text after the front matter starts in `raw_content`.
     body_start: usize,
 }
@@ -95,6 +96,7 @@ impl Page {
             filled: Vec::new(),
             lower_names: false,
             basis: Basis::Fixed,
+            counted: Counted::default(),
             body_start: 0,
         }
     }
@@ -123,6 +125,7 @@ impl Page {
                 page.filled = parsed.filled;
                 page.warnings = parsed.warnings;
                 page.basis = parsed.basis;
+                page.counted = parsed.counted;
             }
             Err(error) => {
                 page.body_start = page.raw_content.len();

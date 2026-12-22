@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::config::is_truthy;
 use crate::date::{self, Basis};
 use crate::php;
-use crate::yaml::{self, Count};
+use crate::yaml::{self, CloseEnd, Count};
 
 /// The largest block read, in bytes.
 const BLOCK_LIMIT: usize = 64 * 1024;
@@ -35,6 +35,17 @@ pub struct ParsedPage {
     pub warnings: Vec<String>,
     /// Whether the page's date moves with the clock.
     pub(crate) basis: Basis,
+    pub(crate) counted: Counted,
+}
+
+/// What Pico's YAML parser counts on a page, which can change the pages it reads
+/// afterwards.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Counted {
+    /// How many lines it leaves out at the start.
+    pub(crate) left_out: usize,
+    /// A text on this page that others can change, with its line in the file.
+    pub(crate) close_end: Option<CloseEnd>,
 }
 
 /// The settings that change how front matter is read.
@@ -119,6 +130,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
     let mut warnings = Vec::new();
     let mut filled = Vec::new();
     let mut basis = Basis::Fixed;
+    let mut counted = Counted::default();
     let meta = match block {
         // As in Pico, a page with no block has every key, all empty.
         None => opts
@@ -127,7 +139,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
             .map(|(_, key)| (key.clone(), "".into()))
             .collect(),
         Some(block) => {
-            let mut meta = read_block(block, file, opts.count, &mut warnings)?;
+            let mut meta = read_block(block, file, opts.count, &mut counted, &mut warnings)?;
             rename_headers(&mut meta, &opts.headers);
             let now = opts.now.and_then(|now| Timestamp::from_second(now).ok());
             let now = now.unwrap_or_else(Timestamp::now);
@@ -161,6 +173,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
         filled,
         warnings,
         basis,
+        counted,
     })
 }
 
@@ -271,9 +284,11 @@ pub(super) fn split(raw: &str) -> (Option<&str>, &str) {
 fn read_block(
     block: &str,
     file: &Path,
-    mut count: Count,
+    before: Count,
+    counted: &mut Counted,
     warnings: &mut Vec<String>,
 ) -> Result<Map<String, Value>, ContentError> {
+    let mut count = before;
     // The block starts on the second line of the file.
     let loaded =
         yaml::parse(block, BLOCK_LIMIT, &mut count).map_err(|fault| ContentError::Yaml {
@@ -281,6 +296,11 @@ fn read_block(
             line: fault.line + 1,
             msg: format!("invalid YAML: {}", fault.msg),
         })?;
+    counted.left_out = count.left_out_since(before);
+    counted.close_end = loaded.close_end.map(|end| CloseEnd {
+        line: end.line + 2,
+        ..end
+    });
     for warning in loaded.warnings {
         warnings.push(format!("{}:{}", file.display(), warning.at(1)));
     }
