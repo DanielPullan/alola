@@ -13,3 +13,4 @@ pub mod report;
 pub mod site;
 pub mod themes;
 pub mod twig_cases;
+pub mod twig_fuzz;

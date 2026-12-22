@@ -11,7 +11,7 @@ use xtask::pico::{HttpPico, Versions};
 use xtask::relay::Relay;
 use xtask::site::SampleSite;
 use xtask::themes::{check_default, parse_themes};
-use xtask::{markdown, markdown_fuzz, twig_cases};
+use xtask::{markdown, markdown_fuzz, twig_cases, twig_fuzz};
 
 /// Tools for working on Alola.
 #[derive(Parser)]
@@ -36,6 +36,10 @@ enum Command {
     MarkdownFuzz(FuzzArgs),
     /// Write the templates of Alola's tests to corpus/twig/cases.json
     TwigCases,
+    /// Compare Alola's templates with Twig's for random ones
+    ///
+    /// Pico has to run in its container. The shortest difference is printed.
+    TwigFuzz(TwigFuzzArgs),
 }
 
 #[derive(Args)]
@@ -71,6 +75,19 @@ struct FuzzArgs {
     extra: bool,
 }
 
+#[derive(Args)]
+struct TwigFuzzArgs {
+    /// Where the random numbers start. The same seed gives the same templates
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// How many templates to try
+    #[arg(long, default_value_t = 1000)]
+    cases: usize,
+    /// Ask this container, and not the one of corpus/docker-compose.yml
+    #[arg(long, value_name = "NAME")]
+    container: Option<String>,
+}
+
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Corpus(args) => corpus(&args),
@@ -79,6 +96,9 @@ fn main() -> ExitCode {
             markdown_fuzz::run(&root(), args.seed, args.cases, args.extra)
         }
         Command::TwigCases => twig_cases::write(&root()),
+        Command::TwigFuzz(args) => {
+            twig_fuzz::run(&root(), args.container.as_deref(), args.seed, args.cases)
+        }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

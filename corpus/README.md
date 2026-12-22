@@ -198,13 +198,19 @@ To check Alola's template tests against the real Twig:
 
     docker compose -f corpus/docker-compose.yml run --rm --no-deps pico php /corpus/twig/run.php
 
-All 112 cases give the same in both. With `--answers` it prints what Twig gave,
+All 183 cases give the same in both. With `--answers` it prints what Twig gave,
 which is kept in `twig/twig.json`. A test compares it with the cases, so that
 needs no PHP.
 
 `cargo xtask twig-cases` writes `twig/cases.json` from
 `tests/support/twig_cases.rs`. A test fails if the two don't match. After a change
 there, make `twig.json` anew.
+
+`cargo xtask twig-fuzz --seed 1 --cases 1000` makes random templates with macros,
+imports, loops with a condition, arrow functions and `_context`, and compares
+what Twig and Alola print. It counts where one of them stops with an error, and
+fails only if both print and it isn't the same. It shows the shortest difference,
+which then belongs in `twig_cases.rs`.
 
 ## Versions
 

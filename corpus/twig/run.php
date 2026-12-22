@@ -2,6 +2,7 @@
 // Renders the templates in cases.json with the real Twig and Pico's filters,
 // and lists those which give something else than Alola's tests want. With
 // --answers it prints what Twig gave for each, which is what twig.json holds.
+// `cargo xtask twig-fuzz` sends other cases with --stdin.
 //
 //     docker compose -f corpus/docker-compose.yml run --rm --no-deps pico \
 //         php /corpus/twig/run.php --answers > twig-new.json
@@ -16,7 +17,8 @@ class CasesPico extends Pico
     }
 }
 
-$data = json_decode(file_get_contents(__DIR__ . '/cases.json'), true);
+$isFuzz = in_array('--stdin', $argv, true);
+$data = json_decode(file_get_contents($isFuzz ? 'php://stdin' : __DIR__ . '/cases.json'), true);
 if (!is_array($data)) {
     fwrite(STDERR, "cases.json can't be read\n");
     exit(2);
@@ -65,13 +67,14 @@ foreach ($data['cases'] as $case) {
 }
 
 $picos = array(1 => pico($site, true), 0 => pico($site, false));
-$onlyAnswers = in_array('--answers', $argv, true);
+$onlyAnswers = $isFuzz || in_array('--answers', $argv, true);
 $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR;
 $answers = array();
 $wrong = 0;
 foreach ($data['cases'] as $case) {
     $pico = $picos[$case['autoescape'] ? 1 : 0];
     $level = ob_get_level();
+    $failed = false;
     try {
         // A fresh Twig for each, as its macros and blocks stay loaded.
         $twig = clone $pico->getTwig();
@@ -86,8 +89,10 @@ foreach ($data['cases'] as $case) {
             ob_end_clean();
         }
         $got = get_class($e) . ': ' . $e->getMessage();
+        $failed = true;
     }
-    $answers[] = array('files' => $case['files'], 'autoescape' => $case['autoescape'], 'twig' => $got);
+    $answers[] = array('files' => $case['files'], 'autoescape' => $case['autoescape'], 'twig' => $got)
+        + ($isFuzz ? array('failed' => $failed) : array());
     if ($got !== $case['wanted'] && !$onlyAnswers) {
         $wrong++;
         echo json_encode($case['files'], $flags), $case['autoescape'] ? '' : ' (no autoescape)', "\n",

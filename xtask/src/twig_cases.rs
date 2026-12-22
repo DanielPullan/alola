@@ -33,7 +33,7 @@ pub fn export() -> Result<String> {
         .collect();
     let all = json!({
         "about": "Written by `cargo xtask twig-cases` from tests/support/twig_cases.rs. Change that file.",
-        "site": texts(BASE_SITE.iter().chain(SMALL_SITE)),
+        "site": site(),
         "variables": serde_json::from_str::<Value>(VARIABLES)?,
         "cases": cases,
     });
@@ -41,7 +41,7 @@ pub fn export() -> Result<String> {
 }
 
 /// The first file is the one to render.
-fn case(files: &[(&str, &str)], wanted: &str, escapes: bool) -> Value {
+pub(crate) fn case<T: AsRef<str>>(files: &[(&str, T)], wanted: &str, escapes: bool) -> Value {
     json!({
         "template": files[0].0,
         "files": texts(files),
@@ -50,10 +50,17 @@ fn case(files: &[(&str, &str)], wanted: &str, escapes: bool) -> Value {
     })
 }
 
-fn texts<'a>(files: impl IntoIterator<Item = &'a (&'a str, &'a str)>) -> Map<String, Value> {
+/// The files of the site which the cases need.
+pub(crate) fn site() -> Map<String, Value> {
+    texts(BASE_SITE.iter().chain(SMALL_SITE))
+}
+
+fn texts<'a, T: AsRef<str> + 'a>(
+    files: impl IntoIterator<Item = &'a (&'a str, T)>,
+) -> Map<String, Value> {
     let pairs = files.into_iter();
     pairs
-        .map(|(name, text)| ((*name).to_owned(), (*text).into()))
+        .map(|(name, text)| ((*name).to_owned(), text.as_ref().into()))
         .collect()
 }
 

@@ -229,10 +229,11 @@ pub struct Difference {
 }
 
 /// SplitMix64, which any seed is good for.
-struct Random(u64);
+#[derive(Default)]
+pub(crate) struct Random(pub(crate) u64);
 
 impl Random {
-    fn below(&mut self, count: usize) -> usize {
+    pub(crate) fn below(&mut self, count: usize) -> usize {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut mixed = self.0;
         mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -363,21 +364,28 @@ fn options(options: &MarkdownOptions) -> Value {
     })
 }
 
-/// Asks the container that runs from this folder's `docker-compose.yml`.
-fn ask_pico(root: &Path, cases: &[Case]) -> Result<Vec<String>> {
-    let code = RUN.strip_prefix("<?php").context("run.php is no PHP")?;
-    let texts: Map<String, Value> = cases
-        .iter()
-        .enumerate()
-        .map(|(at, case)| {
-            let text = json!({ "md": case.markdown, "opts": options(&case.options) });
-            (format!("case {at}"), text)
-        })
-        .collect();
-    let mut child = Command::new("docker")
-        .args(["compose", "-f"])
-        .arg(root.join("corpus/docker-compose.yml"))
-        .args(["exec", "-T", "pico", "php", "-d", PHP_LIMIT, "-r", code])
+/// Runs a script in the container that runs from this folder's
+/// `docker-compose.yml`, or in the one of this name. Gives what it printed.
+pub(crate) fn run_php(
+    root: &Path,
+    container: Option<&str>,
+    script: &str,
+    args: &[&str],
+    input: &Value,
+) -> Result<Vec<u8>> {
+    let code = script.strip_prefix("<?php").context("this is no PHP")?;
+    let mut command = Command::new("docker");
+    match container {
+        Some(name) => command.args(["exec", "-i", name]),
+        None => command
+            .args(["compose", "-f"])
+            .arg(root.join("corpus/docker-compose.yml"))
+            .args(["exec", "-T", "pico"]),
+    };
+    let mut child = command
+        .args(["php", "-d", PHP_LIMIT, "-d", "display_errors=stderr"])
+        .args(["-r", code, "--"])
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -385,8 +393,8 @@ fn ask_pico(root: &Path, cases: &[Case]) -> Result<Vec<String>> {
         .context("can't run docker")?;
     // PHP reads everything before it prints anything. If it ends early, the
     // reason is in its output.
-    let texts = serde_json::to_vec(&texts)?;
-    let sent = child.stdin.take().context("no input")?.write_all(&texts);
+    let input = serde_json::to_vec(input)?;
+    let sent = child.stdin.take().context("no input")?.write_all(&input);
     let output = child.wait_with_output()?;
     if !output.status.success() || sent.is_err() {
         let error = [output.stderr, output.stdout].concat();
@@ -395,8 +403,22 @@ fn ask_pico(root: &Path, cases: &[Case]) -> Result<Vec<String>> {
         let error: String = error.chars().take(500).collect();
         bail!("Pico's container gave no answer; see corpus/README.md for how to start it: {error}");
     }
+    Ok(output.stdout)
+}
+
+/// Pico's HTML for each.
+fn ask_pico(root: &Path, cases: &[Case]) -> Result<Vec<String>> {
+    let texts: Map<String, Value> = cases
+        .iter()
+        .enumerate()
+        .map(|(at, case)| {
+            let text = json!({ "md": case.markdown, "opts": options(&case.options) });
+            (format!("case {at}"), text)
+        })
+        .collect();
+    let output = run_php(root, None, RUN, &[], &Value::Object(texts))?;
     let answers: Map<String, Value> =
-        serde_json::from_slice(&output.stdout).context("the container's answer is no JSON")?;
+        serde_json::from_slice(&output).context("the container's answer is no JSON")?;
     let answers = answers.into_iter().map(|(name, html)| match html {
         Value::String(html) => Ok(html),
         other => bail!("the container gave {other} for {name}"),
