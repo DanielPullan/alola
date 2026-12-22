@@ -1,6 +1,9 @@
 //! PHP's `strtotime`, as in PHP 7.4 with timelib 2018. It takes the text apart
 //! as that does, rule by rule, so that it finds the same date in odd texts too:
 //! `7 July, 2016` is 7 July of this year at 20:16.
+//!
+//! It is a port of timelib, by Derick Rethans and MongoDB, Inc. and under the MIT
+//! licence, which is in `corpus/dates/LICENSE-timelib.txt`.
 
 use jiff::Timestamp;
 use jiff::tz::{Offset, TimeZone};
