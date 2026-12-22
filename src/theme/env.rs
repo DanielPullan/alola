@@ -57,6 +57,7 @@ const NAMES: Helper = function("twig_names", &["", ""], twig_names);
 const BROKEN: &str = "twig_broken";
 
 /// The templates of one theme.
+#[derive(Clone)]
 pub struct ThemeEnv {
     env: Environment<'static>,
     /// Things that are wrong but don't stop the theme.
@@ -100,14 +101,12 @@ impl ThemeEnv {
     /// Loads every `.twig` file under `theme_dir`, with escaping on. It is
     /// strict: one bad template is an error, and all of them are given.
     pub fn load(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
-        ThemeEnv::load_with(theme_dir, true)?.strict()
+        ThemeEnv::load_lenient(theme_dir)?.strict()
     }
 
     /// Loads a theme which may have bad templates. They are in `errors`. It
     /// only fails if the folder can't be read or has no templates.
-    ///
-    /// `escapes` is false for a site with `autoescape: false`.
-    pub fn load_with(theme_dir: &Path, escapes: bool) -> Result<ThemeEnv, Vec<TranslateError>> {
+    pub fn load_lenient(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
         let mut files = Files::default();
         match fs::canonicalize(theme_dir) {
             Ok(root) if root.is_dir() => files.scan(&root, theme_dir, "", 0),
@@ -124,7 +123,7 @@ impl ThemeEnv {
             let source = source.as_deref().map_err(Clone::clone);
             (name.as_str(), path.clone(), source)
         });
-        let mut theme = ThemeEnv::build(sources, escapes);
+        let mut theme = ThemeEnv::build(sources, true);
         theme.warnings = files.warnings;
         Ok(theme)
     }
@@ -189,6 +188,13 @@ impl ThemeEnv {
             time_limit: TIME_LIMIT,
             stack: STACK,
         }
+    }
+
+    /// Whether templates escape what they print. It is off for a site with
+    /// `autoescape: false`.
+    pub(crate) fn set_escapes(&mut self, escapes: bool) {
+        self.env
+            .set_formatter(move |out, _, value| print(out, value, escapes));
     }
 
     /// Whether the theme has this template.

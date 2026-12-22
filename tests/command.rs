@@ -5,11 +5,13 @@ mod support;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::{OpenOptionsExt, symlink};
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use support::folder;
+use support::{folder, write};
 
 /// Work for a page that takes a while, and ends with an error at last.
 const SLOW: &str = "{% for a in 1..99999 %}{% for b in 1..99999 %}{% endfor %}{% endfor %}";
@@ -144,6 +146,92 @@ fn it_serves_and_stops() {
         assert_eq!(count("stopping: "), cut_off, "{log}");
         assert_eq!(count("/: "), 0, "{log}");
     }
+}
+
+/// The next line of the log with `part` in it.
+fn wait_for_line(log: &Receiver<String>, part: &str) -> String {
+    loop {
+        let line = log.recv_timeout(Duration::from_secs(30));
+        let line = line.unwrap_or_else(|e| panic!("no {part} in the log: {e}"));
+        if line.contains(part) {
+            return line;
+        }
+    }
+}
+
+#[test]
+fn it_shows_changes_and_logs_them() {
+    let root = folder(&[("config/config.yml", "odd_setting: 1")]);
+    let args = ["serve", "--listen", "127.0.0.1:0"];
+    let mut server = Server::start(root.path(), &args);
+    let stderr = BufReader::new(server.child.stderr.take().unwrap());
+    let (lines, log) = channel();
+    std::thread::spawn(move || {
+        for line in stderr.lines().map_while(Result::ok) {
+            let _ = lines.send(line);
+        }
+    });
+    wait_for_line(&log, "odd_setting");
+    let get = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+
+    write(root.path(), "content/new.md", "New");
+    let line = wait_for_line(&log, "pages: 2");
+    assert!(line.starts_with("reload: "), "{line}");
+
+    // The old warning isn't logged again.
+    write(
+        root.path(),
+        "themes/default/index.twig",
+        "{{ a matches 'x' }}",
+    );
+    let line = wait_for_line(&log, "warning: ");
+    assert!(line.contains("index.twig:1:"), "{line}");
+    wait_for_line(&log, "stays in use");
+    assert!(read_all(server.send(get)).ends_with("<p>Welcome</p>"));
+
+    write(root.path(), "config/config.yml", "a: [");
+    let line = wait_for_line(&log, "config.yml:1");
+    assert!(line.starts_with("reload: failed"), "{line}");
+    assert!(line.contains("which files are private"), "{line}");
+    assert!(read_all(server.send(get)).ends_with("<p>Welcome</p>"));
+}
+
+/// The pipe holds up the reload for ever.
+#[test]
+fn a_reload_holds_up_neither_requests_nor_the_stop() {
+    let root = folder(&[]);
+    let theme = root.path().join("themes/default");
+    let args = ["serve", "--listen", "127.0.0.1:0"];
+    let server = Server::start(root.path(), &args);
+    let pipe = theme.join("pipe");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    symlink("pipe", theme.join("next")).unwrap();
+    std::fs::rename(theme.join("next"), theme.join("pico-theme.yml")).unwrap();
+    // This only works once the reload has opened the pipe to read it.
+    let start = Instant::now();
+    let _writer = loop {
+        let mut options = std::fs::File::options();
+        match options
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&pipe)
+        {
+            Ok(writer) => break writer,
+            Err(e) => assert!(start.elapsed() < Duration::from_secs(30), "{e}"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+
+    let get = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+    for _ in 0..50 {
+        assert!(read_all(server.send(get)).ends_with("<p>Welcome</p>"));
+    }
+    let start = Instant::now();
+    server.signal("-TERM");
+    let (is_success, log) = server.end();
+    assert!(is_success, "{log}");
+    assert!(start.elapsed() < Duration::from_secs(4), "{log}");
 }
 
 /// Then the pipe fills up. No request may wait for it.

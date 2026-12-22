@@ -42,6 +42,9 @@ pub struct Site {
     pub warnings: Vec<String>,
     /// The files which the server sends as they are.
     pub(crate) files: StaticFiles,
+    /// Where `theme` comes from.
+    theme_source: ThemeSource,
+    keeps_theme: bool,
     data: Arc<SiteData>,
     /// The `404` files, which aren't in `pages`.
     error_pages: Vec<Page>,
@@ -84,13 +87,25 @@ struct Shown<'a> {
 impl Site {
     /// Reads the site in the folder `root`.
     pub fn load(root: &Path) -> Result<Site> {
+        Site::build(root, None)
+    }
+
+    /// Reads the site again. If a template is broken now which works in this
+    /// site, the new one keeps the theme of this one.
+    pub fn reload(&self) -> Result<Site> {
+        Site::build(&self.root, Some(self))
+    }
+
+    /// Whether the theme is an older one, as the one on the disk is broken.
+    pub fn keeps_theme(&self) -> bool {
+        self.keeps_theme
+    }
+
+    fn build(root: &Path, running: Option<&Site>) -> Result<Site> {
         let (mut cfg, mut warnings) = Config::load(root)?;
-        let theme_dir = theme_folder(root, &cfg.theme)?;
-        if cfg.raw["debug"].is_null() {
-            cfg.raw["debug"] = false.into();
-        }
-        let settings = ThemeSettings::load(&theme_dir, &mut cfg, &mut warnings)?;
-        let theme = ThemeEnv::load_with(&theme_dir, settings.escapes).map_err(|errors| {
+        let mut theme_source = ThemeSource::load(root, &cfg.theme, &mut warnings)?;
+        let folder = root.join("themes").join(&cfg.theme);
+        let mut theme = ThemeEnv::load_lenient(&folder).map_err(|errors| {
             let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
             anyhow!(
                 "the theme \"{}\" can't be used:\n{}",
@@ -100,6 +115,28 @@ impl Site {
         })?;
         warnings.extend(theme.warnings.iter().cloned());
         warnings.extend(theme.errors.iter().map(ToString::to_string));
+        let kept = running.filter(|running| is_newly_broken(&theme, &running.theme));
+        if let Some(running) = kept {
+            let old = &running.cfg.theme;
+            let what = if *old == cfg.theme {
+                "its last working version".to_owned()
+            } else {
+                format!("the last working theme, \"{old}\",")
+            };
+            warnings.push(format!(
+                "the theme \"{}\" has broken templates, so {what} stays in use",
+                cfg.theme
+            ));
+            theme = running.theme.clone();
+            theme_source = running.theme_source.clone();
+            cfg.theme = old.clone();
+            cfg.raw["theme"] = old.as_str().into();
+        }
+        if cfg.raw["debug"].is_null() {
+            cfg.raw["debug"] = false.into();
+        }
+        let settings = theme_source.settings(&mut cfg, &mut warnings)?;
+        theme.set_escapes(settings.escapes);
 
         // What Pico works out for itself.
         for (name, value) in [
@@ -134,11 +171,13 @@ impl Site {
             assets_folder(root, &cfg.raw),
         );
         let (theme_url, assets_url) = data.static_urls();
-        let theme_folder = (&*theme_dir, &*theme_url);
+        let theme_folder = (&*theme_source.dir, &*theme_url);
         let files = StaticFiles::new(root, &cfg, theme_folder, &assets_url, &mut warnings)
             .with_context(|| format!("cannot read {}", root.display()))?;
         Ok(Site {
             files,
+            theme_source,
+            keeps_theme: kept.is_some(),
             not_found: built_in_page(&opts)?,
             data: Arc::new(data),
             root: root.to_owned(),
@@ -325,25 +364,50 @@ impl Site {
     }
 }
 
-/// What `pico-theme.yml` says, with the site's own settings on top.
+/// Whether a template is broken which works in the running theme. Those of
+/// another theme have other files, so each of them counts.
+fn is_newly_broken(theme: &ThemeEnv, running: &ThemeEnv) -> bool {
+    let is_old = |file: &str| running.errors.iter().any(|error| error.file == file);
+    theme.errors.iter().any(|error| !is_old(&error.file))
+}
+
+/// A theme's folder and what its `pico-theme.yml` says.
+#[derive(Debug, Clone)]
+struct ThemeSource {
+    /// Its real place, without links.
+    dir: PathBuf,
+    /// As messages name it.
+    file: PathBuf,
+    own: Map<String, Json>,
+}
+
+/// The theme's settings with those of the site on top.
 struct ThemeSettings {
     escapes: bool,
     meta: MetaOptions,
 }
 
-impl ThemeSettings {
-    /// Pico's `loadTheme`. Puts the result into `cfg.raw` for themes.
-    fn load(dir: &Path, cfg: &mut Config, warnings: &mut Vec<String>) -> Result<ThemeSettings> {
+impl ThemeSource {
+    fn load(root: &Path, name: &str, warnings: &mut Vec<String>) -> Result<ThemeSource> {
+        let dir = theme_folder(root, name)?;
         let file = dir.join("pico-theme.yml");
         let is_there = file.is_file() || file.is_symlink();
-        let mut theme = if is_there {
-            refuse_link_out(&file, dir)?;
+        let mut own = if is_there {
+            refuse_link_out(&file, &dir)?;
             read_yaml_map(&file, warnings)?
         } else {
             Map::new()
         };
-        check_version(&cfg.theme, is_there, theme.shift_remove("api_version"))?;
+        check_version(name, is_there, own.shift_remove("api_version"))?;
+        let dir = dir
+            .canonicalize()
+            .with_context(|| format!("cannot read {}", dir.display()))?;
+        Ok(ThemeSource { dir, file, own })
+    }
 
+    /// Pico's `loadTheme`. Puts the result into `cfg.raw` for themes.
+    fn settings(&self, cfg: &mut Config, warnings: &mut Vec<String>) -> Result<ThemeSettings> {
+        let mut theme = self.own.clone();
         let own_twig = theme.shift_remove("twig_config");
         let mut twig = Map::from_iter([
             ("debug".to_owned(), cfg.raw["debug"].clone()),
@@ -379,7 +443,7 @@ impl ThemeSettings {
                 let key = php::to_text(&key).ok_or_else(|| {
                     anyhow!(
                         "{}: the meta header \"{name}\" must have a name, not a list",
-                        file.display()
+                        self.file.display()
                     )
                 })?;
                 if !meta.headers.iter().any(|(known, _)| *known == name) {

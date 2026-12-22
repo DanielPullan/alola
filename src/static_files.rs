@@ -76,7 +76,7 @@ struct Folder {
 
 impl StaticFiles {
     /// The URLs are those in the site's pages, without the base URL if they
-    /// are under it.
+    /// are under it. `theme_dir` has no links in it.
     pub(crate) fn new(
         root: &Path,
         cfg: &Config,
@@ -93,7 +93,7 @@ impl StaticFiles {
                 "setting \"{setting}\": the files under {url} are not served, because {why}"
             )),
         };
-        add("themes_url", theme_url, theme_dir.canonicalize()?);
+        add("themes_url", theme_url, theme_dir.to_owned());
 
         let setting = Path::new(cfg.raw["assets_dir"].as_str().unwrap_or("assets"));
         // Most sites without assets have no such folder.
@@ -317,20 +317,20 @@ fn way_to(wanted: &Wanted) -> io::Result<Option<Vec<Identity>>> {
 
 /// Tells one file from another.
 #[cfg(unix)]
-type Identity = (u64, u64);
+pub(crate) type Identity = (u64, u64);
 
 #[cfg(unix)]
-fn identity(meta: &Metadata) -> Identity {
+pub(crate) fn identity(meta: &Metadata) -> Identity {
     use std::os::unix::fs::MetadataExt;
     (meta.dev(), meta.ino())
 }
 
 /// The standard library has nothing better on other systems.
 #[cfg(not(unix))]
-type Identity = (u64, Option<SystemTime>);
+pub(crate) type Identity = (u64, Option<SystemTime>);
 
 #[cfg(not(unix))]
-fn identity(meta: &Metadata) -> Identity {
+pub(crate) fn identity(meta: &Metadata) -> Identity {
     (meta.len(), meta.created().ok())
 }
 

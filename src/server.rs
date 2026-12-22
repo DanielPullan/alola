@@ -29,6 +29,7 @@ use tokio_util::io::ReaderStream;
 use crate::log::Log;
 use crate::site::{PageRequest, PageResponse, Site};
 use crate::static_files::{StaticFile, Target};
+use crate::watch::Prepared;
 
 /// The longest path and query, in bytes.
 const URL_LIMIT: usize = 8 * 1024;
@@ -106,6 +107,8 @@ fn needs_proxy(listen: SocketAddr) -> Option<String> {
 }
 
 async fn serve(root: &Path, listen: SocketAddr, log: &Log) -> Result<()> {
+    // Before the site is read, so that no change is lost in between.
+    let prepared = Prepared::new(root.to_owned(), log.clone());
     let site =
         Site::load(root).with_context(|| format!("can't load the site in {}", root.display()))?;
     let mut warnings = site.warnings.clone();
@@ -130,7 +133,14 @@ async fn serve(root: &Path, listen: SocketAddr, log: &Log) -> Result<()> {
     );
 
     let (stopping, told) = oneshot::channel::<()>();
-    let router = router_with(Arc::new(ArcSwap::from_pointee(site)), log.clone());
+    let site = Arc::new(ArcSwap::from_pointee(site));
+    let _watching = prepared
+        .and_then(|prepared| prepared.start(site.clone()))
+        .inspect_err(|e| {
+            let msg = format!("changes to the site need a restart, as it can't be watched: {e:#}");
+            log.line("watch", &msg);
+        });
+    let router = router_with(site, log.clone());
     let server = axum::serve(listener, router).with_graceful_shutdown(async {
         let _ = told.await;
     });
