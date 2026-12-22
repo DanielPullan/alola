@@ -17,4 +17,9 @@ jobs:
       - run: rustup default stable
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
+      # The tests of time limits are made for optimised code. These checks are
+      # only for the tests; released programs are built without them.
+      - run: cargo test --locked --release
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"

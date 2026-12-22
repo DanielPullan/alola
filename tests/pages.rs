@@ -457,5 +457,8 @@ fn many_placeholders_on_a_long_page_are_quick() {
     let start = Instant::now();
     assert_eq!(fill(&body, true, meta.into(), json!({})), body);
     let took = start.elapsed();
-    assert!(took < Duration::from_secs(5), "took {took:?}");
+    // 600 MB are searched here. That takes a tenth of a second, but several
+    // seconds if the search itself isn't optimised.
+    let limit = if cfg!(debug_assertions) { 30 } else { 5 };
+    assert!(took < Duration::from_secs(limit), "took {took:?}");
 }
