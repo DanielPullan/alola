@@ -11,7 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       # A fixed version, so that a new one can't fail a change that is fine.
@@ -34,4 +34,13 @@ jobs:
       - run: rustup target add wasm32-wasip1
       - run: web/build-engine.sh
       - run: cargo build --locked --release
+      # The tests of the page need a WebSocket, which Node has since 22.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: node web/test/compare.mjs
+      - run: node --test web/test/*.test.mjs
+      # The page itself, in the Chrome that is already on the runner.
+      - run: node web/build.mjs
+      - run: node web/test/browser.mjs --chrome "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome" --shots "$RUNNER_TEMP/shots"
+      - run: node web/test/ways-out.mjs --browser chrome --program "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome-2"
