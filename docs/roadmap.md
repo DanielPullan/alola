@@ -14,9 +14,14 @@ What the first comparison with real Pico showed, by how many of 36 themes it sto
 - `random()`: 2 themes. Pico's own page differs each time then, so the check needs an answer for that too.
 - Arrow functions, such as `filter(p => not p.hidden)`: 2 themes, and 2 more in templates that weren't reached.
 - A loop whose condition reads what the loop sets: 2 themes, in feeds.
-- One theme each: `date()`, a macro before its definition, `e('html_attr')`, `_context`.
+- One theme each: `date()`, a macro before its definition.
 - A list where a text is wanted. Pico prints `Array`, and Alola gives an error for the page. 1 theme.
-- `embed`: 1 theme, which Pico can't show without a plugin.
+
+Also seen, but not in these counts:
+
+- `e('html_attr')` and `_context`: 1 theme each. Both are among the 20 that are refused, so these only showed in a
+  trial that let them through.
+- `embed`: 1 theme, which is not one of the 36, as Pico can't show it without a plugin.
 
 Known before:
 

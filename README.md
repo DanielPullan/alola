@@ -26,7 +26,8 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 - **It never changes your site's files.** It only reads them.
 - **Edits show at once.** Change a page, a setting or a template and load the page again.
 - **Read what it prints at the start.** It names what it can't use, with the file and line where there is one.
-  A page or template that can't be used gives an error page, not a wrong one.
+  A page or template that can't be used gives an error page, not a wrong one. Only some Markdown looks different
+  without a warning. It is listed below.
 
 ## What isn't there yet
 
@@ -41,13 +42,17 @@ Ctrl-C stops it. `alola serve --help` shows the options.
   - Footnotes have other ids and classes, so a theme's CSS may miss them. One that is never used is left out.
   - Tables are aligned with `align`, not with `style`. Rows that are too short get empty cells.
   - `***both***` has `<em>` around `<strong>`, and in Pico it is the other way round. Links with accents are written
-    with `%`, and code blocks end with a line break. In a browser these look the same.
+    with `%`, code blocks end with a line break, and there is one before an inner list, where Pico has nothing.
+    In a browser these look the same.
+  - If a paragraph starts with a line that has only an inline tag, such as `<span>`, the Markdown in the lines straight
+    after it stays as it is.
   - HTML elements that are never closed, or end in the middle of a line, can end in another place.
 - **Old themes.** A theme needs `api_version: 3` in its `pico-theme.yml`, as in Pico 2.1. Lower versions are refused,
   and so are themes without that file, as most older ones are.
 - **Some of Twig.** A template with something Alola doesn't know gives an error with the file and line.
-- **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. Move them to `assets/`,
-  or let a web server in front send them.
+- **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. Let a web server in
+  front send them, or move them to `assets/`. Then their addresses change, so links to them have to change too:
+  `/images/a.jpg` becomes `/assets/images/a.jpg`.
 - **Links in `content/`.** Linked files and folders are skipped, with a warning.
 - **More than one site.** Each site needs a program of its own.
 
@@ -57,7 +62,8 @@ Pico can show 36 of them. None passes, which means the same HTML on every page w
 - 20 are refused, as they have no `api_version: 3`. Many well-known themes are among them.
 - 4 stop at something else in the theme.
 - 12 work. In these the theme's own parts, such as menus and titles, are the same. In 11 of them some of the Markdown
-  above looks different, and in 3 a template gives an error.
+  above looks different, and in 3 a template gives an error. Three addresses are left out here, as Alola differs
+  there on purpose: `/404`, `/_private` and `/_drafts/plan`. All 12 differ at the first, and 10 at the other two.
 
 [corpus/README.md](corpus/README.md) has the numbers and what they can't say.
 

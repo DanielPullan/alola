@@ -18,9 +18,19 @@ four of them, as they use filters or functions of plugins, so they don't count. 
 | 8 | They work. Only the pages' own text differs, on 7 pages |
 | 1 | All its pages are the same, but one template was never used |
 
-By pages, 490 of 1679 are the same. In the 12 themes of the last three rows it is
-487 of 568. Of the rest, 77 differ only inside the page's own text, from Markdown,
-and 4 give an error. Nothing else differed there: no menu, link, date or title.
+By pages, 490 of 1679 are the same. 44 of these are pages of `stellar-pico`, which
+all show the error of our broken sample page. Its wording differs between Pico and
+Alola and isn't counted. Without this rule it would be 446 of 1679, with no theme
+the same. The notes in `report.json` say where the rule was used.
+
+In the 12 themes of the last three rows it is 487 of 568. Of the rest, 77 differ
+only inside the page's own text, from Markdown, and 4 give an error. Nothing else
+differed there: no menu, link, date or title. But three addresses are left out for
+public themes, as Alola differs there on purpose: `/404`, `/_private` and
+`/_drafts/plan`. In a trial with them, all 12 differed at `/404`, by the status
+code, and 10 at the other two. There Pico's `current_page` is still the hidden page.
+Most themes write its address in the `head`, and some show a heading or a link that
+Alola's page lacks. See "Different on purpose".
 
 What to keep in mind:
 
@@ -30,6 +40,8 @@ What to keep in mind:
   on one page, without the Markdown test pages, so its 45 pages are one page 45 times.
 - **The sample site is one small site of ours.** It has hardly any of the settings
   and front matter that themes ask for, so parts of many themes are never shown.
+- **The 40 themes come from 24 authors**, and 9 of them from one. The 12 that work
+  come from 8.
 - **The refused themes are the best known ones.** All themes on the list with a
   `pico-theme.yml` ask for version 3. No theme with version 1 or 2 written down was
   found.

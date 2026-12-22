@@ -10389,7 +10389,9 @@
       "detail": "",
       "commit": "6fc6709552f6430de6fe315b8dbfaf709184952a",
       "own": false,
-      "notes": [],
+      "notes": [
+        "44 pages show the error of the broken sample page, whose wording is not compared"
+      ],
       "unused_templates": [
         "includes/actions.twig"
       ],
