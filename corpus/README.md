@@ -70,11 +70,17 @@ bytes.** 43 more are missing on both sides, as the theme or the sample site lack
   there, the harness follows the rules of the `.htaccess` that comes with Pico, and takes it
   that the server sends the file. The type that a server names for a file wasn't compared,
   nor what scripts load later, nor files on other sites.
-- **One address differs,** and it is no file: a link on the sample site's home page leads to
-  the theme's folder. `skull` has an `index.html` there, which is its template. A web server
-  with these rules sends it as it is, with 200. Alola says 404.
+- **25 addresses differ, and none is a file.** They are folders: the sample site's home page
+  links to the theme's, and some themes link to `/assets/`. For 24 of them a web server with
+  these rules refuses with 403, as there is no `index.html`. Alola says 404. `report.json` has
+  them as `folders`. The other one is the folder of `skull`. It has an `index.html`, which is
+  its template, and a web server sends that as it is, with 200. Alola says 404.
+- **Pages** that Pico makes at such an address would be counted apart too, as `pages`, because
+  only their status is compared here. There are none.
+- **Files in the site's own folder,** such as `/images/a.jpg`, weren't tried. `alola serve`
+  doesn't send them, and a web server does. The sample site has none.
 - `freelancer-pico` and `Pico-Theme-Bootstrap` choose files at random. All that came up were
-  the same, but they aren't in the numbers, as those would be others each time.
+  the same, but they aren't in the 337 and 43, as those would be others each time.
 
 Files have no part in the score.
 
@@ -134,16 +140,17 @@ same out of all pages, and the themes that differ only in the
 Markdown. In `report.json` they are `pages_same`, `pages_total` and
 `markdown_only` in `core`.
 
-**Random pages.** If a template of the theme calls `random`, Pico is asked for each
-page eight times. If the answers differ, only the whole tags and whole texts that are in
-all of them are compared. Between these, anything may stand where Pico's answers differ,
-but no fewer tags and texts than in the shortest of these answers. So a tag with one random
-attribute isn't compared at all, nor is a text with one random word. If Alola's page
-fits, it is neither the same nor different, and `report.json` counts it as
-`random`, in `core` as `pages_random`. It is no part of `pages_total`. If it doesn't
-fit, if Alola or Pico can't make the page, or if any status codes differ, the page
-counts as different. With a choice of only two things, all eight answers have the same
-one in 1 of 128 cases, and then the page may count as different by chance.
+**Random pages.** If a template of the theme calls `random`, Pico is asked for each page
+eight times, and up to 24 times as long as all answers are equal. If the answers differ,
+only the whole tags and whole texts that are in all of them are compared. Between these,
+anything may stand where Pico's answers differ, but no fewer tags and texts than in the
+shortest of these answers. So a tag with one random attribute isn't compared at all, nor
+is a text with one random word. If Alola's page fits, it is neither the same nor
+different, and `report.json` counts it as `random`, in `core` as `pages_random`. It is no
+part of `pages_total`. If it doesn't fit, if Alola or Pico can't make the page, or if any
+status codes differ, the page counts as different. With a choice of only two things, all
+24 answers have the same one in about 1 of 8 million cases. Then the page would count as
+the same or as different by chance.
 
 A page with 500 in `pages.txt` can't be made, as its front matter is broken. If
 both sides fail there, it counts as the same. Their messages are not compared, but

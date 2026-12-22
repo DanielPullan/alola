@@ -96,9 +96,10 @@ Pico can show 36 of them. 29 pass, which means the same HTML on every page with 
 - 1 stops on every page, with an error, as it prints a list from our sample site.
 
 This is about HTML on one small site of ours. 10 of the 29 never show the text of its pages, but only what is around it.
-Nobody has compared how the pages look. Three addresses are left out, as Alola differs there on purpose: `/404`,
-`/_private` and `/_drafts/plan`. The style sheets, scripts and pictures that the pages link to were checked too: Alola
-sends all that are there.
+The pages were compared as the engine makes them, for `alola serve`. What `alola build` and the web page write, with other
+links, wasn't compared with Pico. Nobody has compared how the pages look. Three addresses are left out, as Alola differs
+there on purpose: `/404`, `/_private` and `/_drafts/plan`. The style sheets, scripts and pictures that the pages link to in
+the theme and in `assets/` were checked too: Alola sends all that are there.
 [corpus/README.md](corpus/README.md) has the numbers and what they can't say.
 
 ## Old themes

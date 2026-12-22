@@ -23,7 +23,9 @@
       "pico-theme-webfolio"
     ],
     "files_there": 337,
+    "files_pages": 0,
     "files_missing_in_both": 43,
+    "files_folders": 24,
     "files_different": 1
   },
   "pico": {
@@ -55,9 +57,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 27,
+        "linked": 28,
         "there": 27,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/default"
+        ],
         "different": []
       },
       "kinds": {},
@@ -86,9 +92,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 18,
+        "linked": 19,
         "there": 18,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/Bits-and-Pieces-Theme-for-Pico"
+        ],
         "different": []
       },
       "kinds": {},
@@ -117,7 +127,9 @@
       "files": {
         "linked": 4,
         "there": 4,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -146,7 +158,9 @@
       "files": {
         "linked": 8,
         "there": 8,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -173,8 +187,9 @@
         "markdown_shown": 0
       },
       "files": {
-        "linked": 21,
+        "linked": 22,
         "there": 15,
+        "pages": 0,
         "missing_in_both": [
           "/themes/magazine/favicon.ico",
           "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.eot",
@@ -182,6 +197,9 @@
           "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.ttf",
           "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.woff",
           "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.woff2"
+        ],
+        "folders": [
+          "/assets/"
         ],
         "different": []
       },
@@ -211,7 +229,9 @@
       "files": {
         "linked": 0,
         "there": 0,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {
@@ -639,7 +659,9 @@
       "files": {
         "linked": 15,
         "there": 15,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {
@@ -1077,6 +1099,7 @@
       },
       "files": {
         "random": true,
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1105,7 +1128,9 @@
       "files": {
         "linked": 10,
         "there": 10,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1134,6 +1159,7 @@
       "files": {
         "linked": 28,
         "there": 21,
+        "pages": 0,
         "missing_in_both": [
           "/about/favicon.ico",
           "/dates/favicon.ico",
@@ -1143,6 +1169,7 @@
           "/guides/favicon.ico",
           "/markdown/favicon.ico"
         ],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1171,6 +1198,7 @@
       "files": {
         "linked": 21,
         "there": 16,
+        "pages": 0,
         "missing_in_both": [
           "/themes/personal/css/fonts/icomoon.eot",
           "/themes/personal/css/fonts/icomoon.svg",
@@ -1178,6 +1206,7 @@
           "/themes/personal/css/fonts/icomoon.woff",
           "/themes/personal/favicon.ico"
         ],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1206,9 +1235,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 8,
+        "linked": 9,
         "there": 8,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/pikion"
+        ],
         "different": []
       },
       "kinds": {
@@ -1247,9 +1280,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 4,
+        "linked": 5,
         "there": 4,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/simpleTwo"
+        ],
         "different": []
       },
       "kinds": {},
@@ -1276,9 +1313,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 7,
+        "linked": 8,
         "there": 7,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/skelepico-theme"
+        ],
         "different": []
       },
       "kinds": {},
@@ -1305,8 +1346,9 @@
         "markdown_shown": 0
       },
       "files": {
-        "linked": 28,
+        "linked": 29,
         "there": 19,
+        "pages": 0,
         "missing_in_both": [
           "/themes/pico_lespas/css/fonts/icomoon.eot",
           "/themes/pico_lespas/css/fonts/icomoon.svg",
@@ -1317,6 +1359,9 @@
           "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.ttf",
           "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.woff",
           "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.woff2"
+        ],
+        "folders": [
+          "/assets/"
         ],
         "different": []
       },
@@ -1344,10 +1389,14 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 6,
+        "linked": 7,
         "there": 5,
+        "pages": 0,
         "missing_in_both": [
           "/assets/images/"
+        ],
+        "folders": [
+          "/themes/just-pico"
         ],
         "different": []
       },
@@ -1379,7 +1428,9 @@
       "files": {
         "linked": 4,
         "there": 4,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1408,7 +1459,9 @@
       "files": {
         "linked": 18,
         "there": 18,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1435,9 +1488,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 14,
+        "linked": 15,
         "there": 14,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/pico-bulma"
+        ],
         "different": []
       },
       "kinds": {},
@@ -1466,9 +1523,11 @@
       "files": {
         "linked": 2,
         "there": 1,
+        "pages": 0,
         "missing_in_both": [
           "/assets/main.css"
         ],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1495,9 +1554,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 7,
+        "linked": 8,
         "there": 7,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/axcora-pico"
+        ],
         "different": []
       },
       "kinds": {},
@@ -1524,9 +1587,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 2,
+        "linked": 3,
         "there": 2,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/pico-femto"
+        ],
         "different": []
       },
       "kinds": {},
@@ -1553,9 +1620,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 3,
+        "linked": 4,
         "there": 3,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/LazyStrapPico"
+        ],
         "different": []
       },
       "kinds": {},
@@ -1584,9 +1655,11 @@
       "files": {
         "linked": 21,
         "there": 20,
+        "pages": 0,
         "missing_in_both": [
           "/themes/single/favicon.ico"
         ],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1619,7 +1692,9 @@
       "files": {
         "linked": 26,
         "there": 26,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -1648,7 +1723,9 @@
       "files": {
         "linked": 0,
         "there": 0,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {
@@ -2087,9 +2164,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 17,
+        "linked": 18,
         "there": 17,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/Tooloop-Docs-Theme"
+        ],
         "different": []
       },
       "kinds": {
@@ -2130,6 +2211,7 @@
       "files": {
         "linked": 13,
         "there": 6,
+        "pages": 0,
         "missing_in_both": [
           "/system/assets/jquery/jquery-2.x.min.js",
           "/user/css/webfolio.css",
@@ -2139,6 +2221,7 @@
           "/user/plugins/login/css/login.css",
           "/user/plugins/markdown-notices/assets/notices.css"
         ],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -2165,9 +2248,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 2,
+        "linked": 3,
         "there": 2,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/picobook"
+        ],
         "different": []
       },
       "kinds": {},
@@ -2197,6 +2284,10 @@
       },
       "files": {
         "random": true,
+        "folders": [
+          "/assets/",
+          "/themes/Pico-Theme-Bootstrap"
+        ],
         "different": []
       },
       "kinds": {},
@@ -2225,12 +2316,17 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 5,
+        "linked": 7,
         "there": 2,
+        "pages": 0,
         "missing_in_both": [
           "/assets/bg-1.jpg",
           "/assets/bigcity-2.jpg",
           "/plugins/TableOfContents/style.css"
+        ],
+        "folders": [
+          "/assets/",
+          "/themes/Pico-Theme-NOS"
         ],
         "different": []
       },
@@ -2258,11 +2354,16 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 5,
+        "linked": 7,
         "there": 3,
+        "pages": 0,
         "missing_in_both": [
           "/assets/blende-3.png",
           "/assets/oliver-lohse.png"
+        ],
+        "folders": [
+          "/assets/",
+          "/themes/Pico-Theme-Teaser-Matrix"
         ],
         "different": []
       },
@@ -2290,9 +2391,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 3,
+        "linked": 4,
         "there": 3,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/pico-theme-noir"
+        ],
         "different": []
       },
       "kinds": {},
@@ -2319,9 +2424,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 3,
+        "linked": 4,
         "there": 3,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/pico-theme-sepia"
+        ],
         "different": []
       },
       "kinds": {},
@@ -2377,7 +2486,9 @@
       "files": {
         "linked": 0,
         "there": 0,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {
@@ -2884,10 +2995,14 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 16,
+        "linked": 17,
         "there": 15,
+        "pages": 0,
         "missing_in_both": [
           "/themes/share-fccn-theme/css/%23sw-gradient-0"
+        ],
+        "folders": [
+          "/themes/share-fccn-theme"
         ],
         "different": []
       },
@@ -2915,9 +3030,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 2,
+        "linked": 3,
         "there": 2,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/piconic"
+        ],
         "different": []
       },
       "kinds": {},
@@ -2946,7 +3065,9 @@
       "files": {
         "linked": 6,
         "there": 6,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {},
@@ -2975,7 +3096,9 @@
       "files": {
         "linked": 7,
         "there": 6,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": [
           {
             "file": "/themes/skull",
@@ -3013,7 +3136,9 @@
       "files": {
         "linked": 0,
         "there": 0,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [],
         "different": []
       },
       "kinds": {
@@ -3457,9 +3582,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 2,
+        "linked": 3,
         "there": 2,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/demo"
+        ],
         "different": []
       },
       "kinds": {},
@@ -3486,9 +3615,13 @@
         "markdown_shown": 7
       },
       "files": {
-        "linked": 2,
+        "linked": 3,
         "there": 2,
+        "pages": 0,
         "missing_in_both": [],
+        "folders": [
+          "/themes/demo-by-name"
+        ],
         "different": []
       },
       "kinds": {},
