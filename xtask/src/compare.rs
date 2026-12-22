@@ -1,5 +1,6 @@
 //! Finds and sorts the differences between two pages.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -113,7 +114,8 @@ pub struct Words {
 /// page's own text, as Alola made it. `words` say the same.
 ///
 /// `others` are what Pico gave for the page at other times. What isn't the same
-/// in all of its answers is random, and may be anything in Alola's page.
+/// in all of its answers is random, and may be anything in Alola's page. It may
+/// only be nothing if Pico gave nothing there at least once.
 pub fn compare(
     pico: &str,
     others: &[&str],
@@ -147,24 +149,47 @@ pub fn compare(
         return Vec::new();
     }
     let pico = fixed.pieces;
+    // Each with its place among the pieces.
     let mut found = Vec::new();
+    let mut lost: BTreeSet<usize> = (0..=pico.len())
+        .filter(|at| fixed.gaps[*at] > Some(0))
+        .collect();
     for step in steps(&pico, &alola) {
         let (old, new) = (step.old_range(), step.new_range());
-        // At least one other step is left, or the page would fit.
-        if step.tag() == DiffTag::Equal || old.is_empty() && fixed.gaps[old.start] {
+        if step.tag() == DiffTag::Equal {
+            continue;
+        }
+        // There is something here, or it is a part of this difference.
+        lost.retain(|at| *at < old.start || old.end < *at);
+        if old.is_empty() && fixed.gaps[old.start].is_some() {
             continue;
         }
         let is_content = content
             .as_ref()
             .is_some_and(|content| is_inside(content, &pico, &alola, &old, &new));
-        found.push(Difference {
+        let difference = Difference {
             kind: kind(&pico[old.clone()], &alola[new.clone()], is_content),
             place: place(&pico[..old.start]),
-            pico: pico[old].iter().map(Token::to_string).collect(),
+            pico: pico[old.clone()].iter().map(Token::to_string).collect(),
             alola: alola[new].iter().map(Token::to_string).collect(),
-        });
+        };
+        found.push((old.start, difference));
     }
+    // Where Alola's page has nothing, but Pico always has something.
+    found.extend(lost.into_iter().map(|at| {
+        let difference = Difference {
+            kind: Kind::MissingPart,
+            place: place(&pico[..at]),
+            pico: vec!["(something random)".into()],
+            alola: Vec::new(),
+        };
+        (at, difference)
+    }));
+    found.sort_by_key(|(at, _)| *at);
     found
+        .into_iter()
+        .map(|(_, difference)| difference)
+        .collect()
 }
 
 fn steps(old: &[Token], new: &[Token]) -> Vec<DiffOp> {
@@ -175,13 +200,14 @@ fn steps(old: &[Token], new: &[Token]) -> Vec<DiffOp> {
 /// What is the same in all answers for a page.
 struct Fixed {
     pieces: Vec<Token>,
-    /// Whether something random can be before each piece, and after the last.
-    gaps: Vec<bool>,
+    /// The random part before each piece and after the last, if there can be one:
+    /// how many pieces it has at least.
+    gaps: Vec<Option<usize>>,
 }
 
 impl Fixed {
     fn new(pieces: Vec<Token>) -> Fixed {
-        let gaps = vec![false; pieces.len() + 1];
+        let gaps = vec![None; pieces.len() + 1];
         Fixed { pieces, gaps }
     }
 
@@ -189,27 +215,41 @@ impl Fixed {
     fn meet(&mut self, answer: &[Token]) {
         let mut pieces = Vec::new();
         let mut gaps = Vec::new();
-        // Whether there is a gap before the piece that comes next.
-        let mut has_gap = false;
+        // What is before the piece that comes next, if there is a gap: how much
+        // the answers so far have there at least, and how much this one has.
+        let mut gap: Option<(usize, usize)> = None;
+        let widen = |gap: &mut Option<(usize, usize)>, before: usize, now: usize| {
+            let (old, new) = gap.unwrap_or_default();
+            *gap = Some((old + before, new + now));
+        };
+        let least = |gap: Option<(usize, usize)>| gap.map(|(old, new)| old.min(new));
         for step in steps(&self.pieces, answer) {
-            let old = step.old_range();
-            if step.tag() != DiffTag::Equal {
-                has_gap = true;
-                continue;
+            let is_same = step.tag() == DiffTag::Equal;
+            if !is_same {
+                widen(&mut gap, 0, step.new_range().len());
             }
-            for at in old {
-                gaps.push(has_gap || self.gaps[at]);
-                pieces.push(self.pieces[at].clone());
-                has_gap = false;
+            for at in step.old_range() {
+                if let Some(count) = self.gaps[at] {
+                    widen(&mut gap, count, 0);
+                }
+                if is_same {
+                    gaps.push(least(gap.take()));
+                    pieces.push(self.pieces[at].clone());
+                } else {
+                    widen(&mut gap, 1, 0);
+                }
             }
         }
-        gaps.push(has_gap || self.gaps[self.pieces.len()]);
+        if let Some(count) = self.gaps[self.pieces.len()] {
+            widen(&mut gap, count, 0);
+        }
+        gaps.push(least(gap));
         *self = Fixed { pieces, gaps };
     }
 
     /// Whether `page` has all the pieces, and others only in the gaps.
     fn is_in(&self, page: &[Token]) -> bool {
-        let gaps = (0..self.gaps.len()).filter(|at| self.gaps[*at]);
+        let gaps = (0..self.gaps.len()).filter(|at| self.gaps[*at].is_some());
         let gaps: Vec<usize> = gaps.collect();
         let (Some(first), Some(last)) = (gaps.first(), gaps.last()) else {
             return self.pieces == page;
@@ -220,13 +260,17 @@ impl Fixed {
             return false;
         }
         let mut rest = &page[start.len()..page.len() - end.len()];
-        gaps.windows(2).all(|gap| {
+        let needed = |gap: usize| usize::from(self.gaps[gap] > Some(0));
+        let has_parts = gaps.windows(2).all(|gap| {
             let part = &self.pieces[gap[0]..gap[1]];
             // The first place for each part leaves the most for the others.
-            let at = rest.windows(part.len()).position(|other| other == part);
-            rest = at.map_or(rest, |at| &rest[at + part.len()..]);
-            at.is_some()
-        })
+            let places = rest.windows(part.len()).enumerate();
+            let mut places = places.skip(needed(gap[0]));
+            let place = places.find(|(_, other)| *other == part);
+            rest = place.map_or(rest, |(at, _)| &rest[at + part.len()..]);
+            place.is_some()
+        });
+        has_parts && rest.len() >= needed(*last)
     }
 }
 

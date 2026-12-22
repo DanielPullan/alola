@@ -210,6 +210,39 @@ fn a_random_page_is_compared_where_it_is_always_the_same() {
     }
 }
 
+/// A theme whose random text got lost isn't the same.
+#[test]
+fn a_random_part_may_only_be_empty_if_pico_gives_nothing_at_times() {
+    let page = |text: &str| format!("<h1>x</h1><p>{text}</p><ul><li>y</li></ul>{text}");
+    let found = |answers: &[&str], alola: &str| -> Vec<String> {
+        let all: Vec<String> = answers.iter().map(|text| page(text)).collect();
+        let others: Vec<&str> = all[1..].iter().map(String::as_str).collect();
+        let found = compare(&all[0], &others, alola, None, None);
+        found.iter().map(ToString::to_string).collect()
+    };
+    for answers in [&["a", "b"][..], &["a", "b", "a", "c"], &["<b>a</b>", "c"]] {
+        assert_eq!(found(answers, &page("d")), [""; 0], "{answers:?}");
+        let lost = found(answers, &page(""));
+        assert_eq!(lost.len(), 2, "{answers:?}: {lost:?}");
+        assert!(
+            lost[0].ends_with("Pico (something random), Alola has nothing"),
+            "{lost:?}"
+        );
+        assert!(lost[0].starts_with("in html > body > p"), "{lost:?}");
+        // Only one of the two.
+        let one = page("").replace("<p></p>", "<p>d</p>");
+        assert_eq!(found(answers, &one).len(), 1, "{answers:?}");
+        // With another difference it is one more.
+        let other = page("").replace("x", "z");
+        assert_eq!(found(answers, &other).len(), 3, "{answers:?}");
+    }
+    for answers in [&["a", "b", ""][..], &["", "a"], &["a", "", "b"]] {
+        for text in ["", "d"] {
+            assert_eq!(found(answers, &page(text)), [""; 0], "{answers:?} {text}");
+        }
+    }
+}
+
 /// An HTML parser takes parts of a feed for comments.
 #[test]
 fn a_feed_is_compared_as_it_is() {

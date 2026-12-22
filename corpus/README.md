@@ -100,9 +100,11 @@ Markdown. In `report.json` they are `pages_same`, `pages_total` and
 `markdown_only` in `core`.
 
 **Random pages.** If a template of the theme calls `random`, Pico is asked for each
-page eight times. If the answers differ, only what is the same in all of them is
-compared, and between that anything may stand where Pico's answers differ. If Alola's
-page fits, it is neither the same nor different, and `report.json` counts it as
+page eight times. If the answers differ, only the whole tags and whole texts that are in
+all of them are compared. Between these, anything may stand where Pico's answers differ,
+but not nothing, unless one of the answers has nothing there. So a tag with one random
+attribute isn't compared at all, nor is a text with one random word. If Alola's page
+fits, it is neither the same nor different, and `report.json` counts it as
 `random`, in `core` as `pages_random`. It is no part of `pages_total`. If it doesn't
 fit, if Alola or Pico can't make the page, or if the status codes differ, the page
 counts as different. With a choice of only two things, all eight answers have the same
