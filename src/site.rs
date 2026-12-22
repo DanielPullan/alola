@@ -7,6 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
+use jiff::Timestamp;
 use minijinja::value::Value;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value as Json};
@@ -16,6 +17,7 @@ use crate::content::{
     ContentError, ContentTree, MarkdownOptions, MetaOptions, Page, PageFile, Resolution,
     build_pages, find_gaps, gap_warnings, parse_page,
 };
+use crate::date::{self, Basis};
 use crate::left_out;
 use crate::php;
 use crate::static_files::StaticFiles;
@@ -57,6 +59,8 @@ pub struct Site {
     theme_files: HashSet<PathBuf>,
     keeps_theme: bool,
     needs_retry: bool,
+    /// When the date of a page is another one, as it is counted from today.
+    pub(crate) reread_at: Option<Timestamp>,
     data: Arc<SiteData>,
     /// Only for old themes, which can ask for them.
     folders: ServerFolders,
@@ -232,6 +236,8 @@ impl Site {
             cfg.raw[name] = value;
         }
         let mut opts = settings.meta;
+        let now = Timestamp::now();
+        opts.now = Some(now.as_second());
         opts.date_format = cfg.date_format.clone();
         opts.timezone = cfg.timezone.clone();
         opts.lower_names = theme_source.version.is_before_pico_2();
@@ -286,6 +292,14 @@ impl Site {
         let needs_retry = kept.map_or(theme.has_unread, |kept| kept.needs_retry)
             || pages.iter().chain(&error_pages).any(is_unread);
 
+        let basis = pages
+            .iter()
+            .chain(&error_pages)
+            .map(|page| page.basis)
+            .max();
+        let reread_at = date::time_zone(&cfg.timezone)
+            .and_then(|zone| date::next_change(basis.unwrap_or(Basis::Fixed), now, &zone));
+
         let pages = Arc::new(pages);
         let data = SiteData::new(
             &cfg,
@@ -304,6 +318,7 @@ impl Site {
             theme_files,
             keeps_theme: kept.is_some(),
             needs_retry,
+            reread_at,
             not_found: built_in_page(&opts)?,
             data: Arc::new(data),
             folders: ServerFolders::new(root, &cfg.theme),

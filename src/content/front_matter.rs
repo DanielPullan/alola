@@ -4,11 +4,13 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value};
 
 use crate::config::is_truthy;
-use crate::date;
+use crate::date::{self, Basis};
+use crate::php;
 use crate::yaml;
 
 /// The largest block read, in bytes.
@@ -31,6 +33,8 @@ pub struct ParsedPage {
     /// Things that are wrong but don't stop the page, each naming the file
     /// and line.
     pub warnings: Vec<String>,
+    /// Whether the page's date moves with the clock.
+    pub(crate) basis: Basis,
 }
 
 /// The settings that change how front matter is read.
@@ -45,6 +49,9 @@ pub struct MetaOptions {
     /// Whether every name is there in lower case as well, as themes made for
     /// Pico 1.0 and before need it.
     pub lower_names: bool,
+    /// The present, in Unix time, for dates such as `7 July`. If it isn't
+    /// given, the clock says it.
+    pub now: Option<i64>,
 }
 
 impl Default for MetaOptions {
@@ -65,6 +72,7 @@ impl Default for MetaOptions {
             date_format: "%D %T".into(),
             timezone: "UTC".into(),
             lower_names: false,
+            now: None,
         }
     }
 }
@@ -105,6 +113,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
     let (block, body) = split(raw);
     let mut warnings = Vec::new();
     let mut filled = Vec::new();
+    let mut basis = Basis::Fixed;
     let meta = match block {
         // As in Pico, a page with no block has every key, all empty.
         None => opts
@@ -115,19 +124,19 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
         Some(block) => {
             let mut meta = read_block(block, file, &mut warnings)?;
             rename_headers(&mut meta, &opts.headers);
-            let unreadable = fill_dates(&mut meta, &opts.date_format, &zone).map_err(|msg| {
+            let now = opts.now.and_then(|now| Timestamp::from_second(now).ok());
+            let now = now.unwrap_or_else(Timestamp::now);
+            let found = fill_dates(&mut meta, &opts.date_format, &zone, now).map_err(|msg| {
                 ContentError::DateFormat {
                     file: file.into(),
                     msg,
                 }
             })?;
-            if let Some(date) = unreadable {
+            if let Some(warning) = date_warning(&found) {
                 let line = date_line(block, &opts.headers);
-                warnings.push(format!(
-                    "{}:{line}: cannot read the date \"{date}\"",
-                    file.display()
-                ));
+                warnings.push(format!("{}:{line}: {warning}", file.display()));
             }
+            basis = found.basis.unwrap_or(Basis::Fixed);
             if opts.lower_names {
                 for (name, key) in lower_names(&mut meta, &opts.headers) {
                     if ["hidden", "time"].contains(&&*key) && is_truthy(&meta[&key]) {
@@ -145,7 +154,38 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
         body: body.into(),
         filled,
         warnings,
+        basis,
     })
+}
+
+/// A date that had to be read.
+struct ReadDate {
+    text: String,
+    /// `None` if it can't be read, or if nothing had to be.
+    basis: Option<Basis>,
+}
+
+/// What is wrong with the date of a page. The time it is read as isn't in the
+/// text, as then the warning would be another one each time.
+fn date_warning(date: &ReadDate) -> Option<String> {
+    let text = &date.text;
+    let often = match date.basis {
+        None if text.is_empty() => return None,
+        None => return Some(format!("cannot read the date \"{text}\"")),
+        Some(Basis::Fixed) => return None,
+        Some(Basis::Today) => "",
+        Some(Basis::Now) => ", which Alola works out once a minute",
+    };
+    // The comma in `7 July, 2016` makes PHP take the year for a time.
+    let (utc, start) = (TimeZone::UTC, Timestamp::UNIX_EPOCH);
+    let meant = date::strtotime(&text.replace(',', " "), &utc, start)
+        .filter(|found| found.basis == Basis::Fixed && found.zone.is_none())
+        .and_then(|found| date::format("%Y-%m-%d", found.seconds, &utc).ok())
+        .unwrap_or_else(|| "2020-01-31 or 2020-01-31 10:30".into());
+    Some(format!(
+        "to Pico the date \"{text}\" is another day: PHP counts it from the present, so it moves \
+         with the clock{often} (hint: write it like {meant})"
+    ))
 }
 
 /// The line of the file which gives the page's date, or 1 if none is found.
@@ -308,13 +348,16 @@ fn lower_names(
 }
 
 /// Fills `date`, `time` and `date_formatted` from whichever the page gives.
-/// Returns the date if it was needed and could not be read.
 fn fill_dates(
     meta: &mut Map<String, Value>,
     format: &str,
     zone: &TimeZone,
-) -> Result<Option<String>, String> {
-    let mut unreadable = None;
+    now: Timestamp,
+) -> Result<ReadDate, String> {
+    let mut read = ReadDate {
+        text: String::new(),
+        basis: None,
+    };
     let mut date = meta.get("date").cloned().unwrap_or_else(|| "".into());
     let mut time = meta.get("time").cloned().unwrap_or_else(|| "".into());
 
@@ -324,13 +367,15 @@ fn fill_dates(
         }
         if !is_truthy(&time) {
             // Like PHP, a time of 0 counts as no time.
-            let seconds = date.as_str().and_then(|text| date::parse(text, zone));
-            if seconds.is_none() && is_truthy(&date) {
-                unreadable = Some(match &date {
+            let found = php::to_text(&date).and_then(|text| date::strtotime(&text, zone, now));
+            if is_truthy(&date) {
+                read.basis = found.as_ref().map(|found| found.basis);
+                read.text = match &date {
                     Value::String(text) => text.clone(),
                     other => other.to_string(),
-                });
+                };
             }
+            let seconds = found.map(|found| found.seconds);
             time = seconds
                 .filter(|&seconds| seconds != 0)
                 .map_or_else(|| "".into(), Value::from);
@@ -362,7 +407,7 @@ fn fill_dates(
     }
     meta.insert("date".into(), date);
     meta.insert("time".into(), time);
-    Ok(unreadable)
+    Ok(read)
 }
 
 /// A `time` value as a number, if it is one.

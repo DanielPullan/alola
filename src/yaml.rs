@@ -240,16 +240,20 @@ impl Loader {
                 format!("!{} {text}", tag.suffix).trim_end().into()
             }
             _ if !plain => text.into(),
-            _ if date::is_yaml_timestamp(text) => match date::parse(text, &TimeZone::UTC) {
-                Some(time) => time.into(),
-                // As in Pico, a date that does not exist is `false`.
-                None => {
-                    let msg = format!("cannot read the date \"{text}\"");
-                    let line = self.line;
-                    self.warnings.push(Fault { line, msg });
-                    false.into()
+            _ if date::is_yaml_timestamp(text) => {
+                match date::strtotime(text, &TimeZone::UTC, jiff::Timestamp::now())
+                    .map(|found| found.seconds)
+                {
+                    Some(time) => time.into(),
+                    // As in Pico, a date that does not exist is `false`.
+                    None => {
+                        let msg = format!("cannot read the date \"{text}\"");
+                        let line = self.line;
+                        self.warnings.push(Fault { line, msg });
+                        false.into()
+                    }
                 }
-            },
+            }
             _ => plain_value(text).unwrap_or_else(|| text.into()),
         }
     }

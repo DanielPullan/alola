@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use arc_swap::ArcSwap;
+use jiff::Timestamp;
 
 use super::places::{Change, Places, Wanted};
 use super::timing::{Retry, Shared, Work};
@@ -43,7 +44,7 @@ impl Reloader {
     pub(super) fn work(&mut self, work: Work) {
         match work {
             Work::Look => self.look(),
-            Work::Reload { has_folders } => self.attempt(has_folders, None),
+            Work::Reload { has_folders } => self.attempt(has_folders, None, false),
         }
         self.retired.retain(|site| Arc::strong_count(site) > 1);
     }
@@ -54,16 +55,23 @@ impl Reloader {
             self.seen = found;
             self.shared.add(Change::Folders);
         }
-        if self.retry.is_some_and(|retry| retry.at <= Instant::now()) {
-            self.attempt(false, self.retry);
+        // Another try reads the dates again too.
+        let is_due = match self.retry {
+            Some(retry) => retry.at <= Instant::now(),
+            None => {
+                let next = self.site.load().reread_at;
+                next.is_some_and(|next| next <= Timestamp::now())
+            }
+        };
+        if is_due {
+            self.attempt(false, self.retry, true);
         }
     }
 
     /// Reads the site, and plans another try if it is needed. `retry` is what
-    /// led to this one.
-    fn attempt(&mut self, has_folders: bool, retry: Option<Retry>) {
-        let is_retry = retry.is_some();
-        let reload = AssertUnwindSafe(|| self.reload(has_folders, is_retry));
+    /// led to this one. `is_quiet` says that no file has changed.
+    fn attempt(&mut self, has_folders: bool, retry: Option<Retry>, is_quiet: bool) {
+        let reload = AssertUnwindSafe(|| self.reload(has_folders, is_quiet));
         let result = catch_unwind(reload);
         let failure = result
             .unwrap_or_else(|_| Err("it stopped with a panic".into()))
@@ -83,7 +91,7 @@ impl Reloader {
         self.retry = (!is_fine).then(|| Retry::after(retry, Instant::now()));
     }
 
-    fn reload(&mut self, has_folders: bool, is_retry: bool) -> Result<(), String> {
+    fn reload(&mut self, has_folders: bool, is_quiet: bool) -> Result<(), String> {
         let start = Instant::now();
         // First watch, then read. So no change can fall in between.
         self.watch_again(has_folders);
@@ -94,8 +102,8 @@ impl Reloader {
             // The settings changed after the places were found.
             self.shared.add(Change::Folders);
         }
-        // Another try which finds what the last one did is no news.
-        let is_news = !is_retry || self.failure.is_some() || self.warnings != site.warnings;
+        // One which finds what the last one did is no news.
+        let is_news = !is_quiet || self.failure.is_some() || self.warnings != site.warnings;
         self.log
             .lines("warning", &new_lines(&self.warnings, &site.warnings));
         self.warnings.clone_from(&site.warnings);
@@ -223,6 +231,44 @@ mod tests {
         );
         assert!(text.contains("config.yml:1"), "{text}");
         assert!(Arc::ptr_eq(&before, &site.load()));
+    }
+
+    /// The date of the page is counted from today, and nothing tells that a new
+    /// day began but the clock.
+    #[test]
+    fn dates_that_move_are_read_again_when_it_is_time() {
+        let root = folder("");
+        write(
+            root.path(),
+            "content/a.md",
+            "---\nDate: 7 July, 2016\n---\n",
+        );
+        let mut old = Site::load(root.path()).unwrap();
+        assert!(old.reread_at.is_some_and(|next| next > Timestamp::now()));
+        old.reread_at = Some(Timestamp::now() + Duration::from_secs(3600));
+        let site = Arc::new(ArcSwap::from_pointee(old));
+        let kept = Kept::default();
+        let log = Log::new(kept.clone(), 100);
+        let prepared = Prepared::new(root.path().to_owned(), log.clone()).unwrap();
+        let mut reloader = prepared.reloader(site.clone());
+        let before = site.load_full();
+        reloader.work(Work::Look);
+        assert!(Arc::ptr_eq(&before, &site.load()));
+
+        let mut old = Site::load(root.path()).unwrap();
+        old.reread_at = Some(Timestamp::now());
+        site.store(Arc::new(old));
+        let before = site.load_full();
+        reloader.work(Work::Look);
+        assert!(!Arc::ptr_eq(&before, &site.load()));
+        assert!(
+            site.load()
+                .reread_at
+                .is_some_and(|next| next > Timestamp::now())
+        );
+        log.finish(LIMIT);
+        // Nobody wants to read of it each time.
+        assert_eq!(kept.text(), "");
     }
 
     /// Looks again and again, as the thread does, but without the changes that

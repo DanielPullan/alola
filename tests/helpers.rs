@@ -646,9 +646,12 @@ fn dates() {
             "{{ n|date('Y') > 2024 ? 1 }}{{ ''|date('Y') > 2024 ? 2 }}{{ f|date('Y') > 2024 ? 3 }}{{ 'now'|date('Y') > 2024 ? 4 }}",
             "1234",
         ),
-        ("{{ 'tomorrow'|date }}", "!can't read the date"),
-        ("{{ '10:30'|date }}", "!can't read the date"),
-        ("{{ 1.5|date }}", "!can't read the date"),
+        ("{{ 'soon'|date }}", "!can't read the date"),
+        // Those of `strtotime` that hang on the present.
+        (
+            "{{ 'tomorrow'|date('H:i') }} {{ '10:30'|date('H:i') }} {{ 1.5|date('H:i:s') }} {{ '7 July, 2016'|date('m-d H:i') }}",
+            "00:00 10:30 01:05:00 07-07 20:16",
+        ),
         ("{{ 0|date('Y', 'Mars') }}", "!unknown timezone"),
         ("{{ 0|date('Y', '') }}", "!unknown timezone"),
         ("{{ 0|date('u') }}", "!not supported"),
@@ -662,8 +665,11 @@ fn dates() {
             "{{ 'Mon, 3 Feb 2020'|date('Y-m-d') }} {{ 'Saturday 1 February 2020'|date('d') }}",
             "2020-02-03 01",
         ),
-        ("{{ 'Tue, 3 Feb 2020'|date }}", "!can't read the date"),
-        ("{{ 'Sunday 2020-02-03'|date }}", "!can't read the date"),
+        // The next such day.
+        (
+            "{{ 'Tue, 3 Feb 2020'|date('Y-m-d') }} {{ 'Sunday 2020-02-03'|date('Y-m-d') }} {{ '2020-02-03 +2 weeks'|date('Y-m-d') }}",
+            "2020-02-04 2020-02-09 2020-02-17",
+        ),
         ("{{ 0|date('T', '+01:00') }}", "!needs a zone with a name"),
     ]);
 }

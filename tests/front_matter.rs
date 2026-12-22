@@ -207,7 +207,6 @@ fn unreadable_dates_give_empty_time() {
         "13/02/2020",
         "2020-13-01",
         "'2020-01-02 25:00'",
-        "'2020'",
         "true",
         "[a]",
         "'@99999999999999999'",
@@ -506,9 +505,9 @@ fn more_date_formats() {
 fn an_unreadable_date_warns() {
     for (yaml, line, date) in [
         ("Date: soon", 2, "soon"),
-        ("Title: x\nDate: 'next week'", 3, "next week"),
+        ("Title: x\nDate: 'seven July'", 3, "seven July"),
         ("Title: x\n\"date\": 2020", 0, ""),
-        ("a:\n  date: 1\ndate: 12.5", 4, "12.5"),
+        ("a:\n  date: 1\ndate: 2020.5", 4, "2020.5"),
         ("Title: x\nDate: 2020-13-01", 3, "2020-13-01"),
         ("x:\n  - 2020-01-40", 3, "2020-01-40"),
         ("Date: 1970-01-01 00:00", 0, ""),
@@ -529,6 +528,34 @@ fn an_unreadable_date_warns() {
     opts.headers.push(("Published".into(), "date".into()));
     let p = parse_with("---\nTitle: x\nPublished: soon\n---\n", &opts).unwrap();
     assert_eq!(p.warnings, ["a.md:3: cannot read the date \"soon\""]);
+}
+
+/// As PHP 7.4.33 reads them in UTC on 2026-12-22 at 15:04:05.
+#[test]
+fn a_date_that_moves_warns() {
+    let opts = MetaOptions {
+        now: Some(1_797_951_845),
+        ..MetaOptions::default()
+    };
+    let example = "2020-01-31 or 2020-01-31 10:30";
+    let clock = ", which Alola works out once a minute";
+    for (date, time, often, meant) in [
+        ("7 July, 2016", 1_783_455_360, "", "2016-07-07"),
+        ("7 July", 1_783_382_400, "", example),
+        ("next week", 1_798_470_245, clock, example),
+        ("tomorrow", 1_797_984_000, "", example),
+        ("'2016'", 1_797_970_560, "", example),
+        ("12.5", 1_797_941_100, "", example),
+    ] {
+        let p = parse_with(&format!("---\nTitle: x\nDate: {date}\n---\n"), &opts).unwrap();
+        assert_eq!(p.meta["time"], time, "{date}");
+        let date = date.trim_matches('\'');
+        let warning = format!(
+            "a.md:3: to Pico the date \"{date}\" is another day: PHP counts it from the present, so \
+             it moves with the clock{often} (hint: write it like {meant})"
+        );
+        assert_eq!(p.warnings, [warning]);
+    }
 }
 
 #[test]

@@ -219,6 +219,16 @@ what Twig and Alola print. It counts where one of them stops with an error, and
 fails only if both print and it isn't the same. It shows the shortest difference,
 which then belongs in `twig_cases.rs`.
 
+`dates/cases.json` has 564 ways to write a date, good and bad. `dates/php.json` has
+what PHP's `strtotime` makes of each at two moments. If the two times differ, the
+date moves with the clock. The tests of `src/date` hold Alola to it. To make it again
+after a change to the cases:
+
+    docker compose -f corpus/docker-compose.yml run --rm --no-deps -T pico \
+        php -r "$(sed 1d corpus/dates/run.php)" < corpus/dates/cases.json > corpus/dates/php.json
+
+`ZONE` names another time zone than `Europe/London`.
+
 ## Versions
 
 - **Pico 2.1.4**, set up by its Composer starter, with Twig 1.44.8, Symfony YAML

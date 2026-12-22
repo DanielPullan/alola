@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use super::front_matter::{PAGE_LIMIT, split, unix_time};
 use super::{ContentError, ContentTree, MetaOptions, PageFile, ParsedPage, parse_page};
 use crate::config::{Config, is_truthy};
+use crate::date::Basis;
 use crate::php;
 
 /// What PHP's `rawurlencode` encodes.
@@ -48,6 +49,8 @@ pub struct Page {
     pub(crate) filled: Vec<String>,
     /// Whether names are there in lower case as well.
     pub(crate) lower_names: bool,
+    /// Whether the date moves with the clock.
+    pub(crate) basis: Basis,
     /// Where the text after the front matter starts in `raw_content`.
     body_start: usize,
 }
@@ -90,6 +93,7 @@ impl Page {
             warnings: Vec::new(),
             filled: Vec::new(),
             lower_names: false,
+            basis: Basis::Fixed,
             body_start: 0,
         }
     }
@@ -117,6 +121,7 @@ impl Page {
                 page.meta = parsed.meta;
                 page.filled = parsed.filled;
                 page.warnings = parsed.warnings;
+                page.basis = parsed.basis;
             }
             Err(error) => {
                 page.body_start = page.raw_content.len();

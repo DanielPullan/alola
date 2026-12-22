@@ -45,7 +45,11 @@ impl Date {
         let site = Zone::new(site_name).ok_or_else(|| fail("the site's timezone is unknown"))?;
         let mut date = match php(value) {
             Php::Date(date) => date.clone(),
-            _ => Date::from_text(&text(value)?, site_name, &site)?,
+            _ => {
+                let text = text(value)?;
+                charge(state, text.len() * 4)?;
+                Date::from_text(&text, site_name, &site)?
+            }
         };
         match zone {
             None => date.zone = site,
@@ -78,13 +82,14 @@ impl Date {
             return Ok(at(time, Some(Zone::of_timestamps())));
         }
         let site_zone = date::time_zone(site_name).unwrap_or(jiff::tz::TimeZone::UTC);
-        let (time, zone) = date::parse_zoned(value, &site_zone).ok_or_else(|| {
-            let start: String = value.chars().take(40).collect();
-            fail(format!(
-                "can't read the date \"{start}\"; write it like 2020-01-31 or 2020-01-31 10:30"
-            ))
-        })?;
-        Ok(at(time, zone))
+        let found =
+            date::strtotime(value, &site_zone, jiff::Timestamp::now()).ok_or_else(|| {
+                let start: String = value.chars().take(40).collect();
+                fail(format!(
+                    "can't read the date \"{start}\"; write it like 2020-01-31 or 2020-01-31 10:30"
+                ))
+            })?;
+        Ok(at(found.seconds, found.zone))
     }
 
     fn format(&self, format: &str) -> Result<Value, Error> {
