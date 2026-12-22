@@ -126,12 +126,35 @@ impl Place {
     }
 }
 
-/// Whether an address after this text is a part of another one, as in links
-/// for sharing.
-fn is_inside_another(before: &str) -> bool {
-    let is_end = |c: char| c.is_whitespace() || "\"'<>()`,".contains(c);
-    let run = before.rsplit(is_end).next().unwrap_or("");
-    run.contains("//") || run.contains(r"\/\/")
+/// Tells whether an address is a part of another one, as in links for sharing.
+/// It reads the text once, for all addresses in it.
+#[derive(Default)]
+struct Around {
+    /// How far it has read.
+    at: usize,
+    /// Where the last space, quote or the like ended.
+    run: usize,
+    /// Whether an address has started since then.
+    is_inside: bool,
+}
+
+impl Around {
+    /// `start` isn't before the one of the last call.
+    fn is_inside(&mut self, text: &str, start: usize) -> bool {
+        let is_end = |c: char| c.is_whitespace() || "\"'<>()`,".contains(c);
+        let new = &text[self.at..start];
+        if let Some((at, c)) = new.char_indices().rfind(|(_, c)| is_end(*c)) {
+            self.run = self.at + at + c.len_utf8();
+            self.is_inside = false;
+        }
+        // The `//` may have started before.
+        let from = self.run.max(self.at.saturating_sub(r"\/\/".len() - 1));
+        let run = &text.as_bytes()[from..start];
+        self.is_inside |=
+            run.windows(2).any(|two| two == b"//") || run.windows(4).any(|four| four == br"\/\/");
+        self.at = start;
+        self.is_inside
+    }
 }
 
 /// Whether a link leads to another site, or to something like a mail program.
@@ -463,12 +486,13 @@ impl<'a> Links<'a> {
     pub(super) fn fill(&self, text: &str, place: &Place, whole: bool, seen: &mut Seen) -> String {
         let mut out = String::with_capacity(text.len());
         let mut done = 0;
+        let mut around = Around::default();
         while let Some(found) = find(text, done, self.host) {
             out.push_str(&text[done..found.start]);
             done = found.end;
-            let whole = whole
-                || matches!(found.form, Form::Percent | Form::PercentTwice)
-                || is_inside_another(&text[..found.start]);
+            let is_inside = around.is_inside(text, found.start);
+            let whole =
+                whole || is_inside || matches!(found.form, Form::Percent | Form::PercentTwice);
             let link = if found.form == Form::Host {
                 seen.has_changed = true;
                 let address = self.address.unwrap_or("").trim_end_matches('/');
@@ -547,6 +571,30 @@ impl<'a> Links<'a> {
             None => {
                 place.folders = None;
                 None
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_around_an_address_is_found_in_steps() {
+        let parts = ["/", "//", r"\/", r"\/\/", " ", "é", "'", ",", "a", "\u{a0}"];
+        let mut number = 7_usize;
+        for _ in 0..20_000 {
+            let mut text = String::new();
+            let mut around = Around::default();
+            for _ in 0..12 {
+                number = number.wrapping_mul(1_103_515_245).wrapping_add(12_345) % (1 << 31);
+                text += parts[(number >> 8) % parts.len()];
+                if (number >> 20) % 3 == 0 {
+                    let run = text.rsplit([' ', '\'', ',', '\u{a0}']).next().unwrap();
+                    let wanted = run.contains("//") || run.contains(r"\/\/");
+                    assert_eq!(around.is_inside(&text, text.len()), wanted, "{text}");
+                }
             }
         }
     }

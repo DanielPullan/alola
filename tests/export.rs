@@ -2216,3 +2216,23 @@ fn rules_that_close_nothing_leave_nothing_out() {
         assert_eq!(export.others(), wanted, "{place}: {rules}");
     }
 }
+
+/// Each address asks what is before it. That once took longer for each more.
+#[test]
+fn many_addresses_in_one_text_take_no_long_time() {
+    for (before, between, after) in [
+        ("<!--", "|", "-->"),
+        ("<script>/*", "|", "*/</script>"),
+        ("<p title='", "|", "'>"),
+        ("<p>", "|", "</p>"),
+        ("<p>", " ", "</p>"),
+    ] {
+        let links = format!("{{{{ base_url }}}}/a.png{between}").repeat(40_000);
+        let template = format!("{before}{links}{after}");
+        let start = std::time::Instant::now();
+        let export = Export::of(&[("themes/default/index.twig", &template)], None);
+        let took = start.elapsed();
+        assert!(!export.text("index.html").contains("://"));
+        assert!(took.as_secs() < 10, "{before}: {took:?}");
+    }
+}
