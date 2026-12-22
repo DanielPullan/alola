@@ -4,7 +4,9 @@ use minijinja::value::Value;
 use minijinja::{Error, State};
 use percent_encoding::{AsciiSet, utf8_percent_encode};
 
-use super::value::{Builder, Php, charge, check_length, entries, fail, is_array, php, text};
+use super::value::{
+    Builder, Php, charge, check_length, entries, fail, is_array, note_text, php, text,
+};
 use super::{Args, Helper, filter};
 use crate::content::URL_ENCODED;
 use crate::theme::pico_api;
@@ -30,6 +32,7 @@ fn refuse_pages(value: &Value) -> Result<(), Error> {
 
 /// PHP's `json_encode` with no options.
 fn write_json(state: &State, value: &Value, out: &mut Builder) -> Result<(), Error> {
+    note_text(value);
     charge(state, 1)?;
     match php(value) {
         Php::Null => out.push("null"),

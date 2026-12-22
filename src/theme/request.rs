@@ -317,7 +317,12 @@ impl Request {
             return Err(self.site.error_text(page).unwrap_or_default());
         };
         let html = self.html(body, page);
-        Ok(self.contents[at].get_or_init(|| html).clone())
+        Ok(self.keep_content(at, html))
+    }
+
+    /// Makes this the HTML of a page, unless it already has one.
+    pub(super) fn keep_content(&self, at: usize, html: Arc<str>) -> Arc<str> {
+        self.contents[at].get_or_init(|| html).clone()
     }
 
     /// The HTML for `body`, a text of `page`.

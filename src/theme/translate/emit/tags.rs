@@ -4,7 +4,7 @@ use super::names::{
     check_target, check_variable, filter_rule, is_identifier, match_arguments, unknown_tag,
 };
 use super::{Block, Emitter, Escape, Loop, LoopPart, Open, Scope, atom};
-use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
+use crate::theme::translate::expr::{Args, Expr, Kind, Parser, is_constant};
 use crate::theme::translate::lexer::{Tag, Tok};
 use crate::theme::translate::{Fail, Rule, rule};
 
@@ -306,7 +306,7 @@ impl Emitter {
         }
         let file = self.expr(name)?;
         self.check_depth(&file, name.at)?;
-        let file = file.text;
+        let mut file = file.text;
         if only {
             let variables = match with {
                 Some(with) => self.expr(with)?,
@@ -334,6 +334,10 @@ impl Emitter {
         let bindings = with_bindings(&names, &values);
         self.write(tag, format!("with {bindings}").trim_end());
         let ignore = if ignore { " ignore missing" } else { "" };
+        if !is_constant(name) {
+            // Trying many names takes a while, which only a helper can count.
+            file = format!("twig_names({file})");
+        }
         self.push_tag(format!("{{% include {file}{ignore} %}}{{% endwith %}}"));
         Ok(())
     }

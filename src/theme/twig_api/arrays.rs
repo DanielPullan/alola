@@ -5,7 +5,7 @@ use minijinja::{Error, State};
 
 use super::compare::{is_empty, key_of, twig_range};
 use super::value::{
-    Builder, Php, array, charge, check_count, entries, fail, is_array, item, key, list,
+    Builder, Php, array, check_count, entries, fail, is_array, item, key, list, note_keys,
     null_if_missing, number, php, renumbered, text, truth, values, whole,
 };
 use super::{Args, Helper, filter, function};
@@ -22,11 +22,10 @@ pub(super) const HELPERS: &[Helper] = &[
     function("twig_get", &["", ""], |_, args| {
         // Looked up even if there is nothing to look in, as in PHP.
         Ok(item(args.get(0), &key(args.get(1))?))
-    })
-    .quick(),
-    function("twig_key", &[""], |_, args| key(args.get(0))).quick(),
-    function("twig_value", &[""], |_, args| Ok(args.get(0).clone())).quick(),
-    function("twig_cycle", &["", ""], twig_cycle).quick(),
+    }),
+    function("twig_key", &[""], |_, args| key(args.get(0))),
+    function("twig_value", &[""], |_, args| Ok(args.get(0).clone())),
+    function("twig_cycle", &["", ""], twig_cycle),
     function("twig_range", &["low", "high", "step"], twig_range),
     filter("batch", &["size", "fill", "preserveKeys"], batch),
     filter("default", &["default"], |_, args| {
@@ -35,8 +34,7 @@ pub(super) const HELPERS: &[Helper] = &[
             (true, Some(other)) => other.clone(),
             (true, None) => "".into(),
         })
-    })
-    .quick(),
+    }),
     filter("first", &[], |_, args| one(args.get(0), 0)),
     filter("last", &[], |_, args| one(args.get(0), -1)),
     filter("join", &["glue", "and"], join),
@@ -44,7 +42,7 @@ pub(super) const HELPERS: &[Helper] = &[
         let keys = entries(args.get(0)).into_iter().map(|(key, _)| key);
         Ok(list(keys.collect()))
     }),
-    filter("length", &[], length).quick(),
+    filter("length", &[], length),
     filter("map", &["mapKeyPath"], |state, args| {
         let mut items = args.array(0, "map")?;
         for (_, value) in &mut items {
@@ -74,7 +72,7 @@ fn twig_cycle(_: &State, args: &Args) -> Result<Value, Error> {
     Ok(null_if_missing(item(items, &at.into())))
 }
 
-fn batch(state: &State, args: &Args) -> Result<Value, Error> {
+fn batch(_: &State, args: &Args) -> Result<Value, Error> {
     let items = args.array(0, "batch")?;
     let size = match number(args.get(1))? {
         Num::Int(size) => size as f64,
@@ -99,7 +97,6 @@ fn batch(state: &State, args: &Args) -> Result<Value, Error> {
     if let (Some(fill), Some(last)) = (args.not_null(2), parts.last_mut()) {
         let missing = size - last.len();
         check_count(missing)?;
-        charge(state, missing)?;
         // PHP goes on from the highest number.
         let highest = last.iter().filter(|(key, _)| key.is_integer());
         let highest = highest.filter_map(|(key, _)| i64::try_from(key.clone()).ok());
@@ -167,10 +164,11 @@ fn length(_: &State, args: &Args) -> Result<Value, Error> {
     Ok(length.into())
 }
 
-fn merge(state: &State, args: &Args) -> Result<Value, Error> {
+fn merge(_: &State, args: &Args) -> Result<Value, Error> {
     let mut merged = args.array(0, "merge")?;
     let added = args.array(1, "merge")?;
-    charge(state, merged.len() + added.len())?;
+    note_keys(&merged);
+    note_keys(&added);
     let mut places: std::collections::HashMap<Value, usize> = merged
         .iter()
         .enumerate()

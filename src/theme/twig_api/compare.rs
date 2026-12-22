@@ -7,7 +7,7 @@ use minijinja::{Error, State};
 
 use super::value::{
     Php, array, charge, check_count, entries, fail, is_array, is_empty_array, item, key, list,
-    not_a_number, php, text, truth, values, whole,
+    not_a_number, note_keys, note_text, php, text, truth, values, whole,
 };
 use super::{Args, Helper, filter, function, test};
 use crate::php::{Num, float_text, numeric};
@@ -15,23 +15,21 @@ use crate::theme::pico_api;
 
 pub(super) const HELPERS: &[Helper] = &[
     function("range", &["", ""], loop_range),
-    function("twig_compare", &["", "", ""], twig_compare).quick(),
+    function("twig_compare", &["", "", ""], twig_compare),
     function("twig_in", &["", ""], twig_in),
     function("twig_max", &[], twig_max),
     function("twig_min", &[], twig_min),
-    function("twig_true", &[""], |_, args| Ok(truth(args.get(0)).into())).quick(),
+    function("twig_true", &[""], |_, args| Ok(truth(args.get(0)).into())),
     filter("sort", &[], sort),
     filter("sort_by", &["sortKeyPath", "fallback"], sort_by),
     test("none", &[], |_, args| {
         Ok(matches!(php(args.get(0)), Php::Null).into())
-    })
-    .quick(),
-    test("empty", &[], |_, args| Ok(is_empty(args.get(0)).into())).quick(),
-    test("iterable", &[], |_, args| Ok(is_array(args.get(0)).into())).quick(),
+    }),
+    test("empty", &[], |_, args| Ok(is_empty(args.get(0)).into())),
+    test("iterable", &[], |_, args| Ok(is_array(args.get(0)).into())),
     test("same_as", &[""], |state, args| {
         identical(state, args.get(0), args.get(1)).map(Value::from)
-    })
-    .quick(),
+    }),
 ];
 
 /// What a comparison is for.
@@ -55,6 +53,9 @@ pub(super) fn compare(
     want: Want,
 ) -> Result<Option<Ordering>, Error> {
     use Php::{Array, Bool, Float, Int, Null, Other, Safe, Text};
+    // Whether a text is a number needs all of it.
+    note_text(a);
+    note_text(b);
     charge(state, 1)?;
     let number = |a: Num, b: Num| match (a, b) {
         (Num::Int(a), Num::Int(b)) => Some(a.cmp(&b)),
@@ -81,13 +82,10 @@ pub(super) fn compare(
         (Float(a), Text(b)) => with_text(Num::Float(a), b),
         (Text(a), Int(b)) => with_text(Num::Int(b), a).map(Ordering::reverse),
         (Text(a), Float(b)) => with_text(Num::Float(b), a).map(Ordering::reverse),
-        (Text(a) | Safe(a), Text(b) | Safe(b)) => {
-            charge(state, a.len().min(b.len()) / 64)?;
-            match (numeric(a), numeric(b)) {
-                (Some(x), Some(y)) if !both_too_large(x, y) => number(x, y),
-                _ => Some(a.as_bytes().cmp(b.as_bytes())),
-            }
-        }
+        (Text(a) | Safe(a), Text(b) | Safe(b)) => match (numeric(a), numeric(b)) {
+            (Some(x), Some(y)) if !both_too_large(x, y) => number(x, y),
+            _ => Some(a.as_bytes().cmp(b.as_bytes())),
+        },
     })
 }
 
@@ -129,7 +127,6 @@ fn compare_arrays(
         return Ok(Some(a.cmp(&b)));
     }
     let (a, b_entries) = (entries(a), entries(b));
-    charge(state, a.len() + b_entries.len())?;
     if a.len() != b_entries.len() {
         return Ok(Some(a.len().cmp(&b_entries.len())));
     }
@@ -188,7 +185,6 @@ fn twig_in(state: &State, args: &Args) -> Result<Value, Error> {
     }
     let found = match (php(&wanted), php(&place)) {
         (Php::Text(_) | Php::Int(_) | Php::Float(_), Php::Text(place)) => {
-            charge(state, place.len() / 64)?;
             place.contains(&*text(&wanted)?)
         }
         _ => false,
@@ -233,6 +229,8 @@ pub(super) fn is_empty(value: &Value) -> bool {
 
 /// PHP's `===`.
 fn identical(state: &State, a: &Value, b: &Value) -> Result<bool, Error> {
+    note_text(a);
+    note_text(b);
     charge(state, 1)?;
     Ok(match (php(a), php(b)) {
         (Php::Null, Php::Null) => true,
@@ -256,7 +254,7 @@ fn identical(state: &State, a: &Value, b: &Value) -> Result<bool, Error> {
                 return Ok(false);
             }
             let (a, b) = (entries(a), entries(b));
-            charge(state, a.len())?;
+            note_keys(&a);
             if a.len() != b.len() {
                 return Ok(false);
             }
@@ -337,6 +335,7 @@ fn kind(entry: &Entry) -> Option<Kind> {
     let Some(by) = &entry.by else {
         return Some(Kind::Missing);
     };
+    note_text(by);
     let number = match php(by) {
         Php::Int(n) => Num::Int(n),
         Php::Float(n) => Num::Float(n),
@@ -458,7 +457,7 @@ pub(super) fn key_of(state: &State, value: &Value, path: &Value) -> Result<Optio
     } else {
         vec![path.clone()]
     };
-    charge(state, path.len())?;
+    charge(state, 1)?;
     let mut value = value.clone();
     for name in path {
         if !is_array(&value) {
@@ -474,16 +473,14 @@ pub(super) fn key_of(state: &State, value: &Value, path: &Value) -> Result<Optio
 
 /// What `1..9` in a loop is translated to. The last number isn't in it. Unlike
 /// minijinja's own, it gives a list, where looking up an item takes no time.
-fn loop_range(state: &State, args: &Args) -> Result<Value, Error> {
+fn loop_range(_: &State, args: &Args) -> Result<Value, Error> {
     let (from, to) = (whole(args.get(0))?, whole(args.get(1))?);
     check_count(usize::try_from(from.abs_diff(to)).unwrap_or(usize::MAX))?;
-    let numbers: Vec<Value> = (from..to).map(Value::from).collect();
-    charge(state, numbers.len())?;
-    Ok(list(numbers))
+    Ok(list((from..to).map(Value::from).collect()))
 }
 
 /// PHP's `range`.
-pub(super) fn twig_range(state: &State, args: &Args) -> Result<Value, Error> {
+pub(super) fn twig_range(_: &State, args: &Args) -> Result<Value, Error> {
     let (low, high) = (args.get(0), args.get(1));
     let step = match args.given(2) {
         Some(step) => super::value::number(step)?,
@@ -526,7 +523,6 @@ pub(super) fn twig_range(state: &State, args: &Args) -> Result<Value, Error> {
     let (a, b) = (super::value::number(low)?, super::value::number(high)?);
     if let (Num::Int(a), Num::Int(b), Num::Int(step)) = (a, b, step) {
         let numbers = whole_range(a, b, step.unsigned_abs(), zero, too_far)?;
-        charge(state, numbers.len())?;
         return Ok(list(numbers.into_iter().map(Value::from).collect()));
     }
     let (a, b, step) = (a.float(), b.float(), step.float().abs());
@@ -549,7 +545,6 @@ pub(super) fn twig_range(state: &State, args: &Args) -> Result<Value, Error> {
     if steps - count >= 0.5 {
         return Err(fail("the steps of `range` don't end near its last number"));
     }
-    charge(state, count as usize)?;
     let step = if a < b { step } else { -step };
     let numbers = (0..=count as u32).map(|at| Value::from(a + f64::from(at) * step));
     Ok(list(numbers.collect()))

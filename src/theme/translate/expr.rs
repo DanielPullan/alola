@@ -651,7 +651,7 @@ impl<'a> Parser<'a> {
     }
 }
 
-fn is_constant(expr: &Expr) -> bool {
+pub(super) fn is_constant(expr: &Expr) -> bool {
     match &expr.kind {
         Kind::Null | Kind::Bool(_) | Kind::Int(_) | Kind::Float(_) | Kind::Str(_) => true,
         Kind::Sign(_, inner) => is_constant(inner),

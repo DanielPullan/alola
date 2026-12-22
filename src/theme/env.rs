@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::Result;
 use minijinja::value::Value;
@@ -12,7 +13,9 @@ use minijinja::{AutoEscape, Environment, Error, ErrorKind, Output, State, Undefi
 
 use super::pico_api;
 use super::translate::{NameKind, TranslateError, required_names, syntax, translate};
-use super::twig_api::value::{Php, escape, fail, is_array, item, php, text, truth, values};
+use super::twig_api::value::{
+    Php, charge, escape, fail, is_array, item, list, note, php, start_clock, text, truth, values,
+};
 use super::twig_api::{self, Args, Helper, function};
 use crate::config::leads_out;
 
@@ -27,6 +30,10 @@ const RECURSION_LIMIT: usize = 200;
 /// How deep `include … only` may be nested. Each has a limit of its own.
 const INCLUDE_LIMIT: u32 = 4;
 
+/// How long one page may take. The work limit should end a page long before.
+/// This is for what it misses.
+const TIME_LIMIT: Duration = Duration::from_secs(10);
+
 /// Enough for both limits together, also without optimisation.
 const STACK: usize = 32 * 1024 * 1024;
 
@@ -36,7 +43,14 @@ const SIZE_LIMIT: u64 = 4 * 1024 * 1024;
 /// How many folders deep templates are looked for.
 const FOLDER_LIMIT: usize = 32;
 
+/// The longest name a template can have, in bytes. No file has a longer one.
+const NAME_LIMIT: usize = 4096;
+
+/// What looking for one template counts for, in bytes.
+const NAME_BYTES: usize = 20 * 64;
+
 const INCLUDE: Helper = function("twig_include", &["", "", ""], twig_include);
+const NAMES: Helper = function("twig_names", &[""], twig_names);
 
 /// The function which stands in for a bad template. Themes can't use such
 /// names.
@@ -50,6 +64,8 @@ pub struct ThemeEnv {
     /// What is wrong with each template that can't be used. Only pages which
     /// need one of them fail.
     pub errors: Vec<TranslateError>,
+    /// How long one page may take.
+    pub time_limit: Duration,
     pub(crate) stack: usize,
 }
 
@@ -170,6 +186,7 @@ impl ThemeEnv {
             env,
             warnings: Vec::new(),
             errors,
+            time_limit: TIME_LIMIT,
             stack: STACK,
         }
     }
@@ -191,6 +208,7 @@ impl ThemeEnv {
                 .stack_size(self.stack)
                 .spawn_scoped(scope, move || {
                     pico_api::enter(&ctx);
+                    start_clock(self.time_limit);
                     let template = self.env.get_template(&name).map_err(|_| {
                         RenderError::Other(format!("the theme has no template \"{template}\""))
                     })?;
@@ -241,14 +259,15 @@ fn environment(escapes: bool) -> Environment<'static> {
     env.set_recursion_limit(RECURSION_LIMIT);
     env.set_path_join_callback(|name, _| match normal_name(name) {
         Some(normal) => Cow::Owned(normal),
-        // Such a name is never there.
+        // Such names are never there.
+        None if name.len() > NAME_LIMIT => Cow::Owned(format!("{}\0", start_of(name))),
         None => Cow::Borrowed(name),
     });
     // These replace minijinja's own of the same name. Translated templates also
     // use its `range`, `namespace` and `defined`.
     for helper in twig_api::helpers()
         .chain(pico_api::HELPERS)
-        .chain([&INCLUDE])
+        .chain([&INCLUDE, &NAMES])
     {
         twig_api::register(&mut env, helper);
     }
@@ -272,9 +291,9 @@ fn print(out: &mut Output, value: &Value, escapes: bool) -> Result<(), Error> {
 }
 
 /// `name` without `.`, `..` and double slashes, as in Twig's loader. `None`
-/// if it leads out of the theme.
+/// if it leads out of the theme or is too long.
 fn normal_name(name: &str) -> Option<String> {
-    if name.contains('\0') {
+    if name.len() > NAME_LIMIT || name.contains('\0') {
         return None;
     }
     let name = name.replace('\\', "/");
@@ -335,6 +354,22 @@ thread_local! {
     static INCLUDES: Cell<u32> = const { Cell::new(0) };
 }
 
+/// The start of a name, for errors.
+fn start_of(name: &str) -> String {
+    name.chars().take(100).collect()
+}
+
+/// The names `include` has to try, which count here.
+fn twig_names(_: &State, args: &Args) -> Result<Value, Error> {
+    let names = args.get(0);
+    if !is_array(names) {
+        return Ok(names.clone());
+    }
+    let names = values(names);
+    note(names.len() * NAME_BYTES);
+    Ok(list(names))
+}
+
 /// Renders a file, or the first there is of a list, with only `vars`.
 fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
     let (names, vars) = (args.get(0), args.get(1));
@@ -346,12 +381,14 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
     let mut found = None;
     let mut wanted = Vec::new();
     for name in names {
-        let name = text(&name)?.into_owned();
+        note(NAME_BYTES);
+        charge(state, 0)?;
+        let name = text(&name)?;
         found = normal_name(&name).filter(|name| state.env().get_template(name).is_ok());
         if found.is_some() {
             break;
         }
-        wanted.push(format!("\"{name}\""));
+        wanted.push(format!("\"{}\"", start_of(&name)));
     }
     let Some(name) = found else {
         if truth(args.get(2)) {
@@ -374,7 +411,7 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
         )));
     }
     // Copying the environment takes a while.
-    state.consume_fuel(100)?;
+    charge(state, 100)?;
     let mut env = state.env().clone();
     env.set_recursion_limit(RECURSION_LIMIT >> depth);
     env.set_fuel(state.fuel_levels().map(|(_, remaining)| remaining));

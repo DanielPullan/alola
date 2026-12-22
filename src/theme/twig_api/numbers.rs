@@ -3,7 +3,7 @@
 use minijinja::value::Value;
 use minijinja::{Error, State};
 
-use super::value::{Builder, Php, fail, not_a_number, number, php, text, whole};
+use super::value::{Builder, Php, fail, not_a_number, note, number, php, text, whole};
 use super::{Args, Helper, filter, function, test};
 use crate::php::{Num, numeric};
 
@@ -187,6 +187,8 @@ fn number_format(_: &State, args: &Args) -> Result<Value, Error> {
 
     let rounded = round_half_up(value, places as i64);
     let digits = format!("{:.places$}", rounded.abs());
+    // Working out so many digits takes a while.
+    note(digits.len() * 64);
     let (before, after) = digits.split_once('.').unwrap_or((&digits, ""));
     let mut out = Builder::default();
     if rounded < 0.0 {

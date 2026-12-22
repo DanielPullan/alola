@@ -829,8 +829,12 @@ fn url_parameters() {
         ("url_param('b', 'int')|json_encode", "false"),
         ("url_param('b', 'int', 9)|json_encode", "9"),
         ("url_param('b', 'int', {default: 'd'})|json_encode", "\"d\""),
-        ("url_param('none')|json_encode", "null"),
-        ("url_param('none', 'nonsense', 4)|json_encode", "4"),
+        ("url_param('none')|json_encode", "false"),
+        ("url_param('none', '', 'd')|json_encode", "false"),
+        ("url_param('none', 'callback', 'd')|json_encode", "false"),
+        ("url_param('none', 1024, 'd')|json_encode", "false"),
+        ("form_param('none', 'nonsense', 'd')|json_encode", "false"),
+        ("url_param('none', 'nonsense', 4)|json_encode", "false"),
         ("url_param('none', 'int')|json_encode", "null"),
         ("url_param('none', 'int', 3)|json_encode", "3"),
         (
@@ -905,7 +909,7 @@ fn url_parameters() {
         ),
         ("form_param('a', 'int', 8)|json_encode", "8"),
         ("form_param('a', 'int')|json_encode", "null"),
-        ("form_param('a')|json_encode", "null"),
+        ("form_param('a')|json_encode", "false"),
         ("url_param('none', 'int', s)", "<i>"),
     ] {
         let source = format!("{{% set s %}}<i>{{% endset %}}{{{{ {code} }}}}");

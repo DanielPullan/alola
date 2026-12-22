@@ -12,8 +12,8 @@ use super::filter_var;
 use super::page_tree::{base_name, folder_name};
 use super::request::Request;
 use super::twig_api::value::{
-    Php, charge, entries as items, fail, is_array, item, key, null_if_missing, php, text, text_key,
-    truth, whole,
+    Php, charge, check_length, entries as items, fail, is_array, item, key, note, null_if_missing,
+    php, text, text_key, truth, whole,
 };
 use super::twig_api::{Args, Helper, filter, form_query, function};
 use crate::content::{MarkdownOptions, encoded_url, render_markdown_with};
@@ -26,6 +26,9 @@ pub(crate) const REQUEST: &str = "twig_request";
 
 /// The least that `markdown` counts for.
 const MARKDOWN_WORK: usize = 60;
+
+/// What making a URL counts for, in bytes.
+const URL_BYTES: usize = 10 * 64;
 
 const PAGES_PARAMS: &[&str] = &["start", "depth", "depthOffset", "offset"];
 const PARAM_PARAMS: &[&str] = &["name", "filter", "options", "flags"];
@@ -173,7 +176,10 @@ impl PageObject {
         let meta = |key: &str| null_if_missing(item(&site.metas[self.at], &key.into()));
         Some(match key {
             "id" => page.id.as_str().into(),
-            "url" => self.request.page_url(&page.id).into(),
+            "url" => {
+                note(URL_BYTES + page.id.len());
+                self.request.page_url(&page.id).into()
+            }
             "title" | "description" | "author" | "time" | "date" | "date_formatted" => meta(key),
             "hidden" => page.hidden.into(),
             "raw_content" => site.raw_contents[self.at]
@@ -352,42 +358,71 @@ pub(crate) fn is_same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Makes HTML of `body` with `run`, and counts the work.
-fn count_work<T: AsRef<str>>(
+/// What making HTML of `text` counts for, measured with the slowest texts found. Signs
+/// and new lines take the most time. Each line also takes longer if lists and
+/// quotes are nested deep.
+fn markdown_work(text: &str) -> usize {
+    let mut work = MARKDOWN_WORK + text.len() / 4;
+    let (mut lines, mut deepest) = (1, 0);
+    for line in text.split(['\n', '\r']) {
+        let start = line.bytes();
+        let start = start.take_while(|b| b" \t-+*>.)0123456789".contains(b));
+        deepest = start.count().max(deepest);
+        lines += 1;
+    }
+    for byte in text.bytes() {
+        work += match byte {
+            b'*' | b'~' => 4,
+            _ if byte.is_ascii_punctuation() => 2,
+            _ => 0,
+        };
+    }
+    work + lines * (4 + deepest.min(4096) / 400)
+}
+
+/// Replaces the placeholders in `body` and makes HTML of it. All of it counts
+/// before it is done.
+fn html_of(
     state: &State,
     request: &Request,
     body: &str,
     meta: &Map<String, Json>,
-    run: impl FnOnce() -> Result<T, Error>,
-) -> Result<T, Error> {
-    // Each name is looked for in the whole text.
+    name: &str,
+    options: &MarkdownOptions,
+) -> Result<String, Error> {
+    // Each name is looked for in the whole text, and values can make that
+    // much longer.
     let names = request.names_in(body, meta);
-    let work = |length: usize| length / 4 + names.saturating_mul(1 + length / 64);
-    charge(state, MARKDOWN_WORK + work(body.len()))?;
-    let html = run()?;
-    // Values can make the text much longer.
-    if html.as_ref().len() > body.len() {
-        charge(state, work(html.as_ref().len() - body.len()))?;
-    }
+    let work = |length: usize| names.saturating_mul(1 + length / 64);
+    charge(state, body.len() / 64 + work(body.len()))?;
+    let filled = request.fill(body, meta, name);
+    let longer = filled.len().saturating_sub(body.len());
+    charge(state, work(longer) + markdown_work(&filled))?;
+    let html = render_markdown_with(&filled, options);
+    charge(state, html.len().saturating_sub(filled.len()) / 4)?;
     Ok(html)
 }
 
 /// Pico's `content` filter: the HTML of the page with this id.
 fn content(state: &State, args: &Args) -> Result<Value, Error> {
     let request = request()?;
+    let site = &request.site;
     let id = key(args.get(0))?;
-    let Some(at) = request.site.find(&text(&id)?) else {
+    let Some(at) = site.find(&text(&id)?) else {
         return Ok(Value::from(()));
     };
-    let run = || request.content(at).map_err(fail);
-    let html = match request.contents[at].get() {
-        Some(html) => html.clone(),
-        None => {
-            let page = &request.site.pages[at];
-            count_work(state, &request, &page.raw_content, &page.meta, run)?
+    let page = &site.pages[at];
+    let html = match (request.contents[at].get(), page.text()) {
+        (Some(html), _) => html.clone(),
+        // Gives the reason.
+        (None, None) => request.content(at).map_err(fail)?,
+        (None, Some(body)) => {
+            let name = site.file_name(&page.id);
+            let html = html_of(state, &request, body, &page.meta, &name, &site.markdown)?;
+            request.keep_content(at, html.into())
         }
     };
-    charge(state, html.len() / 64)?;
+    note(html.len());
     Ok(html.into())
 }
 
@@ -435,6 +470,7 @@ fn markdown(state: &State, args: &Args) -> Result<Value, Error> {
     let request = request()?;
     let body = text(args.get(0))?;
     let mut meta = Map::new();
+    let mut length = 0;
     if let Some(given) = args.given(1) {
         if !is_array(given) {
             return Err(fail("the first argument of `markdown` must be a map"));
@@ -446,6 +482,9 @@ fn markdown(state: &State, args: &Args) -> Result<Value, Error> {
                 Php::Array | Php::Other | Php::Safe(_) => continue,
                 _ => text(&value)?.into(),
             };
+            // These are copies.
+            length += name.as_str().map_or(0, str::len) + value.as_str().map_or(0, str::len);
+            check_length(length)?;
             meta.insert(text(&name)?.into_owned(), value);
         }
     }
@@ -453,10 +492,14 @@ fn markdown(state: &State, args: &Args) -> Result<Value, Error> {
         single_line: truth(args.get(2)),
         ..request.site.markdown.clone()
     };
-    let html = count_work(state, &request, &body, &meta, || {
-        let body = request.fill(&body, &meta, "the `markdown` filter");
-        Ok(render_markdown_with(&body, &options))
-    })?;
+    let html = html_of(
+        state,
+        &request,
+        &body,
+        &meta,
+        "the `markdown` filter",
+        &options,
+    )?;
     Ok(html.into())
 }
 

@@ -1,12 +1,13 @@
 //! Filters for text.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use minijinja::value::Value;
 use minijinja::{Error, State};
 
 use super::value::{
-    Builder, Php, charge, check_count, escape, fail, is_array, list, php, text, whole,
+    Builder, Php, charge, check_count, escape, fail, is_array, list, note, php, text, whole,
 };
 use super::{Args, Helper, filter, function};
 
@@ -81,6 +82,8 @@ fn title(text: &str) -> String {
             || ('\u{300}'..='\u{36f}').contains(&c)
             || ('\u{200b}'..='\u{200f}').contains(&c)
     };
+    // Every letter is looked up.
+    note(3 * text.len());
     let mut out = String::with_capacity(text.len());
     let mut in_word = false;
     for c in text.chars() {
@@ -120,14 +123,18 @@ fn nl2br(_: &State, args: &Args) -> Result<Value, Error> {
 /// twice.
 fn replace(state: &State, args: &Args) -> Result<Value, Error> {
     let subject = text(args.get(0))?;
-    let mut names: HashMap<Vec<u8>, String> = HashMap::new();
-    for (name, value) in args.array(1, "replace")? {
-        let name = text(&name)?;
+    let pairs = args.array(1, "replace")?;
+    let mut names: HashMap<Cow<[u8]>, Cow<str>> = HashMap::new();
+    for (name, value) in &pairs {
+        let name = match text(name)? {
+            Cow::Borrowed(name) => Cow::Borrowed(name.as_bytes()),
+            Cow::Owned(name) => Cow::Owned(name.into_bytes()),
+        };
         if !name.is_empty() {
-            names.insert(name.as_bytes().to_vec(), text(&value)?.into_owned());
+            names.insert(name, text(value)?);
         }
     }
-    let mut lengths: Vec<usize> = names.keys().map(Vec::len).collect();
+    let mut lengths: Vec<usize> = names.keys().map(|name| name.len()).collect();
     lengths.sort_unstable_by(|a, b| b.cmp(a));
     lengths.dedup();
     // Looking up a name takes as long as it is.

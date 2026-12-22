@@ -15,7 +15,6 @@ pub(crate) mod value;
 use minijinja::value::{Kwargs, Rest, Value, ValueOrKwargs};
 use minijinja::{Environment, Error, ErrorKind, State};
 
-use super::pico_api;
 use super::translate::NameKind;
 use value::{Php, charge, check_depth, check_length, entries, fail, is_array, php};
 
@@ -32,15 +31,6 @@ pub(crate) struct Helper {
     /// A function with none takes any number.
     params: &'static [&'static str],
     run: Run,
-    /// It doesn't go through the lists it gets.
-    is_quick: bool,
-}
-
-impl Helper {
-    const fn quick(mut self) -> Helper {
-        self.is_quick = true;
-        self
-    }
 }
 
 const fn helper(
@@ -54,7 +44,6 @@ const fn helper(
         name,
         params,
         run,
-        is_quick: false,
     }
 }
 
@@ -166,14 +155,11 @@ impl Args {
 impl Helper {
     fn call(&self, state: &State, args: Vec<Value>) -> Result<Value, Error> {
         let first = usize::from(self.kind != NameKind::Function);
-        let work = args.iter().map(|arg| match arg.as_str() {
-            Some(text) => text.len() / 64,
-            None if self.is_quick => 0,
-            None if pico_api::is_opaque(arg) => 20,
-            None => arg.len().unwrap_or_default(),
-        });
-        charge(state, work.sum())?;
+        // Lists and maps count once something goes through them. See `note`.
+        let length = |arg: &Value| arg.as_str().map_or(0, str::len) / 64;
+        charge(state, args.iter().map(length).sum())?;
         let result = (self.run)(state, &Args::new(self.params, first, args)?)?;
+        charge(state, 0)?;
         if let Some(text) = result.as_str() {
             check_length(text.len())?;
         }
@@ -216,7 +202,7 @@ pub(crate) fn register(env: &mut Environment, helper: &'static Helper) {
 
 /// `x starts with y` and `x ends with y`, which are translated to methods.
 pub(crate) fn unknown_method(
-    _: &mut State,
+    state: &mut State,
     value: &Value,
     name: &str,
     args: &[Value],
@@ -229,7 +215,10 @@ pub(crate) fn unknown_method(
     };
     let other = args.first().cloned().unwrap_or_default();
     Ok(match (php(value), php(&other)) {
-        (Php::Text(a), Php::Text(b)) => test(a, b),
+        (Php::Text(a), Php::Text(b)) => {
+            charge(state, a.len().min(b.len()) / 64)?;
+            test(a, b)
+        }
         // Safe text is an object, and Twig only takes strings.
         _ => false,
     }

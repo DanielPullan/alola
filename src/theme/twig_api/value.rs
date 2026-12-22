@@ -1,7 +1,9 @@
 //! Template values as PHP sees them.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use minijinja::value::{Enumerator, Object, ObjectRepr, Value, ValueKind};
 use minijinja::{Error, ErrorKind, State};
@@ -26,9 +28,65 @@ pub(crate) fn not_a_number() -> Error {
     fail("captured text is not a number to Twig; write `(a ~ '')` to make it plain text")
 }
 
-/// Counts work which minijinja doesn't see towards the page's limit.
+/// The most bytes that may be noted before they are charged for. It is more
+/// than a page can pay for.
+const NOTED_LIMIT: usize = 512 * 1024 * 1024;
+
+/// What going to one item counts for, in bytes.
+const ITEM_BYTES: usize = 64;
+
+thread_local! {
+    /// When the page of this thread has to be done. Each render has its own
+    /// thread. `None` if this thread doesn't render.
+    static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// The bytes which were read, copied or hashed since the last `charge`.
+    static NOTED: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Starts the time of a page.
+pub(crate) fn start_clock(limit: Duration) {
+    DEADLINE.set(Instant::now().checked_add(limit));
+}
+
+/// Remembers that this many bytes are read, copied or hashed. The next `charge`
+/// counts them.
+///
+/// What takes a value apart notes it here: `text`, `number`, `key`, `item`,
+/// `entries`, `array` and `list`. So a helper which uses these can't forget it.
+/// `Helper::call` counts the text among the arguments, and calls `charge` at
+/// the end. A helper which reads the text in a list or map with `php` has to
+/// note it itself.
+pub(crate) fn note(bytes: usize) {
+    if DEADLINE.get().is_some() {
+        NOTED.set(NOTED.get().saturating_add(bytes));
+    }
+}
+
+/// Notes the bytes of a text. Other values have none.
+pub(crate) fn note_text(value: &Value) {
+    if let Php::Text(text) | Php::Safe(text) = php(value) {
+        note(text.len());
+    }
+}
+
+/// Fails if far too much was noted, for loops which don't call `charge`.
+fn check_noted() -> Result<(), Error> {
+    if NOTED.get() > NOTED_LIMIT {
+        return Err(ErrorKind::OutOfFuel.into());
+    }
+    Ok(())
+}
+
+/// Counts work which minijinja doesn't see towards the page's limit, and what
+/// was noted. It also looks at the clock.
 pub(crate) fn charge(state: &State, work: usize) -> Result<(), Error> {
-    state.consume_fuel(work as u64)
+    let noted = NOTED.get();
+    NOTED.set(noted % 64);
+    state.consume_fuel(work.saturating_add(noted / 64) as u64)?;
+    if DEADLINE.get().is_some_and(|end| Instant::now() > end) {
+        return Err(fail("this page took too long"));
+    }
+    Ok(())
 }
 
 pub(crate) fn check_length(length: usize) -> Result<(), Error> {
@@ -150,6 +208,8 @@ pub(crate) fn is_empty_array(value: &Value) -> bool {
 
 /// The text PHP makes of a value. Fails for arrays.
 pub(crate) fn text(value: &Value) -> Result<Cow<'_, str>, Error> {
+    note_text(value);
+    check_noted()?;
     Ok(match php(value) {
         Php::Null | Php::Bool(false) => "".into(),
         Php::Bool(true) => "1".into(),
@@ -163,6 +223,8 @@ pub(crate) fn text(value: &Value) -> Result<Cow<'_, str>, Error> {
 
 /// The number a value is in a sum.
 pub(crate) fn number(value: &Value) -> Result<Num, Error> {
+    note_text(value);
+    check_noted()?;
     Ok(match php(value) {
         Php::Null => Num::Int(0),
         Php::Bool(b) => Num::Int(b.into()),
@@ -189,6 +251,8 @@ pub(crate) fn whole(value: &Value) -> Result<i64, Error> {
 
 /// The key PHP uses for `value` in an array: a whole number or text.
 pub(crate) fn key(value: &Value) -> Result<Value, Error> {
+    note_text(value);
+    check_noted()?;
     Ok(match php(value) {
         Php::Null => "".into(),
         Php::Bool(b) => i64::from(b).into(),
@@ -217,6 +281,8 @@ pub(crate) fn item(value: &Value, key: &Value) -> Value {
     if !is_array(value) {
         return Value::UNDEFINED;
     }
+    // It is copied and hashed.
+    note(2 * text_length(key));
     if value.kind() != ValueKind::Map {
         return match i64::try_from(key.clone()) {
             Ok(at) if key.is_integer() && at >= 0 => value.get_item(key).unwrap_or_default(),
@@ -226,8 +292,23 @@ pub(crate) fn item(value: &Value, key: &Value) -> Value {
     value.get_item(key).unwrap_or_default()
 }
 
+fn text_length(value: &Value) -> usize {
+    value.as_str().map_or(0, str::len)
+}
+
+/// Notes the bytes of keys which are hashed.
+pub(crate) fn note_keys(items: &[(Value, Value)]) {
+    note(items.iter().map(|(key, _)| text_length(key)).sum());
+}
+
 /// The keys and values of an array, in order. Empty for all else.
 pub(crate) fn entries(value: &Value) -> Vec<(Value, Value)> {
+    let entries = read_entries(value);
+    note(entries.len() * ITEM_BYTES);
+    entries
+}
+
+fn read_entries(value: &Value) -> Vec<(Value, Value)> {
     if !is_array(value) {
         return Vec::new();
     }
@@ -240,6 +321,7 @@ pub(crate) fn entries(value: &Value) -> Vec<(Value, Value)> {
     let iter = value.try_iter().into_iter().flatten();
     if value.kind() == ValueKind::Map {
         iter.map(|key| {
+            note(text_length(&key));
             let item = value.get_item(&key).unwrap_or_default();
             (key, null_if_missing(item))
         })
@@ -272,11 +354,14 @@ pub(crate) fn array(items: Vec<(Value, Value)>) -> Value {
     if is_list {
         list(items.into_iter().map(|(_, value)| value).collect())
     } else {
+        note(items.len() * ITEM_BYTES);
+        note_keys(&items);
         Value::from_object(Assoc::new(items))
     }
 }
 
 pub(crate) fn list(items: Vec<Value>) -> Value {
+    note(items.len() * ITEM_BYTES);
     Value::from(items)
 }
 

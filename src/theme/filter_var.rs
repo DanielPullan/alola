@@ -120,11 +120,10 @@ pub(crate) fn param(value: Option<&str>, args: &Args) -> Result<Value, Error> {
         }
         other => other.cloned(),
     };
+    // Pico's functions for templates check this first, whether there is a
+    // parameter or not. The default doesn't count then.
     let Some(&(_, names, filter)) = filter else {
-        return Ok(match value {
-            Some(_) => false.into(),
-            None => default.unwrap_or_else(|| ().into()),
-        });
+        return Ok(false.into());
     };
     if filter == Filter::Unsupported {
         return Err(fail(format!(

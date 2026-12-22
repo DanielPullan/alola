@@ -96,7 +96,7 @@ pub fn required_names() -> Vec<(NameKind, &'static str)> {
     names
 }
 
-const HELPERS: [(NameKind, &str); 24] = [
+const HELPERS: [(NameKind, &str); 25] = [
     (NameKind::Filter, "bitwise_and"),
     (NameKind::Filter, "bitwise_or"),
     (NameKind::Filter, "bitwise_xor"),
@@ -116,6 +116,7 @@ const HELPERS: [(NameKind, &str); 24] = [
     (NameKind::Function, "twig_items"),
     (NameKind::Function, "twig_key"),
     (NameKind::Function, "twig_math"),
+    (NameKind::Function, "twig_names"),
     (NameKind::Function, "twig_true"),
     (NameKind::Function, "twig_value"),
     (NameKind::Function, "twig_values"),

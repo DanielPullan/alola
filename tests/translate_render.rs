@@ -464,6 +464,16 @@ const FILES: &[(&[(&str, &str)], &str)] = &[
         &[
             (
                 "a",
+                "{% set n = 'b' %}{% include n %}{% set n = {x: 'no', y: 'b'} %}{% include n %}{% include n only %}{% include [o, n.x] ignore missing %}",
+            ),
+            ("b", "b"),
+        ],
+        "bbb",
+    ),
+    (
+        &[
+            (
+                "a",
                 "{% for i in 1..2 %}{% include 'b' %}{{ v ?? '-' }}{% endfor %}",
             ),
             ("b", "{{ i }}{% set v = i %}{% set i = 9 %}"),
