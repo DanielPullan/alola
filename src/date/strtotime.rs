@@ -3,7 +3,7 @@
 //! `7 July, 2016` is 7 July of this year at 20:16.
 //!
 //! It is a port of timelib, by Derick Rethans and MongoDB, Inc. and under the MIT
-//! licence, which is in `corpus/dates/LICENSE-timelib.txt`.
+//! licence, which is in `licences/timelib.txt`.
 
 use jiff::Timestamp;
 use jiff::tz::{Offset, TimeZone};

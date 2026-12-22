@@ -3,7 +3,7 @@
 //!
 //! It is a port of <https://github.com/erusev/parsedown>, function by function,
 //! by Emanuil Rusev and under the MIT licence, which is in
-//! `corpus/markdown/LICENSE-parsedown.txt`. A comment has the name of the PHP
+//! `licences/parsedown.txt`. A comment has the name of the PHP
 //! function where the one here differs. The aim is the same HTML byte for byte,
 //! also where Parsedown is odd. `corpus/markdown/README.md` says how that is
 //! checked.

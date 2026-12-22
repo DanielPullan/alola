@@ -1,6 +1,7 @@
 //! What PHP's `strtotime` looks for in a text, as patterns. They are those of
 //! `parse_date.re` in timelib 2018, the library in PHP 7.4, and are written as
-//! there: `'a'` is a text in any case and `"a"` one as it stands.
+//! there: `'a'` is a text in any case and `"a"` one as it stands. timelib is
+//! under the MIT licence in `licences/timelib.txt`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;

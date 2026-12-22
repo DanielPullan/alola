@@ -6,7 +6,7 @@
 //! function by function: `Block` is its class `Parser`, and `inline` holds its
 //! classes `Inline` and `Unescaper`. Odd steps are Symfony's, unless it says
 //! otherwise. Symfony YAML is by Fabien Potencier and under the MIT licence, which
-//! is in `corpus/yaml/LICENSE-symfony-yaml.txt`.
+//! is in `licences/symfony-yaml.txt`.
 
 mod block;
 mod inline;

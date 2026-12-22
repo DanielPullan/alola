@@ -25,7 +25,7 @@ Known before:
 
 ## Stage 3: Ribena
 
-- Release archives need `corpus/markdown/LICENSE-parsedown.txt` or a copy of it, next to Alola's own licence. The Markdown is a port of Parsedown and Parsedown Extra, and their notice has to go with the program.
+- Release archives need the folder `licences` next to Alola's own `LICENSE`: the notices of the programs that parts of Alola are ports of.
 - `alola build`, which writes a Pico site as plain HTML, CSS and JS: section 10 of the design has the details. Sitemaps and feeds join it in stage 4, with the plugin replacements.
 
 ## Stage 5: Vimto

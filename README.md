@@ -85,7 +85,6 @@ with `http://`:
 ## More
 
 What was put off, and until when, is in [docs/roadmap.md](docs/roadmap.md). Alola has the [MIT licence](LICENSE).
-Parts of it follow other programs step by step, which have the MIT licence too. Their notices go with every copy of the
-program: [Parsedown and Parsedown Extra](corpus/markdown/LICENSE-parsedown.txt) by Emanuil Rusev for Markdown,
-[Symfony YAML](corpus/yaml/LICENSE-symfony-yaml.txt) for YAML, and [timelib](corpus/dates/LICENSE-timelib.txt), the
-library in PHP, for reading dates.
+Parts of it follow other programs step by step, which have the MIT licence too: its Markdown is a port of Parsedown,
+its YAML of Symfony YAML, and its reading of dates of timelib, the library in PHP. Their notices are in
+[licences](licences) and belong with every copy of the program.

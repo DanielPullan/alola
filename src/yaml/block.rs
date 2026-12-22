@@ -1,5 +1,7 @@
 //! Lists, maps and long texts over several lines, as Symfony's class `Parser`
 //! reads them. A block in another one is cut out and read by itself.
+//!
+//! A port of Symfony YAML 2.8, under the MIT licence in `licences/symfony-yaml.txt`.
 
 use serde_json::{Map, Value};
 

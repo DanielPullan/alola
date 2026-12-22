@@ -2,7 +2,7 @@
 
 `src/content/parsedown` is Parsedown 1.8.0-beta-7 and Parsedown Extra 0.8.0-beta-1,
 which Pico 2.1.4 uses, in Rust. Both are under the MIT licence in
-`LICENSE-parsedown.txt`. The HTML has to be the same byte for byte.
+`licences/parsedown.txt`. The HTML has to be the same byte for byte.
 
 Real Pico in its container made all the answers here, on 22 December 2026. Tests
 in `tests/parsedown.rs` compare Alola with every one of them:

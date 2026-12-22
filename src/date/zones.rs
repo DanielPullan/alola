@@ -1,4 +1,5 @@
-//! The short names of time zones, as PHP 7.4 has them.
+//! The short names of time zones, as PHP 7.4 has them in `timezonemap.h` of
+//! timelib, which is under the MIT licence in `licences/timelib.txt`.
 
 /// The name in lower case, the seconds from UTC, and whether it is summer time.
 /// Where PHP has more than one zone of a name, this is the one it takes.

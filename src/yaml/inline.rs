@@ -1,4 +1,6 @@
 //! Values on one line, as Symfony's classes `Inline` and `Unescaper` read them.
+//!
+//! A port of Symfony YAML 2.8, under the MIT licence in `licences/symfony-yaml.txt`.
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
