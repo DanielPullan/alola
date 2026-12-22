@@ -117,6 +117,7 @@ async fn serve(root: &Path, listen: SocketAddr, log: &Log) -> Result<()> {
     let site =
         Site::load(root).with_context(|| format!("can't load the site in {}", root.display()))?;
     let mut warnings = site.warnings.clone();
+    warnings.extend(crate::htaccess::above(root));
     warnings.extend(needs_proxy(listen));
     log.lines("warning", &warnings);
     let stop = stop_signal().context("cannot wait for signals")?;

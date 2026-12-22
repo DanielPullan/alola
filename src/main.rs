@@ -120,6 +120,10 @@ fn build(
             anyhow::Ok((file, opened))
         })
         .transpose()?;
+    // Not in the report, as it names folders of this computer.
+    for warning in alola::htaccess_above(root) {
+        eprintln!("warning: {warning}");
+    }
     let report = alola::export::build(root, out, address);
     let written = report_file.map_or(Ok(()), |(file, mut opened)| {
         opened

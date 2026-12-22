@@ -230,6 +230,13 @@ fn write_all(
         let reason = first.map_or("there are none".into(), |page| {
             format!("the first says: {}", page.message())
         });
+        if let Some(page) = report.skipped.iter().find(|page| page.why == "closed") {
+            bail!(
+                "no page can go along, as the site's .htaccess closes them. The first says: {} \
+                 (hint: if visitors may have the pages, take the rule out of the .htaccess)",
+                page.message()
+            );
+        }
         bail!("no page could be made; {reason}");
     }
     if planned.iter().any(|page| page.file == FRONT)

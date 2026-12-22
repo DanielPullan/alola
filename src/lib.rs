@@ -21,3 +21,5 @@ mod theme_choice;
 #[cfg(feature = "server")]
 pub mod watch;
 mod yaml;
+
+pub use htaccess::above as htaccess_above;

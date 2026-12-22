@@ -378,7 +378,7 @@ impl Site {
         let files = StaticFiles::new(root, &cfg, theme_folder, &assets_url, &mut warnings)
             .with_context(|| format!("cannot read {}", root.display()))?;
         if export.is_none() {
-            warnings.extend(closed_warnings(&files, root));
+            warnings.extend(closed_warnings(&files, root, &data));
         }
         Ok(Site {
             files,
@@ -411,6 +411,11 @@ impl Site {
     /// means that the server is too busy, and nothing is wrong with the site.
     pub fn handle(&self, req: &PageRequest) -> PageResponse {
         let shown = self.find(req);
+        if let Some(at) = shown.at
+            && self.files.top().page(&self.pages[at].id).access == Access::Closed
+        {
+            return self.not_found(req.clone());
+        }
         let request = self.request(req, &shown);
         let (status, body, error) = match self.show(&shown, &request) {
             Ok(body) => (shown.status, body, None),
@@ -733,14 +738,38 @@ fn doubts<'p>(pages: impl Iterator<Item = &'p Page>, cfg: &Config) -> Vec<(&'p P
 }
 
 /// What the `.htaccess` files in the served folders do.
-fn closed_warnings(files: &StaticFiles, root: &Path) -> Vec<String> {
-    let found = files.closed(root);
+fn closed_warnings(files: &StaticFiles, root: &Path, data: &SiteData) -> Vec<String> {
+    let mut found = files.closed(root);
+    let top = files.top();
+    let mut pages = Vec::new();
+    for page in data.pages.iter() {
+        let verdict = top.page(&page.id);
+        match (verdict.access, verdict.line) {
+            (Access::Closed, Some(line)) => pages.push((data.file_name(&page.id), line)),
+            (Access::Unclear, _) if !found.iter().any(|(name, _)| name == ".htaccess") => {
+                found.push((".htaccess".into(), Access::Unclear));
+            }
+            _ => {}
+        }
+    }
     let named = |wanted: Access| -> Vec<String> {
         let folders = found.iter().filter(|(_, access)| *access == wanted);
         folders.map(|(folder, _)| folder.clone()).collect()
     };
     let (closed, unclear) = (named(Access::Closed), named(Access::Unclear));
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = pages
+        .iter()
+        .take(NAMED)
+        .map(|(file, line)| {
+            format!("{file}: not served, as the site's .htaccess closes this page with {line}")
+        })
+        .collect();
+    if pages.len() > NAMED {
+        warnings.push(format!(
+            "{} more pages aren't served, as the site's .htaccess closes them",
+            pages.len() - NAMED
+        ));
+    }
     if !closed.is_empty() {
         warnings.push(format!(
             "not served, as an .htaccess closes them: {}",

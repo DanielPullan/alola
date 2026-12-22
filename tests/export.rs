@@ -1275,7 +1275,7 @@ fn a_rule_that_is_not_clear_leaves_only_linked_files() {
         "<FilesMatch \"^(a)\\1\">\nRequire all denied\n</FilesMatch>",
         "<If \"true\">\nRewriteRule ^members/ - [F]\n</If>",
         // They hang on something that nobody can know here.
-        "RewriteCond %{HTTP_USER_AGENT} bot\nRewriteRule .* - [F]",
+        "RewriteCond %{HTTP_USER_AGENT} Chrome\nRewriteRule .* - [F]",
         "RewriteCond %{HTTPS} on\nRewriteRule ^members/ - [F]",
         "RewriteCond %{HTTPS} on [OR]\nRewriteCond %{QUERY_STRING} a\nRewriteRule ^members/ - [F]",
         "RewriteCond expr \"true\"\nRewriteRule ^members/ - [F]",
@@ -2339,4 +2339,355 @@ fn an_htaccess_that_is_not_clear_is_not_said_to_close() {
         assert!(notes.contains(part), "{part}: {notes}");
     }
     assert_eq!(notes.matches("closed by").count(), 1, "{notes}");
+}
+
+/// Another host can be another server, with a sign-in.
+#[test]
+fn a_rule_to_another_host_is_only_exempt_for_https_and_www() {
+    for rule in [
+        "RewriteCond %{REQUEST_URI} ^/members\nRewriteRule ^(.*)$ https://login.example.org/$1 [R,L]",
+        "Redirect /members https://intern.example.org/members",
+        "RewriteRule ^members https://login.example.org%{REQUEST_URI} [R,L]",
+        "RedirectMatch ^/members/(.*)$ https://login.example.org/members/$1",
+    ] {
+        let export = with_top_rules(&format!("{PICO_RULES}\n{rule}\n"));
+        let others = own_files(&export);
+        assert!(
+            !others.iter().any(|name| name.starts_with("members")),
+            "{rule}: {others:?}"
+        );
+        assert!(
+            others.contains(&"images/a.jpg".into()),
+            "{rule}: {others:?}"
+        );
+        let notes = export.notes("left-out");
+        assert!(
+            notes.contains("members/, closed by the site's .htaccess with"),
+            "{notes}"
+        );
+    }
+    for rule in [
+        "RewriteCond %{HTTP_COOKIE} !session\nRewriteRule ^(.*)$ https://login.example.org/$1 [R,L]",
+        "RewriteCond %{HTTPS} off [OR]\nRewriteCond %{HTTP_COOKIE} !session\n\
+         RewriteRule ^(.*)$ https://login.example.org/$1 [R,L]",
+        "RewriteCond %{HTTPS} off [OR]\nRewriteCond %{REQUEST_URI} !^/images\n\
+         RewriteRule ^(.*)$ https://login.example.org/$1 [R,L]",
+        "RewriteCond %{REQUEST_URI} !^/images\nRewriteRule ^(.*)$ https://login.example.org/$1 [R,L]",
+        "RewriteCond %{REMOTE_ADDR} !^10\\.\nRewriteRule ^ https://login.example.org%{REQUEST_URI} [R,L]",
+        "RewriteCond %{HTTP_USER_AGENT} Chrome\nRewriteRule ^(.*)$ https://login.example.org/$1 [R,L]",
+        "RewriteCond %{HTTPS} off\nRewriteCond %{REQUEST_URI} ^/members\n\
+         RewriteRule ^(.*)$ https://login.example.org/$1 [R,L]",
+        "RewriteRule ^(.*)$ https://login.example.org/$1 [R,L]",
+        "RedirectMatch ^/(.*)$ https://login.example.org/$1",
+        // For a site in a folder of its server.
+        "RedirectMatch ^/site/members/ https://login.example.org/",
+        "RedirectMatch ^/site/members/ /site/login",
+        "RewriteCond %{HTTPS} off\nRewriteRule ^members/ https://login.example.org%{REQUEST_URI} [R,L]",
+    ] {
+        let export = with_top_rules(&format!("{PICO_RULES}\n{rule}\n"));
+        let own = own_files(&export);
+        assert!(
+            !own.contains(&"members/photo.jpg".into()),
+            "{rule}: {own:?}"
+        );
+        let first = &export.report.notes[0].text;
+        assert!(first.contains("can't tell"), "{rule}: {first}");
+        // Its pages stay.
+        assert!(export.files().contains(&"index.html".into()), "{rule}");
+    }
+    for rule in [
+        "RewriteCond %{HTTPS} off\nRewriteCond %{REQUEST_URI} !^/\\.well-known/acme-challenge/\n\
+         RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]",
+        "RewriteCond %{HTTP:X-Forwarded-Proto} =http [OR]\nRewriteCond %{HTTPS} off\n\
+         RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]",
+        "RewriteBase /notes/\nRewriteCond %{HTTPS} off\n\
+         RewriteRule ^(.*)$ https://site.example/notes/$1 [R=301,L]",
+        "Redirect permanent / https://site.example/",
+    ] {
+        let export = with_top_rules(&format!("{PICO_RULES}\n{rule}\n"));
+        assert_eq!(own_files(&export), ALL_OWN, "{rule}");
+        assert!(!export.notes("left-out").contains("can't tell"), "{rule}");
+    }
+}
+
+/// Lines that look harmless, but can put a door in front of files or pages.
+#[test]
+fn harmless_lines_with_something_odd_in_them_are_not_clear() {
+    for rule in [
+        "php_value auto_prepend_file \"/home/me/login.php\"",
+        "php_value auto_append_file login.php",
+        "AddHandler application/x-httpd-php .php .jpg",
+        "AddType application/x-httpd-php .jpg",
+        "AddHandler cgi-script .jpg",
+        "ForceType application/x-httpd-php",
+        "RewriteRule ^members/ - [T=application/x-httpd-php]",
+        "RewriteRule ^members/ - [T=cgi-script]",
+        "RewriteRule ^members/ - [R]",
+        "RewriteCond %{REMOTE_ADDR} ^1\nRewriteRule ^members/ - [F]",
+        "RewriteCond %{REQUEST_FILENAME} !-F\nRewriteRule ^members/ - [F]",
+        "<Files index.php>\nRequire valid-user\n</Files>",
+        "AddHandler my-door .jpg",
+        "SetOutputFilter PHP",
+        "DirectoryIndex login.php index.php",
+    ] {
+        let export = with_top_rules(&format!("{PICO_RULES}\n{rule}\n"));
+        assert_eq!(own_files(&export), ["members/linked.jpg"], "{rule}");
+        let first = &export.report.notes[0].text;
+        assert!(first.contains("can't tell"), "{rule}: {first}");
+    }
+    for rule in [
+        "AddHandler application/x-httpd-php81 .php .phtml",
+        "AddType application/x-httpd-php .php",
+        "AddType image/webp .webp",
+        "AddType application/javascript .js\nAddType text/html .shtml\nAddHandler server-parsed .shtml",
+        "DirectoryIndex index.php index.html\nAddOutputFilterByType DEFLATE text/html",
+        "php_value auto_prepend_file none\nphp_value memory_limit 128M",
+        "<FilesMatch \"\\.php$\">\nDeny from all\n</FilesMatch>\n<Files index.php>\nAllow from all\n</Files>",
+    ] {
+        let export = with_top_rules(&format!("{PICO_RULES}\n{rule}\n"));
+        assert_eq!(own_files(&export), ALL_OWN, "{rule}");
+    }
+}
+
+fn with_pages(rules: &str) -> TempDir {
+    folder(&[
+        (".htaccess", rules),
+        ("content/index.md", "Front"),
+        ("content/about.md", "About"),
+        ("content/intern/index.md", "SECRET"),
+        ("content/intern/deep.md", "SECRET"),
+        (
+            "themes/default/index.twig",
+            "{{ content }}{% for page in pages %}<a href='{{ page.url }}'>{% endfor %}",
+        ),
+    ])
+}
+
+#[test]
+fn pages_that_the_top_htaccess_closes_stay_at_home() {
+    for rule in [
+        "RewriteRule ^intern(/|$) - [F]",
+        "RewriteRule ^intern(/|$) - [G]",
+        "RewriteRule ^intern(/|$) - [R=404,L]",
+        "RewriteRule ^intern/ - [F]\nRewriteRule ^intern$ - [F]",
+        "RewriteCond %{REQUEST_URI} ^/intern\nRewriteRule ^ - [F]",
+        "RewriteRule ^intern(/.*)?$ https://login.example.org/ [R,L]",
+        "RewriteRule ^intern https://login.example.org%{REQUEST_URI} [R,L]",
+        "RewriteCond %{HTTP_COOKIE} !session\nRewriteRule ^intern - [F]",
+        "Redirect 403 /intern",
+        "Redirect 404 /intern/",
+        "Redirect gone /intern",
+        "Redirect /intern https://login.example.org/intern",
+        "RedirectMatch 403 ^/intern",
+    ] {
+        for rules in [
+            format!("{PICO_RULES}\n{rule}\n"),
+            format!("{rule}\n{PICO_RULES}"),
+        ] {
+            let export = Export::from(with_pages(&rules), None);
+            assert_eq!(
+                export.files(),
+                ["404.html", "about/index.html", "index.html"],
+                "{rules}"
+            );
+            for name in ["intern/index", "intern/deep"] {
+                assert_eq!(export.skipped(name), "closed", "{rules}");
+            }
+            let page = &export.report.skipped[0];
+            let line = rule.lines().last().unwrap();
+            assert!(page.file.as_deref().unwrap().starts_with("content/intern/"));
+            assert!(
+                page.text.contains(line) || rule.lines().any(|line| page.text.contains(line)),
+                "{}",
+                page.text
+            );
+            let notes = export.notes("left-out");
+            assert!(
+                notes.contains("the site's .htaccess closes it, but its title may show"),
+                "{notes}"
+            );
+        }
+    }
+}
+
+/// Apache looks into a folder with the same name first.
+#[test]
+fn a_page_in_the_place_of_a_closed_folder_stays_at_home() {
+    for (rules, has_intern) in [("Deny from all", false), ("SomethingNew yes", true)] {
+        let site = with_pages(PICO_RULES);
+        write(site.path(), "intern/.htaccess", rules);
+        let export = Export::from(site, None);
+        let made = export.files();
+        assert_eq!(
+            made.contains(&"intern/deep/index.html".into()),
+            has_intern,
+            "{made:?}"
+        );
+        assert!(made.contains(&"about/index.html".into()), "{made:?}");
+        let said = match has_intern {
+            false => export.report.skipped[0].text.clone(),
+            true => export.report.notes[0].text.clone(),
+        };
+        assert!(said.contains("a line in intern/.htaccess"), "{said}");
+    }
+}
+
+#[test]
+fn other_rules_leave_the_pages() {
+    let all = [
+        "404.html",
+        "about/index.html",
+        "index.html",
+        "intern/deep/index.html",
+        "intern/index.html",
+    ];
+    for (rule, is_clear) in [
+        ("", true),
+        ("RewriteRule ^(config|intern)(/|$) index.php [L]", true),
+        (
+            "RewriteRule ^(.*)/$ https://site.example/$1 [R=301,L]",
+            true,
+        ),
+        ("RewriteRule ^(.*)/$ /$1 [R=301,L]", true),
+        ("RewriteRule ^(.*[^/])$ /$1/ [R=301,L]", true),
+        ("RewriteRule ^public/ - [F]", true),
+        ("RewriteRule ^intern(/|$) /login [R,L]", false),
+        ("RewriteRule ^intern(/|$) gate.php [L]", false),
+        ("Redirect /intern /login", false),
+        ("RewriteCond %{HTTPS} on\nRewriteRule ^intern - [F]", false),
+        ("RedirectMatch 403 ^/site/intern", false),
+        ("SomethingNew yes", false),
+    ] {
+        let export = Export::from(with_pages(&format!("{rule}\n{PICO_RULES}")), None);
+        assert_eq!(export.files(), all, "{rule}");
+        let notes = export.notes("left-out");
+        assert_eq!(notes.contains("can't tell"), !is_clear, "{rule}: {notes}");
+    }
+}
+
+#[test]
+fn a_closed_front_page_is_said_first_and_a_closed_site_stops_the_export() {
+    let export = Export::from(with_pages("RewriteRule ^$ - [F]"), None);
+    assert!(!export.files().contains(&"index.html".into()));
+    let first = &export.report.notes[0].text;
+    assert!(
+        first.contains("closes the front page") && first.contains("RewriteRule ^$ - [F]"),
+        "{first}"
+    );
+    let site = with_pages("RewriteRule .* - [F]");
+    let out = tempfile::tempdir().unwrap();
+    let error = build(site.path(), out.path(), None).error.unwrap();
+    assert!(error.contains(".htaccess closes"), "{error}");
+}
+
+#[test]
+fn the_first_note_says_what_goes_along_all_the_same() {
+    let first = |rules: &str| with_top_rules(rules).report.notes[0].text.clone();
+    let unclear = first("SomethingNew yes");
+    assert!(unclear.contains("Files in assets/ and the theme, linked files and all pages that no clear rule closes go along"), "{unclear}");
+    assert!(!unclear.contains("password"), "{unclear}");
+    for rules in [
+        "AuthType Basic\nAuthUserFile /home/me/.htpasswd\nRequire valid-user",
+        "Order deny,allow\nDeny from all\nAllow from 10.0.0.1",
+    ] {
+        let text = first(rules);
+        assert!(text.contains("An export has no password"), "{text}");
+    }
+}
+
+#[test]
+fn many_links_in_a_style_or_a_feed_take_no_long_time() {
+    for (before, between, after) in [
+        ("<style>", "a{b:url(/x)}", "</style>"),
+        ("<style>", "@import '/x';", "</style>"),
+        ("<?xml version='1.0'?><a>", ">/x", ""),
+        ("<?xml version='1.0'?><a>", ">/x", "<"),
+        ("<?xml version='1.0'?><a>", ">/x y", "<"),
+    ] {
+        let template = format!("{before}{}{after}", between.repeat(150_000));
+        let site = [("themes/default/index.twig", &*template)];
+        let start = std::time::Instant::now();
+        let export = Export::of(&site, Some("https://new.example/"));
+        let took = start.elapsed();
+        assert!(export.files().contains(&"index.html".into()));
+        assert!(took.as_secs() < 10, "{between}: {took:?}");
+    }
+}
+
+/// Everybody has these lines, and no visitor with a browser meets them.
+#[test]
+fn rules_against_bots_close_nothing_and_those_for_browsers_are_not_clear() {
+    let with = |wanted: &str| {
+        with_top_rules(&format!(
+            "RewriteCond %{{HTTP_USER_AGENT}} {wanted}\nRewriteRule .* - [F]\n{PICO_RULES}"
+        ))
+    };
+    for bots in [
+        "BadBot",
+        "^BadBot [NC]",
+        "(ahrefsbot|semrushbot|mj12bot) [NC]",
+        "^$",
+        "^(HTTrack|Wget) [NC,OR]\nRewriteCond %{HTTP_USER_AGENT} libwww-perl",
+    ] {
+        let export = with(bots);
+        assert_eq!(own_files(&export), ALL_OWN, "{bots}");
+        assert!(!export.notes("left-out").contains("can't tell"), "{bots}");
+        assert!(export.files().contains(&"index.html".into()));
+    }
+    for browsers in [
+        "!BadBot",
+        "!^$",
+        "Mozilla",
+        "(BadBot|Firefox)",
+        "chrome/9 [NC]",
+        "[Cc]hrome/9",
+        "Safari",
+        "Edg",
+        ".*",
+        "^.+$",
+        "[a-z]",
+        "(a)\\1",
+        "BadBot [OR]\nRewriteCond %{HTTPS} on",
+    ] {
+        let export = with(browsers);
+        assert_eq!(own_files(&export), ["members/linked.jpg"], "{browsers}");
+        assert!(
+            export.report.notes[0].text.contains("can't tell"),
+            "{browsers}"
+        );
+    }
+}
+
+#[test]
+fn an_htaccess_above_the_site_is_named() {
+    let place = folder(&[
+        (".htaccess", "RewriteRule ^pico/assets/secret - [F]"),
+        ("pico/.htaccess", "Options -Indexes"),
+        ("pico/content/index.md", "x"),
+        ("pico/themes/default/index.twig", "x"),
+        ("pico/assets/secret/a.png", "x"),
+    ]);
+    let out = tempfile::tempdir().unwrap();
+    let report = out.path().join("report.json");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_alola"));
+    command
+        .arg("build")
+        .arg("--root")
+        .arg(place.path().join("pico"));
+    command.arg("--out").arg(out.path().join("out"));
+    let run = command.arg("--report").arg(&report).output().unwrap();
+    assert!(run.status.success());
+    let said = String::from_utf8(run.stderr).unwrap();
+    let file = place.path().join(".htaccess");
+    let wanted = format!(
+        "warning: {}: this is above the site, so Alola doesn't read it",
+        file.display()
+    );
+    assert!(said.contains(&wanted), "{said}");
+    assert!(!said.contains("pico/.htaccess: this"), "{said}");
+    // The report is for others too, and this is a place on somebody's computer.
+    let text = fs::read_to_string(&report).unwrap();
+    assert!(!text.contains("above the site"), "{text}");
+    // Its rules aren't judged.
+    assert!(out.path().join("out/assets/secret/a.png").exists());
 }

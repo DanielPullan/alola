@@ -176,13 +176,19 @@ impl AllSeen {
 impl AllSeen {
     /// Links to pages that aren't made. Their titles are in menus and lists.
     fn note_dead(&self, site: &Site, report: &mut Report) {
-        let failed: Vec<String> = report
+        let failed: Vec<(String, &str)> = report
             .skipped
             .iter()
-            .filter(|page| page.why == "error")
-            .filter_map(|page| page.id.clone())
+            .filter_map(|page| {
+                let why = match page.why {
+                    "error" => "it gave an error",
+                    "closed" => "the site's .htaccess closes it",
+                    _ => return None,
+                };
+                Some((page.id.clone()?, why))
+            })
             .collect();
-        for id in failed {
+        for (id, why) in failed {
             let Some((on, count)) = self.linked.get(&id) else {
                 continue;
             };
@@ -194,7 +200,7 @@ impl AllSeen {
                 Rank::Dead,
                 "left-out",
                 format!(
-                    "The page {} isn't in the export, as it gave an error, but its title may show, \
+                    "The page {} isn't in the export, as {why}, but its title may show, \
                      with a dead link, on: {}{more}",
                     site.id_file_name(&id),
                     on.join(", ")

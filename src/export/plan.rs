@@ -7,9 +7,10 @@ use anyhow::{Context, Result, bail};
 use super::links::folder_of;
 use super::names::{Claim, Names, fits_windows};
 use super::own_files::{self, Fate, Left, UNREAD};
-use super::report::{Rank, Report};
+use super::report::{Rank, Report, Skipped};
 use super::{FRONT, NOT_FOUND};
 use crate::content::{Page, page_url};
+use crate::htaccess::Access;
 use crate::left_out::listed;
 use crate::real_path::real_path;
 use crate::site::Site;
@@ -30,6 +31,7 @@ pub(super) struct PlannedPage {
 /// The pages that visitors can get. Any other page is noted.
 pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<PlannedPage> {
     let mut planned = Vec::new();
+    let top = site.files.top();
     for page in site.pages.iter() {
         let id = &*page.id;
         let file_name = site.file_name(page);
@@ -41,6 +43,28 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
         let url = page_url(id, "/", true);
         if site.leads_to(&url, None).map(|(found, _)| found) != Some(id) {
             report.skip(id, "no-address", &format!("{file_name}: {NO_ADDRESS}"));
+            continue;
+        }
+        let verdict = top.page(id);
+        if let (Access::Closed, Some(line)) = (verdict.access, verdict.line) {
+            report.skip(
+                id,
+                "closed",
+                &format!("{file_name}: the site's .htaccess closes this page with {line}"),
+            );
+            if let Some(skipped) = report.skipped.last_mut() {
+                skipped.id = Some(id.to_owned());
+            }
+            if folder_of(id).is_empty() {
+                report.note_early(
+                    Rank::Closed,
+                    "left-out",
+                    format!(
+                        "the site's .htaccess closes the front page with {line}, so the export has \
+                         no index.html at the top"
+                    ),
+                );
+            }
             continue;
         }
         let folder = folder_of(id);
@@ -82,7 +106,11 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
         }
     }
     let is_front = |page: &PlannedPage| page.file == FRONT;
-    if !planned.iter().any(is_front) {
+    let is_closed = |page: &Skipped| {
+        let id = page.id.as_deref();
+        page.why == "closed" && id.is_some_and(|id| folder_of(id).is_empty())
+    };
+    if !planned.iter().any(is_front) && !report.skipped.iter().any(is_closed) {
         report.note_early(
             Rank::Front,
             "other",
@@ -150,15 +178,30 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
                 .is_some_and(|name| name.ends_with(&site.cfg.content_ext))
     };
     let own = own_files::find(&root, &tops, is_page)?;
-    if !own.unclear.is_empty() {
+    let top = site.files.top();
+    let mut unclear = own.unclear;
+    // Pages go along, but the owner has to know.
+    unclear.extend(site.pages.iter().filter_map(|page| {
+        let verdict = top.page(&page.id);
+        verdict.line.filter(|_| verdict.access == Access::Unclear)
+    }));
+    if !unclear.is_empty() {
+        let lock = match top.is_locked {
+            true => {
+                " An export has no password, and lets everybody in, also those that a line here \
+                 keeps out."
+            }
+            false => "",
+        };
         report.note_early(
             Rank::Doubt,
             "left-out",
             format!(
                 "the site's .htaccess may keep something private, and Alola can't tell what: {}. So \
                  files of the site's own folder that this could close are only taken if a page links \
-                 to them. Check that everything in the export may be public",
-                Vec::from_iter(own.unclear).join("; ")
+                 to them. Files in assets/ and the theme, linked files and all pages that no clear \
+                 rule closes go along.{lock} Check that everything in the export may be public",
+                Vec::from_iter(unclear).join("; ")
             ),
         );
     }

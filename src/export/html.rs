@@ -423,7 +423,10 @@ fn data_links(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> Str
             continue;
         }
         let end = match text.as_bytes()[at] {
-            b'>' => rest.find('<'),
+            // Up to the next `>` or space, so that no part is read twice.
+            b'>' => rest
+                .find(|c: char| "<>".contains(c) || c.is_whitespace())
+                .filter(|end| rest[*end..].starts_with('<')),
             quote => rest.find(quote as char),
         };
         let Some(given) = end.map(|end| &rest[..end]) else {
@@ -450,16 +453,52 @@ fn data_links(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> Str
     out
 }
 
-/// The first `url(` or `@import` in CSS from `from` on, and where the address
-/// after it starts, with its quotes.
-fn next_style_link(lower: &str, from: usize) -> Option<usize> {
-    let url = lower[from..].find("url(").map(|at| from + at + 4);
-    let mut imports = lower[from..].match_indices("@import").map(|(at, import)| {
-        let after = from + at + import.len();
-        after + lower[after..].len() - lower[after..].trim_start().len()
-    });
-    let import = imports.find(|at| lower[*at..].starts_with(['"', '\'']));
-    url.into_iter().chain(import).min()
+/// Finds the addresses in CSS, from the first to the last. It remembers where the
+/// next of each kind is, as a text can have many of one and none of the other.
+struct StyleLinks<'t> {
+    /// In lower case.
+    text: &'t str,
+    url: Option<usize>,
+    import: Option<usize>,
+}
+
+impl<'t> StyleLinks<'t> {
+    fn new(text: &'t str) -> StyleLinks<'t> {
+        let mut links = StyleLinks {
+            text,
+            url: None,
+            import: None,
+        };
+        links.url = links.next_url(0);
+        links.import = links.next_import(0);
+        links
+    }
+
+    fn next_url(&self, from: usize) -> Option<usize> {
+        self.text[from..].find("url(").map(|at| from + at + 4)
+    }
+
+    fn next_import(&self, from: usize) -> Option<usize> {
+        let mut imports = self.text[from..]
+            .match_indices("@import")
+            .map(|(at, import)| {
+                let after = from + at + import.len();
+                self.text.len() - self.text[after..].trim_start().len()
+            });
+        imports.find(|at| self.text[*at..].starts_with(['"', '\'']))
+    }
+
+    /// Where the first address after a `url(` or `@import` from `from` on starts,
+    /// with its quotes.
+    fn next(&mut self, from: usize) -> Option<usize> {
+        if self.url.is_some_and(|at| at < from + 4) {
+            self.url = self.next_url(from);
+        }
+        if self.import.is_some_and(|at| at < from + 7) {
+            self.import = self.next_import(from);
+        }
+        self.url.into_iter().chain(self.import).min()
+    }
 }
 
 /// Changes each address in CSS.
@@ -467,7 +506,8 @@ fn style_links(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> St
     let mut out = String::with_capacity(text.len());
     let lower = text.to_ascii_lowercase();
     let mut done = 0;
-    while let Some(start) = next_style_link(&lower, done) {
+    let mut links = StyleLinks::new(&lower);
+    while let Some(start) = links.next(done) {
         out.push_str(&text[done..start]);
         done = start;
         let inner = text[start..].trim_start();

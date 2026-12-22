@@ -219,13 +219,18 @@ impl StaticFiles {
         found
     }
 
+    /// What the site's own `.htaccess` says now.
+    pub(crate) fn top(&self) -> Top {
+        Top::of(&self.root)
+    }
+
     /// Every file that visitors can get, by its address without the first `/`,
     /// not encoded.
     pub(crate) fn all(&self) -> io::Result<Served> {
         let mut all = BTreeMap::new();
         let mut closed = Vec::new();
         let mut has_lost_theme = false;
-        let top = Top::of(&self.root);
+        let top = self.top();
         let mut closed_at_top = Vec::new();
         let mut is_unclear = !top.unclear.is_empty();
         for folder in &self.folders {
@@ -345,7 +350,7 @@ impl StaticFiles {
             .chain(&wanted.names)
             .map(String::as_str)
             .collect();
-        if Top::of(&self.root).file(&address.join("/")).access == Access::Closed {
+        if self.top().file(&address.join("/")).access == Access::Closed {
             return true;
         }
         let mut folder = wanted.folder.clone();

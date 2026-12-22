@@ -3,13 +3,18 @@
 //!
 //! The question is always the same: does somebody whom the server knows
 //! nothing about get this file, which is there? Such a visitor has no cookie,
-//! hasn't signed in, and comes from no address that a rule names.
+//! hasn't signed in, comes from no address that a rule names, and has an ordinary
+//! browser.
+//!
+//! For a page it is the same question, but there is no file. So Pico makes the
+//! page where a rule hands over to `index.php`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use super::pattern::Pattern;
-use super::{Access, Rules, directives, parts, read};
+use super::{Access, Rules, directives, is_program, parts, read};
+use crate::content::without_index;
 
 /// The names of the lines that are about addresses.
 const ABOUT_PATHS: [&str; 7] = [
@@ -51,6 +56,45 @@ const HARMLESS_FLAGS: [&str; 22] = [
     "qsdiscard",
 ];
 
+/// What the part of a condition before the pattern can be about, if the rule only
+/// changes the scheme or the host of an address.
+const ABOUT_HOST: [&str; 14] = [
+    "ENV:HTTPS",
+    "HTTPS",
+    "HTTP:CF-VISITOR",
+    "HTTP:FRONT-END-HTTPS",
+    "HTTP:X-FORWARDED-HOST",
+    "HTTP:X-FORWARDED-PORT",
+    "HTTP:X-FORWARDED-PROTO",
+    "HTTP:X-FORWARDED-SCHEME",
+    "HTTP:X-FORWARDED-SSL",
+    "HTTP_HOST",
+    "REQUEST_SCHEME",
+    "SERVER_NAME",
+    "SERVER_PORT",
+    "SERVER_PORT_SECURE",
+];
+
+/// Parts of what ordinary browsers say of themselves, without the first letter,
+/// as patterns write it in both cases.
+const BROWSER: [&str; 16] = [
+    "acintosh", "afari", "dge", "dg/", "ecko", "hrom", "indows", "inux", "irefox", "msie",
+    "ndroid", "obile", "ozilla", "pera", "phone", "ebkit",
+];
+
+/// What some of them say in full.
+const BROWSERS: [&str; 5] = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
+     Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0",
+    "Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) \
+     Version/26.1 Safari/605.1.15",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like \
+     Gecko) Version/26.1 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) \
+     Chrome/143.0.0.0 Mobile Safari/537.36 OPR/93.0.0.0",
+];
+
 /// The `.htaccess` in the site's own folder.
 #[derive(Debug, Default)]
 pub(crate) struct Top {
@@ -64,9 +108,11 @@ pub(crate) struct Top {
     base: String,
     /// Lines that could close anything, as Alola can't tell what they do.
     pub(crate) unclear: Vec<String>,
+    /// Whether the whole site has a password, or refuses some visitors.
+    pub(crate) is_locked: bool,
 }
 
-/// What the file says about one file.
+/// What the file says about one file or page.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Verdict {
     pub(crate) access: Access,
@@ -83,6 +129,8 @@ struct Rule {
     /// All of these have to be true. In each, one is enough.
     conditions: Vec<Vec<Condition>>,
     does: Does,
+    /// Where one of `mod_alias` leads, without the first `/`.
+    target: String,
 }
 
 #[derive(Debug)]
@@ -99,15 +147,57 @@ enum Test {
 enum Does {
     /// Nobody gets the file.
     Refuses,
-    /// Something else comes in its place.
+    /// Sends the visitor to another host.
+    Leaves,
+    /// Sends the visitor to another address of this host.
+    Moves,
+    /// Pico answers.
+    Hands,
+    /// Something else on the server answers.
     Replaces,
     /// The later rules don't count.
     Stops,
 }
 
+/// What a visitor asks for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Asked {
+    File,
+    Page,
+}
+
 #[derive(Debug)]
-enum Condition {
-    /// The same for every file. `None` if nobody can know it here.
+struct Condition {
+    about: About,
+    says: Says,
+}
+
+/// What a condition looks at, to see whether a rule is only about `https` and
+/// `www`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum About {
+    Host,
+    /// It is for all addresses but some.
+    NotAddress,
+    /// It is for some addresses.
+    Address,
+    Other,
+}
+
+/// Where a rule leads that keeps the path of the address.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Same {
+    /// The path is another one.
+    No,
+    /// To the very same file.
+    File,
+    /// The same path, but the visitor asks again, perhaps another host.
+    Path,
+}
+
+#[derive(Debug)]
+enum Says {
+    /// The same for every file and page. `None` if nobody can know it here.
     Fixed(Option<bool>),
     /// About the address of the file, with what is around it.
     Address {
@@ -117,6 +207,8 @@ enum Condition {
         any_case: bool,
         is_not: bool,
     },
+    /// Whether there is such a file, or such a folder.
+    There { is_file: bool, is_not: bool },
     /// Whether there is a file with this at the end of its name too.
     Beside { ending: String, is_not: bool },
 }
@@ -189,11 +281,16 @@ impl Top {
                 continue;
             };
             // Whatever the file is, this rule isn't for it.
-            if rule.holds(|condition| condition.fixed().or(Some(true))) == Some(false) {
+            let fixed = |condition: &Condition| match condition.says {
+                Says::Fixed(is_it) => is_it.or(Some(true)),
+                _ => Some(true),
+            };
+            if rule.holds(fixed) == Some(false) {
                 continue;
             }
-            let is_known = rule.holds(|condition| match condition {
-                Condition::Fixed(is_it) => *is_it,
+            let is_known = rule.holds(|condition| match condition.says {
+                Says::Fixed(is_it) => is_it,
+                Says::There { is_file, is_not } => Some(is_file != is_not),
                 _ => Some(true),
             });
             if is_known.is_none() && rule.does != Does::Stops {
@@ -209,7 +306,9 @@ impl Top {
         if names.folder != Access::Open {
             let odd = others.iter().filter(|line| Rules::closes_all(line));
             top.unclear.extend(odd.cloned());
+            top.is_locked = names.folder == Access::Closed;
         }
+        top.unclear.extend(closed_index(&others));
         top.names = names.only_files();
         top
     }
@@ -227,7 +326,7 @@ impl Top {
             }
         };
         for rule in &self.rewrites {
-            match (rule.is_for(path, self), rule.does) {
+            match (rule.is_for(path, self, Asked::File), rule.does) {
                 (Some(false), _) | (None, Does::Stops) => {}
                 (Some(true), Does::Stops) => break,
                 (None, _) => add(Access::Unclear, rule),
@@ -238,10 +337,70 @@ impl Top {
             }
         }
         for rule in &self.redirects {
-            match rule.is_for(path, self) {
+            match rule.is_for(path, self, Asked::File) {
                 Some(false) => {}
                 None => add(Access::Unclear, rule),
                 Some(true) => add(Access::Closed, rule),
+            }
+        }
+        found
+    }
+
+    /// About the page with this id.
+    pub(crate) fn page(&self, id: &str) -> Verdict {
+        let addresses = |name: &str| match name {
+            "" => vec![String::new()],
+            name => vec![name.to_owned(), format!("{name}/")],
+        };
+        let own = addresses(without_index(id));
+        let others = addresses("no-such-page");
+        let mut found = Verdict::default();
+        // A folder with the same name has the first word.
+        let name = &own[0];
+        for (end, _) in name.match_indices('/').chain([(name.len(), "")]) {
+            let folder = &name[..end];
+            let access = Rules::of(&self.root.join(folder)).folder;
+            if !folder.is_empty() && access > found.access {
+                found.access = access;
+                found.line = Some(format!("a line in {folder}/.htaccess"));
+            }
+        }
+        let mut has_stopped = false;
+        let rewrites = self.rewrites.iter().map(|rule| (rule, true));
+        let redirects = self.redirects.iter().map(|rule| (rule, false));
+        for (rule, is_rewrite) in rewrites.chain(redirects) {
+            if is_rewrite && has_stopped {
+                continue;
+            }
+            let hits = |addresses: &[String]| -> Vec<Option<bool>> {
+                let hits = addresses
+                    .iter()
+                    .map(|path| rule.is_for(path, self, Asked::Page));
+                hits.collect()
+            };
+            let hit = hits(&own);
+            let is_all = hit.iter().all(|hit| *hit == Some(true));
+            if rule.does == Does::Stops {
+                has_stopped = is_all;
+                continue;
+            }
+            // One of the two addresses is enough, but not if the rule only adds
+            // the last `/` or takes it away.
+            let is_any = hit.contains(&Some(true));
+            let is_slash = !is_all && hits(&others).contains(&Some(true));
+            let access = match rule.does {
+                // The later rules never see such a page. But whoever wrote them
+                // meant them.
+                Does::Hands => continue,
+                Does::Refuses if is_any => Access::Closed,
+                _ if is_any && is_slash => continue,
+                Does::Leaves if is_any => Access::Closed,
+                _ if is_any || hit.contains(&None) => Access::Unclear,
+                _ => continue,
+            };
+            if access > found.access {
+                found.access = access;
+                found.line = Some(rule.line.clone());
             }
         }
         found
@@ -258,6 +417,7 @@ impl Top {
         let mut does = None;
         let mut stops = false;
         let mut any_case = false;
+        let mut is_redirect = false;
         for flag in flags.trim_matches(['[', ']']).split(',') {
             let flag = flag.trim().to_lowercase();
             let (name, value) = flag.split_once('=').unwrap_or((&flag, ""));
@@ -265,10 +425,10 @@ impl Top {
                 "" => {}
                 "l" | "last" | "end" => stops = true,
                 "f" | "forbidden" | "g" | "gone" => does = Some(Does::Refuses),
-                "r" | "redirect" if is_moved(value) => {}
+                "r" | "redirect" if is_moved(value) => is_redirect = true,
                 "r" | "redirect" => does = Some(Does::Refuses),
                 // The kind of file it is said to be, if it isn't a script.
-                "t" | "type" if !value.contains("php") => {}
+                "t" | "type" if !is_program(value) => {}
                 "nc" | "nocase" => any_case = true,
                 name if HARMLESS_FLAGS.contains(&name) => {}
                 // Such as skipping the next rules, or a chain of them.
@@ -281,10 +441,24 @@ impl Top {
         };
         let does = match does {
             Some(does) => does,
+            // Nobody can say where this leads.
+            None if target == "-" && is_redirect => return None,
             None if target == "-" && stops => Does::Stops,
             None if target == "-" => return Some(None),
-            None if self.keeps_path(target, bare) => return Some(None),
-            None => Does::Replaces,
+            None => match self.same(target, bare, is_redirect) {
+                Same::File => return Some(None),
+                Same::Path if !is_not && is_whole(bare) => {
+                    if is_for_host(&conditions) {
+                        return Some(None);
+                    }
+                    // Such as a sign-in on another server, for one folder.
+                    if !has_address(&conditions) {
+                        return None;
+                    }
+                    self.does(target, is_redirect)
+                }
+                _ => self.does(target, is_redirect),
+            },
         };
         Some(Some(Rule {
             line: String::new(),
@@ -293,33 +467,67 @@ impl Top {
             any_case,
             conditions,
             does,
+            target: String::new(),
         }))
     }
 
-    /// Whether a rule leads to the same path, perhaps with another scheme or
-    /// host. Then the rules see the file again there.
-    fn keeps_path(&self, target: &str, pattern: &str) -> bool {
+    /// Whether a rule leads to the same path.
+    fn same(&self, target: &str, pattern: &str, is_redirect: bool) -> Same {
         let target = target.strip_suffix("?%{QUERY_STRING}").unwrap_or(target);
-        let whole = ["(.*)", "(.+)", "/?(.*)", "/?(.+)"];
-        let bare = pattern.strip_prefix('^').unwrap_or(pattern);
-        let bare = bare.strip_suffix('$').unwrap_or(bare);
         let front = match target.strip_suffix("%{REQUEST_URI}") {
             Some(front) => Some(front),
-            None if whole.contains(&bare) => target.strip_suffix("$1"),
-            None if [".*", ".+"].contains(&bare) => target.strip_suffix("$0"),
-            None => None,
+            None => target
+                .strip_suffix("$1")
+                .filter(|_| is_whole(pattern) && pattern.contains('('))
+                .or(target.strip_suffix("$0").filter(|_| is_whole(pattern))),
         };
-        let Some(front) = front else {
-            return false;
+        let Some(front) = front.filter(|front| !front.contains(['?', '$'])) else {
+            return Same::No;
         };
         let (host, folder) = match front.split_once("://") {
             Some((_, rest)) => rest.split_once('/').unwrap_or((rest, "")),
             None => ("", front),
         };
-        let folder = folder.trim_matches('/');
-        !front.contains(['?', '$'])
-            && !host.contains('/')
-            && (folder.is_empty() || folder == self.base)
+        // `%{REQUEST_URI}` has the folder of the site already.
+        let is_uri = target.ends_with("%{REQUEST_URI}");
+        let base = if is_uri || front.is_empty() {
+            ""
+        } else {
+            &*self.base
+        };
+        match folder.trim_matches('/') == base {
+            false => Same::No,
+            true if host.is_empty() && !is_redirect => Same::File,
+            true => Same::Path,
+        }
+    }
+
+    /// What a rule with this target does.
+    fn does(&self, target: &str, is_redirect: bool) -> Does {
+        if let Some(host) = target_host(target) {
+            return match ["%{HTTP_HOST}", "%{SERVER_NAME}"].contains(&host) {
+                true => Does::Moves,
+                false => Does::Leaves,
+            };
+        }
+        if is_redirect {
+            return Does::Moves;
+        }
+        let path = target.split('?').next().unwrap_or("");
+        let path = path.trim_start_matches(['.', '/']);
+        let path = path
+            .strip_prefix(&*self.base)
+            .map_or(path, |path| path.trim_start_matches('/'));
+        let is_ending = |rest: &str| {
+            let rest = rest.replace("\\.", ".");
+            rest.starts_with('.') && rest[1..].chars().all(|c| c.is_ascii_alphanumeric())
+        };
+        // With `$1.php`, Pico's page would never show, so it is for other files.
+        let is_pico = path == "index.php" || path.starts_with("index.php/");
+        match is_pico || path.strip_prefix("$1").is_some_and(is_ending) {
+            true => Does::Hands,
+            false => Does::Replaces,
+        }
     }
 
     /// The addresses that a file may have, without the first `/`: the likely
@@ -345,6 +553,72 @@ impl Top {
     }
 }
 
+/// Whether the pattern of a `RewriteRule` is for the whole site.
+fn is_whole(pattern: &str) -> bool {
+    let bare = pattern.strip_prefix('^').unwrap_or(pattern);
+    let bare = bare.strip_suffix('$').unwrap_or(bare);
+    let all = [
+        "", "(.*)", "(.+)", "/?(.*)", "/?(.+)", ".*", ".+", ".", "/?.*",
+    ];
+    // `^$` is only for the front page.
+    all.contains(&bare) && pattern != "^$"
+}
+
+/// Whether the rule only changes the scheme or the host: at least one condition
+/// is about them, and the others only leave out some addresses.
+fn is_for_host(conditions: &[Vec<Condition>]) -> bool {
+    let is_host = |any: &Vec<Condition>| any.iter().all(|one| one.about == About::Host);
+    let is_not_address = |any: &Vec<Condition>| any.len() == 1 && any[0].about == About::NotAddress;
+    conditions.iter().any(is_host)
+        && conditions
+            .iter()
+            .all(|any| is_host(any) || is_not_address(any))
+}
+
+/// Whether the conditions name some addresses.
+fn has_address(conditions: &[Vec<Condition>]) -> bool {
+    let is_address = |any: &Vec<Condition>| any.iter().all(|one| one.about == About::Address);
+    conditions.iter().any(is_address)
+}
+
+/// The host that a target names.
+fn target_host(target: &str) -> Option<&str> {
+    let rest = match target.strip_prefix("//") {
+        Some(rest) => rest,
+        None => target.split_once("://")?.1,
+    };
+    // It may go on with a variable for the path.
+    let rest = rest.strip_suffix("%{REQUEST_URI}").unwrap_or(rest);
+    Some(rest.split('/').next().unwrap_or(rest))
+}
+
+/// Lines that close `index.php`, which makes all pages, if no later block opens
+/// it again.
+fn closed_index(lines: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    for (at, line) in lines.iter().enumerate() {
+        if !line.to_lowercase().starts_with("<files") {
+            continue;
+        }
+        let rest = &lines[at..];
+        let is_end = |line: &String| line.to_lowercase().starts_with("</files");
+        let end = rest.iter().position(is_end).map_or(rest.len(), |at| at + 1);
+        let mut probe = rest[..end].to_vec();
+        let closes = Rules::new(&probe).only_files().file("index.php") != Access::Open;
+        // The same names with nothing but a refusal.
+        probe.truncate(1);
+        probe.push("Require all denied".into());
+        if Rules::new(&probe).only_files().file("index.php") == Access::Open {
+            continue;
+        }
+        found.clear();
+        if closes {
+            found.push(line.clone());
+        }
+    }
+    found
+}
+
 /// Whether a status leads somewhere else. Others are for errors.
 fn is_moved(status: &str) -> bool {
     matches!(status, "" | "permanent" | "temp" | "seeother")
@@ -362,24 +636,29 @@ fn redirect(name: &str, given: &[&str]) -> Option<Option<Rule>> {
         "redirect" | "redirectmatch" if is_status(&first) => (first, &given[1..]),
         _ => (String::new(), given),
     };
-    let does = match is_moved(&status) {
-        true => Does::Replaces,
-        false => Does::Refuses,
-    };
-    let (from, to) = match (given, does) {
-        ([from, to], _) => (*from, *to),
-        ([from], Does::Refuses) => (*from, ""),
+    let (from, to) = match given {
+        [from, to] => (*from, *to),
+        [from] if !is_moved(&status) => (*from, ""),
         _ => return None,
     };
+    let does = match target_host(to) {
+        _ if !is_moved(&status) => Does::Refuses,
+        Some(_) => Does::Leaves,
+        None => Does::Moves,
+    };
     let test = if name == "redirectmatch" {
+        // The whole site goes to another host, which may be one with a sign-in.
+        let bare = from.strip_prefix('^').unwrap_or(from);
+        let is_all = is_whole(from) || bare.strip_prefix('/').is_some_and(is_whole);
+        if does == Does::Leaves && is_all && to.ends_with("$1") {
+            return None;
+        }
         Test::Address(Pattern::from_regex(from)?)
     } else {
-        // What follows `from` is kept, so this only changes the scheme or host.
-        let same = to.split_once("://").map_or("", |(_, to)| {
-            to.split_once('/').map_or("/", |(_, path)| path)
-        });
-        let is_same = same.trim_matches('/') == from.trim_matches('/');
-        if does == Does::Replaces && to.contains("://") && is_same {
+        // The whole site has moved, with all paths.
+        let path = to.split_once("://").map(|(_, to)| to);
+        let is_top = path.is_some_and(|to| to.find('/').is_none_or(|at| at + 1 == to.len()));
+        if does == Does::Leaves && from == "/" && is_top {
             return Some(None);
         }
         Test::Below(from.trim_matches('/').to_owned())
@@ -391,12 +670,13 @@ fn redirect(name: &str, given: &[&str]) -> Option<Option<Rule>> {
         any_case: false,
         conditions: Vec::new(),
         does,
+        target: to.trim_start_matches('/').to_owned(),
     }))
 }
 
 impl Rule {
     /// Whether the rule is for this file. `None` if that isn't clear.
-    fn is_for(&self, path: &str, top: &Top) -> Option<bool> {
+    fn is_for(&self, path: &str, top: &Top, asked: Asked) -> Option<bool> {
         let is_hit = match &self.test {
             Test::Path(pattern) => {
                 // Some write the first `/`, though there is none here.
@@ -407,9 +687,16 @@ impl Rule {
                 }
             }
             Test::Address(pattern) => {
-                // Many of the others are for the places of an older site.
-                let guess = (self.does == Does::Refuses).then_some(pattern);
-                let all = top.addresses(path, guess);
+                let mut all = top.addresses(path, Some(pattern));
+                // Many lines that lead to another place of the same host are for
+                // an older site, and not for one in a folder of its server.
+                if self.does == Does::Moves {
+                    let is_likely = |all: &String| {
+                        let above = all.strip_suffix(path).unwrap_or("");
+                        self.target.starts_with(above)
+                    };
+                    all.retain(is_likely);
+                }
                 agree(
                     all.iter()
                         .map(|path| fits(pattern, &format!("/{path}"), false)),
@@ -429,7 +716,7 @@ impl Rule {
         if is_hit == Some(false) {
             return is_hit;
         }
-        let holds = self.holds(|condition| condition.is_true(path, top));
+        let holds = self.holds(|condition| condition.is_true(path, top, asked));
         match (is_hit, holds) {
             (_, Some(false)) => Some(false),
             (Some(true), Some(true)) => Some(true),
@@ -481,21 +768,37 @@ fn agree(mut all: impl Iterator<Item = Option<bool>>) -> Option<bool> {
 impl Condition {
     /// Reads a `RewriteCond`, and whether an `[OR]` follows it.
     fn new(given: &[&str]) -> (Condition, bool) {
-        let unknown = Condition::Fixed(None);
+        let unknown = |about| Condition {
+            about,
+            says: Says::Fixed(None),
+        };
         let (subject, wanted, flags) = match given {
             [subject, wanted] => (*subject, *wanted, ""),
             [subject, wanted, flags] => (*subject, *wanted, *flags),
-            _ => return (unknown, false),
+            _ => return (unknown(About::Other), false),
         };
         let flags = flags.trim_matches(['[', ']']).to_lowercase();
         let has = |names: [&str; 2]| flags.split(',').any(|flag| names.contains(&flag.trim()));
         let any_case = has(["nc", "nocase"]);
-        let found = Condition::read(subject, wanted, any_case).unwrap_or(unknown);
+        let found = match is_about_host(subject) {
+            true => unknown(About::Host),
+            false => match Condition::read(subject, wanted, any_case) {
+                Some(says) => Condition {
+                    about: match says {
+                        Says::Address { is_not: true, .. } => About::NotAddress,
+                        Says::Address { .. } => About::Address,
+                        _ => About::Other,
+                    },
+                    says,
+                },
+                None => unknown(About::Other),
+            },
+        };
         (found, has(["or", "ornext"]))
     }
 
     /// `None` if nobody can know here whether it holds.
-    fn read(subject: &str, wanted: &str, any_case: bool) -> Option<Condition> {
+    fn read(subject: &str, wanted: &str, any_case: bool) -> Option<Says> {
         let (is_not, wanted) = match wanted.strip_prefix('!') {
             Some(wanted) => (true, wanted),
             None => (false, wanted),
@@ -509,17 +812,17 @@ impl Condition {
             && wanted.starts_with('-')
         {
             let is_file = match wanted {
-                "-f" | "-F" | "-s" | "-U" => true,
+                "-f" | "-s" => true,
                 "-d" | "-l" | "-h" | "-L" => false,
                 _ => return None,
             };
             let ending = ending.replace("\\.", ".");
             if ending.is_empty() || ending == "/" && !is_file {
-                return Some(Condition::Fixed(Some(is_file != is_not)));
+                return Some(Says::There { is_file, is_not });
             }
             let is_plain = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
             return (is_file && ending.chars().all(is_plain))
-                .then_some(Condition::Beside { ending, is_not });
+                .then_some(Says::Beside { ending, is_not });
         }
         let is_equal = wanted.strip_prefix('=');
         let is_compared = wanted.starts_with(['<', '>', '-']) && is_equal.is_none();
@@ -537,7 +840,7 @@ impl Condition {
             if is_compared || is_equal.is_some() || is_whole {
                 return None;
             }
-            return Some(Condition::Address {
+            return Some(Says::Address {
                 before,
                 after,
                 pattern: Pattern::from_regex(wanted)?,
@@ -560,33 +863,45 @@ impl Condition {
             | "%{ENV:REDIRECT_STATUS}" => is_it(""),
             // It isn't one that somebody would name.
             "%{REMOTE_ADDR}" | "%{REMOTE_HOST}" => {
-                let is_any =
-                    is_it("203.0.113.7") != Some(false) || is_it("2001:db8::7") != Some(false);
-                (!is_any).then_some(false)
+                // If it closes for all but some, this is enough.
+                let few = ["203.0.113.7".to_owned(), "2001:db8::7".to_owned()];
+                // One for many addresses isn't about a few unwanted visitors.
+                let many = (1..=255).map(|n| format!("{n}.{n}.{n}.{n}"));
+                let many = many.filter(|_| !is_not);
+                let mut all = few.into_iter().chain(many);
+                (!all.any(|address| is_it(&address) != Some(false))).then_some(false)
+            }
+            "%{HTTP_USER_AGENT}" | "%{HTTP:User-Agent}" => {
+                // It names bots, and none of what ordinary browsers have.
+                let lower = wanted.to_lowercase();
+                let is_plain = !BROWSER.iter().any(|name| lower.contains(name));
+                let mut all = BROWSERS.iter();
+                let is_none = all.all(|browser| is_it(browser) == Some(false));
+                (!is_not && is_plain && is_none).then_some(false)
             }
             // Anybody can come without one, but those from a page of the site do
             // have one. So only a rule that lets everybody through is clear.
             "%{HTTP_REFERER}" => {
                 let without = is_it("").map(|is_it| is_it != is_not);
-                return (without == Some(false)).then_some(Condition::Fixed(without));
+                return (without == Some(false)).then_some(Says::Fixed(without));
             }
             _ => None,
         };
-        found.map(|is_it| Condition::Fixed(Some(is_it != is_not)))
+        found.map(|is_it| Says::Fixed(Some(is_it != is_not)))
     }
 
-    /// What it says about every file. `None` if that isn't one thing.
-    fn fixed(&self) -> Option<bool> {
-        match self {
-            Condition::Fixed(is_it) => *is_it,
-            _ => None,
-        }
-    }
-
-    fn is_true(&self, path: &str, top: &Top) -> Option<bool> {
-        match self {
-            Condition::Fixed(is_it) => *is_it,
-            Condition::Address {
+    fn is_true(&self, path: &str, top: &Top, asked: Asked) -> Option<bool> {
+        match &self.says {
+            Says::Fixed(is_it) => *is_it,
+            Says::There { is_file, is_not } => {
+                let is_there = match asked {
+                    Asked::File => *is_file,
+                    Asked::Page if *is_file => top.root.join(path).is_file(),
+                    Asked::Page => top.root.join(path).is_dir(),
+                };
+                Some(is_there != *is_not)
+            }
+            Says::Address {
                 before,
                 after,
                 pattern,
@@ -600,12 +915,23 @@ impl Condition {
                 });
                 agree(all).map(|is_it| is_it != *is_not)
             }
-            Condition::Beside { ending, is_not } => {
+            Says::Beside { ending, is_not } => {
                 let other = top.root.join(format!("{path}{ending}"));
                 Some(other.is_file() != *is_not)
             }
         }
     }
+}
+
+/// Whether each variable in the first part of a condition is about the scheme or
+/// the host.
+fn is_about_host(subject: &str) -> bool {
+    let mut names = subject.split("%{").skip(1).peekable();
+    names.peek().is_some()
+        && names.all(|rest| {
+            let name = rest.split('}').next().unwrap_or("").to_uppercase();
+            ABOUT_HOST.contains(&&*name)
+        })
 }
 
 /// Files that a line closes, by their paths, each with the line. A folder in

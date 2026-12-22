@@ -1013,3 +1013,45 @@ async fn build_takes_the_files_that_serve_sends() {
     }
     assert_eq!(found, only_served);
 }
+
+/// `alola build` leaves out the same pages.
+#[tokio::test]
+async fn pages_that_the_top_htaccess_closes_are_not_served() {
+    let site = folder(&[
+        (".htaccess", "RewriteRule ^intern(/|$) - [F]"),
+        ("content/index.md", "Front"),
+        ("content/intern/index.md", "SECRET"),
+        ("content/intern/a b.md", "SECRET"),
+    ]);
+    let app = open(site.path());
+    for (url, status) in [
+        ("/", 200),
+        ("/intern", 404),
+        ("/intern/", 404),
+        ("/intern/index", 404),
+        ("/%69ntern/a%20b", 404),
+        ("/?intern", 404),
+        ("/intern/none", 404),
+    ] {
+        let got = fetch(&app, url).await;
+        assert_eq!(got.status, status, "{url}");
+        assert!(!got.text().contains("SECRET"), "{url}");
+    }
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    let closed = "content/intern/index.md: not served, as the site's .htaccess closes this page with RewriteRule ^intern(/|$) - [F]";
+    assert!(warnings.contains(closed), "{warnings}");
+    // Pico makes these pages, so only files are closed.
+    write(
+        site.path(),
+        ".htaccess",
+        "RewriteRule ^intern(/|$) index.php [L]",
+    );
+    assert_eq!(fetch(&app, "/intern").await.status, 200);
+    write(site.path(), ".htaccess", "RewriteRule ^intern /login [R]");
+    assert_eq!(fetch(&app, "/intern").await.status, 200);
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    assert!(
+        warnings.contains("are to be private: .htaccess"),
+        "{warnings}"
+    );
+}

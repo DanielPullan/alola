@@ -369,3 +369,18 @@ fn a_port_in_use_is_an_error() {
         assert!(error.contains(part), "no {part} in {error}");
     }
 }
+
+/// A web server follows it too, and Alola doesn't.
+#[test]
+fn an_htaccess_above_the_site_is_named_by_the_server() {
+    let place = folder(&[
+        (".htaccess", "Deny from all"),
+        ("pico/content/index.md", "Welcome"),
+        ("pico/themes/default/index.twig", "{{ content }}"),
+    ]);
+    let root = place.path().join("pico");
+    let mut server = Server::start(&root, &["serve", "--root", "", "--listen", "127.0.0.1:0"]);
+    let line = wait_for_line(&server.log(), "above the site");
+    let file = place.path().canonicalize().unwrap().join(".htaccess");
+    assert!(line.contains(&file.display().to_string()), "{line}");
+}

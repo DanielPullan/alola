@@ -4,10 +4,12 @@
 mod pattern;
 mod top;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf, absolute};
 
+use crate::real_path::real_path;
 use pattern::Pattern;
 pub(crate) use top::{Top, by_folder};
 
@@ -178,7 +180,7 @@ impl Rules {
                     Access::Open
                 }
                 "sethandler" if ["none", "default-handler"].contains(&&*lower) => Access::Open,
-                name if HARMLESS.contains(&name) => Access::Open,
+                name if HARMLESS.contains(&name) && !has_door(name, &lower) => Access::Open,
                 _ => Access::Unclear,
             };
             let place = match block.target {
@@ -219,6 +221,78 @@ impl Rules {
         }
         rules
     }
+}
+
+/// Whether a line for a kind that is harmless puts a program in front of files or
+/// pages, which can ask for a password.
+fn has_door(name: &str, rest: &str) -> bool {
+    let mut words = rest.split(' ');
+    let first = words.next().unwrap_or("");
+    match name {
+        // PHP runs this file before each page.
+        "php_value" | "php_flag" => {
+            ["auto_prepend_file", "auto_append_file"].contains(&first)
+                && !matches!(words.next(), None | Some("none"))
+        }
+        // For the files of programs themselves this is what everybody has.
+        "addhandler" => {
+            !["default-handler", "send-as-is", "type-map"].contains(&first)
+                && !words.all(is_programs)
+        }
+        "addtype" => is_program(first) && !words.all(is_programs),
+        _ if name.ends_with("filter") || name.ends_with("filterbytype") => first.contains("php"),
+        "forcetype" => is_program(first),
+        // Something else than Pico answers at the front page.
+        "directoryindex" => !std::iter::once(first).chain(words).all(|name| {
+            let name = name.trim_start_matches('/');
+            name.is_empty()
+                || name == "disabled"
+                || ["index.", "default.", "home."]
+                    .iter()
+                    .any(|usual| name.starts_with(usual))
+        }),
+        _ => false,
+    }
+}
+
+/// Whether files with this ending are programs, which visitors never get as they
+/// are.
+fn is_programs(ending: &str) -> bool {
+    let ending = ending.trim_start_matches('.');
+    let all = [
+        "php", "pht", "phar", "cgi", "fcgi", "pl", "py", "rb", "shtm", "stm",
+    ];
+    all.iter().any(|own| ending.starts_with(own))
+}
+
+/// Whether a type, in lower case, means that a program answers.
+fn is_program(kind: &str) -> bool {
+    let all = ["php", "cgi", "x-httpd", "proxy", "server-", "lsapi"];
+    all.iter().any(|part| kind.contains(part))
+}
+
+/// Warnings about each `.htaccess` in a folder above the site. A web server
+/// follows those too.
+pub fn above(root: &Path) -> Vec<String> {
+    let mut found = BTreeSet::new();
+    let root = match root.as_os_str().is_empty() {
+        true => Path::new("."),
+        false => root,
+    };
+    // Both the way that was given and the real one.
+    for root in [absolute(root), real_path(root)] {
+        let Ok(root) = root else { continue };
+        let files = root.ancestors().skip(1).map(|dir| dir.join(".htaccess"));
+        found.extend(files.filter(|file| file.symlink_metadata().is_ok()));
+    }
+    let text = |file: PathBuf| {
+        format!(
+            "{}: this is above the site, so Alola doesn't read it. A web server may follow its \
+             rules for the site too. Check whether they keep something private",
+            file.display()
+        )
+    };
+    found.into_iter().map(text).collect()
 }
 
 /// The text of the `.htaccess` in a folder, if there is one. An error if it

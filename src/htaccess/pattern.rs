@@ -21,6 +21,8 @@ const LENGTH: usize = 2000;
 #[derive(Debug, Clone)]
 pub(super) struct Pattern {
     steps: Vec<Step>,
+    /// With `(?i)` at its start, the case never counts.
+    any_case: bool,
     /// The plain start of the text, if the pattern has `^` first.
     start: String,
 }
@@ -111,11 +113,13 @@ impl Pattern {
             at: 0,
             is_in_look: false,
         };
-        // The case is up to `matches`.
-        parser.next_is("(?i)");
+        let any_case = parser.next_is("(?i)");
         let ways = parser.ways(0)?;
         (parser.at == parser.text.len() && parser.at <= LENGTH).then_some(())?;
-        Pattern::new(&ways)
+        Some(Pattern {
+            any_case,
+            ..Pattern::new(&ways)?
+        })
     }
 
     fn new(ways: &[Vec<Part>]) -> Option<Pattern> {
@@ -124,6 +128,7 @@ impl Pattern {
         steps.push(Step::Done);
         Some(Pattern {
             steps,
+            any_case: false,
             start: plain_start(ways),
         })
     }
@@ -143,7 +148,7 @@ impl Pattern {
     /// Whether the pattern fits anywhere in the text.
     pub(super) fn matches(&self, text: &str, any_case: bool) -> bool {
         let text: Vec<char> = text.nfc().collect();
-        fits(&self.steps, &text, 0, true, any_case)
+        fits(&self.steps, &text, 0, true, any_case || self.any_case)
     }
 }
 
@@ -511,6 +516,8 @@ mod tests {
                 }
             }
         }
+        let found = Pattern::from_regex("(?i)^Members").unwrap();
+        assert!(found.matches("members/", false));
         let found = Pattern::from_regex("^Members[^A-C]").unwrap();
         assert!(!found.matches("members/", false) && found.matches("members/", true));
         assert!(!found.matches("membersb", true));
