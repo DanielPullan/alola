@@ -130,13 +130,6 @@ impl Emitter {
         Fail::new(at, format!("unexpected `{name}`"), hint)
     }
 
-    /// Checks a variable which gets a value here, and notes its name.
-    pub(super) fn bind(&mut self, name: &str, at: usize) -> Result<(), Fail> {
-        check_target(name, at)?;
-        self.hide_file(name);
-        Ok(())
-    }
-
     fn set(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
         let targets = p.targets()?;
         if self.dynamic_parent && self.is_between_blocks() {
@@ -169,13 +162,14 @@ impl Emitter {
             return Err(Fail::new(*first_at, "the numbers don't match", hint));
         }
         for (name, at) in &targets {
-            self.bind(name, *at)?;
+            check_target(name, *at)?;
         }
         let names: Vec<_> = targets.iter().map(|t| t.0.as_str()).collect();
         let (names, values) = (names.join(", "), values.join(", "));
         self.write(tag, &format!("set {names} = {values}"));
         for (name, _) in &targets {
             self.carry(name);
+            self.replace_file(name);
         }
         Ok(())
     }
@@ -538,8 +532,9 @@ impl Emitter {
             Block::For(this) => self.end_for(tag, this)?,
             Block::Set(name, at) => {
                 self.write(tag, "endset");
-                self.bind(&name, at)?;
+                check_target(&name, at)?;
                 self.carry(&name);
+                self.replace_file(&name);
             }
             Block::Named(name) => {
                 self.scopes.pop();

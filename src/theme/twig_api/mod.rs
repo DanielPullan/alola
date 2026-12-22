@@ -208,7 +208,8 @@ fn no_macro(value: &Value, name: &str) -> Error {
     match value.get_attr(name) {
         Ok(found) if !found.is_undefined() => ErrorKind::UnknownMethod.into(),
         _ if value.is_undefined() => fail(format!(
-            "`{shown}()` is called, but its `import` tag was not reached"
+            "`{shown}()` is called, but its `import` tag was not reached, or its name now has \
+             another value"
         )),
         _ => fail(format!("there is no macro `{shown}` in this file")),
     }

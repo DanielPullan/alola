@@ -555,14 +555,14 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
     (
         "{% import 'f' as f %}{% for f in a %}{{ f.m() }}{% endfor %}",
         1,
-        43,
+        41,
         "f",
     ),
     (
-        "{% import 'f' as f %}{% set f = 1 %}{{ f.m() }}",
+        "{% import 'f' as f %}{% for f in a if b %}{% else %}{{ f.m() }}{% endfor %}",
         1,
-        42,
-        "import",
+        56,
+        "f",
     ),
     // Their `loop` has other numbers here.
     (

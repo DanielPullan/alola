@@ -270,9 +270,10 @@ impl Emitter {
                 break;
             }
         }
+        let may_be_item = !checked.is_empty();
         self.checked_loops.extend(checked);
         if !bound {
-            if self.is_file(name) {
+            if !may_be_item && self.is_only_file(name) {
                 let hint = "only its macros can be used, such as `name.macro()`";
                 return Err(Fail::new(at, format!("`{name}` is an import"), hint));
             }

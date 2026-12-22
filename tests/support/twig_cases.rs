@@ -591,6 +591,79 @@ pub const PRINTS: &[(&str, &str)] = &[
         "{% import _self as m %}{{ _context['q' ~ ''] is defined ? 1 : 0 }}{% for m in [3] %}{{ _context['m' ~ ''] }}{% endfor %}{% set m = 4 %}{{ _context['m' ~ ''] }}",
         "034",
     ),
+    // A name that is an import's again once a loop, block or macro is over.
+    (
+        "{% import _self as nav %}{% macro menu(items) %}{% for nav in items %}<li>{{ nav }}</li>{% endfor %}{% endmacro %}{{ nav.menu(list) }}",
+        "<li>a</li><li>b</li><li>c</li>",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in list %}{{ f }}{% endfor %}{{ f.m(1) }}",
+        "abcM1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f, k in list %}{{ f }}{% else %}-{% endfor %}{{ f.m(1) }}",
+        "012M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in [] %}{{ f }}{% else %}{{ f.m(2) }}{% endfor %}{{ f.m(1) }}",
+        "M2M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in list if false %}{{ f }}{% else %}{{ f }}{% endfor %}{{ f.m(1) }}",
+        "cM1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in list %}{% set f = 3 %}{{ f }}{% endfor %}{{ f.m(1) }}",
+        "333M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in list %}{% for f in 1..2 %}{{ f }}{% endfor %}{{ f }}{% endfor %}{{ f.m(1) }}",
+        "12a12b12cM1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% block b %}{% set f = 4 %}{{ f }}{% endblock %}{{ f.m(1) }}",
+        "4M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% macro q(f) %}{% set f = f ~ 1 %}{{ f }}{% endmacro %}{{ f.q(1) }}{{ f.m(1) }}",
+        "11M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% macro q() %}{% import _self as f %}{{ f.m(3) }}{% for f in 1..2 %}{{ f }}{% endfor %}{{ f.m(4) }}{% endmacro %}{{ f.q() }}{{ f.m(1) }}",
+        "M312M4M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% with {a: 1} %}{% set f = 5 %}{{ f }}{% endwith %}{{ f.m(1) }}",
+        "5M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% with {f: 1} %}{{ f }}{% endwith %}{{ f.m(1) }}",
+        "1M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% filter upper %}{% set f = 'x' %}{{ f }}{% endfilter %}{{ f.m(1) }}",
+        "XM1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for i in 1..2 %}{% for f in list %}{{ f }}{% endfor %}{{ f.m(i) }}{% endfor %}",
+        "abcM1abcM2",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for i in 1..2 %}{% set f = i %}{% endfor %}{{ f }}",
+        "2",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% if f2 %}{% set f = 1 %}{% endif %}{{ f.m(1) }}",
+        "M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for i in [] %}{% set f = 1 %}{% endfor %}{{ f.m(1) }}",
+        "M1",
+    ),
+    (
+        "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% set z %}{% set f = 2 %}{% endset %}{{ f }}",
+        "2",
+    ),
     // Kinds of escaping. `odd` has all of ASCII and more.
     (
         "{{ odd|e }}",
@@ -1050,6 +1123,80 @@ pub const FILES: &[(&[(&str, &str)], &str)] = &[
             ),
         ],
         "3-",
+    ),
+    // An import with the name of another one, or of a variable.
+    (
+        &[
+            (
+                "a",
+                "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for i in 1..2 %}{% import 'g' as f %}{{ f.m(i) }}{% endfor %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+        ],
+        "G1G2G1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% with {} %}{% import 'g' as f %}{{ f.m(2) }}{% endwith %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+        ],
+        "G2M1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% block b %}{% import 'g' as f %}{{ f.m(2) }}{% endblock %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+        ],
+        "G2M1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% filter upper %}{% import 'g' as f %}{{ f.m(2) }}{% endfilter %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+        ],
+        "G2M1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% if t %}{% import 'g' as f %}{{ f.m(2) }}{% endif %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+        ],
+        "G2G1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import 'g' as f %}{% for i in 1..2 %}{{ f.m(i) }}{% import _self as f %}{% endfor %}{{ f.m(1) }}{% macro m(x) %}M{{ x }}{% endmacro %}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+        ],
+        "G1M2M1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% block x %}{% for f in 1..2 %}{{ f }}{% endfor %}{{ f.m(1) }}{% endblock %}{% block y %}{{ f.m(2) }}{% endblock %}",
+            ),
+            (
+                "b",
+                "{% block x %}{% endblock %}{% block y %}{% endblock %}",
+            ),
+        ],
+        "12M1M2",
     ),
     // An import in a loop is still there in the next round, but not after it.
     (

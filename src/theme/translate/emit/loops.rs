@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use super::names::check_target;
 use super::{Block, Emitter, Loop, LoopPart, Out, UNDEFINED, atom};
 use crate::theme::translate::Fail;
 use crate::theme::translate::expr::{Expr, Kind, Parser};
@@ -45,7 +46,7 @@ impl Emitter {
             }),
         )?;
         for (name, at) in &targets {
-            self.bind(name, *at)?;
+            check_target(name, *at)?;
         }
         let mut body = targets
             .iter()
@@ -103,6 +104,19 @@ impl Emitter {
                 this.part != LoopPart::Else && this.targets.iter().any(|t| t == name)
             }
             Block::With(names) => names.iter().any(|n| n == name),
+            _ => false,
+        })
+    }
+
+    /// Whether this is the `else` of a loop with a condition, where the name
+    /// has the last item if there was one.
+    pub(super) fn may_be_item(&self, name: &str) -> bool {
+        self.open.iter().any(|open| match &open.block {
+            Block::For(this) => {
+                this.part == LoopPart::Else
+                    && this.condition.is_some()
+                    && this.targets.iter().any(|t| t == name)
+            }
             _ => false,
         })
     }
@@ -213,6 +227,11 @@ impl Emitter {
 
     /// Passes a variable's new value on to the next round of the loop.
     pub(super) fn carry(&mut self, name: &str) {
+        self.carry_as(name, name);
+    }
+
+    /// The same for a variable of the output which goes with `name`.
+    pub(super) fn carry_as(&mut self, name: &str, variable: &str) {
         for open in self.open.iter_mut().rev() {
             match &mut open.block {
                 Block::For(this) => {
@@ -220,9 +239,9 @@ impl Emitter {
                     if this.targets.iter().any(|t| t == name) {
                         return;
                     }
-                    this.assigned.insert(name.into());
+                    this.assigned.insert(variable.into());
                     let store = this.store();
-                    self.push_tag(format!("{{% set {store}.{name} = {name} %}}"));
+                    self.push_tag(format!("{{% set {store}.{variable} = {variable} %}}"));
                     return;
                 }
                 Block::Filter {

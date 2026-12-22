@@ -241,7 +241,8 @@ struct Arrow {
 /// What `import` and `from` made available, until the end of the block.
 #[derive(Debug, Default)]
 struct Scope {
-    files: BTreeSet<String>,
+    /// The names of `import` tags, with whether no `set` tag had the same name.
+    files: BTreeMap<String, bool>,
     /// The variable in the output with the file of each macro, and its name
     /// there.
     macros: BTreeMap<String, (String, String)>,

@@ -1110,6 +1110,22 @@ fn macros_that_fail() {
             "",
             "a:1: `m()` is called, but",
         ),
+        // It isn't an import any more.
+        (
+            "{% import 'b' as f %}{% set f = 1 %}{{ f.m() }}",
+            f,
+            "a:1: `m()` is called, but",
+        ),
+        (
+            "{% import 'b' as f %}{% for i in 1..2 %}{{ f.m() }}{% set f = i %}{% endfor %}",
+            f,
+            "a:1: `m()` is called, but",
+        ),
+        (
+            "{% import 'b' as f %}{% if false %}{% set f = 1 %}{% endif %}{{ f }}",
+            f,
+            "a:1: a macro can't be used as text",
+        ),
         // The parent's `h` takes the place of the child's, and has no `m`.
         (
             "{% extends 'b' %}{% import _self as h %}{% macro m() %}{% endmacro %}{% block x %}{{ h.m() }}{% endblock %}",

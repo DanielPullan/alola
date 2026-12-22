@@ -141,8 +141,9 @@ impl Emitter {
         // Other files can see that there is something.
         self.push_tag(format!("{{% set {name} = twig_import('{name}') %}}"));
         self.carry(&name);
+        self.carry_as(&name, &file_name(&name));
         if let Some(scope) = self.scopes.last_mut() {
-            scope.files.insert(name);
+            scope.files.insert(name, true);
         }
         Ok(())
     }
@@ -206,14 +207,31 @@ impl Emitter {
     /// Whether an `import` that can be seen here has this name.
     pub(super) fn is_file(&self, name: &str) -> bool {
         self.visible_scopes()
-            .any(|scope| scope.files.contains(name))
+            .any(|scope| scope.files.contains_key(name))
     }
 
-    /// Notes that a name now holds something else than an import.
-    pub(super) fn hide_file(&mut self, name: &str) {
-        for scope in &mut self.scopes {
-            scope.files.remove(name);
+    /// Whether this name still has to hold the import. If it may not, only the
+    /// rendering can tell.
+    pub(super) fn is_only_file(&self, name: &str) -> bool {
+        let mut scopes = self.visible_scopes();
+        scopes.find_map(|scope| scope.files.get(name).copied()) == Some(true)
+    }
+
+    /// Lets go of the import with this name, as a `set` tag gives it another
+    /// value. That may only last to the end of a block, or never happen.
+    pub(super) fn replace_file(&mut self, name: &str) {
+        if !self.is_file(name) {
+            return;
         }
+        let count = self.visible_count();
+        for scope in self.scopes.iter_mut().rev().take(count) {
+            if let Some(is_only) = scope.files.get_mut(name) {
+                *is_only = false;
+            }
+        }
+        let file = file_name(name);
+        self.push_tag(format!("{{% set {file} = {UNDEFINED} %}}"));
+        self.carry_as(name, &file);
     }
 
     /// Where a macro from a `from` tag is from, and its name there. A block in
@@ -231,12 +249,15 @@ impl Emitter {
 
     /// Blocks see what the file imported, but macros don't.
     fn visible_scopes(&self) -> impl Iterator<Item = &Scope> {
+        self.scopes.iter().rev().take(self.visible_count())
+    }
+
+    fn visible_count(&self) -> usize {
         let in_macro = matches!(
             self.open.first().map(|open| &open.block),
             Some(Block::Macro(_))
         );
-        let count = if in_macro { 1 } else { self.scopes.len() };
-        self.scopes.iter().rev().take(count)
+        if in_macro { 1 } else { self.scopes.len() }
     }
 
     pub(super) fn is_import(&self, node: &Expr) -> bool {
@@ -254,7 +275,7 @@ impl Emitter {
         if let Kind::Name(file) = &node.kind
             && !is_self(node)
         {
-            if self.is_bound(file) {
+            if self.is_bound(file) || self.may_be_item(file) {
                 let msg = format!("`{file}` is another variable here, and not the import");
                 return Err(Fail::new(node.at, msg, "give one of them another name"));
             }

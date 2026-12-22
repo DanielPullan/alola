@@ -1032,6 +1032,132 @@
         },
         {
             "files": {
+                "a.twig": "{% import _self as nav %}{% macro menu(items) %}{% for nav in items %}<li>{{ nav }}</li>{% endfor %}{% endmacro %}{{ nav.menu(list) }}"
+            },
+            "autoescape": true,
+            "twig": "<li>a</li><li>b</li><li>c</li>"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in list %}{{ f }}{% endfor %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "abcM1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f, k in list %}{{ f }}{% else %}-{% endfor %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "012M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in [] %}{{ f }}{% else %}{{ f.m(2) }}{% endfor %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "M2M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in list if false %}{{ f }}{% else %}{{ f }}{% endfor %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "cM1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in list %}{% set f = 3 %}{{ f }}{% endfor %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "333M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for f in list %}{% for f in 1..2 %}{{ f }}{% endfor %}{{ f }}{% endfor %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "12a12b12cM1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% block b %}{% set f = 4 %}{{ f }}{% endblock %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "4M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% macro q(f) %}{% set f = f ~ 1 %}{{ f }}{% endmacro %}{{ f.q(1) }}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "11M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% macro q() %}{% import _self as f %}{{ f.m(3) }}{% for f in 1..2 %}{{ f }}{% endfor %}{{ f.m(4) }}{% endmacro %}{{ f.q() }}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "M312M4M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% with {a: 1} %}{% set f = 5 %}{{ f }}{% endwith %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "5M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% with {f: 1} %}{{ f }}{% endwith %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "1M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% filter upper %}{% set f = 'x' %}{{ f }}{% endfilter %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "XM1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for i in 1..2 %}{% for f in list %}{{ f }}{% endfor %}{{ f.m(i) }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "abcM1abcM2"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for i in 1..2 %}{% set f = i %}{% endfor %}{{ f }}"
+            },
+            "autoescape": true,
+            "twig": "2"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% if f2 %}{% set f = 1 %}{% endif %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for i in [] %}{% set f = 1 %}{% endfor %}{{ f.m(1) }}"
+            },
+            "autoescape": true,
+            "twig": "M1"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% set z %}{% set f = 2 %}{% endset %}{{ f }}"
+            },
+            "autoescape": true,
+            "twig": "2"
+        },
+        {
+            "files": {
                 "a.twig": "{{ odd|e }}"
             },
             "autoescape": true,
@@ -1445,6 +1571,62 @@
             },
             "autoescape": true,
             "twig": "3-"
+        },
+        {
+            "files": {
+                "a": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% for i in 1..2 %}{% import 'g' as f %}{{ f.m(i) }}{% endfor %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G1G2G1"
+        },
+        {
+            "files": {
+                "a": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% with {} %}{% import 'g' as f %}{{ f.m(2) }}{% endwith %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G2M1"
+        },
+        {
+            "files": {
+                "a": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% block b %}{% import 'g' as f %}{{ f.m(2) }}{% endblock %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G2M1"
+        },
+        {
+            "files": {
+                "a": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% filter upper %}{% import 'g' as f %}{{ f.m(2) }}{% endfilter %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G2M1"
+        },
+        {
+            "files": {
+                "a": "{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% if t %}{% import 'g' as f %}{{ f.m(2) }}{% endif %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G2G1"
+        },
+        {
+            "files": {
+                "a": "{% import 'g' as f %}{% for i in 1..2 %}{{ f.m(i) }}{% import _self as f %}{% endfor %}{{ f.m(1) }}{% macro m(x) %}M{{ x }}{% endmacro %}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G1M2M1"
+        },
+        {
+            "files": {
+                "a": "{% extends 'b' %}{% import _self as f %}{% macro m(x) %}M{{ x }}{% endmacro %}{% block x %}{% for f in 1..2 %}{{ f }}{% endfor %}{{ f.m(1) }}{% endblock %}{% block y %}{{ f.m(2) }}{% endblock %}",
+                "b": "{% block x %}{% endblock %}{% block y %}{% endblock %}"
+            },
+            "autoescape": true,
+            "twig": "12M1M2"
         },
         {
             "files": {
