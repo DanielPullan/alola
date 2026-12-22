@@ -7,7 +7,6 @@ What the first stage left out, by the stage that should take it up. `CLAUDE.md` 
 What the comparison with real Pico shows, by how many of 36 themes it stops or changes
 (`corpus/README.md` has the score):
 
-- The seven Markdown test pages: 21 themes, so all that work and show them.
 - A list where a text is wanted. Pico prints `Array`, and Alola gives an error for the page. 1 theme.
 
 Also seen, but not in these counts:
@@ -16,7 +15,6 @@ Also seen, but not in these counts:
 
 Known before:
 
-- The Markdown gaps in `corpus/markdown/result.txt`, and the details of `single_line`. Each one closed takes its warning out of `src/content/markdown_gaps.rs`.
 - Constructs that the translator refuses. Watch for them in the corpus.
 - How far Pico has counted lines in earlier files, which decides whether a `|` text at the very end of a block ends with a line end.
 - Month names by `locale`.
@@ -28,6 +26,7 @@ Known before:
 
 ## Stage 3: Ribena
 
+- Release archives need `corpus/markdown/LICENSE-parsedown.txt` or a copy of it, next to Alola's own licence. The Markdown is a port of Parsedown and Parsedown Extra, and their notice has to go with the program.
 - `alola build`, which writes a Pico site as plain HTML, CSS and JS: section 10 of the design has the details. Sitemaps and feeds join it in stage 4, with the plugin replacements.
 
 ## Stage 5: Vimto

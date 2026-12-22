@@ -27,26 +27,14 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 - **Edits show at once.** Change a page, a setting or a template and load the page again.
 - **Read what it prints at the start.** It names what it can't use, with the file and line where there is one.
   A page or template that can't be used gives an error page, not a wrong one. Some things differ
-  without a warning: some of the Markdown below, and a few cases in the [roadmap](docs/roadmap.md).
+  without a warning: a few cases in the [roadmap](docs/roadmap.md).
 
 ## What isn't there yet
 
 - **Plugins.** None are run. The ones you have are named at the start.
-- **Some Markdown.** These look different from Pico, and you get a warning for them:
-  - `markdown="1"` on an HTML element, and abbreviations (`*[X]: ...`)
-  - `{.class}` or `{#id}` after a link or image. After a heading it works.
-  - `#Heading` without a space, a heading that ends with `#` as in `# C#`, `~one~`, and `\` at the end of a line
-  - a table straight after a line of text, and addresses such as `www.example.com` or `me@example.com`
-  - blank lines inside an HTML element, and text straight after one
-- **Some Markdown without a warning:**
-  - Footnotes have other ids and classes, so a theme's CSS may miss them. One that is never used is left out.
-  - Tables are aligned with `align`, not with `style`. Rows that are too short get empty cells.
-  - `***both***` has `<em>` around `<strong>`, and in Pico it is the other way round. Links with accents are written
-    with `%`, code blocks end with a line break, and there is one before an inner list, where Pico has nothing.
-    In a browser these look the same.
-  - If a paragraph starts with a line that has only an inline tag, such as `<span>`, the Markdown in the lines straight
-    after it stays as it is.
-  - HTML elements that are never closed, or end in the middle of a line, can end in another place.
+- **HTML in a page that isn't in order**, such as a `<div>` without its end. Pico mends it in its own way. Alola does
+  much the same, but the page may differ, and you get a warning with the file and line. All other Markdown looks as in
+  Pico, with footnotes, abbreviations, `{.class}` and `markdown="1"`.
 - **Some of Twig.** A template with something Alola doesn't know gives an error with the file and line.
 - **Names of files that are put together**, as in `{% include name ~ '.html' %}`, work for `.twig` files. Any other file
   has to be named in full in some tag, as in `{% include 'header.html' %}`. Otherwise you get an error that says so.
@@ -57,13 +45,11 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 - **More than one site.** Each site needs a program of its own.
 
 **How it does with real themes.** 40 public themes were tried against real Pico 2.1.4, on a small sample site.
-Pico can show 36 of them. 8 pass, which means the same HTML on every page with every template used. These 8 don't show
-the text of the pages that test Markdown, so for them it didn't count. Of the other 28:
+Pico can show 36 of them. 24 pass, which means the same HTML on every page with every template used. Of the other 12:
 
 - 6 stop at something in the theme on nearly every page.
-- 22 work. In these the theme's own parts, such as menus and titles, are the same. In 21 of them some of the Markdown
-  above looks different. In 3 of those a template gives an error, and in one a template needs a plugin, so Pico can't
-  show it either. The last of the 22 is the same on every page, but has a template that was never used.
+- 6 work, and nothing in their pages differs. But 3 of them have a template that gives an error, one has a template that
+  needs a plugin, so Pico can't show it either, and two have a template that was never used.
 
 Three addresses are left out here, as Alola differs there on purpose: `/404`, `/_private` and `/_drafts/plan`.
 
@@ -99,7 +85,7 @@ with `http://`:
 ## More
 
 What was put off, and until when, is in [docs/roadmap.md](docs/roadmap.md). Alola has the [MIT licence](LICENSE).
-Parts of it follow other programs step by step, which have the MIT licence too: its Markdown is a port of Parsedown
-([its notice](corpus/markdown/LICENSE-parsedown.txt)), its YAML of Symfony YAML
-([its notice](corpus/yaml/LICENSE-symfony-yaml.txt)), and its reading of dates of timelib, the library in PHP
-([its notice](corpus/dates/LICENSE-timelib.txt)).
+Parts of it follow other programs step by step, which have the MIT licence too. Their notices go with every copy of the
+program: [Parsedown and Parsedown Extra](corpus/markdown/LICENSE-parsedown.txt) by Emanuil Rusev for Markdown,
+[Symfony YAML](corpus/yaml/LICENSE-symfony-yaml.txt) for YAML, and [timelib](corpus/dates/LICENSE-timelib.txt), the
+library in PHP, for reading dates.

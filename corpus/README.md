@@ -5,33 +5,29 @@ and gives a score.
 
 ## The score
 
-**8 of 36 public themes pass.** For that, every page has to be the same as in Pico,
-and every template has to be used. One more is the same on every page, but has a
-template that was never used. That is the run of 22 December 2026 after themes for
-older versions of Pico began to work, with 40 themes from GitHub. In the first run
-none passed. Pico itself can't show four of the 40, as they use filters or functions
-of plugins, so they don't count. `report.json` has it all.
+**24 of 36 public themes pass.** For that, every page has to be the same as in Pico,
+and every template has to be used. Two more are the same on every page, but have a
+template that was never used. That is the run of 22 December 2026 after Alola got a
+port of Pico's own Markdown, with 40 themes from GitHub. Before that it was 8. In the
+first run none passed. Pico itself can't show four of the 40, as they use filters or
+functions of plugins, so they don't count. `report.json` has it all.
 
 | Themes | What happens in Alola |
 |---|---|
-| 8 | They pass |
-| 1 | All its pages are the same, but one template was never used |
-| 17 | They work. Only the pages' own text differs, on 7 pages, or on 2 in one theme |
-| 1 | As those 17, and it has a template that Pico can't show without a plugin |
-| 3 | They work, but one or two templates give an error. The texts differ as above |
+| 24 | They pass |
+| 2 | All their pages are the same, but one template was never used |
+| 1 | All its pages are the same, but it has a template that Pico can't show without a plugin |
+| 3 | They work, but one or two templates give an error. All else is the same |
 | 6 | It stops at something in the theme, on nearly every page |
 
-By pages, 1256 of 1680 are the same. 44 of these are pages of `stellar-pico`, which
+By pages, 1398 of 1680 are the same. 44 of these are pages of `stellar-pico`, which
 all show the error of our broken sample page. Its wording differs between Pico and
-Alola and isn't counted. Without this rule it would be 1212 of 1680, and 8 themes
+Alola and isn't counted. Without this rule it would be 1354 of 1680, and 24 themes
 would still pass. The notes in `report.json` say where the rule was used.
 
-In the 30 themes of the first five rows it is 1253 of 1400. Of the rest, 142 differ
-only in what comes from the page's own Markdown, 4 give an error in Alola, and 1
-gives one in Pico. Nothing else differed there: no menu, link, date or title.
-`report.json` has another kind than `markdown` for some of the 142: in `single`, which
-shows a page's text without its tags, and in `pico-pure`, whose own tags are right
-next to it.
+In the 30 themes of the first four rows it is 1395 of 1400. Of the rest, 4 give an
+error in Alola, and 1 gives one in Pico. Nothing else differed: no text, menu, link,
+date or title.
 
 Three addresses are left out for public themes, as Alola differs there on purpose:
 `/404`, `/_private` and `/_drafts/plan`. In a trial with them, before old themes
@@ -42,11 +38,11 @@ lacks. See "Different on purpose".
 
 What to keep in mind:
 
-- **The 7 pages are the Markdown test pages**, which are there to show such
-  differences. A site with plain texts has fewer. The count can't say how many.
-- **The 8 themes that pass never show the text of these 7 pages.** 5 show no page's
-  text at all, and 3 only with a template that these pages don't name. So a pass
-  says nothing about Markdown yet. 6 of the 8 come from one author.
+- **7 pages are there to test Markdown.** 21 of the 30 themes that work show their
+  text, one of them that of only 2. All of it is the same as in Pico.
+- **8 of the 24 themes that pass never show the text of these 7 pages.** 5 show no
+  page's text at all, and 3 only with a template that these pages don't name. 6 of
+  the 8 come from one author.
 - **One theme that is the same proves little.** `stellar-pico` shows the whole site
   on one page, without the Markdown test pages, so its 45 pages are one page 45 times.
 - **The sample site is one small site of ours.** It has hardly any of the settings
