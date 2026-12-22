@@ -89,7 +89,7 @@ no address in them but parts of the same page and what this page made itself. Th
 bytes, and SVG built anew from the same list of elements. This matters, as Firefox opens an SVG that a style uses a part of
 (`filter: url(x.svg#blur)`) as a document of its own, outside the policy. Such a part isn't shown. Films and sound are left
 out, as a browser may take such a file for a list of addresses; a small box stands in their place.
-`test/ways-out.mjs` shows it some 120 hostile pages, clicks on them and counts connections. It is run in Chrome and
+`test/ways-out.mjs` shows it some 150 hostile pages, clicks on them and counts connections. It is run in Chrome and
 Firefox. Safari isn't tested yet.
 
 **Links in a folder.** If the site's folder has symbolic links, some browsers follow them and others leave them out, and
@@ -103,7 +103,7 @@ the page isn't told. Look for missing files, or drop a zip: for a zip, the page 
 | `src/gather.js`, `src/find-site.js` | Read a dropped folder, find the site in it, leave out programs |
 | `src/zip-read.js` | Reads zips that nobody has checked |
 | `src/worker.js`, `src/engine.js`, `src/file-system.js` | Run Alola on files in memory |
-| `src/preview.js`, `src/allowed.js`, `src/css.js`, `src/media.js`, `src/paths.js` | The preview |
+| `src/preview.js`, `src/allowed.js`, `src/covered.js`, `src/css.js`, `src/media.js`, `src/paths.js` | The preview |
 | `src/notes.js` | Puts Alola's notes in order and in plain words |
 | `src/chart.js`, `src/boats.js` | Draw the island, and the boats round it at night |
 

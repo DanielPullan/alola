@@ -72,6 +72,40 @@ writeFileSync(join(awkward, 'content/many.md'), `---\nTitle: Many\n---\n${[1, 2,
 writeFileSync(join(awkward, 'themes/t/index.twig'), '<!doctype html><html><head><title>{{ meta.title }}</title><link rel="stylesheet" href="{{ theme_url }}/missing.css"><style>img { width: 9px }</style></head><body>{{ content }}</body></html>');
 writeFileSync(join(awkward, 'assets/big.bmp'), picture(11e6));
 for (let i = 1; i <= 6; i++) writeFileSync(join(awkward, `assets/${i}.bmp`), picture(9e6));
+// Pages under a cover until their script runs, and pages that only look so.
+const covers = join(temporary, 'covers');
+for (const folder of ['config', 'content', 'themes/t']) mkdirSync(join(covers, folder), { recursive: true });
+writeFileSync(join(covers, 'config/config.yml'), 'site_title: Covers\ntheme: t\n');
+const FULL = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:9;';
+const COVERS = {
+  'yes-ring': `<div style="${FULL}background:#fff"></div>{{ content }}<script>1</script>`,
+  'yes-words': `<div style="${FULL}background:#123"><p style="margin:40vh auto">Loading</p></div>{{ content }}<script>1</script>`,
+  'yes-hidden': `<div style="opacity:0">{{ content }}</div><script>1</script>`,
+  'no-script': `<div style="${FULL}background:#fff"></div>{{ content }}`,
+  'no-moves': `<style>@keyframes go{to{opacity:0;visibility:hidden}}</style><div style="${FULL}background:#fff;animation:go 1s 1s both"></div>{{ content }}<script>1</script>`,
+  'no-clear': `<div style="${FULL}background:rgb(0 0 0 / 0.3)"></div>{{ content }}<script>1</script>`,
+  'no-behind': `<div style="${FULL}background:#fff;z-index:-1"></div>{{ content }}<script>1</script>`,
+  'no-app': `<main style="${FULL}background:#fff;overflow:auto">{{ content }}</main><script>1</script>`,
+  'yes-heading': `<div style="min-height:100vh;background:#357"><div style="opacity:0">{{ content }}</div></div><p>The end.</p><script>1</script>`,
+  'no-menu': `<div style="min-height:100vh;background:#357"><ul style="opacity:0"><li>Tides</li></ul></div>{{ content }}<script>1</script>`,
+  'no-half': `<div style="opacity:0"><p>Comes later.</p></div>{{ content }}<script>1</script>`,
+};
+for (const [name, body] of Object.entries(COVERS)) {
+  writeFileSync(join(covers, `content/${name}.md`), `---\nTitle: ${name}\nTemplate: ${name}\n---\n# A day at the harbour\n\nThe boats came in at six, with the tide.\n`);
+  writeFileSync(join(covers, `themes/t/${name}.twig`), `<!doctype html><html><head><title>x</title></head><body>${body}</body></html>`);
+}
+writeFileSync(join(covers, 'content/index.md'), '---\nTitle: Home\nTemplate: no-script\n---\nx\n');
+writeFileSync(join(covers, 'themes/t/index.twig'), '{{ content }}');
+// So many pages that they fill the island.
+const almanac = join(temporary, 'almanac');
+for (const folder of ['config', 'content', 'themes/t']) mkdirSync(join(almanac, folder), { recursive: true });
+writeFileSync(join(almanac, 'config/config.yml'), 'site_title: Harbour Almanac\ntheme: t\n');
+writeFileSync(join(almanac, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
+writeFileSync(join(almanac, 'content/index.md'), '# Harbour Almanac\n');
+for (const folder of ['tides', 'winds', 'birds', 'walks', 'boats', 'recipes']) {
+  mkdirSync(join(almanac, 'content', folder));
+  for (let i = 1; i <= 30; i++) writeFileSync(join(almanac, `content/${folder}/${folder.slice(0, -1)}-${i}.md`), `# ${folder} ${i}\n`);
+}
 const sites = [sample, ...(options.site ?? [])];
 
 let failed = 0;
@@ -413,6 +447,36 @@ try {
   await hard.until(`/seaside/.test(failure.innerText) || !result.hidden`, 'an answer');
   check(/The theme “seaside” isn’t in the folder “themes”/.test(await hard.run('failure.innerText')), 'a missing theme is named', await hard.run('failure.innerText'));
   await hard.close();
+
+  // Pages under a cover.
+  const covered = await open(home);
+  await covered.choose('folder', [covers]);
+  await covered.settle();
+  for (const name of Object.keys(COVERS)) {
+    await covered.run(`[...document.querySelectorAll('#page-list button')].find((button) => button.textContent === '${name}').click()`);
+    await covered.until(shown(`${name}/index.html`), name);
+    const said = await covered.run(`document.getElementById('page-aside').textContent`);
+    check(/covered or hidden/.test(said) === name.startsWith('yes'), `whether a script has to uncover the page: ${name}`, said);
+  }
+  await covered.close();
+
+  // Every page has its place on land.
+  for (const [site, view] of [[almanac, {}], [almanac, { width: 390, height: 844, mobile: true }], [sample, {}], [sample, { width: 390, height: 844, mobile: true }], [covers, { width: 800, height: 1000 }]]) {
+    const island = await open(home, view);
+    await island.choose('folder', [site]);
+    await island.settle();
+    const wet = await island.run(`(() => {
+      const land = document.querySelector('#sea .land');
+      const places = [...document.querySelectorAll('#sea .place > .reach')];
+      const inWater = places.filter((place) => {
+        const { e, f } = place.transform.baseVal.consolidate().matrix;
+        return !land.isPointInFill(new DOMPoint(e, f));
+      });
+      return [places.length, inWater.length].join();
+    })()`);
+    check(/^[1-9]\d*,0$/.test(wet), `every page of ${site.split('/').at(-1)} is on land, ${view.width ?? 1440} pixels wide`, wet);
+    await island.close();
+  }
 
   // With no network at all.
   const offline = await open(home);

@@ -6,8 +6,7 @@ const named = (name) => `“${name}”`;
 
 /// Why a page was left out. The first that fits is taken.
 const SKIPPED = [
-  [/the theme has no template "([^"]+?)(?:\.twig)?"/, (_, name) => `Its template, ${named(name)}, isn’t in the theme. This is often a draft.`],
-  [/starts with `_`/, () => 'The name starts with “_”, so Pico doesn’t show it either.'],
+  [/the theme has no template "([^"]+?)(?:\.twig)?"/, (_, name) => `Its template, ${named(name)}, isn’t in the theme.`],
   [/only the 404 page of the whole site/, () => 'Only the 404 page of the whole site is used, as web hosts know no other.'],
   [/another page or a folder has the address/, () => 'Another page or folder has the same address, so visitors don’t see this one in Pico either.'],
   [/invalid YAML/, () => 'There is a mistake in the settings at the top of the page.'],
@@ -31,18 +30,21 @@ const NOTES = [
   [/^unknown setting "([^"]+)"/, 'settings', (_, name) => name],
   [/^cannot read the date "([^"]*)"/, 'dates', (_, date) => `The date ${named(date)} can’t be read, so the page counts as one without a date.`],
   [/^to Pico the date "([^"]*)" is another day: .*\(hint: write it like (.*)\)/s, 'dates', (_, date, better) => `Pico takes the date ${named(date)} for another day, one that changes with the clock. Write it like ${better}.`],
-  [/^search engines, feeds and links for sharing want whole addresses/, 'address', () => 'Search engines, feeds and links for sharing need the whole address of the site. Fill it in at the start and make the zip again.'],
-  [/^web hosts show 404\.html at any address/, 'address', () => 'The 404 page may look plain, or its links may fail, for addresses inside a folder. With the address of the site filled in, it works everywhere.'],
+  [/^search engines, feeds and links for sharing want whole addresses/, 'address', () => 'Search engines, feeds and links for sharing need the whole address of the site. Fill it in at the start and make the zip again, and they get it.'],
+  [/^web hosts show 404\.html at any address/, 'address', () => 'Your 404 page can look right at every address, also inside folders. Fill in the address of the site at the start and make the zip again, and this tip goes away.'],
   [/^a template looks at what follows a `\?`/, 'query', () => 'A template looks at what comes after a “?” in the address, as for a search or older posts. A static site always shows the page as it is without.'],
   [/^the link .* leads to the page, but the part after/, 'query', () => 'The part of a link after its “?” does nothing on a static site. The link still opens its page.'],
 ];
 
+/// The group for each reason that isn't a fault. `hidden-name` is a `_` in front.
+const NO_FAULT = { 'hidden-name': 'drafts', 'error-page': 'unused', 'no-address': 'unused' };
+
 const GROUPS = [
   ['dead', 'Links that lead nowhere'],
   ['public', 'Check these are meant to be public'],
-  ['skipped', 'Pages left out'],
+  ['skipped', 'Pages that couldn’t be made'],
+  ['unused', 'Pages left out'],
   ['left-out', 'Files left out'],
-  ['address', 'The address of your site'],
   ['form', 'Forms need a server'],
   ['query', 'Addresses with a question mark'],
   ['plugin', 'Plugins aren’t run'],
@@ -50,6 +52,8 @@ const GROUPS = [
   ['dates', 'Dates'],
   ['markdown', 'Markdown to look at'],
   ['other', 'Also'],
+  ['drafts', 'Drafts, left out as Pico does'],
+  ['address', 'Tip: fill in the address of your site'],
 ];
 
 /// `{ heading, items }` for each group that has any, the most pressing first.
@@ -70,7 +74,8 @@ export function sortNotes(skipped, notes) {
   for (const page of skipped) {
     const own = page.text || page.why;
     said.add(`${page.file}\n${own}`);
-    add('skipped', inWords(SKIPPED, own), withFiles({ ...page, text: own, file: page.file || page.what }), own);
+    const group = NO_FAULT[page.why] ?? 'skipped';
+    add(group, group === 'drafts' ? 'Their names, or those of their folders, start with “_”.' : inWords(SKIPPED, own), withFiles({ ...page, text: own, file: page.file || page.what }), own);
   }
   for (const given of notes.flatMap(apart)) {
     // A page's fault can be told twice, once with the page.
@@ -111,6 +116,21 @@ function apart(note) {
     { ...note, text: "left out from the site's own folder, as they may be private or nothing links to them", files: entries.filter((entry) => !isLinked(entry)) },
   ].filter(({ files }) => files.length > 0);
 }
+
+/// What to say of pages that aren't in the zip: drafts apart from the rest.
+export function sayLeftOut(skipped) {
+  const drafts = skipped.filter(isDraft).length;
+  const failed = skipped.filter(({ why }) => !NO_FAULT[why]).length;
+  const others = skipped.length - drafts - failed;
+  const some = (number) => (number === 1 ? '1 page' : `${number.toLocaleString('en-GB')} pages`);
+  return [
+    failed > 0 ? `${some(failed)} couldn’t be made.` : '',
+    others > 0 ? `${some(others).replace(' ', failed > 0 ? ' other ' : ' ')} ${others === 1 ? 'is' : 'are'} left out.` : '',
+    drafts > 0 ? `${drafts === 1 ? '1 draft is' : `${drafts.toLocaleString('en-GB')} drafts are`} left out, as Pico does.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+export const isDraft = ({ why }) => NO_FAULT[why] === 'drafts';
 
 /// The files in the zip that are no page and no part of a theme: they come from
 /// the site's own folder, and their owner may not know of each.

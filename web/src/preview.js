@@ -21,6 +21,7 @@
 // thing, so its elements are only read through the browser's own functions.
 
 import { GONE, HTML, HTML_ATTRIBUTES, SVG, SVG_ATTRIBUTES } from './allowed.js';
+import { isCovered } from './covered.js';
 import { cleanStyle } from './css.js';
 import { hasPictures, makeDataAddress, readDataAddress, typeOfBytes } from './media.js';
 import { resolveAddress } from './paths.js';
@@ -319,6 +320,7 @@ export class PreviewFrame {
       this.onFail(path);
       return;
     }
+    page.isCovered = page.scripts && isCovered(frame);
     // Who follows a link with the keyboard goes on in the new page.
     if (isFollowed) frame.focus();
     if (fragment) this.scrollTo(frame, fragment);

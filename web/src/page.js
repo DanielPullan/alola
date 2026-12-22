@@ -5,7 +5,7 @@ import { Fleet } from './boats.js';
 import { drawChart, markOpen } from './chart.js';
 import { Failure } from './failure.js';
 import { gatherDropped, gatherList } from './gather.js';
-import { lacksTheme, ownFiles, sortNotes } from './notes.js';
+import { isDraft, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
 import { Preview, PreviewFrame } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -113,16 +113,17 @@ function finish({ report, files, zip, size, links, guessed }, address) {
     .sort((a, b) => (a.url !== '') - (b.url !== '') || a.url.localeCompare(b.url));
   made = {
     pages,
-    skipped: report.skipped.map((item) => item.what || item.file || 'a page'),
+    // Rocks on the chart. Drafts are left out on purpose, so they are none.
+    skipped: report.skipped.filter((item) => !isDraft(item)).map((item) => item.what || item.file || 'a page'),
     seed: report.title + pages.length,
     zip: URL.createObjectURL(zip),
     frame: new PreviewFrame($('frame'), new Preview(files, address), opened, unshown),
   };
   $('result-title').textContent = report.title ? `${report.title} is ready` : 'Your site is ready';
-  const left = report.skipped.length;
+  const left = sayLeftOut(report.skipped);
   $('result-count').textContent =
     `${count(pages.length, 'page', 'pages')}${report.assets > 0 ? ` and ${count(report.assets, 'other file', 'other files')}` : ''}, ${size} unpacked.` +
-    (left > 0 ? ` ${count(left, 'page was', 'pages were')} left out.` : '');
+    (left ? ` ${left}` : '');
   $('download').href = made.zip;
   $('download').download = `${zipName(report.title)}.zip`;
   $('status').textContent = '';
@@ -162,12 +163,13 @@ const zipName = (title) =>
   title.normalize('NFD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'static-site';
 
 /// Called by the preview for each page it shows.
-function opened(file, { outside, large, scripts, away, media, unread }) {
+function opened(file, { outside, large, scripts, away, media, unread, isCovered }) {
   showName(file);
   const words = [];
+  if (isCovered) words.push('It looks as if this page stays covered or hidden until its script runs, and scripts don’t run here. To see it, open it from the zip.');
   if (outside.size > 0) words.push(`${count(outside.size, 'thing from another place isn’t', 'things from other places aren’t')} shown, as nothing is loaded here.`);
   if (away) words.push('Links to other places don’t open here, but they work in the zip.');
-  if (scripts) words.push('The page’s scripts don’t run here, so some parts may look different. They are in the zip.');
+  if (scripts && !isCovered) words.push('The page’s scripts don’t run here, so parts of it may look different or not show at all. They are in the zip.');
   if (media) words.push('Films and sound aren’t played here, but they are in the zip.');
   if (unread > 0) words.push(`${count(unread, 'style', 'styles')} couldn’t be read, so the page may look different here.`);
   if (large.size > 0) words.push(`${count(large.size, 'file is', 'files are')} too large for the preview, but in the zip.`);
