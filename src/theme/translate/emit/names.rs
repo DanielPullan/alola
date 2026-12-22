@@ -5,14 +5,14 @@ use std::collections::BTreeSet;
 use crate::theme::translate::expr::{Args, Expr, Kind};
 use crate::theme::translate::{FILTERS, FUNCTIONS, Fail, Rule};
 
-/// The variables which Pico gives every template.
-pub(super) const PICO_VARIABLES: [&str; 15] = [
+/// The variables which Pico 2.1.4 gives every template, from its
+/// `getTwigVariables`.
+pub(super) const PICO_VARIABLES: [&str; 14] = [
     "assets_url",
     "base_url",
     "config",
     "content",
     "current_page",
-    "is_front_page",
     "meta",
     "next_page",
     "pages",

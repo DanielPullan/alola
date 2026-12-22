@@ -156,6 +156,14 @@ fn stand_ins(env: &mut Environment) {
             false => (b..=a).rev().take(99).collect(),
         }
     });
+    env.add_function("twig_true", |v: Value| match v.kind() {
+        ValueKind::Undefined | ValueKind::None => false,
+        ValueKind::Bool => v.is_true(),
+        ValueKind::Number => number(&v) != 0.0,
+        // Captured text is an object to PHP, so there `0` is true.
+        ValueKind::String => !text(&v).is_empty() && (v.is_safe() || text(&v) != "0"),
+        _ => v.len() != Some(0),
+    });
     env.add_function("twig_values", values);
     env.add_function("twig_items", |v: Value| -> Vec<Value> {
         let pairs = items(&v).into_iter();
@@ -231,6 +239,7 @@ fn variables() -> Value {
         html => "<b>",
         lines => "a\n<",
         zero => 0,
+        text0 => "0",
         list => ["a", "b", "c"],
         map => BTreeMap::from([("k1", "v1"), ("k2", "v2")]),
         deep => context! { a => context! { b => "c" } },
@@ -377,7 +386,87 @@ const PRINTS: &[(&str, &str)] = &[
         "{% for a in list %}{% if loop.index % 2 == 0 %}{{ a }}{% endif %}{% endfor %}",
         "b",
     ),
+    // The loop's own variable, set in `else`.
+    (
+        "{% for i in ['X', 'Y'] %}{{ i }}{% else %}{% set i = 'none' %}{% endfor %}",
+        "XY",
+    ),
+    (
+        "{% set i = 9 %}{% for i in ['X', 'Y'] %}{{ i }}{% else %}{% set i = 'none' %}{% endfor %}{{ i }}",
+        "XY9",
+    ),
+    (
+        "{% set i = 1 %}{% for i in [] %}{% else %}{% set i = 2 %}{% endfor %}{{ i }}",
+        "1",
+    ),
+    (
+        "{% set i = 1 %}{% for i in [] %}{% else %}{{ i }}{% set i = 2 %}{{ i }}{% endfor %}{{ i }}",
+        "121",
+    ),
+    (
+        "{% set v = 1 %}{% for k, v in map %}{{ k }}{{ v }}{% else %}{% set k = 2 %}{% set v = 3 %}{% endfor %}{{ k ?? '-' }}{{ v }}",
+        "k1v1k2v2-1",
+    ),
+    (
+        "{% set v = 1 %}{% for k, v in [] %}{% else %}{% set k = 2 %}{% set v = 3 %}{{ k }}{{ v }}{% endfor %}{{ k ?? '-' }}{{ v }}",
+        "23-1",
+    ),
+    (
+        "{% for i in 1..2 %}{% for i in ['a'] %}{{ i }}{% else %}{% set i = 7 %}{% endfor %}{{ i }}{% endfor %}",
+        "a1a2",
+    ),
+    (
+        "{% for i in 1..2 %}{% for j in [] %}{% else %}{% set i = 7 %}{% set j = 8 %}{{ i }}{{ j }}{% endfor %}{{ i }}{{ j ?? '-' }}{% endfor %}",
+        "787-787-",
+    ),
+    // `'0'` is false, in all conditions.
+    (
+        "{% if text0 %}a{% elseif '0' %}b{% else %}c{% endif %}",
+        "c",
+    ),
+    (
+        "{% if not text0 %}a{% endif %}{% if not '0' %}b{% endif %}",
+        "ab",
+    ),
+    (
+        "{% if word and text0 %}a{% endif %}{% if text0 or '0' %}b{% endif %}{{ word and '0' }}{{ text0 or word }}",
+        "1",
+    ),
+    (
+        "{{ text0 ? 'a' : 'b' }}{{ '0' ? 'a' : 'b' }}{{ text0 ?: 'c' }}{{ '0' ?: 'd' }}{{ word ?: 'e' }}",
+        "bbcdword",
+    ),
+    (
+        "{% for v in ['0', 'a', 0, 'b', ''] if v %}{{ v }}{% endfor %}",
+        "ab",
+    ),
+    (
+        "{% if html ? '0' : 1 %}a{% endif %}{% if text0|upper %}b{% endif %}",
+        "",
+    ),
+    // `set` and macros give an object, which is true, unless it is empty.
+    (
+        "{% set a %}0{% endset %}{% set b %}{% endset %}{{ a ? 'a' }}{{ b ? 'b' }}{{ a ?: 'c' }}{{ not b }}",
+        "a01",
+    ),
+    (
+        "{% macro m(a) %}{{ a }}{% endmacro %}{{ _self.m(0) ? 'a' }}{{ _self.m('') ? 'b' }}",
+        "a",
+    ),
+    // But a block's text is only text.
+    (
+        "{% block a %}0{% endblock %}{{ block('a') ? 'a' : 'b' }}{% block b %}x{% endblock %}{{ block('b') ? 'c' }}",
+        "0bxc",
+    ),
+    (
+        "{{ [] ? 1 }}{{ [0] ? 2 }}{{ zero ? 3 }}{{ 0.0 ? 4 }}{{ two ? 5 }}{{ missing ? 6 }}",
+        "25",
+    ),
     // Setting.
+    (
+        "{{ {a: missing}.a is defined ? 1 }}{{ [missing][0] is defined ? 2 }}{{ {a: 1}.b is defined ? 3 }}",
+        "12",
+    ),
     (
         "{% set a, b = 1, 2 %}{% set a, b = b, a %}{{ a }}{{ b }}",
         "21",
@@ -539,11 +628,10 @@ const FILES: &[(&[(&str, &str)], &str)] = &[
         "&lt;b&gt;1111",
     ),
     (
-        // A macro's includes see what the macro sees.
         &[
             (
                 "a",
-                "{% set q = 1 %}{% macro m(p) %}{% include 'b' %}{% endmacro %}{{ _self.m(3) }}",
+                "{% set q = 1 %}{% macro m(p) %}{% include 'b' with {p: p} only %}{% endmacro %}{{ _self.m(3) }}",
             ),
             ("b", "[{{ p }}{{ q }}{{ o }}]"),
         ],
@@ -553,11 +641,18 @@ const FILES: &[(&[(&str, &str)], &str)] = &[
         &[
             (
                 "a",
-                "{% macro m(p) %}{% for i in 1..2 %}{% include 'b' with {p: 'n'} %}{% set z = i %}{% endfor %}{% endmacro %}{{ _self.m(3) }}",
+                "{% include 'q' with {items: missing.x} only %}{% include 'q' with {items: missing.x} %}{% include 'q' only %}",
             ),
-            ("b", "[{{ p }}{{ i }}{{ z ?? '-' }}{{ loop.index }}{{ o }}]"),
+            ("q", "{{ items is defined ? 'y' : 'n' }}"),
         ],
-        "[n1-1][n212]",
+        "yyn",
+    ),
+    (
+        &[
+            ("a", "{% extends 'b' %}{% set t = '0' %}"),
+            ("b", "{% if t %}x{% else %}y{% endif %}"),
+        ],
+        "y",
     ),
 ];
 
@@ -838,9 +933,14 @@ fn body(dice: &mut Dice, depth: usize, blocks: &mut usize) -> String {
                 inside(),
                 inside()
             ),
-            6..=8 => format!("{{% for {name} in {e} %}}{}{{% endfor %}}", inside()),
+            6 | 7 => format!("{{% for {name} in {e} %}}{}{{% endfor %}}", inside()),
+            8 => format!(
+                "{{% for {name} in {e} %}}{}{{% else %}}{}{{% set {name} = {e} %}}{{% endfor %}}",
+                inside(),
+                inside()
+            ),
             9 => format!(
-                "{{% for k, v in {e} %}}{}{{% else %}}{}{{% endfor %}}",
+                "{{% for k, v in {e} %}}{}{{% else %}}{{% set v = {e} %}}{}{{% endfor %}}",
                 inside(),
                 inside()
             ),

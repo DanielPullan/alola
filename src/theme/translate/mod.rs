@@ -5,9 +5,9 @@
 //! the theme environment has to provide: see [`required_names`]. It also has
 //! to use [`syntax`], and a formatter which prints as PHP does.
 //!
-//! One difference is left. A condition such as `{% if x %}` is written as it
-//! was, to keep themes readable. For the text `"0"`, PHP says no there and
-//! minijinja says yes. PHP also says yes to `content` when the page is empty.
+//! Conditions go through `twig_true`, as minijinja takes the text `0` as true.
+//! Pico's `content` is true even when it is empty, so the environment has to
+//! pass it as an object which says so.
 //!
 //! Every tag stays on the line it had, so minijinja's own errors point at the
 //! right one.
@@ -96,7 +96,7 @@ pub fn required_names() -> Vec<(NameKind, &'static str)> {
     names
 }
 
-const HELPERS: [(NameKind, &str); 23] = [
+const HELPERS: [(NameKind, &str); 24] = [
     (NameKind::Filter, "bitwise_and"),
     (NameKind::Filter, "bitwise_or"),
     (NameKind::Filter, "bitwise_xor"),
@@ -116,6 +116,7 @@ const HELPERS: [(NameKind, &str); 23] = [
     (NameKind::Function, "twig_items"),
     (NameKind::Function, "twig_key"),
     (NameKind::Function, "twig_math"),
+    (NameKind::Function, "twig_true"),
     (NameKind::Function, "twig_value"),
     (NameKind::Function, "twig_values"),
     (NameKind::Method, "endswith"),

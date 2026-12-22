@@ -11,15 +11,12 @@ const MAX_EXPRESSION: usize = 64 * 1024;
 const OR: Level = 1;
 const AND: Level = 2;
 const NOT: Level = 3;
-const COMPARE: Level = 4;
-const ADD: Level = 5;
-const MOD: Level = 6;
-const SIGN: Level = 7;
-const TEST: Level = 8;
+const SIGN: Level = 4;
+const TEST: Level = 5;
 /// Filters, and numbers.
-const FILTER: Level = 9;
+const FILTER: Level = 6;
 /// Can be followed by `.name`.
-pub(super) const ATOM: Level = 10;
+pub(super) const ATOM: Level = 7;
 
 impl Emitter {
     pub(super) fn escape(&self) -> Escape {
@@ -118,7 +115,7 @@ impl Emitter {
             }
             Kind::Binary { op, left, right } => self.binary(expr, op, left, right)?,
             Kind::List(items) => {
-                let items = items.iter().map(|i| Ok(self.expr(i)?.text));
+                let items = items.iter().map(|i| Ok(self.known(i)?.text));
                 let items: Result<Vec<_>, Fail> = items.collect();
                 atom(format!("[{}]", items?.join(", ")))
             }
@@ -126,7 +123,7 @@ impl Emitter {
                 let mut parts = Vec::new();
                 for (key, value) in items {
                     let key = self.key(key)?;
-                    parts.push(format!("{key}: {}", self.expr(value)?.text));
+                    parts.push(format!("{key}: {}", self.known(value)?.text));
                 }
                 atom(format!("{{{}}}", parts.join(", ")))
             }
@@ -138,12 +135,10 @@ impl Emitter {
         Ok(out)
     }
 
-    /// An expression as a condition. `and` and `or` give one of their sides
-    /// here, not true or false as in Twig.
+    /// An expression as a condition. minijinja takes the text `0` as true, so
+    /// `twig_true` decides, unless the value is a boolean for sure.
     pub(super) fn truth(&mut self, expr: &Expr) -> Result<Out, Fail> {
         match &expr.kind {
-            // minijinja takes this as true.
-            Kind::Str(text) if text == "0" => Ok(atom("false")),
             Kind::Not(inner) => {
                 if let Kind::Test { node, name, args } = &inner.kind {
                     return self.test(node, name, args, "is not");
@@ -158,11 +153,26 @@ impl Emitter {
                 let text = format!("{left} {op} {right}");
                 Ok(Out { text, level })
             }
+            // To PHP this is text, not an object as captured text is.
             Kind::Call { name, args } if name == "block" || name == "parent" => {
-                self.block_call(name, args, expr.at)
+                let text = self.block_call(name, args, expr.at)?.text;
+                Ok(atom(format!("twig_true(twig_concat({text}))")))
             }
-            _ => self.expr(expr),
+            _ if gives_boolean(expr) || self.is_loop_flag(expr) => self.expr(expr),
+            _ => Ok(atom(format!("twig_true({})", self.expr(expr)?.text))),
         }
+    }
+
+    /// `loop.first` or `loop.last`, where a loop is open for sure.
+    fn is_loop_flag(&self, expr: &Expr) -> bool {
+        let Kind::Attr { node, key, .. } = &expr.kind else {
+            return false;
+        };
+        let blocks = self.open.iter().rev().map(|open| &open.block);
+        let mut around = blocks.take_while(|b| !matches!(b, Block::Named(_)));
+        matches!(&node.kind, Kind::Name(name) if name == "loop")
+            && matches!(&key.kind, Kind::Str(key) if key == "first" || key == "last")
+            && around.any(|block| matches!(block, Block::For(_)))
     }
 
     /// The condition of `? :`, or that of `??`.
@@ -339,7 +349,12 @@ impl Emitter {
             }
             None => {}
         }
-        if matches!(name, "block" | "parent" | "include") {
+        if name == "include" {
+            let hint = "capture it with `{% set nav %}{% include … %}{% endset %}`";
+            let msg = "`include()` inside an expression";
+            return Err(Fail::new(at, msg, hint));
+        }
+        if matches!(name, "block" | "parent") {
             let hint = "print it straight away, as in `{{ block('name') }}`";
             return Err(Fail::new(
                 at,
@@ -456,13 +471,7 @@ impl Emitter {
         right: &Expr,
     ) -> Result<Out, Fail> {
         match op {
-            "and" | "or" => {
-                let truth = self.truth(expr)?;
-                if gives_boolean(left) && gives_boolean(right) {
-                    return Ok(truth);
-                }
-                return Ok(atom(format!("(true if {} else false)", truth.text)));
-            }
+            "and" | "or" => return self.truth(expr),
             "??" => {
                 if matches!(left.kind, Kind::Null) {
                     return self.expr(right);
@@ -502,22 +511,8 @@ impl Emitter {
             }
             _ => {}
         }
-        let small = self.is_small(left) && self.is_small(right);
         let (a, b) = (self.expr(left)?, self.expr(right)?);
-        let native = |level: Level, next: Level| Out {
-            text: format!(
-                "{} {op} {}",
-                a.clone().at_least(level),
-                b.clone().at_least(next)
-            ),
-            level,
-        };
         Ok(match op {
-            "==" | "!=" | "<" | ">" | "<=" | ">=" if small => native(COMPARE, ADD),
-            "+" if small => native(ADD, MOD),
-            "%" if small && !matches!(right.kind, Kind::Int(0)) && whole(right).is_some() => {
-                native(MOD, SIGN)
-            }
             "==" | "!=" | "<" | ">" | "<=" | ">=" => {
                 atom(format!("twig_compare({}, '{op}', {})", a.text, b.text))
             }
@@ -534,33 +529,6 @@ impl Emitter {
             "b-xor" => filtered(a, &format!("bitwise_xor({})", b.text))?,
             _ => atom(format!("twig_math({}, '{op}', {})", a.text, b.text)),
         })
-    }
-
-    /// Whether it is surely a small whole number which isn't negative. For
-    /// those, minijinja counts and compares as PHP does.
-    fn is_small(&self, expr: &Expr) -> bool {
-        match &expr.kind {
-            Kind::Int(number) => (0..=1_000_000).contains(number),
-            Kind::Attr {
-                node,
-                key,
-                args: None,
-            } => {
-                let is_loop = matches!(&node.kind, Kind::Name(name) if name == "loop");
-                let counts = ["index", "index0", "revindex", "revindex0", "length"];
-                let is_count = matches!(&key.kind, Kind::Str(k) if counts.contains(&k.as_str()));
-                let blocks = self.open.iter().rev().map(|open| &open.block);
-                let mut around = blocks.take_while(|b| !matches!(b, Block::Named(_)));
-                is_loop && is_count && around.any(|b| matches!(b, Block::For(_)))
-            }
-            Kind::Binary { op, left, right } => {
-                matches!(*op, "+" | "%")
-                    && self.is_small(left)
-                    && self.is_small(right)
-                    && (*op == "+" || whole(right).is_some_and(|n| n != 0))
-            }
-            _ => false,
-        }
     }
 
     /// A key in a map. PHP turns `'1'` into 1.

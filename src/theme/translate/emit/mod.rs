@@ -167,7 +167,6 @@ enum LoopPart {
 /// also see the variables around them.
 #[derive(Debug)]
 struct Macro {
-    at: usize,
     parameters: Vec<String>,
     start: usize,
     /// Variables which it reads and which aren't its arguments.
@@ -175,9 +174,6 @@ struct Macro {
     /// All variables, and all macros and functions it calls as a variable.
     names: BTreeSet<String>,
     calls: BTreeMap<String, usize>,
-    /// Where in the output to list its variables, for a file it includes, and
-    /// those which are listed there already.
-    includes: Vec<(usize, Vec<String>)>,
 }
 
 #[derive(Debug, Clone)]

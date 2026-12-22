@@ -16,14 +16,17 @@ fn fails(src: &str) -> TranslateError {
 /// Twig, and what it becomes.
 const CASES: &[(&str, &str)] = &[
     // From the plan.
-    ("{{ a ? b : c }}", "{{ (b if a else c) }}"),
-    ("{{ a ?: b }}", "{{ (a if a else b) }}"),
+    ("{{ a ? b : c }}", "{{ (b if twig_true(a) else c) }}"),
+    ("{{ a ?: b }}", "{{ (a if twig_true(a) else b) }}"),
     (
         "{{ a ?? b }}",
         "{{ (a if a is defined and a is not none else b) }}",
     ),
     ("{% for i in 1..5 %}", "{% for i in range(1, 5 + 1) %}"),
-    ("{{ {key: v, 'q': 2} }}", "{{ {'key': v, 'q': 2} }}"),
+    (
+        "{{ {key: v, 'q': 2} }}",
+        "{{ {'key': twig_value(v), 'q': 2} }}",
+    ),
     ("{{ x|raw }}", "{{ x|safe }}"),
     ("{{ a starts with 'x' }}", "{{ a.startswith('x') }}"),
     ("{{ a ends with 'x' }}", "{{ a.endswith('x') }}"),
@@ -32,9 +35,14 @@ const CASES: &[(&str, &str)] = &[
     ("{{ a ~ b }}", "{{ twig_concat(a, b) }}"),
     (
         "{% for p in pages if not p.hidden %}",
-        "{% for p in pages if not p.hidden %}",
+        "{% for p in pages if not twig_true(p.hidden) %}",
     ),
     ("{% import _self as m %}{{ m.x() }}", "{{ x() }}"),
+    // The import can have the macro's name.
+    (
+        "{% macro menu(i) %}{{ i }}{% endmacro %}{% import _self as menu %}{{ menu.menu(1) }}",
+        "{% macro menu(i=none) %}{{ i }}{% endmacro %}{{ menu(1) }}",
+    ),
     // Names, attributes and constants.
     ("{{ page.title }}", "{{ page.title }}"),
     ("{{page.title}}", "{{ page.title }}"),
@@ -55,10 +63,10 @@ const CASES: &[(&str, &str)] = &[
         "{{ 1.50 }}{{ 08 }}{{ 1e+3 }}",
         "{{ 1.5 }}{{ 8 }}{{ 1000.0 }}",
     ),
-    ("{{ [1, a,] }}", "{{ [1, a] }}"),
+    ("{{ [1, a,] }}", "{{ [1, twig_value(a)] }}"),
     (
         "{{ {'1': a, (b): c, d} }}",
-        "{{ {1: a, twig_key(b): c, 'd': d} }}",
+        "{{ {1: twig_value(a), twig_key(b): twig_value(c), 'd': twig_value(d)} }}",
     ),
     // Strings.
     (r#"{{ "a\n\x41\q\\" }}"#, r"{{ 'a\nAq\\' }}"),
@@ -69,32 +77,38 @@ const CASES: &[(&str, &str)] = &[
     (r#"{{ "a # b" }}"#, "{{ 'a # b' }}"),
     // Twig never escapes a constant, but escapes one joined to something.
     ("{{ '<b>' }}", "{{ '<b>'|safe }}"),
-    ("{{ a ? '\"x\"' }}", "{{ ('\"x\"'|safe if a else '') }}"),
-    ("{{ a ? '<b>' : b }}", "{{ ('<b>'|safe if a else b) }}"),
+    (
+        "{{ a ? '\"x\"' }}",
+        "{{ ('\"x\"'|safe if twig_true(a) else '') }}",
+    ),
+    (
+        "{{ a ? '<b>' : b }}",
+        "{{ ('<b>'|safe if twig_true(a) else b) }}",
+    ),
     (
         "{{ a ?? '<b>' }}",
         "{{ (a if a is defined and a is not none else '<b>'|safe) }}",
     ),
     (
         "{{ c ? (a ? '<b>' : b) : d }}",
-        "{{ (('<b>' if a else b) if c else d) }}",
+        "{{ (('<b>' if twig_true(a) else b) if twig_true(c) else d) }}",
     ),
     // Precedence.
     (
         "{{ a or b and c }}",
-        "{{ (true if a or b and c else false) }}",
+        "{{ twig_true(a) or twig_true(b) and twig_true(c) }}",
     ),
     (
         "{% if (a or b) and c %}{% endif %}",
-        "{% if (a or b) and c %}{% endif %}",
+        "{% if (twig_true(a) or twig_true(b)) and twig_true(c) %}{% endif %}",
     ),
     (
         "{% if not (a and b) %}{% endif %}",
-        "{% if not (a and b) %}{% endif %}",
+        "{% if not (twig_true(a) and twig_true(b)) %}{% endif %}",
     ),
     (
         "{% if not a and b %}{% endif %}",
-        "{% if not a and b %}{% endif %}",
+        "{% if not twig_true(a) and twig_true(b) %}{% endif %}",
     ),
     (
         "{% if not a is empty %}{% endif %}",
@@ -116,11 +130,28 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "{{ a ? b : c ? d : e }}",
-        "{{ (b if a else (d if c else e)) }}",
+        "{{ (b if twig_true(a) else (d if twig_true(c) else e)) }}",
     ),
     (
         "{{ a ?? b ?? 'c' }}",
         "{{ (a if a is defined and a is not none else (b if b is defined and b is not none else 'c')) }}",
+    ),
+    // Only what is surely true or false goes without `twig_true`.
+    (
+        "{% if '0' %}{% elseif a == b or true %}{% endif %}",
+        "{% if twig_true('0') %}{% elif twig_compare(a, '==', b) or true %}{% endif %}",
+    ),
+    (
+        "{% for i in 1..2 %}{{ loop.first ? 1 }}{{ not loop.last }}{% endfor %}",
+        "{% for i in range(1, 2 + 1) %}{{ (1 if loop.first else '') }}{{ not loop.last }}{% endfor %}",
+    ),
+    (
+        "{{ loop.first ? 1 }}",
+        "{{ (1 if twig_true(loop.first) else '') }}",
+    ),
+    (
+        "{% if block('a') %}{% endif %}",
+        "{% if twig_true(twig_concat(self.a())) %}{% endif %}",
     ),
     // Comparing.
     (
@@ -133,7 +164,7 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "{% for i in a %}{% if loop.index % 2 == 0 %}{% endif %}{% endfor %}",
-        "{% for i in twig_values(a) %}{% if loop.index % 2 == 0 %}{% endif %}{% endfor %}",
+        "{% for i in twig_values(a) %}{% if twig_compare(twig_math(loop.index, '%', 2), '==', 0) %}{% endif %}{% endfor %}",
     ),
     // Tests.
     (
@@ -152,7 +183,7 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "{{ c ? a is empty : b }}",
-        "{{ ((a is empty) if c else b) }}",
+        "{{ ((a is empty) if twig_true(c) else b) }}",
     ),
     // Ranges.
     (
@@ -192,7 +223,7 @@ const CASES: &[(&str, &str)] = &[
     // Tags.
     (
         "{% if a %}1{% elseif b %}2{% else %}3{% endif %}",
-        "{% if a %}1{% elif b %}2{% else %}3{% endif %}",
+        "{% if twig_true(a) %}1{% elif twig_true(b) %}2{% else %}3{% endif %}",
     ),
     (
         "{% for k, v in a %}{% endfor %}",
@@ -416,7 +447,27 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
         "import",
     ),
     ("{% set a = block('x') %}", 1, 12, "straight"),
+    (
+        "{% set nav = include('n') %}",
+        1,
+        14,
+        "{% set nav %}{% include … %}{% endset %}",
+    ),
+    (
+        "{% macro a() %}{% include 'b' %}{% endmacro %}",
+        1,
+        16,
+        "only",
+    ),
+    (
+        "{% macro a() %}{{ include('b') }}{% endmacro %}",
+        1,
+        16,
+        "only",
+    ),
     ("{% extends ['a', 'b'] %}", 1, 12, "one"),
+    // To Twig this is still its own `block()`.
+    ("{% from 'f' import a as block %}", 1, 25, "own function"),
     // Mistakes in Twig, too.
     ("{{ a", 1, 1, "}}"),
     ("{{ 'a }}", 1, 4, "never closed"),
@@ -534,12 +585,18 @@ fn default_theme() {
     assert_eq!(
         changed,
         [
-            "{% if pages._meta.meta.logo %}",
+            "<title>{% if twig_true(meta.title) %}{{ meta.title }} | {% endif %}{{ site_title }}</title>",
+            "{% if twig_true(meta.description) %}",
+            "{% if twig_true(meta.robots) %}",
+            "{% if twig_true(current_page) %}",
+            r#"<body{% if twig_true(config.theme_config.widescreen) %} class="widescreen"{% endif %}>"#,
+            "{% if twig_true(pages._meta.meta.logo) %}",
             r#"<a href="{{ 'index'|link }}">"#,
             r#"<img src="{{ pages._meta.meta.logo|url }}" alt="" />"#,
-            r#"<div id="title"{{ (' class="tagline"'|safe if pages._meta.meta.tagline else '') }}>"#,
+            r#"<div id="title"{{ (' class="tagline"'|safe if twig_true(pages._meta.meta.tagline) else '') }}>"#,
             r#"<a href="{{ 'index'|link }}">"#,
             "{{ pages._meta.meta.tagline|markdown|safe }}",
+            "{% for page in pages(depthOffset=-1) if twig_true(page.title) and not twig_true(page.hidden) %}",
             r#"<li{% if twig_compare(page.id, '==', current_page.id) %} class="active"{% endif %}>"#,
             "{% for social in twig_values(pages._meta.meta.social) %}",
         ]
@@ -595,7 +652,7 @@ fn required_names_are_complete() {
     }
     // `defined` and `range` are minijinja's; the rest are macros in the cases.
     let known = [
-        "defined", "range", "x", "a", "b", "super", "not", "in", "if", "with",
+        "defined", "range", "x", "a", "b", "super", "not", "in", "if", "with", "menu",
     ];
     let missing: Vec<_> = used
         .iter()

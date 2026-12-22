@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::names::{PICO_VARIABLES, check_variable, is_self, same_name, two_macros};
+use super::names::{PICO_VARIABLES, check_target, check_variable, is_self, same_name, two_macros};
 use super::{Block, Emitter, Import, Macro, Out, Scope, UNDEFINED, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
 use crate::theme::translate::lexer::Tag;
@@ -53,13 +53,11 @@ impl Emitter {
         self.push(
             tag,
             Block::Macro(Macro {
-                at: tag.start,
                 names: names.iter().cloned().collect(),
                 parameters: names,
                 start,
                 outside: BTreeSet::new(),
                 calls: BTreeMap::new(),
-                includes: Vec::new(),
             }),
         )
     }
@@ -70,22 +68,8 @@ impl Emitter {
                 return Err(same_name(name, *at));
             }
         }
-        let mut outside = this.outside;
-        if !this.includes.is_empty() {
-            if this.names.contains("pages") {
-                let hint = "give the argument another name";
-                let msg = "a macro with its own `pages` can't include a file";
-                return Err(Fail::new(this.at, msg, hint));
-            }
-            outside.extend(this.names.iter().cloned());
-        }
-        outside.retain(|name| !this.parameters.contains(name));
-        for (slot, listed) in this.includes {
-            let names = this.names.iter().filter(|name| !listed.contains(name));
-            self.out[slot] = names.map(|name| format!("'{name}': {name}, ")).collect();
-        }
         let hide = |name: &String| format!("{{% set {name} = {UNDEFINED} %}}");
-        self.out[this.start] = outside.iter().map(hide).collect();
+        self.out[this.start] = this.outside.iter().map(hide).collect();
         Ok(())
     }
 
@@ -95,13 +79,15 @@ impl Emitter {
             return Err(p.unexpected("`as`"));
         }
         let (name, at) = p.expect_name()?;
-        self.bind(&name, at)?;
+        check_target(&name, at)?;
         let import = if is_self(&from) {
+            // The output has no variable for this.
             self.drop_tag(tag);
             Import::Own
         } else {
             let file = self.expr(&from)?;
             self.check_depth(&file, from.at)?;
+            self.note_variable(&name, at);
             self.write(tag, &format!("import {} as {name}", file.text));
             Import::File
         };
@@ -127,6 +113,11 @@ impl Emitter {
                 (name.clone(), at)
             };
             check_variable(&alias, at)?;
+            if matches!(alias.as_str(), "attribute" | "block" | "parent") {
+                let hint = "give it another name with `as`";
+                let msg = format!("`{alias}` stays Twig's own function");
+                return Err(Fail::new(at, msg, hint));
+            }
             if !own && name.starts_with('_') {
                 let hint = "take the `_` off its name";
                 let msg = "a macro with this name can't be used in another file";

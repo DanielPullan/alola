@@ -3,7 +3,7 @@
 use super::names::{
     check_target, check_variable, filter_rule, is_identifier, match_arguments, unknown_tag,
 };
-use super::{Block, Emitter, Escape, Last, Loop, LoopPart, Open, Scope, atom, lines};
+use super::{Block, Emitter, Escape, Loop, LoopPart, Open, Scope, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
 use crate::theme::translate::lexer::{Tag, Tok};
 use crate::theme::translate::{Fail, Rule, rule};
@@ -320,53 +320,22 @@ impl Emitter {
             self.write_print(tag, &call.text);
             return Ok(());
         }
+        if self.macro_mut().is_some() {
+            // minijinja would show the file all of the page's variables.
+            let hint = "name what it needs, as in `{% include 'f' with {a: a} only %}`";
+            let msg = "an include in a macro without `only`";
+            return Err(Fail::new(tag.start, msg, hint));
+        }
         let (names, values) = match with {
             Some(with) => self.bindings(with)?,
             None => (Vec::new(), Vec::new()),
         };
-        if self.macro_mut().is_some() {
-            self.include_in_macro(tag, &file, names, values, ignore);
-            return Ok(());
-        }
         // The `with` also keeps what the file sets out of this one.
         let bindings = with_bindings(&names, &values);
         self.write(tag, format!("with {bindings}").trim_end());
         let ignore = if ignore { " ignore missing" } else { "" };
         self.push_tag(format!("{{% include {file}{ignore} %}}{{% endwith %}}"));
         Ok(())
-    }
-
-    /// minijinja would show the file all of the template's variables, and not
-    /// only the macro's.
-    fn include_in_macro(
-        &mut self,
-        tag: &Tag,
-        file: &str,
-        names: Vec<String>,
-        values: Vec<String>,
-        ignore: bool,
-    ) {
-        let lead = lines(tag.lead);
-        self.push_tag(format!("{{{{{lead} twig_include({file}, {{"));
-        self.out.push(String::new());
-        let slot = self.out.len() - 1;
-        let mut listed = String::new();
-        for (name, value) in names.iter().zip(values) {
-            listed += &format!("'{name}': {value}, ");
-        }
-        if self
-            .open
-            .iter()
-            .any(|open| matches!(open.block, Block::For(_)))
-        {
-            listed += "'loop': loop";
-        }
-        let tail = lines(tag.inner + tag.tail + usize::from(tag.newline));
-        self.out.push(format!("{listed}}}, {ignore}) {tail}}}}}"));
-        self.last = Last::Other;
-        if let Some(this) = self.macro_mut() {
-            this.includes.push((slot, names));
-        }
     }
 
     /// The names and values in `{a: 1, b: 2}`, as variables.

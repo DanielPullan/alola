@@ -126,7 +126,8 @@ impl Emitter {
         for open in self.open.iter_mut().rev() {
             match &mut open.block {
                 Block::For(this) => {
-                    if this.part != LoopPart::Else && this.targets.iter().any(|t| t == name) {
+                    // After the loop this has the value from before it.
+                    if this.targets.iter().any(|t| t == name) {
                         return;
                     }
                     this.assigned.insert(name.into());
