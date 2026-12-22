@@ -1,8 +1,16 @@
 # Alola
 
-Alola serves websites made with [Pico CMS](https://github.com/picocms/Pico) 2.x. Pico makes a site from Markdown files,
-without a database. Alola does the same, but it is written in Rust and needs no PHP. It reads the folders you already
-have: `content/`, `config/`, `themes/` and `assets/`.
+Alola turns a website made with [Pico CMS](https://github.com/picocms/Pico) 2.x into plain files that any web host can
+send, without PHP. Pico makes a site from Markdown files, without a database. Alola reads the same folders, `content/`,
+`config/`, `themes/` and `assets/`, and makes the same pages from them. It is written in Rust.
+
+There are three ways to use it:
+
+- **On a web page.** Drop your site on it, look through the pages, and save a zip. All of it happens in your browser, and
+  nothing is sent anywhere. For now you have to build the page yourself: [web/README.md](web/README.md) says how, and how to
+  check that nothing is sent.
+- **`alola build`** makes the same files from the command line.
+- **`alola serve`** shows the site as Pico does, straight from its folders. It is for your own computer so far.
 
 Alola is an independent project. It is not made by, or connected with, the Pico CMS project.
 
@@ -36,8 +44,8 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 - **It never changes your site's files.** It only reads them.
 - **Edits show at once.** Change a page, a setting or a template and load the page again.
 - **Read what it prints at the start.** It names what it can't use, with the file and line where there is one.
-  A page or template that can't be used gives an error page, not a wrong one. Some things differ
-  without a warning: a few cases in the [roadmap](docs/roadmap.md).
+  A page or template that can't be used gives an error page, not a wrong one. A few rare things can
+  differ without a warning. The [roadmap](docs/roadmap.md) names those we know.
 
 ## Turn a site into plain files
 
@@ -62,7 +70,7 @@ The new folder can't be inside the site.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
 
-The same program runs in a browser too: `web/build-engine.sh` builds it for that.
+The web page runs this same program, and gives the same files.
 
 ## What isn't there yet
 
@@ -80,14 +88,17 @@ The same program runs in a browser too: `web/build-engine.sh` builds it for that
 - **More than one site.** Each site needs a program of its own.
 
 **How it does with real themes.** 40 public themes were tried against real Pico 2.1.4, on a small sample site.
-Pico can show 36 of them. 24 pass, which means the same HTML on every page with every template used. Of the other 12:
+Pico can show 36 of them. 29 pass, which means the same HTML on every page with every template used. The other 7:
 
-- 6 stop at something in the theme on nearly every page.
-- 6 work, and nothing in their pages differs. But 3 of them have a template that gives an error, one has a template that
-  needs a plugin, so Pico can't show it either, and two have a template that was never used.
+- 4 have no difference either, but not all of them could be compared: two have a template that was never used, and two
+  show something random.
+- 2 have a search template that needs a plugin. Pico can't show it without that either. All their other pages are the same.
+- 1 stops on every page, with an error, as it prints a list from our sample site.
 
-Three addresses are left out here, as Alola differs there on purpose: `/404`, `/_private` and `/_drafts/plan`.
-
+This is about HTML on one small site of ours. 10 of the 29 never show the text of its pages, but only what is around it.
+Nobody has compared how the pages look. Three addresses are left out, as Alola differs there on purpose: `/404`,
+`/_private` and `/_drafts/plan`. The style sheets, scripts and pictures that the pages link to were checked too: Alola
+sends all that are there.
 [corpus/README.md](corpus/README.md) has the numbers and what they can't say.
 
 ## Old themes

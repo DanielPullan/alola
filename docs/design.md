@@ -1,7 +1,7 @@
 # Design
 
-Alola shows websites made for Pico CMS 2.x, from the folders they already have. This page says which rule it follows,
-why themes are translated, and how we know that the pages are right.
+Alola turns websites made for Pico CMS 2.x into plain files, or shows them, from the folders they already have. This page
+says which rule it follows, why themes are translated, and how we know that the pages are right.
 
 ## The rule
 
@@ -24,6 +24,8 @@ why themes are translated, and how we know that the pages are right.
 | `src/date/` | Reads and writes dates as PHP does |
 | `src/theme/` | Translates the templates, and gives them the variables, filters and functions of Pico and Twig |
 | `src/site.rs` | Turns a request into a page |
+| `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
+| `web/` | The web page that does the same in a browser |
 | `src/server.rs`, `src/static_files.rs`, `src/watch/` | The server, the files it sends as they are, and reading the site again after a change |
 | `xtask/` | Tools for working on Alola. Never part of the program |
 
@@ -54,7 +56,8 @@ and YAML that belong to it.
 - **Cases.** `corpus/` has texts for Twig, Markdown, YAML and dates, with the answers that the real programs gave. The
   normal tests compare Alola with these files, so they need neither PHP nor Docker.
 - **Themes.** `cargo xtask corpus` shows a sample site with 40 public themes in both programs, and compares the pages as
-  a browser would read them. A theme passes only if every page is the same and every template was used.
+  a browser would read them. A theme passes only if every page is the same and every template was used. It also checks the
+  files that the pages link to, by Pico's `.htaccess`.
 - **Random texts.** `cargo xtask twig-fuzz` and `cargo xtask markdown-fuzz` make random templates and texts, and
   compare what both programs make of them. They cut a difference down to a short one, which then becomes a case.
 

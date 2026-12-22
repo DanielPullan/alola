@@ -1,14 +1,30 @@
 {
   "only_theme": null,
   "core": {
-    "pass": 24,
+    "pass": 29,
     "total": 36,
-    "partly_tested": 2,
+    "partly_tested": 4,
     "not_scored": 4,
-    "pages_same": 1398,
-    "pages_total": 1680,
+    "pages_same": 1583,
+    "pages_total": 1630,
+    "pages_random": 50,
     "markdown_only": 0,
-    "refused": []
+    "refused": [],
+    "without_own_text": [
+      "clean-blog",
+      "magazine",
+      "Identity",
+      "hold",
+      "personal",
+      "pico_lespas",
+      "NotePaper",
+      "launch",
+      "pico_mondrian",
+      "pico-theme-webfolio"
+    ],
+    "files_there": 337,
+    "files_missing_in_both": 43,
+    "files_different": 1
   },
   "pico": {
     "pico": "2.1.4",
@@ -30,7 +46,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 27,
+        "there": 27,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -49,7 +77,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 18,
+        "there": 18,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -66,7 +106,19 @@
       "pages": {
         "total": 46,
         "same": 46,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 4,
+        "there": 4,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -83,7 +135,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 42,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 8,
+        "there": 8,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -100,7 +164,26 @@
       "pages": {
         "total": 47,
         "same": 47,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 21,
+        "there": 15,
+        "missing_in_both": [
+          "/themes/magazine/favicon.ico",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.eot",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.svg",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.ttf",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.woff",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.woff2"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -117,7 +200,19 @@
       "pages": {
         "total": 45,
         "same": 1,
-        "different": 44
+        "different": 44,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {
         "pico_error": 44
@@ -533,7 +628,19 @@
       "pages": {
         "total": 45,
         "same": 0,
-        "different": 45
+        "different": 45,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 15,
+        "there": 15,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {
         "alola_error": 45
@@ -949,428 +1056,32 @@
     },
     {
       "name": "freelancer-pico",
-      "status": "translate_error",
-      "detail": "/: themes/freelancer-pico/includes/portfolio.twig:49: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)",
+      "status": "partly_tested",
+      "detail": "",
       "commit": "f4b5b06224a59daa4b11af43c4b4eaf1fb1cb235",
       "own": false,
-      "notes": [],
+      "notes": [
+        "some pages show the error of the broken sample page, whose wording is not compared"
+      ],
       "unused_templates": [],
       "pages": {
         "total": 45,
-        "same": 0,
-        "different": 45
+        "same": 43,
+        "different": 0,
+        "random": 2
       },
-      "kinds": {
-        "alola_error": 45
+      "own_text": {
+        "pages": 44,
+        "shown": 42,
+        "markdown_shown": 7
       },
+      "files": {
+        "random": true,
+        "different": []
+      },
+      "kinds": {},
       "differences_not_listed": 0,
-      "differences": [
-        {
-          "page": "/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/portfolio.twig:49: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/about/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/portfolio.twig:49: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/unlisted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/both",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/guides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/guides/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/guides/first",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/guides/second",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/guides/deep/tides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/named-template",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/caf%C3%A9",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/summer%20trip",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/%E5%B3%B6",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/?about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/?guides/first&lang=en",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/about?lang=%3Cb%3E%26",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/guides/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/guides/deep",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/guides/deep/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/?nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/broken",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "as on all other pages"
-          ]
-        },
-        {
-          "page": "/front-matter/comment",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/front-matter/windows",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/front-matter/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/front-matter/empty",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/front-matter/case",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/front-matter/rule",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/dates",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/dates/day",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/dates/time",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/dates/zone",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/dates/quoted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/dates/words",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/dates/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/markdown",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/markdown/text",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/markdown/lists",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/markdown/links",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/markdown/code",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/markdown/tables",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/markdown/html",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        },
-        {
-          "page": "/markdown/extra",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/freelancer-pico/includes/footer.twig:45: the function `date` is not supported (hint: sums with dates don't work; use the `date` filter to print one)"
-          ]
-        }
-      ]
+      "differences": []
     },
     {
       "name": "Identity",
@@ -1383,7 +1094,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 10,
+        "there": 10,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1400,7 +1123,27 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 28,
+        "there": 21,
+        "missing_in_both": [
+          "/about/favicon.ico",
+          "/dates/favicon.ico",
+          "/favicon.ico",
+          "/front-matter/favicon.ico",
+          "/guides/deep/favicon.ico",
+          "/guides/favicon.ico",
+          "/markdown/favicon.ico"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1417,7 +1160,25 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 21,
+        "there": 16,
+        "missing_in_both": [
+          "/themes/personal/css/fonts/icomoon.eot",
+          "/themes/personal/css/fonts/icomoon.svg",
+          "/themes/personal/css/fonts/icomoon.ttf",
+          "/themes/personal/css/fonts/icomoon.woff",
+          "/themes/personal/favicon.ico"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1436,7 +1197,19 @@
       "pages": {
         "total": 48,
         "same": 47,
-        "different": 1
+        "different": 1,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 8,
+        "there": 8,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {
         "pico_error": 1
@@ -1465,7 +1238,19 @@
       "pages": {
         "total": 48,
         "same": 48,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 4,
+        "there": 4,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1482,7 +1267,19 @@
       "pages": {
         "total": 51,
         "same": 51,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 7,
+        "there": 7,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1499,7 +1296,29 @@
       "pages": {
         "total": 46,
         "same": 46,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 28,
+        "there": 19,
+        "missing_in_both": [
+          "/themes/pico_lespas/css/fonts/icomoon.eot",
+          "/themes/pico_lespas/css/fonts/icomoon.svg",
+          "/themes/pico_lespas/css/fonts/icomoon.ttf",
+          "/themes/pico_lespas/css/fonts/icomoon.woff",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.eot",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.svg",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.ttf",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.woff",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.woff2"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1516,7 +1335,21 @@
       "pages": {
         "total": 50,
         "same": 50,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 6,
+        "there": 5,
+        "missing_in_both": [
+          "/assets/images/"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1524,428 +1357,34 @@
     },
     {
       "name": "NotePaper",
-      "status": "translate_error",
-      "detail": "/: themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)",
+      "status": "pass",
+      "detail": "",
       "commit": "5bfc2f59ac8147ba7a6fd89b4d8297420f5db072",
       "own": false,
-      "notes": [],
+      "notes": [
+        "44 pages show the error of the broken sample page, whose wording is not compared"
+      ],
       "unused_templates": [],
       "pages": {
         "total": 45,
-        "same": 0,
-        "different": 45
+        "same": 45,
+        "different": 0,
+        "random": 0
       },
-      "kinds": {
-        "alola_error": 45
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
       },
+      "files": {
+        "linked": 4,
+        "there": 4,
+        "missing_in_both": [],
+        "different": []
+      },
+      "kinds": {},
       "differences_not_listed": 0,
-      "differences": [
-        {
-          "page": "/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/about/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/unlisted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/both",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/guides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/guides/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/guides/first",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/guides/second",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/guides/deep/tides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/named-template",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/caf%C3%A9",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/summer%20trip",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/%E5%B3%B6",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/?about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/?guides/first&lang=en",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/about?lang=%3Cb%3E%26",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/guides/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/guides/deep",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/guides/deep/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/?nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/broken",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "as on all other pages"
-          ]
-        },
-        {
-          "page": "/front-matter/comment",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/front-matter/windows",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/front-matter/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/front-matter/empty",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/front-matter/case",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/front-matter/rule",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/dates",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/dates/day",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/dates/time",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/dates/zone",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/dates/quoted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/dates/words",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/dates/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/markdown",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/markdown/text",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/markdown/lists",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/markdown/links",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/markdown/code",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/markdown/tables",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/markdown/html",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        },
-        {
-          "page": "/markdown/extra",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/NotePaper/index.twig:374: `_context` is Twig's own variable, which is not supported (hint: use another variable, or rename this one)"
-          ]
-        }
-      ]
+      "differences": []
     },
     {
       "name": "launch",
@@ -1958,7 +1397,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 18,
+        "there": 18,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1975,7 +1426,19 @@
       "pages": {
         "total": 48,
         "same": 48,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 14,
+        "there": 14,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -1983,446 +1446,34 @@
     },
     {
       "name": "pico_mondrian",
-      "status": "translate_error",
-      "detail": "/: themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)",
+      "status": "pass",
+      "detail": "",
       "commit": "01365eb211951044ab1140f091776e9cd234ebeb",
       "own": false,
       "notes": [],
       "unused_templates": [],
       "pages": {
         "total": 47,
-        "same": 0,
-        "different": 47
+        "same": 47,
+        "different": 0,
+        "random": 0
       },
-      "kinds": {
-        "alola_error": 47
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
       },
+      "files": {
+        "linked": 2,
+        "there": 1,
+        "missing_in_both": [
+          "/assets/main.css"
+        ],
+        "different": []
+      },
+      "kinds": {},
       "differences_not_listed": 0,
-      "differences": [
-        {
-          "page": "/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/about/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/unlisted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/both",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/guides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/guides/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/guides/first",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/guides/second",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/guides/deep/tides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/named-template",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/caf%C3%A9",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/summer%20trip",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/%E5%B3%B6",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/?about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/?guides/first&lang=en",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/about?lang=%3Cb%3E%26",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/guides/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/guides/deep",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/guides/deep/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/?nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/broken",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "as on all other pages"
-          ]
-        },
-        {
-          "page": "/front-matter/comment",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/front-matter/windows",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/front-matter/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/front-matter/empty",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/front-matter/case",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/front-matter/rule",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/dates",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/dates/day",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/dates/time",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/dates/zone",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/dates/quoted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/dates/words",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/dates/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/markdown",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/markdown/text",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/markdown/lists",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/markdown/links",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/markdown/code",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/markdown/tables",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/markdown/html",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/markdown/extra",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/index.twig:19: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/corpus-templates/template-404",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/404.twig:27: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        },
-        {
-          "page": "/corpus-templates/template-post",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico_mondrian/post.twig:22: this kind of escaping is not supported (hint: only `html` works)"
-          ]
-        }
-      ]
+      "differences": []
     },
     {
       "name": "axcora-pico",
@@ -2435,7 +1486,19 @@
       "pages": {
         "total": 46,
         "same": 46,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 7,
+        "there": 7,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -2452,7 +1515,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 2,
+        "there": 2,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -2469,7 +1544,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 3,
+        "there": 3,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -2486,7 +1573,21 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 21,
+        "there": 20,
+        "missing_in_both": [
+          "/themes/single/favicon.ico"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -2507,7 +1608,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 13,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 26,
+        "there": 26,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -2524,7 +1637,19 @@
       "pages": {
         "total": 46,
         "same": 1,
-        "different": 45
+        "different": 45,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {
         "pico_error": 45
@@ -2940,426 +2065,38 @@
     },
     {
       "name": "Tooloop-Docs-Theme",
-      "status": "translate_error",
-      "detail": "/: themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)",
+      "status": "diff",
+      "detail": "/corpus-templates/template-search: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"apply_search\" filter.",
       "commit": "25a80b9ca3ed25ed4ef181b606d63db65d6279a8",
       "own": false,
       "notes": [
         "left out vendor/bulma: a submodule"
       ],
       "unused_templates": [
-        "footer.twig",
-        "index.twig",
-        "search.twig",
-        "sidebar-menu.twig"
+        "search.twig"
       ],
       "pages": {
         "total": 49,
-        "same": 3,
-        "different": 46
+        "same": 48,
+        "different": 1,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 17,
+        "there": 17,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {
-        "alola_error": 45,
         "pico_error": 1
       },
       "differences_not_listed": 0,
       "differences": [
-        {
-          "page": "/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/about/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/unlisted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/both",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/guides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/guides/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/guides/first",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/guides/second",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/guides/deep/tides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/named-template",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/caf%C3%A9",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/summer%20trip",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/%E5%B3%B6",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/?about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/?guides/first&lang=en",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/about?lang=%3Cb%3E%26",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/guides/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/guides/deep",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/guides/deep/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/?nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/front-matter/comment",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/front-matter/windows",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/front-matter/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/front-matter/empty",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/front-matter/case",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/front-matter/rule",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/dates",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/dates/day",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/dates/time",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/dates/zone",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/dates/quoted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/dates/words",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/dates/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/markdown",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/markdown/text",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/markdown/lists",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/markdown/links",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/markdown/code",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/markdown/tables",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/markdown/html",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
-        {
-          "page": "/markdown/extra",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
-        },
         {
           "page": "/corpus-templates/template-search",
           "kind": "pico_error",
@@ -3368,15 +2105,6 @@
             "error 500: Twig\\Error\\SyntaxError: Unknown \"apply_search\" filter."
           ],
           "alola": []
-        },
-        {
-          "page": "/corpus-templates/template-sidebar-menu",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Tooloop-Docs-Theme/sidebar-menu.twig:7: the macro `menu_level` is used before it is defined (hint: move the macro above its first use)"
-          ]
         }
       ]
     },
@@ -3391,7 +2119,27 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 13,
+        "there": 6,
+        "missing_in_both": [
+          "/system/assets/jquery/jquery-2.x.min.js",
+          "/user/css/webfolio.css",
+          "/user/images/webfolio/favicon.png",
+          "/user/images/webfolio/logo-mobile.png",
+          "/user/plugins/form/assets/form-styles.css",
+          "/user/plugins/login/css/login.css",
+          "/user/plugins/markdown-notices/assets/notices.css"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -3408,7 +2156,19 @@
       "pages": {
         "total": 49,
         "same": 49,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 2,
+        "there": 2,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -3416,464 +2176,32 @@
     },
     {
       "name": "Pico-Theme-Bootstrap",
-      "status": "translate_error",
-      "detail": "/: themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)",
+      "status": "partly_tested",
+      "detail": "",
       "commit": "e000de1188305596a0b7204ede65c0515b65f63b",
       "own": false,
-      "notes": [],
+      "notes": [
+        "some pages show the error of the broken sample page, whose wording is not compared"
+      ],
       "unused_templates": [],
       "pages": {
         "total": 49,
-        "same": 0,
-        "different": 49
+        "same": 1,
+        "different": 0,
+        "random": 48
       },
-      "kinds": {
-        "alola_error": 49
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
       },
+      "files": {
+        "random": true,
+        "different": []
+      },
+      "kinds": {},
       "differences_not_listed": 0,
-      "differences": [
-        {
-          "page": "/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/about/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/unlisted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/both",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/guides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/guides/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/guides/first",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/guides/second",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/guides/deep/tides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/named-template",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/caf%C3%A9",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/summer%20trip",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/%E5%B3%B6",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/?about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/?guides/first&lang=en",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/about?lang=%3Cb%3E%26",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/guides/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/guides/deep",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/guides/deep/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/?nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/broken",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "as on all other pages"
-          ]
-        },
-        {
-          "page": "/front-matter/comment",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/front-matter/windows",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/front-matter/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/front-matter/empty",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/front-matter/case",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/front-matter/rule",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/dates",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/dates/day",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/dates/time",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/dates/zone",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/dates/quoted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/dates/words",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/dates/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/markdown",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/markdown/text",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/markdown/lists",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/markdown/links",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/markdown/code",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/markdown/tables",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/markdown/html",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/markdown/extra",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/corpus-templates/template-404",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        },
-        {
-          "page": "/corpus-templates/template-feed-default",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/feed-default.twig:25: this loop changes `end`, which its own condition reads (hint: put an `{% if %}` in the loop instead)"
-          ]
-        },
-        {
-          "page": "/corpus-templates/template-feed-sticky",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/feed-sticky.twig:25: this loop changes `end`, which its own condition reads (hint: put an `{% if %}` in the loop instead)"
-          ]
-        },
-        {
-          "page": "/corpus-templates/template-post",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Bootstrap/modules/affiliate.twig:9: the function `random` is not supported (hint: these work: attribute, block, include, parent, cycle, form_param, max, min, pages, range, source, url_param; a macro needs an import)"
-          ]
-        }
-      ]
+      "differences": []
     },
     {
       "name": "Pico-Theme-NOS",
@@ -3888,7 +2216,23 @@
       "pages": {
         "total": 46,
         "same": 46,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 5,
+        "there": 2,
+        "missing_in_both": [
+          "/assets/bg-1.jpg",
+          "/assets/bigcity-2.jpg",
+          "/plugins/TableOfContents/style.css"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -3896,106 +2240,93 @@
     },
     {
       "name": "Pico-Theme-Teaser-Matrix",
-      "status": "translate_error",
-      "detail": "/corpus-templates/template-feed: themes/Pico-Theme-Teaser-Matrix/feed.twig:25: this loop changes `end`, which its own condition reads (hint: put an `{% if %}` in the loop instead)",
+      "status": "pass",
+      "detail": "",
       "commit": "958a8ff818dddb3d56351443ff443e5bccb0864b",
       "own": false,
       "notes": [],
-      "unused_templates": [
-        "feed.twig"
-      ],
+      "unused_templates": [],
       "pages": {
         "total": 47,
-        "same": 46,
-        "different": 1
+        "same": 47,
+        "different": 0,
+        "random": 0
       },
-      "kinds": {
-        "alola_error": 1
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
       },
+      "files": {
+        "linked": 5,
+        "there": 3,
+        "missing_in_both": [
+          "/assets/blende-3.png",
+          "/assets/oliver-lohse.png"
+        ],
+        "different": []
+      },
+      "kinds": {},
       "differences_not_listed": 0,
-      "differences": [
-        {
-          "page": "/corpus-templates/template-feed",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/Pico-Theme-Teaser-Matrix/feed.twig:25: this loop changes `end`, which its own condition reads (hint: put an `{% if %}` in the loop instead)"
-          ]
-        }
-      ]
+      "differences": []
     },
     {
       "name": "pico-theme-noir",
-      "status": "translate_error",
-      "detail": "/corpus-templates/template-blog-index: themes/pico-theme-noir/blog-index.twig:4: unexpected `=>` (hint: arrow functions are not supported; use a `for` loop with `if`)",
+      "status": "pass",
+      "detail": "",
       "commit": "c2cf0f13b69cb0e96558072c44e8d9ae668c2122",
       "own": false,
       "notes": [],
-      "unused_templates": [
-        "blog-index.twig"
-      ],
+      "unused_templates": [],
       "pages": {
         "total": 47,
-        "same": 46,
-        "different": 1
+        "same": 47,
+        "different": 0,
+        "random": 0
       },
-      "kinds": {
-        "alola_error": 1
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
       },
+      "files": {
+        "linked": 3,
+        "there": 3,
+        "missing_in_both": [],
+        "different": []
+      },
+      "kinds": {},
       "differences_not_listed": 0,
-      "differences": [
-        {
-          "page": "/corpus-templates/template-blog-index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico-theme-noir/blog-index.twig:4: unexpected `=>` (hint: arrow functions are not supported; use a `for` loop with `if`)"
-          ]
-        }
-      ]
+      "differences": []
     },
     {
       "name": "pico-theme-sepia",
-      "status": "translate_error",
-      "detail": "/corpus-templates/template-blog-index: themes/pico-theme-sepia/blog-index.twig:15: unexpected `=>` (hint: arrow functions are not supported; use a `for` loop with `if`)",
+      "status": "pass",
+      "detail": "",
       "commit": "594f8ed266bc95a1174f29b7966a14f53832cd85",
       "own": false,
       "notes": [],
-      "unused_templates": [
-        "blog-index.twig",
-        "blog-post.twig"
-      ],
+      "unused_templates": [],
       "pages": {
         "total": 47,
-        "same": 45,
-        "different": 2
+        "same": 47,
+        "different": 0,
+        "random": 0
       },
-      "kinds": {
-        "alola_error": 2
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
       },
+      "files": {
+        "linked": 3,
+        "there": 3,
+        "missing_in_both": [],
+        "different": []
+      },
+      "kinds": {},
       "differences_not_listed": 0,
-      "differences": [
-        {
-          "page": "/corpus-templates/template-blog-index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico-theme-sepia/blog-index.twig:15: unexpected `=>` (hint: arrow functions are not supported; use a `for` loop with `if`)"
-          ]
-        },
-        {
-          "page": "/corpus-templates/template-blog-post",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/pico-theme-sepia/blog-post.twig:7: unexpected `=>` (hint: arrow functions are not supported; use a `for` loop with `if`)"
-          ]
-        }
-      ]
+      "differences": []
     },
     {
       "name": "picocms_learn2",
@@ -4004,14 +2335,52 @@
       "commit": "f2c974971a99636b84936b5510d3495e696d6b45",
       "own": false,
       "notes": [],
-      "unused_templates": [],
+      "unused_templates": [
+        "blog-index.twig",
+        "blog-item.twig",
+        "blog.twig",
+        "default.twig",
+        "doc-index.twig",
+        "doc-item.twig",
+        "doc.twig",
+        "error.twig",
+        "index.twig",
+        "partials/base.html.twig",
+        "partials/content.blog-index.html.twig",
+        "partials/content.blog-item.html.twig",
+        "partials/content.doc-index.html.twig",
+        "partials/content.doc-item.html.twig",
+        "partials/content.error.html.twig",
+        "partials/content.html.twig",
+        "partials/content.index.html.twig",
+        "partials/content.page_header.html.twig",
+        "partials/content.searchresults.html.twig",
+        "partials/head.html.twig",
+        "partials/index.html.twig",
+        "partials/nav.html.twig",
+        "partials/search.html.twig",
+        "partials/topbar.html.twig",
+        "partials/topnav.html.twig",
+        "search.twig"
+      ],
       "pages": {
         "total": 55,
-        "same": 0,
-        "different": 55
+        "same": 2,
+        "different": 53,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {
-        "alola_error": 2,
         "pico_error": 53
       },
       "differences_not_listed": 0,
@@ -4222,15 +2591,6 @@
             "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
           ],
           "alola": []
-        },
-        {
-          "page": "/broken",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "as on all other pages"
-          ]
         },
         {
           "page": "/front-matter/comment",
@@ -4494,15 +2854,6 @@
           "alola": []
         },
         {
-          "page": "/corpus-templates/template-feed",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/picocms_learn2/feed.twig:24: this loop changes `end`, which its own condition reads (hint: put an `{% if %}` in the loop instead)"
-          ]
-        },
-        {
           "page": "/corpus-templates/template-search",
           "kind": "pico_error",
           "place": "",
@@ -4524,7 +2875,21 @@
       "pages": {
         "total": 47,
         "same": 47,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 16,
+        "there": 15,
+        "missing_in_both": [
+          "/themes/share-fccn-theme/css/%23sw-gradient-0"
+        ],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -4541,7 +2906,19 @@
       "pages": {
         "total": 56,
         "same": 56,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 2,
+        "there": 2,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -4558,7 +2935,19 @@
       "pages": {
         "total": 45,
         "same": 45,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 42,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 6,
+        "there": 6,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -4575,7 +2964,26 @@
       "pages": {
         "total": 46,
         "same": 46,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 7,
+        "there": 6,
+        "missing_in_both": [],
+        "different": [
+          {
+            "file": "/themes/skull",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -4594,7 +3002,19 @@
       "pages": {
         "total": 47,
         "same": 1,
-        "different": 46
+        "different": 46,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {
         "pico_error": 46
@@ -5028,7 +3448,19 @@
       "pages": {
         "total": 47,
         "same": 47,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 45,
+        "shown": 45,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 2,
+        "there": 2,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,
@@ -5045,7 +3477,19 @@
       "pages": {
         "total": 46,
         "same": 46,
-        "different": 0
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 2,
+        "there": 2,
+        "missing_in_both": [],
+        "different": []
       },
       "kinds": {},
       "differences_not_listed": 0,

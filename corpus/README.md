@@ -5,49 +5,84 @@ and gives a score.
 
 ## The score
 
-**24 of 36 public themes pass.** For that, every page has to be the same as in Pico,
-and every template has to be used. Two more are the same on every page, but have a
-template that was never used. That is the run of 22 December 2026 after Alola got a
-port of Pico's own Markdown, with 40 themes from GitHub. Before that it was 8. In the
-first run none passed. Pico itself can't show four of the 40, as they use filters or
-functions of plugins, so they don't count. `report.json` has it all.
+**29 of 36 public themes pass.** For that, every page has to be the same as in Pico,
+and every template has to be used. That is the run of 22 December 2026, with 40 themes
+from GitHub. Pico itself can't show four of the 40, as they use filters or functions of
+plugins, so they don't count. `report.json` has it all.
 
 | Themes | What happens in Alola |
 |---|---|
-| 24 | They pass |
-| 2 | All their pages are the same, but one template was never used |
-| 1 | All its pages are the same, but it has a template that Pico can't show without a plugin |
-| 3 | They work, but one or two templates give an error. All else is the same |
-| 6 | It stops at something in the theme, on nearly every page |
+| 29 | They pass |
+| 2 | All their pages are the same, but one template was never used: `stellar-pico`, `Pico-Theme-NOS` |
+| 2 | What can be compared is the same, but some pages show something random: `freelancer-pico` on 2 pages, `Pico-Theme-Bootstrap` on 48 of 49 |
+| 2 | All pages are the same but one. It is there for the search template, which Pico can't show without a plugin: `pikion`, `Tooloop-Docs-Theme` |
+| 1 | It stops on every page, with an error: `astral-pico` |
 
-By pages, 1398 of 1680 are the same. 44 of these are pages of `stellar-pico`, which
-all show the error of our broken sample page. Its wording differs between Pico and
-Alola and isn't counted. Without this rule it would be 1354 of 1680, and 24 themes
-would still pass. The notes in `report.json` say where the rule was used.
+`astral-pico` prints `meta.contact`, which is a list on one page of our sample site, and
+it shows that page on all others. Pico prints `Array` there. With an address instead of
+the list, as the theme wants it, Alola shows the page too. In a trial with that, the home
+page was the same but for the wording of the sample site's error.
 
-In the 30 themes of the first four rows it is 1395 of 1400. Of the rest, 4 give an
-error in Alola, and 1 gives one in Pico. Nothing else differed: no text, menu, link,
-date or title.
+By pages, 1583 of 1630 are the same, and 50 more are random. Of the 47 others, 45 are those
+of `astral-pico`, and Pico can't make 2. Nothing else differed: no text, menu, link, date
+or title.
+
+Five themes, `freelancer-pico`, `NotePaper`, `stellar-pico`, `Pico-Theme-Bootstrap` and
+`astral-pico`, show the error of our broken sample page on nearly all pages. Its wording
+differs between Pico and Alola and isn't counted. The notes in `report.json` say where that
+rule was used.
 
 Three addresses are left out for public themes, as Alola differs there on purpose:
-`/404`, `/_private` and `/_drafts/plan`. In a trial with them, before old themes
-worked, all of the 12 themes that did differed at `/404`, by the status code, and 10
-at the other two. There Pico's `current_page` is still the hidden page. Most themes
-write its address in the `head`, and some show a heading or a link that Alola's page
-lacks. See "Different on purpose".
+`/404`, `/_private` and `/_drafts/plan`. In an early trial with them, all of the 12 themes
+that worked then differed at `/404`, by the status code, and 10 at the other two. There
+Pico's `current_page` is still the hidden page. Most themes write its address in the
+`head`, and some show a heading or a link that Alola's page lacks. See "Different on
+purpose".
 
-What to keep in mind:
+### Themes that show no text of the pages
 
-- **7 pages are there to test Markdown.** 21 of the 30 themes that work show their
-  text, one of them that of only 2. All of it is the same as in Pico.
-- **8 of the 24 themes that pass never show the text of these 7 pages.** 5 show no
-  page's text at all, and 3 only with a template that these pages don't name. 6 of
-  the 8 come from one author.
-- **One theme that is the same proves little.** `stellar-pico` shows the whole site
-  on one page, without the Markdown test pages, so its 45 pages are one page 45 times.
+A theme can be the same on every page and prove little. **10 of the 29 that pass never show
+the whole text of a page of the sample site:**
+
+- `Identity`, `hold`, `launch`, `NotePaper`, `personal` and `pico-theme-webfolio` show no
+  page's text at all. They want their words in settings or front matter that the sample
+  site doesn't have.
+- `clean-blog`, `magazine`, `pico_lespas` and `pico_mondrian` only show it with a template
+  that no page of the sample site names. The harness makes one short page for each
+  template, and that shows its text.
+
+So for these ten, what was compared is the frame around the text: head, menu, lists of
+pages and footer. 6 of the 10 come from one author. `stellar-pico` shows the whole site on
+one page, without the Markdown test pages, so its 45 pages are one page 45 times.
+
+24 themes show all the text of the 7 pages that test Markdown, and all of it is the same as
+in Pico. `own_text` in `report.json` has the numbers for each theme.
+
+### The files that pages link to
+
+The style sheets, scripts, pictures and fonts on the site that the pages name were checked
+too, and those that these style sheets name. **Alola sends all 337 that are there, with the same
+bytes.** 43 more are missing on both sides, as the theme or the sample site lacks them.
+
+- **What was shown:** the status code and the bytes. For a file that isn't there, or that
+  Pico's `.htaccess` closes, real Pico gave the status.
+- **What wasn't:** the container has no web server that sends files. So for a file that is
+  there, the harness follows the rules of the `.htaccess` that comes with Pico, and takes it
+  that the server sends the file. The type that a server names for a file wasn't compared,
+  nor what scripts load later, nor files on other sites.
+- **One address differs,** and it is no file: a link on the sample site's home page leads to
+  the theme's folder. `skull` has an `index.html` there, which is its template. A web server
+  with these rules sends it as it is, with 200. Alola says 404.
+- `freelancer-pico` and `Pico-Theme-Bootstrap` choose files at random. All that came up were
+  the same, but they aren't in the numbers, as those would be others each time.
+
+Files have no part in the score.
+
+### What else to keep in mind
+
 - **The sample site is one small site of ours.** It has hardly any of the settings
   and front matter that themes ask for, so parts of many themes are never shown.
-- **The 40 themes come from 24 authors**, and 9 of them from one. The 30 that work
+- **The 40 themes come from 24 authors**, and 9 of them from one. The 29 that pass
   come from 18.
 - **All themes on the list with a `pico-theme.yml` ask for version 3.** The 20 without
   one count as version 0. No theme with version 1 or 2 written down was found.
@@ -201,6 +236,9 @@ iCloud leaves alone.
 
 - `cargo xtask corpus --theme NAME` takes one theme. The details go to
   `cache.nosync/last-report.json`, as this is not the score.
+- `--container NAME` asks another container than that of `docker-compose.yml`, such as
+  one for a second copy of this repository. It has to be locked up in the same way, and to
+  show the folders of the copy that the command runs in.
 - `cargo xtask corpus --alola-only` needs no Docker and no network. It lists the
   status of each page as Alola makes it. It checks the sample site and is no
   score.
