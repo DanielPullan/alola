@@ -132,47 +132,59 @@ fn build_into(
 /// Loads the site with a made-up host that none of its own texts has a piece
 /// of. So what looks like a piece of it in a finished page is one.
 fn load(root: &Path, address: Option<&str>, host: &mut &'static str) -> Result<Site> {
+    let mut found = String::new();
     for next in address::HOSTS {
         *host = next;
         let site = Site::load_for_export(root, &address::base(next))?;
-        if !address.is_some_and(|address| address::is_in(address, next)) && !holds(&site, next) {
-            return Ok(site);
+        let given = address.filter(|address| address::is_in(address, next));
+        match given.map(str::to_owned).or_else(|| holder(&site, next)) {
+            Some(name) => found = name,
+            None => return Ok(site),
         }
     }
-    bail!("the site's texts hold the addresses that Alola makes its pages with")
+    bail!(
+        "Alola makes pages with a made-up address, and has none left that this site doesn't have a \
+         part of already. One part is in {found} (hint: this is most likely chance, in a large \
+         picture that is written into the text as base64. Save such pictures as files in assets/, \
+         and link to them)"
+    )
 }
 
-/// Whether a page, a template, a setting or a name of the site has a piece of
-/// the host.
-fn holds(site: &Site, host: &str) -> bool {
+/// The page, template or settings file that has a piece of the host in its text
+/// or its name.
+fn holder(site: &Site, host: &str) -> Option<String> {
     let settings = site.root.join("config");
     let theme = site.root.join("themes").join(&site.cfg.theme);
     let pages = site.tree.files.iter().map(|file| {
         let name = format!("{}{}", file.id, site.cfg.content_ext);
-        (site.tree.root.join(&name), name)
+        site.tree.root.join(name)
     });
-    let mut files: Vec<(PathBuf, String)> = pages.collect();
-    let mut folders = vec![settings, theme];
+    // Templates can include any file, such as a picture in SVG.
+    let included = site.theme.other_files().map(|name| theme.join(name));
+    let mut files: Vec<PathBuf> = pages.chain(included).collect();
+    let mut folders = vec![settings, theme.clone()];
     while let Some(folder) = folders.pop() {
         // What can't be read can't be in a page either.
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let lower = name.to_ascii_lowercase();
+            let lower = entry.file_name().to_string_lossy().to_ascii_lowercase();
             if entry.path().is_dir() && !entry.path().is_symlink() {
                 folders.push(entry.path());
             } else if [".yml", ".yaml", ".twig", ".html", ".htm"]
                 .iter()
                 .any(|ending| lower.ends_with(ending))
             {
-                files.push((entry.path(), name));
+                files.push(entry.path());
             }
         }
     }
-    files.into_iter().any(|(path, name)| {
-        address::is_in(&name, host)
+    let found = files.into_iter().find(|path| {
+        let name = path.strip_prefix(&site.root).unwrap_or(path);
+        address::is_in(&name.to_string_lossy(), host)
             || std::fs::read(path)
                 .is_ok_and(|text| address::is_in(&String::from_utf8_lossy(&text), host))
-    })
+    })?;
+    let name = found.strip_prefix(&site.root).unwrap_or(&found);
+    Some(name.display().to_string())
 }
 
 /// The report never names the made-up address.

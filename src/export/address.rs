@@ -60,7 +60,9 @@ struct Piece {
 }
 
 /// `text` is in lower case. Any run of the host's characters counts if it is
-/// long enough, and its start also after `https://`.
+/// long enough. A shorter start of it only counts after `https://`, and if the
+/// address breaks off there: `//` and two letters can be in any picture that is
+/// written as text.
 fn pieces(text: &str, host: &str) -> Vec<Piece> {
     let (bytes, host) = (text.as_bytes(), host.as_bytes());
     let mut places = [None; 256];
@@ -82,13 +84,13 @@ fn pieces(text: &str, host: &str) -> Vec<Piece> {
         let scheme = STARTS
             .iter()
             .find(|(scheme, _)| place == 0 && before.ends_with(scheme));
-        // One letter alone only counts if the address breaks off after it.
         let next = match bytes.get(end) {
             Some(b'.') => bytes.get(end + 1),
             next => next,
         };
         let goes_on = |b: &u8| b.is_ascii_alphanumeric() || b"-_/:@%\\".contains(b);
-        let is_short = scheme.is_some() && (length > 1 || !next.is_some_and(goes_on));
+        let is_short = scheme.is_some_and(|(scheme, _)| scheme.starts_with("http"))
+            && !next.is_some_and(goes_on);
         if length < PIECE && !is_short {
             continue;
         }

@@ -1747,3 +1747,64 @@ fn notes_do_not_hold_the_made_up_address() {
     }
     assert!(json.contains("about/?u="), "{json}");
 }
+
+fn made_up_hosts() -> Vec<String> {
+    let source = include_str!("../src/export/address.rs");
+    let list = source.split_once("const HOSTS").unwrap().1;
+    list.split('"')
+        .skip(1)
+        .step_by(2)
+        .take(4)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Such as a picture in base64, where `//` and any letters can follow.
+#[test]
+fn two_letters_are_no_piece_of_the_made_up_address() {
+    let hosts = made_up_hosts();
+    let picture: String = hosts
+        .iter()
+        .map(|host| format!("AAAA//{}BBBB", &host[..2]))
+        .collect();
+    let front = format!("---\nshop: {}books.example\n---\n{picture}", &hosts[0][..2]);
+    let svg = format!("<svg>AAAA//{}CCCC</svg>", &hosts[0][..5]);
+    let export = Export::of(
+        &[
+            ("content/index.md", &front),
+            ("themes/default/a.svg", &svg),
+            (
+                "themes/default/index.twig",
+                "{{ content }}<a href=\"https://{{ meta.shop }}\">{% include 'a.svg' %}",
+            ),
+        ],
+        None,
+    );
+    let page = export.text("index.html");
+    let shop = format!("https://{}books.example", &hosts[0][..2]);
+    for wanted in [&*picture, &*shop, &*svg] {
+        assert!(page.contains(wanted), "{wanted}: {page}");
+    }
+    assert!(!export.notes("other").contains("changes the site's address"));
+}
+
+#[test]
+fn an_included_file_is_searched_for_the_made_up_address_too() {
+    let hosts = made_up_hosts();
+    let svg = format!("<svg>{}</svg>", &hosts[0][3..12]);
+    let export = Export::of(
+        &[
+            ("themes/default/a.svg", &svg),
+            ("themes/default/index.twig", "{% include 'a.svg' %}"),
+        ],
+        None,
+    );
+    assert_eq!(export.text("index.html"), svg);
+
+    // With all of them, there is none to take.
+    let site = folder(&[("content/big.md", &hosts.join(" "))]);
+    let out = tempfile::tempdir().unwrap();
+    let error = build(site.path(), out.path(), None).error.unwrap();
+    assert!(error.contains("content/big.md"), "{error}");
+    assert!(error.contains("hint: "), "{error}");
+}
