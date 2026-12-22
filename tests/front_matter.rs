@@ -540,7 +540,10 @@ fn an_unreadable_date_warns() {
 #[test]
 fn yaml_that_symfony_refuses_or_reads_in_an_odd_way() {
     for (yaml, wanted) in [
-        ("  a: 1", "2: invalid YAML: this line is indented"),
+        (
+            "  a: 1",
+            "2: invalid YAML: the first line can't be indented",
+        ),
         ("a: x\n  more", "3: invalid YAML: this line is indented"),
         (
             "a: 1\nb:\n  - 1\n - 2",

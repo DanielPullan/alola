@@ -20,7 +20,8 @@ pub(super) struct Block<'a> {
     offset: usize,
     lines: Vec<Line<'a>>,
     /// How many lines the whole text has, without what is cut off before it.
-    total: usize,
+    /// `None` for the whole text itself, until that is done.
+    total: Option<usize>,
     depth: usize,
     /// The number of lines already begun. The last of them is the current one.
     begun: usize,
@@ -50,7 +51,7 @@ impl<'a> Block<'a> {
         Block {
             offset,
             lines,
-            total: total.unwrap_or(0),
+            total,
             depth,
             begun: 0,
         }
@@ -58,9 +59,7 @@ impl<'a> Block<'a> {
 
     pub(super) fn parse(mut self, shared: &mut Shared) -> Result<Value, Fault> {
         self.clean_up(shared);
-        if self.total == 0 {
-            self.total = self.lines.len();
-        }
+        self.total.get_or_insert(self.lines.len());
         check_depth(self.depth).map_err(|msg| self.fault(msg))?;
         let mut list = Vec::new();
         let mut map = Map::new();
@@ -110,7 +109,9 @@ impl<'a> Block<'a> {
     }
 
     fn unreadable(&self) -> &'static str {
-        if self.text().starts_with(' ') {
+        if self.begun == 1 && self.text().starts_with(' ') {
+            "the first line can't be indented"
+        } else if self.text().starts_with(' ') {
             "this line is indented, but the one it belongs to can't have lines below it"
         } else {
             "this is no `key: value`, no list item and not the only line"
@@ -128,12 +129,12 @@ impl<'a> Block<'a> {
             (anchor, value) = (Some(name), rest);
         }
         let found = if is_nothing(value) {
-            let offset = self.real_number() + 1;
+            let offset = self.number() + 1;
             let lines = self.next_block(None, true)?;
             self.inner(offset, lines, shared)?
         } else if entry(value.trim_end_matches(BLANKS)).is_some() {
             // `- key: value`, where more entries can follow.
-            let offset = self.real_number();
+            let offset = self.number();
             let mut lines = vec![Line {
                 text: value,
                 number: self.number(),
@@ -181,7 +182,7 @@ impl<'a> Block<'a> {
         } else if !self.is_next_indented() && !self.is_next_item() {
             Value::Null
         } else {
-            let offset = self.real_number() + 1;
+            let offset = self.number() + 1;
             let lines = self.next_block(None, false)?;
             let found = self.inner(offset, lines, shared)?;
             if is_merge {
@@ -218,7 +219,7 @@ impl<'a> Block<'a> {
             let united = found.and_then(|found| unite(map, found));
             return united.map_err(|msg| self.fault(msg));
         }
-        let offset = self.real_number() + 1;
+        let offset = self.number() + 1;
         let number = self.number();
         let lines = match value.filter(|value| !value.is_empty()) {
             Some(text) => Some(vec![Line { text, number }]),
@@ -250,7 +251,7 @@ impl<'a> Block<'a> {
     ) -> Result<Value, Fault> {
         let number = self.number();
         let lines = lines.unwrap_or_else(|| vec![Line { text: "", number }]);
-        Block::new(offset, lines, Some(self.total), self.depth + 1).parse(shared)
+        Block::new(offset, lines, self.total, self.depth + 1).parse(shared)
     }
 
     /// Reads what is after `key: ` or `- `.
@@ -296,7 +297,10 @@ impl<'a> Block<'a> {
         if has_line {
             lines.push("");
             self.back();
-        } else if self.offset + self.begun < self.total {
+        } else if self
+            .total
+            .is_some_and(|total| self.offset + self.begun < total)
+        {
             lines.push("");
         }
         let mut text = if header.is_folded {
@@ -466,11 +470,6 @@ impl<'a> Block<'a> {
     /// The place of the current line in the whole text.
     fn number(&self) -> usize {
         self.line().number
-    }
-
-    /// The same as Symfony counts it.
-    fn real_number(&self) -> usize {
-        self.number()
     }
 
     fn fault(&self, msg: impl Into<String>) -> Fault {
