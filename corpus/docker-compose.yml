@@ -1,5 +1,6 @@
 # Real Pico 2.1.4, to compare Alola with. README.md says how to use it, and why
-# it is locked up like this: the themes are made by strangers.
+# it is locked up like this: the themes are other people's code, which we haven't
+# reviewed.
 name: alola-corpus
 
 services:

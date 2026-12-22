@@ -8,8 +8,8 @@
 #         To see the newest one: git ls-remote URL HEAD
 # FOLDER  where the theme is in the repository, if it isn't at the top.
 #
-# The themes are made by strangers. Read "Safety" in README.md before you add
-# one.
+# The themes are other people's code, which we haven't reviewed. Read "Safety" in
+# README.md before you add one.
 #
 # How these were chosen, on 22 December 2026: GitHub was searched for Pico CMS
 # themes, by topic, name and description. Of the repositories that say they are

@@ -289,8 +289,8 @@ without it can't be compared, so this doesn't replace `report.json`.
 
 ## Safety
 
-The themes are made by strangers. A template could try to break out of Twig, and
-PHP 7.4 has known holes. So:
+The themes are other people's code, which we haven't reviewed, and PHP 7.4 has
+known holes. So:
 
 - **Fetching.** Only `https`, and only the commit that `themes.txt` names. git
   gets no settings of this machine, no hooks, no credentials, no LFS and no
