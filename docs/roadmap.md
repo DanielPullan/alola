@@ -20,7 +20,8 @@ Known before:
 - A higher work limit for pages that render many others.
 - A simpler way to charge for work in the Twig helpers.
 - Files that are not `.twig` and whose name is only made while the page renders, as in `include name ~ '.html'`. Alola
-  gives an error, unless some tag names the file in full.
+  gives an error, unless some `include`, `extends`, `import` or `from` has the whole name.
+- In a list of pages, a `|` or `>` text in front matter can end with one line end more or less than in Pico. That needs a page whose front matter starts with a comment or `---`, or a site and theme without any settings file.
 - The tag `use`.
 
 ## Then: static export and releases

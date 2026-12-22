@@ -72,6 +72,10 @@ same on both sides, as with one that only has macros, that page is left out and
 is no use either. These pages are older than all others with a date, so they
 don't push any out of a list of the newest.
 
+In a theme with an `index.twig`, only its `.twig` files are looked at for this. A tag
+can also name another file, such as `header.html`, and the check wouldn't notice that
+one of these is never used. None of the public themes here has such a tag.
+
 The theme in `sites/demo/themes/demo/` is ours. It uses everything that Pico
 gives to themes. It is shown twice, for a site in the order of dates and for one
 in the order of names (`demo-by-name`). Neither is part of the score. Public

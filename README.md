@@ -46,8 +46,8 @@ Ctrl-C stops it. `alola serve --help` shows the options.
   much the same, but the page may differ, and you get a warning with the file and line. All other Markdown looks as in
   Pico, with footnotes, abbreviations, `{.class}` and `markdown="1"`.
 - **Some of Twig.** A template with something Alola doesn't know gives an error with the file and line.
-- **Names of files that are put together**, as in `{% include name ~ '.html' %}`, work for `.twig` files. Any other file
-  has to be named in full in some tag, as in `{% include 'header.html' %}`. Otherwise you get an error that says so.
+- **Names of files that are put together or in a variable**, as in `{% include name ~ '.html' %}`, work for `.twig` files. Any other
+  file needs its whole name in some `include`, `extends`, `import` or `from`, as in `{% include 'header.html' %}`. Otherwise you get an error that says so.
 - **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. Let a web server in
   front send them, or move them to `assets/`. Then their addresses change, so links to them have to change too:
   `/images/a.jpg` becomes `/assets/images/a.jpg`.
