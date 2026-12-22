@@ -1,0 +1,230 @@
+use std::time::{Duration, Instant};
+
+use alola::config::Config;
+use alola::content::{MarkdownOptions, render_markdown, render_markdown_with};
+
+fn with(md: &str, change: impl Fn(&mut MarkdownOptions)) -> String {
+    let mut options = MarkdownOptions::default();
+    change(&mut options);
+    render_markdown_with(md, &options)
+}
+
+fn line(md: &str) -> String {
+    with(md, |o| o.single_line = true)
+}
+
+#[test]
+fn md_tables_footnotes_deflists() {
+    let h = render_markdown("|a|b|\n|-|-|\n|1|2|\n\nx[^1]\n\n[^1]: n\n\nTerm\n: Def\n");
+    assert!(
+        h.contains("<table>") && h.contains("footnote") && h.contains("<dl>"),
+        "{h}"
+    );
+}
+
+#[test]
+fn md_header_attributes() {
+    for (md, html) in [
+        ("## Hi {#top .big}", r#"<h2 id="top" class="big">Hi</h2>"#),
+        ("## Hi {.a .b}", r#"<h2 class="a b">Hi</h2>"#),
+        ("## Hi {.a.b #x#y}", r#"<h2 id="y" class="a b">Hi</h2>"#),
+        ("## Hi {#my_top_id}  ", r#"<h2 id="my_top_id">Hi</h2>"#),
+        ("## Hi {#top} ##", r#"<h2 id="top">Hi</h2>"#),
+        ("## Hi ## {#top}", r#"<h2 id="top">Hi</h2>"#),
+        ("# C# {#top}", r#"<h1 id="top">C#</h1>"#),
+        ("## *Hi* {#top}", r#"<h2 id="top"><em>Hi</em></h2>"#),
+        ("## {#top}", r#"<h2 id="top"></h2>"#),
+        ("Hi {#top}\n---", r#"<h2 id="top">Hi</h2>"#),
+        ("> ## Hi {#top}", r#"<h2 id="top">Hi</h2>"#),
+        // Anything else is text, so a page can't add other attributes.
+        ("## Hi {onclick=x}", "<h2>Hi {onclick=x}</h2>"),
+        ("## Hi {#a x=y}", "<h2>Hi {#a x=y}</h2>"),
+        ("## Hi {name}", "<h2>Hi {name}</h2>"),
+        ("## Hi {}", "<h2>Hi {}</h2>"),
+        ("## Hi {#a} b", "<h2>Hi {#a} b</h2>"),
+        ("## Hi `{#a}`", "<h2>Hi <code>{#a}</code></h2>"),
+    ] {
+        let h = render_markdown(md);
+        assert!(h.contains(html), "{md:?} gave {h}");
+    }
+}
+
+#[test]
+fn headings_get_no_automatic_id() {
+    assert_eq!(render_markdown("# Hello World"), "<h1>Hello World</h1>");
+}
+
+#[test]
+fn a_byte_order_mark_does_not_hide_a_heading() {
+    assert_eq!(render_markdown("\u{feff}# Hi"), "<h1>Hi</h1>");
+}
+
+#[test]
+fn windows_line_endings_make_no_difference() {
+    let md = "# Hi {#a}\n\nx  \ny\n\n```\nc\n```\n\n|a|\n|-|\n|b|\n";
+    assert_eq!(
+        render_markdown(&md.replace('\n', "\r\n")),
+        render_markdown(md)
+    );
+}
+
+#[test]
+fn md_raw_html_passthrough() {
+    let h = render_markdown("<div class=\"x\">hi</div>");
+    assert!(h.contains(r#"<div class="x">hi</div>"#), "{h}");
+    let h = render_markdown("a <b onclick=\"x\">b</b> <script>c</script>");
+    assert_eq!(h, "<p>a <b onclick=\"x\">b</b> <script>c</script></p>");
+}
+
+#[test]
+fn escape_shows_raw_html_as_text() {
+    let h = with("<div>hi</div>\n\na <b>c</b>\n\n## Hi {#top}", |o| {
+        o.escape = true
+    });
+    assert!(h.contains("&lt;div&gt;hi&lt;/div&gt;"), "{h}");
+    assert!(h.contains("a &lt;b&gt;c&lt;/b&gt;"), "{h}");
+    assert!(h.contains(r#"<h2 id="top">Hi</h2>"#), "{h}");
+}
+
+#[test]
+fn extra_off_leaves_only_the_extras_out() {
+    let md = "|a|\n|-|\n|1|\n\nx[^1] ~~y~~\n\n[^1]: n m\n\nTerm\n: Def\n\n## Hi {#top}";
+    let h = with(md, |o| o.extra = false);
+    assert!(h.contains("<table>") && h.contains("<del>y</del>"), "{h}");
+    assert!(!h.contains("footnote") && !h.contains("<dl>"), "{h}");
+    assert!(h.contains("<h2>Hi {#top}</h2>"), "{h}");
+}
+
+#[test]
+fn breaks_turns_line_ends_into_breaks() {
+    assert_eq!(render_markdown("a\nb"), "<p>a\nb</p>");
+    assert_eq!(render_markdown("a  \nb"), "<p>a<br />\nb</p>");
+    assert_eq!(with("a\nb", |o| o.breaks = true), "<p>a<br />\nb</p>");
+}
+
+#[test]
+fn auto_urls_links_bare_addresses() {
+    let link = r#"<a href="https://x.org/a">https://x.org/a</a>"#;
+    assert_eq!(
+        render_markdown("see https://x.org/a."),
+        format!("<p>see {link}.</p>")
+    );
+    let off = |md| with(md, |o| o.auto_urls = false);
+    assert_eq!(off("see https://x.org/a."), "<p>see https://x.org/a.</p>");
+    assert_eq!(off("<https://x.org/a>"), format!("<p>{link}</p>"));
+}
+
+#[test]
+fn single_line_only_reads_inline_markup() {
+    for (md, html) in [
+        (
+            "**b** `c` [d](/e)",
+            r#"<strong>b</strong> <code>c</code> <a href="/e">d</a>"#,
+        ),
+        ("# a", "# a"),
+        ("C #", "C #"),
+        ("## a ##", "## a ##"),
+        ("1. a", "1. a"),
+        ("- a", "- a"),
+        ("> a", "&gt; a"),
+        ("---", "---"),
+        ("a {#b}", "a {#b}"),
+        ("<div>a</div>", "<div>a</div>"),
+        ("a\n# b", "a\n# b"),
+        ("a\n---", "a\n---"),
+        ("*a\nb*\r\n_c_", "<em>a\nb</em>\n<em>c</em>"),
+        ("a  \nb\\\nc", "a<br />\nb<br />\nc"),
+        ("a\n\nb", "a\n\nb"),
+        ("\u{feff}a", "a"),
+        ("a\\", "a\\"),
+        ("", ""),
+    ] {
+        assert_eq!(line(md), html, "{md:?}");
+    }
+    let both = with("a\nb", |o| {
+        o.single_line = true;
+        o.breaks = true;
+    });
+    assert_eq!(both, "a<br />\nb");
+}
+
+#[test]
+fn options_come_from_the_site() {
+    let root = tempfile::tempdir().unwrap();
+    let load = |yaml: &str| {
+        std::fs::create_dir_all(root.path().join("config")).unwrap();
+        std::fs::write(root.path().join("config/config.yml"), yaml).unwrap();
+        MarkdownOptions::from_config(&Config::load(root.path()).unwrap().0)
+    };
+    assert_eq!(load(""), MarkdownOptions::default());
+    assert_eq!(
+        load("content_config: {extra: 0, breaks: 1, escape: true, auto_urls: false}"),
+        MarkdownOptions {
+            extra: false,
+            breaks: true,
+            escape: true,
+            auto_urls: false,
+            single_line: false,
+        }
+    );
+}
+
+/// Renders on a thread with a server worker's stack, within `limit`.
+fn renders_within(name: &str, md: String, limit: Duration) {
+    let thread = std::thread::Builder::new().stack_size(2 * 1024 * 1024);
+    let took = thread
+        .spawn(move || {
+            let start = Instant::now();
+            render_markdown(&md);
+            line(&md);
+            start.elapsed()
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    assert!(took < limit, "{name} took {took:?}");
+}
+
+#[test]
+fn deep_nesting_is_safe_and_quick() {
+    let n = 20_000;
+    let staircase = (0..1000).map(|d| format!("{}- a\n", "  ".repeat(d)));
+    for (name, md) in [
+        ("quotes", ">".repeat(n)),
+        ("lists", "+ ".repeat(n)),
+        ("staircase", staircase.collect()),
+        ("brackets", "[".repeat(n)),
+        ("images", "![".repeat(n) + &"](a)".repeat(n)),
+        ("emphasis", "*a **a ".repeat(n)),
+        ("closed emphasis", "**".repeat(n) + "a" + &"**".repeat(n)),
+        ("tags", "<div>".repeat(n)),
+        ("backticks", (1..600).map(|n| "`".repeat(n) + " ").collect()),
+        ("definitions", "a\n: ".repeat(n)),
+        (
+            "footnotes",
+            (0..n).map(|i| format!("[^{i}]: [^{i}]\n")).collect(),
+        ),
+    ] {
+        renders_within(name, md, Duration::from_secs(5));
+    }
+}
+
+#[test]
+fn long_lines_are_safe_and_quick() {
+    let size = 300_000;
+    let fill = |text: &str| text.repeat(size / text.len());
+    for (name, md) in [
+        ("words", fill("word ")),
+        ("one word", fill("a")),
+        ("links", fill("[a](b) ")),
+        ("addresses", fill("http://a.b ")),
+        ("one address", format!("http://{}", fill("a."))),
+        ("at signs", fill("a@")),
+        ("table row", format!("|a|\n|-|\n{}", fill("|x"))),
+        ("spaces", format!("a{}b", fill(" "))),
+        ("heading braces", format!("# a {}", fill("{#a"))),
+        ("heading attributes", format!("# a {{{}", fill("#a "))),
+    ] {
+        renders_within(name, md, Duration::from_secs(5));
+    }
+}

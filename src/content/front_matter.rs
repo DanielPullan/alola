@@ -70,6 +70,13 @@ pub enum ContentError {
     Timezone { file: PathBuf, name: String },
     #[error("{file}: date_format: {msg}")]
     DateFormat { file: PathBuf, msg: String },
+    #[error("{file}: cannot read the file: {source}")]
+    Read {
+        file: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("{file}:{line}: the text is not valid UTF-8")]
+    NotUtf8 { file: PathBuf, line: usize },
 }
 
 /// Splits the text of a page. `file` is only used to name it in errors.
@@ -270,7 +277,8 @@ fn fill_dates(
     Ok(unreadable)
 }
 
-fn unix_time(time: &Value) -> Option<i64> {
+/// A `time` value as a number, if it is one.
+pub(super) fn unix_time(time: &Value) -> Option<i64> {
     match time {
         Value::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|n| n as i64)),
         Value::String(s) => s.trim().parse().ok(),

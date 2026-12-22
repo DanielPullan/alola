@@ -8,6 +8,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Map, Value};
 
 use crate::date;
+use crate::php;
 use crate::yaml::{self, Loaded};
 
 /// The largest settings file read, in bytes.
@@ -216,13 +217,13 @@ pub(crate) fn is_truthy(value: &Value) -> bool {
 
 /// A text setting. Numbers and booleans become text as they would in PHP.
 fn optional_string(raw: &Map<String, Value>, key: &str) -> Result<Option<String>> {
-    Ok(match raw.get(key) {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) => Some(s.clone()),
-        Some(Value::Number(n)) => Some(n.to_string()),
-        Some(Value::Bool(b)) => Some(if *b { "1" } else { "" }.into()),
-        Some(_) => bail!("setting \"{key}\" must be text, not a list or map"),
-    })
+    match raw.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => match php::to_text(value) {
+            Some(text) => Ok(Some(text)),
+            None => bail!("setting \"{key}\" must be text, not a list or map"),
+        },
+    }
 }
 
 fn string_or(raw: &Map<String, Value>, key: &str, default: &str) -> Result<String> {
