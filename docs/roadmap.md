@@ -4,6 +4,7 @@ What the first stage left out, by the stage that should take it up. `CLAUDE.md` 
 
 ## Stage 2: DrPepper
 
+- Themes made for older versions of Pico, with an `api_version` below 3 or no `pico-theme.yml`. Pico runs them with its plugin PicoDeprecated; Alola refuses them.
 - The Markdown gaps in `corpus/markdown/result.txt`, and the details of `single_line`. Each one closed takes its warning out of `src/content/markdown_gaps.rs`.
 - Macros and variables share their names, so one can hide the other.
 - Macros that are used before their definition.

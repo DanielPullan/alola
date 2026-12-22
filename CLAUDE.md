@@ -11,7 +11,7 @@ Rust rewrite of Pico CMS, compatible with existing Pico 2.x sites.
 | # | Name | Plan |
 |---|---|---|
 | 1 | Tango | Core engine |
-| 2 | DrPepper | Markdown Extra + translator gaps |
+| 2 | DrPepper | Markdown Extra + translator gaps + themes for older versions of Pico |
 | 3 | Ribena | Static build (a Pico site as plain HTML, CSS and JS), the other commands, releases |
 | 4 | Guinness | Built-in plugin replacements |
 | 5 | Vimto | Multi-site mode |
