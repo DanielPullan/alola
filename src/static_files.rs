@@ -23,7 +23,9 @@ const COMPOSER: [&str; 3] = ["composer.json", "composer.lock", "auth.json"];
 const MARKDOWN: &str = ".md";
 
 /// What people add to the name of a copy, besides numbers.
-const COPY: [&str; 4] = ["bak", "old", "orig", "save"];
+const COPY: [&str; 10] = [
+    "bak", "backup", "copy", "new", "old", "orig", "prev", "save", "temp", "tmp",
+];
 
 /// Where a request leads.
 #[derive(Debug, PartialEq)]

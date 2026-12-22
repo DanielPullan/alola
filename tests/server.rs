@@ -488,6 +488,11 @@ fn private_site() -> TempDir {
             "v.mdbak",
             "v.mdorig",
             "v.mdsave.txt",
+            "v.mdbackup",
+            "v.mdcopy",
+            "v.mdtmp",
+            "v.MDBackup2",
+            "v.pagebackup",
             "v.md5.md",
             "v.page2",
             "v.pageold",
@@ -505,6 +510,7 @@ fn private_site() -> TempDir {
         for name in [
             "data.json",
             "a.md5",
+            "a.mdx",
             "ok.css",
             "sub/ok.css",
             "my.min.js",
@@ -545,6 +551,7 @@ async fn private_files_are_never_sent() {
         for name in [
             "data.json",
             "a.md5",
+            "a.mdx",
             "ok.css",
             "sub/ok.css",
             "my.min.js",
