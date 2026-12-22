@@ -861,11 +861,37 @@ async fn folders_that_their_htaccess_closes_are_not_served() {
         assert_eq!(fetch(&app, url).await.status, status, "{url}");
     }
     let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
-    let closed =
-        "not served, as an .htaccess closes these folders: themes/default/docs, assets/closed";
+    let closed = "not served, as an .htaccess closes them: themes/default/docs/, assets/closed/";
     assert!(warnings.contains(closed), "{warnings}");
     assert!(warnings.contains("assets/odd/.htaccess"), "{warnings}");
     // It counts at once, without a restart.
     write(site.path(), "assets/.htaccess", "Deny from all");
     assert_eq!(fetch(&app, "/assets/a.png").await.status, 404);
+}
+
+#[tokio::test]
+async fn rules_for_some_files_close_only_those() {
+    let rules = "<FilesMatch \"\\.(csv|log)$\">\nDeny from all\n</FilesMatch>\n<Files *.twig>\nDeny from all\n</Files>";
+    let site = folder(&[
+        ("assets/.htaccess", rules),
+        ("assets/deep/a.csv", "SECRET"),
+        ("assets/deep/a.png", "x"),
+        (
+            "themes/default/.htaccess",
+            "<FilesMatch \"\\.p..$\">\nDeny from all\n</FilesMatch>",
+        ),
+        ("themes/default/a.png", "x"),
+    ]);
+    let app = open(site.path());
+    for (url, status) in [
+        ("/assets/deep/a.csv", 404),
+        ("/assets/deep/a.png", 200),
+        ("/themes/default/a.png", 200),
+    ] {
+        assert_eq!(fetch(&app, url).await.status, status, "{url}");
+    }
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    let closed = "not served, as an .htaccess closes them: assets/deep/a.csv";
+    assert!(warnings.contains(closed), "{warnings}");
+    assert!(warnings.contains("themes/default/.htaccess"), "{warnings}");
 }

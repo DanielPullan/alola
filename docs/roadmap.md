@@ -31,6 +31,7 @@ Known before:
 - **Leaving Pico behind:** a command that makes a clean copy of a site with only `content/`, `config/`, `themes/`, `assets/` and its own files, and names the plugins that are lost.
 - `alola build` is there. Sitemaps and feeds join it later, with built-in replacements for popular plugins. Left for later:
   - Addresses that start with `/` in style sheets stay as they are, with a note.
+  - Addresses in JSON that is encoded twice, such as JSON in a string of other JSON.
   - `404.html` in folders of their own, which few hosts know.
   - Old themes that print `base_dir` or `theme_dir` show the folder on the computer that made the export, with a note.
 

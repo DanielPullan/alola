@@ -1093,7 +1093,6 @@ fn folders_that_their_htaccess_closes_stay_closed() {
         // What one file is allowed doesn't count for the others.
         "Order allow,deny\n<Files \"logo.png\">\nAllow from all\n</Files>",
         "Order allow,deny\n<IfModule a.c>\n<Files b>\nAllow from all\n</Files>\n</IfModule>",
-        "<Files logo.png>\nOrder allow,deny\n</Files>\nAllow from all",
         "RewriteEngine On\nRewriteRule .* - [F]",
         "SomethingNew yes",
         "<If \"true\">\n</If>",
@@ -1106,6 +1105,7 @@ fn folders_that_their_htaccess_closes_stay_closed() {
         "Order allow,deny\nAllow from all",
         "<IfModule mod_expires.c>\nExpiresActive On\nExpiresDefault \"access plus 1 week\"\n</IfModule>",
         "php_flag engine off",
+        "<Files logo.png>\nOrder allow,deny\n</Files>\nAllow from all",
         "<IfModule !mod_authz_core.c>\nOrder allow,deny\nAllow from all\n</IfModule>",
         // The usual lines against scripts in a folder for pictures.
         "<FilesMatch \"\\.(?i:php|php\\d|phtml)$\">\nRequire all denied\n</FilesMatch>",
@@ -1807,4 +1807,125 @@ fn an_included_file_is_searched_for_the_made_up_address_too() {
     let error = build(site.path(), out.path(), None).error.unwrap();
     assert!(error.contains("content/big.md"), "{error}");
     assert!(error.contains("hint: "), "{error}");
+}
+
+/// Each rule, and which files it keeps at home.
+#[test]
+fn rules_for_some_files_close_only_those() {
+    let all = [
+        "a.css",
+        "a.csv",
+        "a.js",
+        "b.JS",
+        "deep/a.csv",
+        "logo.png",
+        "logo2.png",
+    ];
+    let csv = &["a.csv", "deep/a.csv"][..];
+    let everything = &all[..];
+    for (rule, closed) in [
+        ("<Files *.twig>", &[][..]),
+        ("<FilesMatch \"^\\.\">", &[]),
+        ("<Files \"*.psd\">", &[]),
+        ("<FilesMatch \"\\.(htaccess|ini|log|sh|bak)$\">", &[]),
+        ("<FilesMatch \"^.*\\.(ini|csv)$\">", csv),
+        ("<FilesMatch \"(?i)\\.CSV$\">", csv),
+        ("<Files ~ \"\\.c(sv|ab)$\">", csv),
+        ("<FilesMatch \"^\\.|\\.csv$\">", csv),
+        ("<Files ?.csv>", csv),
+        ("<FilesMatch \"\\.js$\">", &["a.js", "b.JS"]),
+        ("<Files logo.png>", &["logo.png"]),
+        (
+            "<FilesMatch \"^logo[0-9]*\\.png$\">",
+            &["logo.png", "logo2.png"],
+        ),
+        ("<FilesMatch \"^logo\\d+\\.\">", &["logo2.png"]),
+        ("<Files logo*>", &["logo.png", "logo2.png"]),
+        ("<FilesMatch \"^(a+)+$\">", &[]),
+        // Not understood, or all.
+        ("<FilesMatch \"\\.p..$\">", everything),
+        ("<FilesMatch \"\\.php|.*\">", everything),
+        ("<FilesMatch \".*\">", everything),
+        ("<FilesMatch \"\\.(?!png)\">", everything),
+        ("<FilesMatch \"\\D\">", everything),
+        ("<FilesMatch \"[^a]\">", everything),
+        ("<FilesMatch \"\\.(csv\">", everything),
+        ("<Files *>", everything),
+        ("<Files [a-z].csv>", everything),
+    ] {
+        let end = if rule.starts_with("<FilesM") {
+            "</FilesMatch>"
+        } else {
+            "</Files>"
+        };
+        let rules = format!("Options -Indexes\n{rule}\n  Deny from all\n{end}\n");
+        let names = all.map(|name| format!("assets/files/{name}"));
+        let mut site: Vec<(&str, &str)> = names.iter().map(|name| (&**name, "x")).collect();
+        site.push(("assets/files/.htaccess", &rules));
+        let made = Export::of(&site, None).others();
+        let wanted: Vec<&String> = names
+            .iter()
+            .filter(|name| !closed.contains(&&name["assets/files/".len()..]))
+            .collect();
+        assert_eq!(made.iter().collect::<Vec<_>>(), wanted, "{rule}");
+    }
+}
+
+#[test]
+fn patterns_in_the_top_htaccess_count_everywhere() {
+    let rules = "<FilesMatch \"\\.csv$\">\nRequire all denied\n</FilesMatch>\n";
+    let export = Export::of(
+        &[
+            (".htaccess", rules),
+            ("members.csv", "SECRET"),
+            ("docs/members.CSV", "SECRET"),
+            ("docs/.htaccess", "<Files *.png>\nDeny from all\n</Files>"),
+            ("docs/deep/a.png", "SECRET"),
+            ("docs/a.jpg", "x"),
+            ("assets/members.csv", "SECRET"),
+            (
+                "themes/default/index.twig",
+                "<a href='/members.csv'><a href='/docs/members.CSV'>",
+            ),
+        ],
+        None,
+    );
+    assert_eq!(export.others(), ["docs/a.jpg"]);
+    let notes = export.notes("left-out");
+    for part in [
+        "assets/members.csv, closed by the site's .htaccess",
+        "docs/deep/a.png, closed by an .htaccess",
+    ] {
+        assert!(notes.contains(part), "{part}: {notes}");
+    }
+}
+
+#[test]
+fn a_theme_that_is_left_out_as_a_whole_is_an_error() {
+    for (rules, is_error) in [
+        ("Deny from all", true),
+        (
+            "<FilesMatch \"\\.(css|js)$\">\nDeny from all\n</FilesMatch>",
+            true,
+        ),
+        ("<Files *.twig>\nDeny from all\n</Files>", false),
+    ] {
+        let site = folder(&[
+            ("themes/default/.htaccess", rules),
+            ("themes/default/css/a.css", "a {}"),
+            ("themes/default/header.html", "x"),
+            ("assets/a.png", "x"),
+        ]);
+        let out = tempfile::tempdir().unwrap();
+        let error = build(site.path(), out.path(), None).error;
+        assert_eq!(error.is_some(), is_error, "{rules}: {error:?}");
+        if let Some(error) = error {
+            assert!(error.contains("none of the theme's files"), "{error}");
+            assert!(error.contains(".htaccess"), "{error}");
+        }
+    }
+    // Without files for visitors, nothing is lost.
+    let site = folder(&[("themes/default/.htaccess", "Deny from all")]);
+    let out = tempfile::tempdir().unwrap();
+    assert_eq!(build(site.path(), out.path(), None).error, None);
 }

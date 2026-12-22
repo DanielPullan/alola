@@ -742,19 +742,20 @@ fn closed_warnings(files: &StaticFiles, root: &Path) -> Vec<String> {
     let mut warnings = Vec::new();
     if !closed.is_empty() {
         warnings.push(format!(
-            "not served, as an .htaccess closes these folders: {}",
+            "not served, as an .htaccess closes them: {}",
             left_out::listed(&closed)
         ));
     }
     if !unclear.is_empty() {
-        let files: Vec<String> = unclear
-            .iter()
-            .map(|dir| format!("{dir}/.htaccess"))
-            .collect();
+        let place = |name: &String| match name.ends_with('/') {
+            true => format!("{name}.htaccess"),
+            false => name.clone(),
+        };
+        let unclear: Vec<String> = unclear.iter().map(place).collect();
         warnings.push(format!(
-            "these have lines that Alola doesn't know, so their folders are served all the same. \
-             Check whether they keep something private: {}",
-            left_out::listed(&files)
+            "served all the same, as Alola doesn't understand each line of an .htaccess. Check \
+             whether these are to be private: {}",
+            left_out::listed(&unclear)
         ));
     }
     warnings

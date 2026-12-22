@@ -56,7 +56,7 @@ The new folder can't be inside the site.
   files such as `robots.txt`. Others, such as PDFs, `prices.csv` or what is in `js/vendor/`, come along if a page or a style
   sheet links to them. Keys, settings, databases, logs and copies never do, nor does anything in a folder that is private by
   its name, such as `backup/` or `drafts/`.
-- **It leaves out folders that their `.htaccess` closes**, also in `assets/` and in the theme. Keys, databases and
+- **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. Keys, databases and
   settings there only come along if they are linked.
 - **The notes name what was taken and what was left out.** Read them before you put the export online.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,

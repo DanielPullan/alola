@@ -1,0 +1,243 @@
+//! What an `.htaccess` keeps private. Alola follows none of its other lines.
+
+mod pattern;
+
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+
+use pattern::Pattern;
+
+/// Directives of `.htaccess` that keep nothing private. Anything else might.
+const HARMLESS: [&str; 35] = [
+    "addcharset",
+    "adddefaultcharset",
+    "adddescription",
+    "addencoding",
+    "addhandler",
+    "addicon",
+    "addiconbytype",
+    "addlanguage",
+    "addoutputfilter",
+    "addoutputfilterbytype",
+    "addtype",
+    "browsermatch",
+    "browsermatchnocase",
+    "defaulticon",
+    "defaultlanguage",
+    "directoryindex",
+    "directoryslash",
+    "errordocument",
+    "expiresactive",
+    "expiresbytype",
+    "expiresdefault",
+    "fileetag",
+    "forcetype",
+    "header",
+    "indexignore",
+    "indexoptions",
+    "options",
+    "php_flag",
+    "php_value",
+    "removehandler",
+    "removetype",
+    "rewritebase",
+    "rewriteengine",
+    "serversignature",
+    "setenv",
+];
+
+/// Whether an `.htaccess` lets visitors have something.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Access {
+    #[default]
+    Open,
+    /// It has something that Alola doesn't know, or it can't be read.
+    Unclear,
+    Closed,
+}
+
+/// What an `.htaccess` says about its folder and all below.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Rules {
+    /// About everything in the folder.
+    pub(crate) folder: Access,
+    /// About files with some names.
+    files: Vec<(Pattern, Access)>,
+}
+
+impl Rules {
+    /// What the `.htaccess` in a folder says, if there is one.
+    pub(crate) fn of(folder: &Path) -> Rules {
+        let unclear = Rules {
+            folder: Access::Unclear,
+            files: Vec::new(),
+        };
+        let file = folder.join(".htaccess");
+        match file.symlink_metadata() {
+            Err(e) if e.kind() == ErrorKind::NotFound => Rules::default(),
+            Ok(meta) if meta.is_file() => match fs::read(&file) {
+                Ok(text) => Rules::new(&directives(&String::from_utf8_lossy(&text))),
+                Err(_) => unclear,
+            },
+            _ => unclear,
+        }
+    }
+
+    /// About a file with this name.
+    pub(crate) fn file(&self, name: &str) -> Access {
+        let found = self.files.iter().filter(|(names, _)| names.matches(name));
+        found
+            .map(|(_, access)| *access)
+            .max()
+            .unwrap_or_default()
+            .max(self.folder)
+    }
+
+    /// Without what is about everything in the folder.
+    pub(crate) fn only_files(self) -> Rules {
+        Rules {
+            folder: Access::Open,
+            ..self
+        }
+    }
+
+    /// The rules for a folder below, which has these of its own.
+    pub(crate) fn with(&self, below: &Rules) -> Rules {
+        let files = self.files.iter().chain(&below.files);
+        Rules {
+            folder: self.folder.max(below.folder),
+            files: files.cloned().collect(),
+        }
+    }
+
+    pub(crate) fn new(lines: &[String]) -> Rules {
+        let mut folder = Access::Open;
+        let mut files: Vec<(Option<Pattern>, Access)> = Vec::new();
+        let mut blocks = vec![Block::default()];
+        for line in lines {
+            let (name, rest) = parts(line);
+            let lower = rest.to_lowercase();
+            let is_end = name.starts_with("</");
+            let Some(block) = blocks.last_mut() else {
+                break;
+            };
+            let mut target = block.target;
+            let found = match &*name {
+                _ if is_end => block.access(),
+                "<ifmodule" | "<requireany" | "<requireall" => Access::Open,
+                "<files" | "<filesmatch" => {
+                    files.push((names(&name, &rest), Access::Open));
+                    target = Some(files.len() - 1);
+                    Access::Open
+                }
+                "require" if lower == "all granted" => Access::Open,
+                "require" | "deny" | "authtype" => Access::Closed,
+                "allow" => {
+                    block.allows_all |= lower == "from all";
+                    Access::Open
+                }
+                "order" => {
+                    // In the other order, everyone is let in unless a line says no.
+                    block.denies_the_rest |= lower.replace(' ', "") != "deny,allow";
+                    Access::Open
+                }
+                "sethandler" if ["none", "default-handler"].contains(&&*lower) => Access::Open,
+                name if HARMLESS.contains(&name) => Access::Open,
+                _ => Access::Unclear,
+            };
+            let place = match block.target {
+                Some(at) => &mut files[at].1,
+                None => &mut folder,
+            };
+            *place = found.max(*place);
+            if is_end {
+                if blocks.len() > 1 {
+                    blocks.pop();
+                }
+            } else if name.starts_with('<') {
+                blocks.push(Block {
+                    target,
+                    ..Block::default()
+                });
+            }
+        }
+        // Those that have no end.
+        for block in blocks {
+            let place = match block.target {
+                Some(at) => &mut files[at].1,
+                None => &mut folder,
+            };
+            *place = block.access().max(*place);
+        }
+        let mut rules = Rules {
+            folder,
+            files: Vec::new(),
+        };
+        for (names, access) in files {
+            match names {
+                _ if access == Access::Open => {}
+                Some(names) => rules.files.push((names, access)),
+                // They could be about any file.
+                None => rules.folder = rules.folder.max(Access::Unclear),
+            }
+        }
+        rules
+    }
+}
+
+/// The names that a `<Files>` or `<FilesMatch>` is about, if that is clear.
+fn names(block: &str, rest: &str) -> Option<Pattern> {
+    let bare = |text: &str| text.trim().trim_matches(['"', '\'']).to_owned();
+    match rest.strip_prefix('~') {
+        Some(rest) => Pattern::from_regex(&bare(rest)),
+        None if block == "<files" => Pattern::from_shell(&bare(rest)),
+        None => Pattern::from_regex(&bare(rest)),
+    }
+}
+
+/// The directives in the text of an `.htaccess`, each on one line.
+pub(crate) fn directives(text: &str) -> Vec<String> {
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    let lines = joined.lines().map(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        words.join(" ")
+    });
+    lines
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// The name of a directive or a block in lower case, and what follows it.
+fn parts(line: &str) -> (String, String) {
+    let line = match line.starts_with('<') {
+        true => line.strip_suffix('>').unwrap_or(line),
+        false => line,
+    };
+    let (name, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let rest = match line.starts_with('<') {
+        true => rest.trim().to_owned(),
+        false => rest.trim().replace('"', ""),
+    };
+    (name.to_lowercase(), rest)
+}
+
+/// One block, or what is outside of all.
+#[derive(Default)]
+struct Block {
+    /// The place of the names that it is about, if it isn't about all.
+    target: Option<usize>,
+    denies_the_rest: bool,
+    allows_all: bool,
+}
+
+impl Block {
+    /// An allowing line only counts in its own block, as others may be about
+    /// other files.
+    fn access(&self) -> Access {
+        match self.denies_the_rest && !self.allows_all {
+            true => Access::Closed,
+            false => Access::Open,
+        }
+    }
+}

@@ -6,10 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::htaccess::{self, Access};
+use crate::htaccess::{self, Access, Rules};
 use crate::left_out;
 use crate::static_files::Wanted;
 
@@ -274,8 +275,8 @@ pub(super) struct OwnFiles {
     pub(super) left: Left,
     /// Lines of the site's own `.htaccess` that aren't Pico's.
     pub(super) rules: Vec<String>,
-    /// Files that these lines close, by their names in lower case.
-    closed: Vec<String>,
+    /// What these lines say about files, wherever they are.
+    at_top: Rules,
 }
 
 /// What is left out, by top-level file or folder. A folder that is left out as
@@ -348,7 +349,7 @@ pub(super) fn find(
 ) -> io::Result<OwnFiles> {
     let mut found = OwnFiles {
         rules: own_rules(root),
-        closed: closed_at_top(root),
+        at_top: rules_at_top(root),
         ..OwnFiles::default()
     };
     let mut folders = Vec::new();
@@ -389,6 +390,7 @@ pub(super) const UNREAD: &str = ", which can't be read";
 pub(super) const CLOSED: &str = ", closed by its .htaccess";
 
 /// The same for a file.
+pub(super) const CLOSED_FILE: &str = ", closed by an .htaccess";
 pub(super) const CLOSED_AT_TOP: &str = ", closed by the site's .htaccess";
 
 /// A folder to look through.
@@ -398,6 +400,8 @@ struct Folder {
     names: Vec<String>,
     /// As in `OwnFile`.
     technical: Option<String>,
+    /// Those of all folders on the way, but not of the site's own.
+    rules: Rc<Rules>,
 }
 
 impl OwnFiles {
@@ -421,11 +425,12 @@ impl OwnFiles {
             let full = names.join("/");
             let kind = entry.file_type().ok();
             if kind.is_some_and(|kind| kind.is_dir()) {
+                let rules = Rules::of(&path);
                 let is_well_known = names == SECURITY[..1];
                 let is_hidden = name.starts_with('.') && !is_well_known;
                 if is_hidden && !above.is_empty() {
                     // Pico's web server sends nothing hidden either.
-                } else if htaccess::access(&path) != Access::Open {
+                } else if rules.folder != Access::Open {
                     self.left.add_for(&(full + "/"), CLOSED);
                 } else {
                     let kind = folder_kind(&name);
@@ -437,6 +442,7 @@ impl OwnFiles {
                     }
                     let own = (kind == FolderKind::Technical).then(|| full + "/");
                     folders.push(Folder {
+                        rules: Rc::new(folder.rules.with(&rules)),
                         path,
                         names,
                         technical: folder.technical.clone().or(own),
@@ -448,8 +454,12 @@ impl OwnFiles {
             if name.starts_with('.') || is_page(&path) {
                 continue;
             }
-            if self.closed.contains(&name.to_lowercase()) {
+            if self.at_top.file(&name) != Access::Open {
                 self.left.add_for(&full, CLOSED_AT_TOP);
+                continue;
+            }
+            if folder.rules.file(&name) != Access::Open {
+                self.left.add_for(&full, CLOSED_FILE);
                 continue;
             }
             let fate = match kind.is_some_and(|kind| kind.is_file()) && is_plain {
@@ -635,10 +645,10 @@ fn is_private_file(name: &str) -> bool {
             .is_some_and(|word| is_listed(&PRIVATE_END, word))
 }
 
-/// The names of files that the `.htaccess` of the site closes, wherever they
-/// are.
-pub(super) fn closed_at_top(root: &Path) -> Vec<String> {
-    htaccess::closed_files(&lines_at_top(root))
+/// What the `.htaccess` of the site says about files, wherever they are. What it
+/// says about all of the site is for the note on its lines.
+pub(super) fn rules_at_top(root: &Path) -> Rules {
+    Rules::new(&lines_at_top(root)).only_files()
 }
 
 fn lines_at_top(root: &Path) -> Vec<String> {

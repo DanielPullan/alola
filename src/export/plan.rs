@@ -6,10 +6,11 @@ use anyhow::{Context, Result, bail};
 
 use super::links::folder_of;
 use super::names::{Claim, Names, fits_windows};
-use super::own_files::{self, CLOSED, CLOSED_AT_TOP, Fate, Left, UNREAD};
+use super::own_files::{self, CLOSED, CLOSED_AT_TOP, CLOSED_FILE, Fate, Left, UNREAD};
 use super::report::{Rank, Report};
 use super::{FRONT, NOT_FOUND};
 use crate::content::{Page, page_url};
+use crate::htaccess::Access;
 use crate::left_out::listed;
 use crate::real_path::real_path;
 use crate::site::Site;
@@ -166,10 +167,15 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
         left: own.left,
     };
     for (folder, access) in &served.closed {
-        let why = if access.is_some() { CLOSED } else { UNREAD };
+        let why = match access {
+            None => UNREAD,
+            Some(_) if folder.ends_with('/') => CLOSED,
+            Some(_) => CLOSED_FILE,
+        };
         files.left.add_for(folder, why);
     }
-    let closed = own_files::closed_at_top(&root);
+    let at_top = own_files::rules_at_top(&root);
+    let mut has_lost_theme = served.has_lost_theme;
     let served = served.files.into_iter().map(|(name, wanted)| {
         // Old themes have their templates in such files.
         let lower = name.to_ascii_lowercase();
@@ -206,8 +212,9 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
         if files.all.contains_key(&name) {
             continue;
         }
-        let last = name.rsplit('/').next().unwrap_or("").to_lowercase();
-        if closed.contains(&last) {
+        let last = name.rsplit('/').next().unwrap_or("");
+        if at_top.file(last) != Access::Open {
+            has_lost_theme |= !file.is_template && site.files.is_of_theme(&file.wanted);
             files.left.add_for(&name, CLOSED_AT_TOP);
             continue;
         }
@@ -238,12 +245,19 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
         }
         files.all.insert(name, file);
     }
+    // A template can't be missed by visitors.
+    let has_theme = files
+        .all
+        .values()
+        .any(|file| !file.is_template && site.files.is_of_theme(&file.wanted));
+    if has_lost_theme && !has_theme {
+        bail!(
+            "none of the theme's files can go along, as an .htaccess closes them, and pages need \
+             their styles (hint: if visitors may have the files, take the rules out of the .htaccess)"
+        );
+    }
     if !unread.is_empty() {
         let text = format!("left out, as they can't be read: {}", unread.join(", "));
-        let has_theme = files
-            .all
-            .values()
-            .any(|file| site.files.is_of_theme(&file.wanted));
         if files.all.is_empty() {
             bail!("none of the site's files can be read: {}", listed(&unread));
         }

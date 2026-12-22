@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
 use std::time::SystemTime;
 
 use percent_encoding::utf8_percent_encode;
@@ -12,7 +13,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::config::Config;
 use crate::content::{URL_ENCODED, safe_url_segments};
-use crate::htaccess::{self, Access};
+use crate::htaccess::{Access, Rules};
 use crate::real_path::real_path;
 
 /// Never sent, whatever the site says. Nor is a name which goes on after one
@@ -91,9 +92,11 @@ pub(crate) struct StaticFiles {
 /// What can be sent.
 pub(crate) struct Served {
     pub(crate) files: BTreeMap<String, Wanted>,
-    /// Folders that are closed, by their addresses, which end with `/`. `None`
-    /// if a folder can't be read.
+    /// What an `.htaccess` closes, by its address. That of a folder ends with
+    /// `/`. `None` if a folder can't be read.
     pub(crate) closed: Vec<(String, Option<Access>)>,
+    /// Whether some of that is the theme's.
+    pub(crate) has_lost_theme: bool,
 }
 
 #[derive(Debug)]
@@ -189,21 +192,27 @@ impl StaticFiles {
         })
     }
 
-    /// The folders that an `.htaccess` closes, or may close, by their paths from
-    /// the site's folder `root`.
+    /// The folders and files that an `.htaccess` closes, or may close, by their
+    /// paths from the site's folder `root`. Those of folders end with `/`.
     pub(crate) fn closed(&self, root: &Path) -> Vec<(String, Access)> {
         let root = real_path(root).unwrap_or(root.to_owned());
         let mut found = Vec::new();
         for folder in &self.folders {
             // The files of a folder that can't be read aren't sent anyway.
-            let below = names_below(&folder.dir, Access::Unclear);
-            for (names, why) in below.map(|below| below.closed).unwrap_or_default() {
+            let below = names_below(&folder.dir).unwrap_or_default();
+            for Closed {
+                names,
+                is_folder,
+                access,
+            } in below.closed
+            {
+                let end = if is_folder { "/" } else { "" };
                 let path = names
                     .iter()
                     .fold(folder.dir.clone(), |path, name| path.join(name));
                 let path = path.strip_prefix(&root).unwrap_or(&path);
-                if let Some(access) = why {
-                    found.push((path.display().to_string(), access));
+                if let Some(access) = access.filter(|_| is_folder || self.has_public_name(&names)) {
+                    found.push((path.display().to_string() + end, access));
                 }
             }
         }
@@ -215,16 +224,28 @@ impl StaticFiles {
     pub(crate) fn all(&self) -> io::Result<Served> {
         let mut all = BTreeMap::new();
         let mut closed = Vec::new();
+        let mut has_lost_theme = false;
         for folder in &self.folders {
-            let below = names_below(&folder.dir, Access::Open)?;
-            for (names, access) in below.closed {
+            let below = names_below(&folder.dir)?;
+            has_lost_theme |= folder.dir == self.theme_dir
+                && below.lost.iter().any(|names| self.has_public_name(names));
+            for Closed {
+                names,
+                is_folder,
+                access,
+            } in below.closed
+            {
+                if !is_folder && !self.has_public_name(&names) {
+                    continue;
+                }
+                let end = if is_folder { "/" } else { "" };
                 let path: Vec<&str> = folder
                     .names
                     .iter()
                     .chain(&names)
                     .map(String::as_str)
                     .collect();
-                closed.push((path.join("/") + "/", access));
+                closed.push((path.join("/") + end, access));
             }
             for names in below.files {
                 let wanted = Wanted {
@@ -250,7 +271,11 @@ impl StaticFiles {
                 }
             }
         }
-        Ok(Served { files: all, closed })
+        Ok(Served {
+            files: all,
+            closed,
+            has_lost_theme,
+        })
     }
 
     /// Whether the file is one of the theme's.
@@ -260,8 +285,12 @@ impl StaticFiles {
 
     /// Whether the names allow it.
     fn may_send(&self, wanted: &Wanted) -> bool {
-        let inside: PathBuf = wanted.names.iter().collect();
-        !wanted.names.iter().any(|name| name.contains('\\'))
+        self.has_public_name(&wanted.names)
+    }
+
+    fn has_public_name(&self, names: &[String]) -> bool {
+        let inside: PathBuf = names.iter().collect();
+        !names.iter().any(|name| name.contains('\\'))
             && self.public_name(&inside, Path::new("")).is_some()
     }
 
@@ -289,7 +318,7 @@ impl StaticFiles {
         }
     }
 
-    /// Whether an `.htaccess` on the way to the file closes its folder. It
+    /// Whether an `.htaccess` on the way to the file closes it. It
     /// counts at once, as it does for Apache.
     fn is_closed(&self, wanted: &Wanted) -> bool {
         // The one at the top of the site is Pico's own.
@@ -301,12 +330,14 @@ impl StaticFiles {
             return false;
         }
         let mut folder = wanted.folder.clone();
-        let above = wanted.names.len().saturating_sub(1);
+        let Some((last, above)) = wanted.names.split_last() else {
+            return false;
+        };
         std::iter::once(None)
-            .chain(wanted.names[..above].iter().map(Some))
+            .chain(above.iter().map(Some))
             .any(|name| {
                 folder.extend(name);
-                htaccess::access(&folder) == Access::Closed
+                Rules::of(&folder).file(last) == Access::Closed
             })
     }
 
@@ -392,34 +423,52 @@ fn is_content(name: &str, ext: &str) -> bool {
         })
 }
 
-/// What is below a folder, each as its names.
+/// What is below a folder.
 #[derive(Default)]
 struct Below {
+    /// Each as its names.
     files: Vec<Vec<String>>,
-    /// Folders that an `.htaccess` closes. `None` if one can't be read.
-    closed: Vec<(Vec<String>, Option<Access>)>,
+    /// The files that an `.htaccess` closes.
+    lost: Vec<Vec<String>>,
+    /// The same for messages, where a closed folder is one entry.
+    closed: Vec<Closed>,
+}
+
+/// A folder or file that an `.htaccess` closes or may close.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Closed {
+    names: Vec<String>,
+    is_folder: bool,
+    /// `None` if the folder can't be read.
+    access: Option<Access>,
 }
 
 /// Looks through a folder. Links are left out, and so are names that aren't
-/// UTF-8. It doesn't look into folders whose access is more than `most`.
-fn names_below(dir: &Path, most: Access) -> io::Result<Below> {
+/// UTF-8.
+fn names_below(dir: &Path) -> io::Result<Below> {
     let mut found = Below::default();
-    let mut folders = vec![(dir.to_owned(), Vec::<String>::new())];
-    while let Some((dir, before)) = folders.pop() {
+    let mut folders = vec![(dir.to_owned(), Vec::<String>::new(), Rc::<Rules>::default())];
+    while let Some((dir, before, mut rules)) = folders.pop() {
         let entries = match fs::read_dir(&dir) {
             Err(_) if !before.is_empty() => {
-                found.closed.push((before, None));
+                found.closed.push(Closed {
+                    names: before,
+                    is_folder: true,
+                    access: None,
+                });
                 continue;
             }
             entries => entries?.collect::<io::Result<Vec<_>>>()?,
         };
         if entries.iter().any(|entry| entry.file_name() == ".htaccess") {
-            let access = htaccess::access(&dir);
-            if access != Access::Open {
-                found.closed.push((before.clone(), Some(access)));
-            }
-            if access > most {
-                continue;
+            let before_it = rules.folder;
+            rules = Rc::new(rules.with(&Rules::of(&dir)));
+            if rules.folder > before_it {
+                found.closed.push(Closed {
+                    names: before.clone(),
+                    is_folder: true,
+                    access: Some(rules.folder),
+                });
             }
         }
         for entry in entries {
@@ -431,12 +480,24 @@ fn names_below(dir: &Path, most: Access) -> io::Result<Below> {
             if name.starts_with('.') || kind.is_symlink() {
                 continue;
             }
+            let access = rules.file(&name);
             let mut names = before.clone();
             names.push(name);
             if kind.is_dir() {
-                folders.push((entry.path(), names));
-            } else if kind.is_file() {
+                folders.push((entry.path(), names, rules.clone()));
+            } else if !kind.is_file() {
+                continue;
+            } else if access == Access::Open {
                 found.files.push(names);
+            } else {
+                found.lost.push(names.clone());
+                if rules.folder == Access::Open {
+                    found.closed.push(Closed {
+                        names,
+                        is_folder: false,
+                        access: Some(access),
+                    });
+                }
             }
         }
     }
