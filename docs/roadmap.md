@@ -16,6 +16,7 @@ What the first stage left out, by the stage that should take it up. `CLAUDE.md` 
 - Month names by `locale`.
 - A higher work limit for pages that render many others.
 - A simpler way to charge for work in the Twig helpers.
+- Includes of files that are not `.twig`, such as `header.html`. Pico allows them; Alola refuses them.
 
 ## Stage 3: Ribena
 
