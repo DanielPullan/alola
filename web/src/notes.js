@@ -1,0 +1,151 @@
+// The engine writes its notes for a terminal. Here they are put in order and,
+// where they are common, in words for the owner of a site. What the engine
+// said itself stays with each as the detail.
+
+const named = (name) => `“${name}”`;
+
+/// Why a page was left out. The first that fits is taken.
+const SKIPPED = [
+  [/the theme has no template "([^"]+?)(?:\.twig)?"/, (_, name) => `Its template, ${named(name)}, isn’t in the theme. This is often a draft.`],
+  [/starts with `_`/, () => 'The name starts with “_”, so Pico doesn’t show it either.'],
+  [/only the 404 page of the whole site/, () => 'Only the 404 page of the whole site is used, as web hosts know no other.'],
+  [/another page or a folder has the address/, () => 'Another page or folder has the same address, so visitors don’t see this one in Pico either.'],
+  [/invalid YAML/, () => 'There is a mistake in the settings at the top of the page.'],
+  [/the (?:tag|filter|function|test) `?"?(\w+)"?`? is not supported/, (_, name) => `The template uses ${named(name)}, which Alola doesn’t know yet.`],
+];
+
+/// All other notes: what they look like, their group, and the plain words.
+const NOTES = [
+  [/^The draft .* its title may show/, 'dead', () => 'A draft isn’t in the zip, but its title may still be in a list, with a link that leads nowhere.'],
+  [/^The page .* its title may show/, 'dead', () => 'A page that couldn’t be made may still be in a list, with a link that leads nowhere.'],
+  [/^(.+?) isn't there, but it is linked from/, 'dead', (_, link) => `${named(link)} doesn’t exist, but there is a link to it.`],
+  [/^(.+?) is left out, but it is linked from .*content folder/s, 'dead', (_, file) => `${named(file)} is left out, but there is a link to it. Pico keeps files in the content folder private. If it may be public, move it to “assets” and change the link.`],
+  [/^(.+?) is left out, but it is linked from/, 'dead', (_, file) => `${named(file)} is left out as private, but there is a link to it. If it may be public, move it to “assets” under another name and change the link.`],
+  [/more links to what isn't in the export/, 'dead'],
+  [/^taken from the site's own folder: (.*): check/s, 'public', (_, files) => `These are in the zip, as they are in the site’s own folder: ${files}`],
+  [/^left out, as they can't be read: (.*)$/s, 'left-out', (_, files) => `These couldn’t be read, so they aren’t in the zip: ${files}`],
+  [/^linked, but left out from the site's own folder/, 'dead', () => 'These are left out as they may be private, but there are links to them. If one may be public, move it to “assets” and change the link.'],
+  [/^left out from the site's own folder, as/, 'left-out', () => 'These are in the site’s own folder but not in the zip, as they may be private or nothing links to them.'],
+  [/^the front page couldn't be made/, 'skipped', () => 'The front page couldn’t be made, so the zip has no index.html at the top.'],
+  [/^the site's \.htaccess has rules/, 'public', () => 'The site’s .htaccess has rules of its own. A static site may not follow them, so check whether they keep something private.'],
+  [/^unknown setting "([^"]+)"/, 'settings', (_, name) => name],
+  [/^cannot read the date "([^"]*)"/, 'dates', (_, date) => `The date ${named(date)} can’t be read, so the page counts as one without a date.`],
+  [/^to Pico the date "([^"]*)" is another day: .*\(hint: write it like (.*)\)/s, 'dates', (_, date, better) => `Pico takes the date ${named(date)} for another day, one that changes with the clock. Write it like ${better}.`],
+  [/^search engines, feeds and links for sharing want whole addresses/, 'address', () => 'Search engines, feeds and links for sharing need the whole address of the site. Fill it in at the start and make the zip again.'],
+  [/^web hosts show 404\.html at any address/, 'address', () => 'The 404 page may look plain, or its links may fail, for addresses inside a folder. With the address of the site filled in, it works everywhere.'],
+  [/^a template looks at what follows a `\?`/, 'query', () => 'A template looks at what comes after a “?” in the address, as for a search or older posts. A static site always shows the page as it is without.'],
+  [/^the link .* leads to the page, but the part after/, 'query', () => 'The part of a link after its “?” does nothing on a static site. The link still opens its page.'],
+];
+
+const GROUPS = [
+  ['dead', 'Links that lead nowhere'],
+  ['public', 'Check these are meant to be public'],
+  ['skipped', 'Pages left out'],
+  ['left-out', 'Files left out'],
+  ['address', 'The address of your site'],
+  ['form', 'Forms need a server'],
+  ['query', 'Addresses with a question mark'],
+  ['plugin', 'Plugins aren’t run'],
+  ['php', 'PHP isn’t run'],
+  ['dates', 'Dates'],
+  ['markdown', 'Markdown to look at'],
+  ['other', 'Also'],
+];
+
+/// `{ heading, items }` for each group that has any, the most pressing first.
+/// An item has `text`, the `files` it is about and `details`, the engine's own
+/// words where they differ. `isFolded` is for what hardly ever matters.
+export function sortNotes(skipped, notes) {
+  const found = new Map([...GROUPS, ['settings']].map(([group]) => [group, new Map()]));
+  const add = (group, plain, note, own) => {
+    const items = found.get(group);
+    const text = plain === undefined ? sentence(own) : plain;
+    if (!items.has(text)) items.set(text, { text, files: [], details: [] });
+    const item = items.get(text);
+    for (const file of note.files) if (!item.files.includes(file)) item.files.push(file);
+    if (plain !== undefined && !item.details.includes(own)) item.details.push(own);
+  };
+
+  const said = new Set();
+  for (const page of skipped) {
+    const own = page.text || page.why;
+    said.add(`${page.file}\n${own}`);
+    add('skipped', inWords(SKIPPED, own), withFiles({ ...page, text: own, file: page.file || page.what }), own);
+  }
+  for (const given of notes.flatMap(apart)) {
+    // A page's fault can be told twice, once with the page.
+    if (said.has(`${given.file}\n${given.text}`)) continue;
+    const note = withFiles(given);
+    const rule = NOTES.find(([pattern]) => pattern.test(note.text));
+    const group = rule?.[1] ?? (found.has(note.kind) ? note.kind : 'other');
+    add(group, rule?.[2]?.(...rule[0].exec(note.text)), note, note.text);
+  }
+
+  const groups = GROUPS.map(([group, heading]) => ({ heading, items: [...found.get(group).values()] }));
+  const settings = [...found.get('settings').values()];
+  if (settings.length > 0) {
+    groups.push({
+      heading: 'Settings that Alola doesn’t know',
+      isFolded: true,
+      items: [
+        {
+          text: `They may be for a plugin or the theme, and the theme can still use them: ${settings.map((item) => item.text).join(', ')}`,
+          files: [...new Set(settings.flatMap((item) => item.files))],
+          details: [],
+        },
+      ],
+    });
+  }
+  return groups.filter(({ items }) => items.length > 0);
+}
+
+/// The note on files left out from the site's own folder has a list in it. The
+/// linked ones are more pressing than the rest, so they get a note of their own.
+function apart(note) {
+  const found = /^left out from the site's own folder, as they may be private or nothing links to them: (.*?)(?: \(hint: [^()]*\))?$/s.exec(note.text);
+  if (!found) return [note];
+  const entries = found[1].split('; ');
+  const isLinked = (entry) => / \(linked from .*\)$/s.test(entry);
+  return [
+    { ...note, text: "linked, but left out from the site's own folder", files: entries.filter(isLinked) },
+    { ...note, text: "left out from the site's own folder, as they may be private or nothing links to them", files: entries.filter((entry) => !isLinked(entry)) },
+  ].filter(({ files }) => files.length > 0);
+}
+
+/// The files in the zip that are no page and no part of a theme: they come from
+/// the site's own folder, and their owner may not know of each.
+export function ownFiles(files, pages) {
+  const made = new Set(pages.map((page) => page.file));
+  return files.filter((file) => !made.has(file) && !file.startsWith('themes/')).sort((a, b) => a.localeCompare(b));
+}
+
+/// Whether files of the theme are missing, so that all pages may look wrong.
+export function lacksTheme(notes) {
+  return notes.some(
+    ({ kind, text, file }) =>
+      /^left out, as they can't be read: (?:.*, )?themes\//s.test(text) ||
+      /^themes\/.* (?:isn't there|is left out), but it is linked from/s.test(text) ||
+      (kind === 'left-out' && file.startsWith('themes/')),
+  );
+}
+
+/// The files that a note is about: its own, or those at its end, which the
+/// engine writes as `(in 2 files: a.md, b.md)`.
+function withFiles(note) {
+  if (note.files) return note;
+  const list = /\s*\(in \d+ files: (.*)\)$/s.exec(note.text);
+  if (list) return { ...note, text: note.text.slice(0, list.index), files: list[1].split(', ') };
+  const files = note.file ? [note.line ? `${note.file}, line ${note.line}` : note.file] : [];
+  return { ...note, files };
+}
+
+function inWords(rules, text) {
+  const rule = rules.find(([pattern]) => pattern.test(text));
+  return rule && rule[1](...rule[0].exec(text));
+}
+
+/// With a capital, unless it starts with the name of a file.
+function sentence(text) {
+  const [first] = text.split(/\s/, 1);
+  return /^[a-z][a-z']*,?$/.test(first) ? text[0].toUpperCase() + text.slice(1) : text;
+}

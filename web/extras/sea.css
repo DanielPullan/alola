@@ -1,0 +1,23 @@
+/* After the style of the page: the chart fills the window. */
+html, body { height: 100%; overflow: hidden; background: var(--deep); }
+#view { position: relative; transform-origin: 0 0; }
+#boats { display: block; }
+.idle { cursor: none; }
+
+/* A lighthouse, and no other places. */
+.place { display: none; }
+.front { display: block; cursor: inherit; }
+.front text, .front .reach { display: none; }
+.sounding { fill-opacity: 0.5; }
+
+/* By day a boat is a small hull with its bow ahead, and has no lights. */
+.day .red, .day .green { display: none; }
+#boats .course { width: 26px; }
+.day #boats .course { left: 6px; width: 20px; background: linear-gradient(90deg, var(--ink), transparent); }
+.day .white { inset: -3px -7px; border-radius: 0; background: var(--ink); clip-path: polygon(0 12%, 58% 0, 100% 50%, 58% 100%, 0 88%); }
+
+/* At night the land is nearly black, so that the water is what one sees. */
+:root:not(.day) { --shore: #14303c; --land: #070d12; --hill: #0c141b; --top: #121d26; }
+:root:not(.day) .land:not(.hill, .top) { filter: drop-shadow(0 0 3px rgb(90 150 175 / 0.35)) drop-shadow(0 0 9px rgb(90 150 175 / 0.3)); }
+:root:not(.day) :is(.hill, .top) { stroke: rgb(150 180 195 / 0.12); stroke-width: 0.8; stroke-opacity: 1; }
+:root:not(.day) .light { fill-opacity: 0.8; }

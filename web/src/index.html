@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{policy}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Alola: your Pico site as plain files</title>
+<meta name="description" content="Drop a Pico CMS site on the page and get it back as ordinary HTML, ready for any web host. It all happens in your browser, and you can check that nothing is sent.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23bfe0ea'/%3E%3Cpath d='M4 21c0-8 7-14 14-13 7 0 11 6 10 12-1 5-6 7-12 6-6 1-12 0-12-5z' fill='%23f2dda0' stroke='%2314212b' stroke-width='1.5'/%3E%3Cpath d='M15 17c3-6 8-10 12-9 0 4-6 8-12 9z' fill='%23a3195b'/%3E%3C/svg%3E">
+<style>
+{{style}}</style>
+</head>
+<body>
+<!-- What you see here is all there is: the style, the text, the program (as
+     WebAssembly, packed and written as text) and the script that runs it.{{#source}}
+     web/README.md in the source says how to build this same file and compare.{{/source}} -->
+<a class="skip" href="#start">Skip to the page</a>
+<main>
+  <section class="chart" id="chart">
+    <svg id="sea" aria-hidden="true" preserveAspectRatio="xMidYMid slice"></svg>
+    <div id="boats" aria-hidden="true"></div>
+    <div class="title-block" id="start">
+      <p class="brand"><b>Alola</b> <span>Early version</span></p>
+
+      <div id="welcome">
+        <h1>Turn your Pico site into plain files</h1>
+        <p class="lead">Drop the site’s folder on the island. You get back a zip of ordinary web pages that any host can serve, with no PHP.</p>
+        <p class="promise">It all happens in this tab. Your files stay on your computer, and you can <a href="#check">check that yourself</a>.</p>
+        <p class="field">
+          <label for="address">Where will the site live? <span>You can leave this empty</span></label>
+          <input id="address" type="url" inputmode="url" placeholder="https://example.com/" autocomplete="off" spellcheck="false" aria-describedby="address-help">
+          <small id="address-help">Some places need the whole address, such as links for search engines and social media.</small>
+        </p>
+      </div>
+
+      <div id="failure" hidden>
+        <h1 id="failure-what" tabindex="-1"></h1>
+        <p class="lead" id="failure-next"></p>
+        <pre id="failure-details" tabindex="0" aria-label="Details"></pre>
+        <p><button type="button" class="plain" data-again>Back to the start</button></p>
+      </div>
+
+      <div id="result" hidden>
+        <h1 id="result-title" tabindex="-1"></h1>
+        <p class="lead" id="result-count"></p>
+        <p id="theme-lacks" hidden><strong>Some files of the theme are missing, so the pages may look wrong.</strong> <a href="#notes">See which</a></p>
+        <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
+        <p class="public">Look through the files before you put them online. Everything in the zip will be public.</p>
+        <details id="own-files" hidden><summary id="own-count"></summary><ul id="own-list" tabindex="0" aria-labelledby="own-count"></ul></details>
+        <p class="promise">Then unpack it and put the files on any web host. This is an early version, so look at the pages too.</p>
+        <p class="promise"><a href="#pages">See the pages</a><span id="to-notes" hidden> and <a href="#notes">what to know about them</a></span></p>
+      </div>
+    </div>
+
+    <div class="landing" id="landing">
+      <div id="drop">
+        <p class="big" id="drop-words">Drop your site here</p>
+        <p class="small">A folder or a zip</p>
+        <p class="actions">
+          <button type="button" id="choose-folder">Choose a folder</button>
+          <button type="button" id="choose-zip">Choose a zip</button>
+        </p>
+        <input type="file" id="folder" webkitdirectory hidden>
+        <input type="file" id="zip" accept=".zip,application/zip" hidden>
+      </div>
+      <div id="working" hidden>
+        <p class="big" id="step"></p>
+        <p class="actions"><button type="button" class="plain" id="cancel">Cancel</button></p>
+      </div>
+    </div>
+    <button type="button" id="boats-button" hidden></button>
+    <p class="hidden" role="status" id="status"></p>
+  </section>
+
+  <noscript><p class="wide">This page needs JavaScript, as the whole work is done here in your browser. Nothing is sent anywhere.</p></noscript>
+
+  <section class="wide" id="pages" hidden>
+    <h2>The pages</h2>
+    <div class="viewer">
+      <nav aria-label="Pages of the site"><a class="skip" href="#frame">Skip the list</a><ul id="page-list"></ul></nav>
+      <div class="sheet">
+        <p class="bar"><b id="page-name"></b></p>
+        <div id="frame" tabindex="-1"></div>
+        <p class="aside" id="page-aside"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wide" id="notes" hidden>
+    <h2>What to know about them</h2>
+    <div class="columns" id="note-groups"></div>
+  </section>
+
+  <section class="wide" id="check">
+    <h2>Check it yourself</h2>
+    <p class="lead">This page never sends your site anywhere. You don’t have to believe that, as you can see it for yourself.</p>
+    <ul class="checks">
+      <li>
+        <h3>Switch off your network</h3>
+        <p>Load this page, go offline, then drop your site. It works just the same. Close the tab before you go online again, and nothing can have been sent.</p>
+        <p class="offline" id="offline" role="status"></p>
+      </li>
+      <li>
+        <h3>Keep the page</h3>
+        <p>It is one file. Save it before you drop a site, with <kbd>Ctrl</kbd> <kbd>S</kbd> or <kbd>⌘</kbd> <kbd>S</kbd>, then open it from your disk with no network.{{#source}} Choose “HTML only” if your browser asks, as only that file can be compared.{{/source}}</p>
+      </li>
+      <li>
+        <h3>Watch the network</h3>
+        <p>Press <kbd>F12</kbd> or <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>I</kbd> and open the network list. Then drop your site. No requests to any server appear. The list shows requests, though, and not every connection a browser can open.</p>
+      </li>
+{{#source}}
+      <li>
+        <h3>Build it from the source</h3>
+        <p>All of it is <a href="{{repository}}" rel="noreferrer">open source</a>. Build the page and compare its SHA-256 with that of the file you got from here.</p>
+      </li>
+{{/source}}
+    </ul>
+    <p class="aside">The page also carries a rule, the Content-Security-Policy at its top, by which your browser refuses its requests. That stops most ways out, but not each one: a script could still open another page with something in its address, have the browser connect ahead to a server with something in its name, or use what browsers have for video calls. This page does none of these, but the rule is no proof of it. The offline check is the one that settles it. This page stores nothing either, no cookies and no files, and a private window makes sure of that too.</p>
+  </section>
+
+  <section class="wide" id="limits">
+    <h2>Before you start</h2>
+    <div class="columns">
+      <div><h3>What works</h3><p>Most Pico 2 sites: their pages, themes, pictures and links. Themes for older versions often work too.</p></div>
+      <div><h3>What can’t</h3><p>Plugins aren’t run. A static site also has no forms or search that need PHP. You get a list of what was found.</p></div>
+      <div><h3>What stays as it is</h3><p>Your own files. The page only reads them, and you can go on using Pico as before.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer class="wide">
+  <p>Alola isn’t part of the Pico project and has no connection with it. {{#source}}It is free and open source. {{/source}}<button type="button" class="link" id="open-licences">Licences</button></p>
+</footer>
+
+<dialog id="licences" aria-labelledby="licences-title">
+  <h2 id="licences-title">Licences</h2>
+  <p>This page is a whole copy of Alola, so the licences of all its parts are in it.</p>
+  <pre tabindex="0" aria-label="Alola’s licence">{{licence}}</pre>
+  <h3>Work of others in Alola</h3>
+  <pre tabindex="0" aria-label="Licences of others">{{notices}}</pre>
+  <p><button type="button" id="close-licences">Close</button></p>
+</dialog>
+
+<!-- The worker: reads the site, runs the program and packs the zip. -->
+<script type="text/plain" id="worker">
+{{worker}}</script>
+<!-- Alola as WebAssembly: Deflate, then Base64. -->
+<script type="text/plain" id="engine">{{engine}}</script>
+<script>{{script}}</script>
+</body>
+</html>
