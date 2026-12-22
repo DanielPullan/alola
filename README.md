@@ -22,7 +22,8 @@ To try it without a site of your own, take the small one from the tests:
 
     target/release/alola serve --root tests/fixtures/site_basic
 
-Open <http://127.0.0.1:8080/>. For your own site, name its folder:
+Open <http://127.0.0.1:8080/>. The warning about a link is meant to be there, as a test needs it. For your own site, name
+its folder:
 
     target/release/alola serve --root /path/to/your/site
 
