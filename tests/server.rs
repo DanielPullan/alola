@@ -878,7 +878,7 @@ async fn rules_for_some_files_close_only_those() {
         ("assets/deep/a.png", "x"),
         (
             "themes/default/.htaccess",
-            "<FilesMatch \"\\.p..$\">\nDeny from all\n</FilesMatch>",
+            "<FilesMatch \"(a)\\1$\">\nDeny from all\n</FilesMatch>",
         ),
         ("themes/default/a.png", "x"),
     ]);
@@ -894,4 +894,44 @@ async fn rules_for_some_files_close_only_those() {
     let closed = "not served, as an .htaccess closes them: assets/deep/a.csv";
     assert!(warnings.contains(closed), "{warnings}");
     assert!(warnings.contains("themes/default/.htaccess"), "{warnings}");
+}
+
+/// `alola build` leaves out the same files.
+#[tokio::test]
+async fn what_the_top_htaccess_closes_is_not_served() {
+    let site = folder(&[
+        (
+            ".htaccess",
+            "RewriteRule ^(config|assets/members)(/|$) index.php [L]\nRedirect 404 /assets/old\n\
+             <Files *.csv>\nDeny from all\n</Files>",
+        ),
+        ("assets/members/a.png", "SECRET"),
+        ("assets/old/a.png", "SECRET"),
+        ("assets/a.csv", "SECRET"),
+        ("assets/a.png", "x"),
+        ("themes/default/style.css", "a {}"),
+    ]);
+    let app = open(site.path());
+    for (url, status) in [
+        ("/assets/members/a.png", 404),
+        ("/assets/members/%61.png", 404),
+        ("/assets/old/a.png", 404),
+        ("/assets/a.csv", 404),
+        ("/assets/a.png", 200),
+        ("/themes/default/style.css", 200),
+    ] {
+        assert_eq!(fetch(&app, url).await.status, status, "{url}");
+    }
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    let closed =
+        "not served, as an .htaccess closes them: assets/a.csv, assets/members/, assets/old/";
+    assert!(warnings.contains(closed), "{warnings}");
+
+    // It counts at once. A rule that isn't clear closes nothing here.
+    let unclear = "RewriteCond %{HTTPS} on\nRewriteRule ^assets/ - [F]";
+    write(site.path(), ".htaccess", unclear);
+    assert_eq!(fetch(&app, "/assets/members/a.png").await.status, 200);
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    let unclear = "Check whether these are to be private: .htaccess";
+    assert!(warnings.contains(unclear), "{warnings}");
 }

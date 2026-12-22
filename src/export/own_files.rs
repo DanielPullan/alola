@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::htaccess::{self, Access, Rules};
+use crate::htaccess::{self, Access, Rules, Top};
 use crate::left_out;
 use crate::static_files::Wanted;
 
@@ -275,14 +275,17 @@ pub(super) struct OwnFiles {
     pub(super) left: Left,
     /// Lines of the site's own `.htaccess` that aren't Pico's.
     pub(super) rules: Vec<String>,
-    /// What these lines say about files, wherever they are.
-    at_top: Rules,
+    /// Those that may keep something private, if Alola can't tell what.
+    pub(super) unclear: BTreeSet<String>,
+    /// The files that this `.htaccess` closes, with the line that does.
+    pub(super) closed_at_top: Vec<(String, String)>,
+    at_top: Top,
 }
 
 /// What is left out, by top-level file or folder. A folder that is left out as
 /// a whole is one entry, and ends with `/`.
 #[derive(Default)]
-pub(super) struct Left(BTreeMap<String, BTreeMap<String, &'static str>>);
+pub(super) struct Left(BTreeMap<String, BTreeMap<String, String>>);
 
 impl Left {
     /// `name` is a path from the site's folder.
@@ -297,20 +300,43 @@ impl Left {
     }
 
     /// `reason` follows the name in the note.
-    pub(super) fn add_for(&mut self, name: &str, reason: &'static str) {
+    pub(super) fn add_for(&mut self, name: &str, reason: impl Into<String>) {
         let top = name
             .split_once('/')
             .map_or(name.to_owned(), |(top, _)| format!("{top}/"));
         self.0
             .entry(top)
             .or_default()
-            .insert(name.to_owned(), reason);
+            .insert(name.to_owned(), reason.into());
+    }
+
+    /// Adds the files that the site's own `.htaccess` closes. `open` are those
+    /// that may go along.
+    pub(super) fn close<'a>(
+        &mut self,
+        closed: &[(String, String)],
+        open: impl Iterator<Item = &'a String>,
+    ) {
+        // A rule for names of files has no line here.
+        let (closed, by_name): (Vec<_>, Vec<_>) = closed
+            .iter()
+            .cloned()
+            .partition(|(_, line)| !line.is_empty());
+        for (name, _) in by_name {
+            self.add_for(&name, CLOSED_AT_TOP);
+        }
+        for (name, line) in htaccess::by_folder(&closed, open.map(String::as_str)) {
+            for names in self.0.values_mut() {
+                names.retain(|left, _| !(name.ends_with('/') && left.starts_with(&name)));
+            }
+            self.add_for(&name, format!("{CLOSED_AT_TOP} with {line}"));
+        }
     }
 
     /// A text for each top-level name, without the files that are `named`
     /// elsewhere.
     pub(super) fn texts(&self, named: &BTreeSet<&str>) -> Vec<String> {
-        let text = |(top, names): (&String, &BTreeMap<String, &str>)| {
+        let text = |(top, names): (&String, &BTreeMap<String, String>)| {
             let names = names.iter().filter(|(name, _)| !named.contains(&***name));
             let names: Vec<String> = names.map(|(name, why)| format!("{name}{why}")).collect();
             let first = names[..names.len().min(LISTED)].join(", ");
@@ -349,9 +375,10 @@ pub(super) fn find(
 ) -> io::Result<OwnFiles> {
     let mut found = OwnFiles {
         rules: own_rules(root),
-        at_top: rules_at_top(root),
+        at_top: Top::of(root),
         ..OwnFiles::default()
     };
+    found.unclear = found.at_top.unclear.iter().cloned().collect();
     let mut folders = Vec::new();
     let mut entries = entries(root)?;
     entries.retain(|entry| {
@@ -391,7 +418,7 @@ pub(super) const CLOSED: &str = ", closed by its .htaccess";
 
 /// The same for a file.
 pub(super) const CLOSED_FILE: &str = ", closed by an .htaccess";
-pub(super) const CLOSED_AT_TOP: &str = ", closed by the site's .htaccess";
+const CLOSED_AT_TOP: &str = ", closed by the site's .htaccess";
 
 /// A folder to look through.
 #[derive(Default)]
@@ -454,9 +481,12 @@ impl OwnFiles {
             if name.starts_with('.') || is_page(&path) {
                 continue;
             }
-            // The note on the rules covers what isn't clear.
-            if self.at_top.file(&name) == Access::Closed {
-                self.left.add_for(&full, CLOSED_AT_TOP);
+            let at_top = self.at_top.file(&full);
+            if at_top.access == Access::Closed {
+                match at_top.line {
+                    Some(line) => self.closed_at_top.push((full, line)),
+                    None => self.left.add_for(&full, CLOSED_AT_TOP),
+                }
                 continue;
             }
             if folder.rules.file(&name) != Access::Open {
@@ -473,8 +503,14 @@ impl OwnFiles {
             match fate {
                 Fate::Left => self.left.add(&full),
                 mut fate => {
+                    let is_unclear =
+                        at_top.access == Access::Unclear || !self.at_top.unclear.is_empty();
+                    if at_top.access == Access::Unclear {
+                        let line = at_top.line.unwrap_or("a block for some files".into());
+                        self.unclear.insert(line);
+                    }
                     if matches!(fate, Fate::Taken | Fate::Script)
-                        && (is_marked || folder.technical.is_some())
+                        && (is_marked || is_unclear || folder.technical.is_some())
                     {
                         fate = Fate::IfLinked;
                     }
@@ -644,12 +680,6 @@ fn is_private_file(name: &str) -> bool {
         || words(proper)
             .last()
             .is_some_and(|word| is_listed(&PRIVATE_END, word))
-}
-
-/// What the `.htaccess` of the site says about files, wherever they are. What it
-/// says about all of the site is for the note on its lines.
-pub(super) fn rules_at_top(root: &Path) -> Rules {
-    Rules::new(&lines_at_top(root)).only_files()
 }
 
 fn lines_at_top(root: &Path) -> Vec<String> {

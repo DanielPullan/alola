@@ -1,0 +1,683 @@
+//! What the `.htaccess` in the site's own folder closes: with its rules for
+//! addresses, and with those for names of files.
+//!
+//! The question is always the same: does somebody whom the server knows
+//! nothing about get this file, which is there? Such a visitor has no cookie,
+//! hasn't signed in, and comes from no address that a rule names.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+
+use super::pattern::Pattern;
+use super::{Access, Rules, directives, parts, read};
+
+/// The names of the lines that are about addresses.
+const ABOUT_PATHS: [&str; 7] = [
+    "redirect",
+    "redirectmatch",
+    "redirectpermanent",
+    "redirecttemp",
+    "rewritecond",
+    "rewritemap",
+    "rewriterule",
+];
+
+/// Blocks that change nothing about the lines in them.
+const PLAIN_BLOCKS: [&str; 3] = ["<ifdefine", "<ifmodule", "<ifversion"];
+
+/// Flags of a `RewriteRule` that don't change who gets the file.
+const HARMLESS_FLAGS: [&str; 22] = [
+    "b",
+    "bctls",
+    "bne",
+    "bnp",
+    "co",
+    "cookie",
+    "dpi",
+    "discardpath",
+    "e",
+    "env",
+    "nc",
+    "ne",
+    "nocase",
+    "noescape",
+    "nosubreq",
+    "ns",
+    "passthrough",
+    "pt",
+    "qsa",
+    "qsappend",
+    "qsd",
+    "qsdiscard",
+];
+
+/// The `.htaccess` in the site's own folder.
+#[derive(Debug, Default)]
+pub(crate) struct Top {
+    /// The site's folder, to see whether another file is there.
+    root: PathBuf,
+    /// What it says about files with some names.
+    names: Rules,
+    rewrites: Vec<Rule>,
+    redirects: Vec<Rule>,
+    /// The site's path on its server, if a line says so. Without the first `/`.
+    base: String,
+    /// Lines that could close anything, as Alola can't tell what they do.
+    pub(crate) unclear: Vec<String>,
+}
+
+/// What the file says about one file.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Verdict {
+    pub(crate) access: Access,
+    /// The line that says so, if it is about addresses.
+    pub(crate) line: Option<String>,
+}
+
+#[derive(Debug)]
+struct Rule {
+    line: String,
+    test: Test,
+    is_not: bool,
+    any_case: bool,
+    /// All of these have to be true. In each, one is enough.
+    conditions: Vec<Vec<Condition>>,
+    does: Does,
+}
+
+#[derive(Debug)]
+enum Test {
+    /// Of a `RewriteRule`. It gets the path without its first `/`.
+    Path(Pattern),
+    /// Of a `RedirectMatch`.
+    Address(Pattern),
+    /// Of a `Redirect`: this path, without `/` at its ends, and all below.
+    Below(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Does {
+    /// Nobody gets the file.
+    Refuses,
+    /// Something else comes in its place.
+    Replaces,
+    /// The later rules don't count.
+    Stops,
+}
+
+#[derive(Debug)]
+enum Condition {
+    /// The same for every file. `None` if nobody can know it here.
+    Fixed(Option<bool>),
+    /// About the address of the file, with what is around it.
+    Address {
+        before: &'static str,
+        after: &'static str,
+        pattern: Pattern,
+        any_case: bool,
+        is_not: bool,
+    },
+    /// Whether there is a file with this at the end of its name too.
+    Beside { ending: String, is_not: bool },
+}
+
+impl Top {
+    /// That of the site's folder `root`, if there is one.
+    pub(crate) fn of(root: &Path) -> Top {
+        match read(root) {
+            Ok(text) => Top::new(root, &directives(&text.unwrap_or_default())),
+            Err(()) => Top {
+                unclear: vec!["it can't be read".into()],
+                ..Top::default()
+            },
+        }
+    }
+
+    fn new(root: &Path, lines: &[String]) -> Top {
+        let mut top = Top {
+            root: root.to_owned(),
+            ..Top::default()
+        };
+        // These are needed to read the others.
+        for line in lines {
+            let (name, rest) = parts(line);
+            if name == "rewritebase" {
+                top.base = rest.trim_matches('/').to_owned();
+            }
+        }
+        let mut others = Vec::new();
+        let mut blocks: Vec<String> = Vec::new();
+        let mut conditions: Vec<Vec<Condition>> = Vec::new();
+        let mut is_or = false;
+        for line in lines {
+            let (name, _) = parts(line);
+            let is_plain = blocks.iter().all(|name| PLAIN_BLOCKS.contains(&&**name));
+            if name.starts_with("</") {
+                blocks.pop();
+            } else if name.starts_with('<') {
+                blocks.push(name.clone());
+            }
+            if !ABOUT_PATHS.contains(&&*name) {
+                others.push(line.clone());
+                continue;
+            }
+            let given = arguments(line);
+            let given: Vec<&str> = given.iter().skip(1).map(String::as_str).collect();
+            if name == "rewritecond" {
+                let (condition, is_or_next) = Condition::new(&given);
+                match conditions.last_mut() {
+                    Some(any) if is_or => any.push(condition),
+                    _ => conditions.push(vec![condition]),
+                }
+                is_or = is_or_next;
+                continue;
+            }
+            let read = match &*name {
+                _ if !is_plain => None,
+                "rewriterule" => top.rewrite(&given, std::mem::take(&mut conditions)),
+                _ => redirect(&name, &given),
+            };
+            if name == "rewriterule" {
+                conditions = Vec::new();
+                is_or = false;
+            }
+            let Some(rule) = read else {
+                top.unclear.push(line.clone());
+                continue;
+            };
+            let Some(mut rule) = rule else {
+                continue;
+            };
+            // Whatever the file is, this rule isn't for it.
+            if rule.holds(|condition| condition.fixed().or(Some(true))) == Some(false) {
+                continue;
+            }
+            let is_known = rule.holds(|condition| match condition {
+                Condition::Fixed(is_it) => *is_it,
+                _ => Some(true),
+            });
+            if is_known.is_none() && rule.does != Does::Stops {
+                top.unclear.push(line.clone());
+            }
+            rule.line.clone_from(line);
+            match &*name {
+                "rewriterule" => top.rewrites.push(rule),
+                _ => top.redirects.push(rule),
+            }
+        }
+        let names = Rules::new(&others);
+        if names.folder != Access::Open {
+            let odd = others.iter().filter(|line| Rules::closes_all(line));
+            top.unclear.extend(odd.cloned());
+        }
+        top.names = names.only_files();
+        top
+    }
+
+    /// About the file with this path from the site's folder, with `/`.
+    pub(crate) fn file(&self, path: &str) -> Verdict {
+        let mut found = Verdict {
+            access: self.names.file(path.rsplit('/').next().unwrap_or("")),
+            line: None,
+        };
+        let mut add = |access: Access, rule: &Rule| {
+            if access > found.access {
+                found.access = access;
+                found.line = Some(rule.line.clone());
+            }
+        };
+        for rule in &self.rewrites {
+            match (rule.is_for(path, self), rule.does) {
+                (Some(false), _) | (None, Does::Stops) => {}
+                (Some(true), Does::Stops) => break,
+                (None, _) => add(Access::Unclear, rule),
+                (Some(true), _) => {
+                    add(Access::Closed, rule);
+                    break;
+                }
+            }
+        }
+        for rule in &self.redirects {
+            match rule.is_for(path, self) {
+                Some(false) => {}
+                None => add(Access::Unclear, rule),
+                Some(true) => add(Access::Closed, rule),
+            }
+        }
+        found
+    }
+
+    /// Reads a `RewriteRule`. `None` if it can't be read, and `Some(None)` if
+    /// it closes nothing.
+    fn rewrite(&self, given: &[&str], conditions: Vec<Vec<Condition>>) -> Option<Option<Rule>> {
+        let (pattern, target, flags) = match given {
+            [pattern, target] => (*pattern, *target, ""),
+            [pattern, target, flags] => (*pattern, *target, *flags),
+            _ => return None,
+        };
+        let mut does = None;
+        let mut stops = false;
+        let mut any_case = false;
+        for flag in flags.trim_matches(['[', ']']).split(',') {
+            let flag = flag.trim().to_lowercase();
+            let (name, value) = flag.split_once('=').unwrap_or((&flag, ""));
+            match name {
+                "" => {}
+                "l" | "last" | "end" => stops = true,
+                "f" | "forbidden" | "g" | "gone" => does = Some(Does::Refuses),
+                "r" | "redirect" if is_moved(value) => {}
+                "r" | "redirect" => does = Some(Does::Refuses),
+                // The kind of file it is said to be, if it isn't a script.
+                "t" | "type" if !value.contains("php") => {}
+                "nc" | "nocase" => any_case = true,
+                name if HARMLESS_FLAGS.contains(&name) => {}
+                // Such as skipping the next rules, or a chain of them.
+                _ => return None,
+            }
+        }
+        let (is_not, bare) = match pattern.strip_prefix('!') {
+            Some(bare) => (true, bare),
+            None => (false, pattern),
+        };
+        let does = match does {
+            Some(does) => does,
+            None if target == "-" && stops => Does::Stops,
+            None if target == "-" => return Some(None),
+            None if self.keeps_path(target, bare) => return Some(None),
+            None => Does::Replaces,
+        };
+        Some(Some(Rule {
+            line: String::new(),
+            test: Test::Path(Pattern::from_regex(bare)?),
+            is_not,
+            any_case,
+            conditions,
+            does,
+        }))
+    }
+
+    /// Whether a rule leads to the same path, perhaps with another scheme or
+    /// host. Then the rules see the file again there.
+    fn keeps_path(&self, target: &str, pattern: &str) -> bool {
+        let target = target.strip_suffix("?%{QUERY_STRING}").unwrap_or(target);
+        let whole = ["(.*)", "(.+)", "/?(.*)", "/?(.+)"];
+        let bare = pattern.strip_prefix('^').unwrap_or(pattern);
+        let bare = bare.strip_suffix('$').unwrap_or(bare);
+        let front = match target.strip_suffix("%{REQUEST_URI}") {
+            Some(front) => Some(front),
+            None if whole.contains(&bare) => target.strip_suffix("$1"),
+            None if [".*", ".+"].contains(&bare) => target.strip_suffix("$0"),
+            None => None,
+        };
+        let Some(front) = front else {
+            return false;
+        };
+        let (host, folder) = match front.split_once("://") {
+            Some((_, rest)) => rest.split_once('/').unwrap_or((rest, "")),
+            None => ("", front),
+        };
+        let folder = folder.trim_matches('/');
+        !front.contains(['?', '$'])
+            && !host.contains('/')
+            && (folder.is_empty() || folder == self.base)
+    }
+
+    /// The addresses that a file may have, without the first `/`: the likely
+    /// one first. `named` is a pattern, which can name a folder above the site.
+    fn addresses(&self, path: &str, named: Option<&Pattern>) -> Vec<String> {
+        let mut all = vec![path.to_owned()];
+        if !self.base.is_empty() {
+            all.push(format!("{}/{path}", self.base));
+        }
+        for above in named.map(Pattern::folders).unwrap_or_default() {
+            if self.may_be_above(&above) {
+                all.push(format!("{above}/{path}"));
+            }
+        }
+        all
+    }
+
+    /// Whether the site can be in this folder of its server. Not if the site has
+    /// a folder of that name.
+    fn may_be_above(&self, folder: &str) -> bool {
+        let first = folder.split('/').next().unwrap_or("");
+        !self.root.join(first).exists()
+    }
+}
+
+/// Whether a status leads somewhere else. Others are for errors.
+fn is_moved(status: &str) -> bool {
+    matches!(status, "" | "permanent" | "temp" | "seeother")
+        || status.len() == 3 && status.starts_with('3')
+}
+
+/// Reads one of the lines for `mod_alias`, in the same way.
+fn redirect(name: &str, given: &[&str]) -> Option<Option<Rule>> {
+    let is_status = |word: &str| {
+        ["permanent", "temp", "seeother", "gone"].contains(&word)
+            || word.len() == 3 && word.bytes().all(|b| b.is_ascii_digit())
+    };
+    let first = given.first()?.to_lowercase();
+    let (status, given) = match name {
+        "redirect" | "redirectmatch" if is_status(&first) => (first, &given[1..]),
+        _ => (String::new(), given),
+    };
+    let does = match is_moved(&status) {
+        true => Does::Replaces,
+        false => Does::Refuses,
+    };
+    let (from, to) = match (given, does) {
+        ([from, to], _) => (*from, *to),
+        ([from], Does::Refuses) => (*from, ""),
+        _ => return None,
+    };
+    let test = if name == "redirectmatch" {
+        Test::Address(Pattern::from_regex(from)?)
+    } else {
+        // What follows `from` is kept, so this only changes the scheme or host.
+        let same = to.split_once("://").map_or("", |(_, to)| {
+            to.split_once('/').map_or("/", |(_, path)| path)
+        });
+        let is_same = same.trim_matches('/') == from.trim_matches('/');
+        if does == Does::Replaces && to.contains("://") && is_same {
+            return Some(None);
+        }
+        Test::Below(from.trim_matches('/').to_owned())
+    };
+    Some(Some(Rule {
+        line: String::new(),
+        test,
+        is_not: false,
+        any_case: false,
+        conditions: Vec::new(),
+        does,
+    }))
+}
+
+impl Rule {
+    /// Whether the rule is for this file. `None` if that isn't clear.
+    fn is_for(&self, path: &str, top: &Top) -> Option<bool> {
+        let is_hit = match &self.test {
+            Test::Path(pattern) => {
+                // Some write the first `/`, though there is none here.
+                let found = fits(pattern, path, self.any_case);
+                match found == Some(false) && !self.is_not && pattern.starts_with_slash() {
+                    true if fits(pattern, &format!("/{path}"), true) != Some(false) => None,
+                    _ => found,
+                }
+            }
+            Test::Address(pattern) => {
+                // Many of the others are for the places of an older site.
+                let guess = (self.does == Does::Refuses).then_some(pattern);
+                let all = top.addresses(path, guess);
+                agree(
+                    all.iter()
+                        .map(|path| fits(pattern, &format!("/{path}"), false)),
+                )
+            }
+            Test::Below(folder) => {
+                let is_it = top.addresses(path, None);
+                let is_it = is_it.iter().any(|path| is_under(path, folder));
+                // The site may be in a folder of its server.
+                let is_maybe = folder.match_indices('/').any(|(at, _)| {
+                    top.may_be_above(&folder[..at]) && is_under(path, &folder[at + 1..])
+                });
+                (is_it || !is_maybe).then_some(is_it)
+            }
+        };
+        let is_hit = is_hit.map(|is_hit| is_hit != self.is_not);
+        if is_hit == Some(false) {
+            return is_hit;
+        }
+        let holds = self.holds(|condition| condition.is_true(path, top));
+        match (is_hit, holds) {
+            (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Whether all conditions hold, if each is what `is_true` says.
+    fn holds(&self, is_true: impl Fn(&Condition) -> Option<bool>) -> Option<bool> {
+        let mut all = Some(true);
+        for any in &self.conditions {
+            let mut one = Some(false);
+            for condition in any {
+                match is_true(condition) {
+                    Some(true) => one = Some(true),
+                    None if one == Some(false) => one = None,
+                    _ => {}
+                }
+            }
+            match one {
+                Some(false) => return Some(false),
+                None => all = None,
+                Some(true) => {}
+            }
+        }
+        all
+    }
+}
+
+fn is_under(path: &str, folder: &str) -> bool {
+    folder.is_empty()
+        || path
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Whether the pattern fits. If only the case is in the way, nobody can tell.
+fn fits(pattern: &Pattern, text: &str, any_case: bool) -> Option<bool> {
+    let fits = pattern.matches(text, true);
+    (any_case || fits == pattern.matches(text, false)).then_some(fits)
+}
+
+/// What all of them say, if they say the same.
+fn agree(mut all: impl Iterator<Item = Option<bool>>) -> Option<bool> {
+    let first = all.next()?;
+    all.all(|other| other == first).then_some(first)?
+}
+
+impl Condition {
+    /// Reads a `RewriteCond`, and whether an `[OR]` follows it.
+    fn new(given: &[&str]) -> (Condition, bool) {
+        let unknown = Condition::Fixed(None);
+        let (subject, wanted, flags) = match given {
+            [subject, wanted] => (*subject, *wanted, ""),
+            [subject, wanted, flags] => (*subject, *wanted, *flags),
+            _ => return (unknown, false),
+        };
+        let flags = flags.trim_matches(['[', ']']).to_lowercase();
+        let has = |names: [&str; 2]| flags.split(',').any(|flag| names.contains(&flag.trim()));
+        let any_case = has(["nc", "nocase"]);
+        let found = Condition::read(subject, wanted, any_case).unwrap_or(unknown);
+        (found, has(["or", "ornext"]))
+    }
+
+    /// `None` if nobody can know here whether it holds.
+    fn read(subject: &str, wanted: &str, any_case: bool) -> Option<Condition> {
+        let (is_not, wanted) = match wanted.strip_prefix('!') {
+            Some(wanted) => (true, wanted),
+            None => (false, wanted),
+        };
+        let subject = subject.replace("%{SCRIPT_FILENAME}", "%{REQUEST_FILENAME}");
+        let subject = subject
+            .replace("%{DOCUMENT_ROOT}/%{REQUEST_URI}", "%{REQUEST_FILENAME}")
+            .replace("%{DOCUMENT_ROOT}%{REQUEST_URI}", "%{REQUEST_FILENAME}");
+        // Tests on the disk.
+        if let Some(ending) = subject.strip_prefix("%{REQUEST_FILENAME}")
+            && wanted.starts_with('-')
+        {
+            let is_file = match wanted {
+                "-f" | "-F" | "-s" | "-U" => true,
+                "-d" | "-l" | "-h" | "-L" => false,
+                _ => return None,
+            };
+            let ending = ending.replace("\\.", ".");
+            if ending.is_empty() || ending == "/" && !is_file {
+                return Some(Condition::Fixed(Some(is_file != is_not)));
+            }
+            let is_plain = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
+            return (is_file && ending.chars().all(is_plain))
+                .then_some(Condition::Beside { ending, is_not });
+        }
+        let is_equal = wanted.strip_prefix('=');
+        let is_compared = wanted.starts_with(['<', '>', '-']) && is_equal.is_none();
+        let around = match &*subject {
+            "%{REQUEST_URI}" | "%{REQUEST_FILENAME}" => Some(("/", "")),
+            "%{THE_REQUEST}" => Some(("GET /", " HTTP/1.1")),
+            _ => None,
+        };
+        if let Some((before, after)) = around {
+            // The folder of the site on its server isn't known.
+            let is_whole = subject == "%{REQUEST_FILENAME}"
+                && wanted.starts_with('^')
+                && !wanted.starts_with("^.")
+                && !wanted.starts_with("^(.");
+            if is_compared || is_equal.is_some() || is_whole {
+                return None;
+            }
+            return Some(Condition::Address {
+                before,
+                after,
+                pattern: Pattern::from_regex(wanted)?,
+                any_case,
+                is_not,
+            });
+        }
+        let is_it = |value: &str| match is_equal {
+            Some(wanted) => Some(value == wanted.trim_matches('"')),
+            None if is_compared => None,
+            None => fits(&Pattern::from_regex(wanted)?, value, any_case),
+        };
+        let found = match &*subject {
+            "%{REQUEST_METHOD}" => is_it("GET"),
+            "%{QUERY_STRING}"
+            | "%{REMOTE_USER}"
+            | "%{HTTP_COOKIE}"
+            | "%{HTTP:Cookie}"
+            | "%{HTTP:Authorization}"
+            | "%{ENV:REDIRECT_STATUS}" => is_it(""),
+            // It isn't one that somebody would name.
+            "%{REMOTE_ADDR}" | "%{REMOTE_HOST}" => {
+                let is_any =
+                    is_it("203.0.113.7") != Some(false) || is_it("2001:db8::7") != Some(false);
+                (!is_any).then_some(false)
+            }
+            // Anybody can come without one, but those from a page of the site do
+            // have one. So only a rule that lets everybody through is clear.
+            "%{HTTP_REFERER}" => {
+                let without = is_it("").map(|is_it| is_it != is_not);
+                return (without == Some(false)).then_some(Condition::Fixed(without));
+            }
+            _ => None,
+        };
+        found.map(|is_it| Condition::Fixed(Some(is_it != is_not)))
+    }
+
+    /// What it says about every file. `None` if that isn't one thing.
+    fn fixed(&self) -> Option<bool> {
+        match self {
+            Condition::Fixed(is_it) => *is_it,
+            _ => None,
+        }
+    }
+
+    fn is_true(&self, path: &str, top: &Top) -> Option<bool> {
+        match self {
+            Condition::Fixed(is_it) => *is_it,
+            Condition::Address {
+                before,
+                after,
+                pattern,
+                any_case,
+                is_not,
+            } => {
+                let all = top.addresses(path, Some(pattern));
+                let all = all.iter().map(|path| {
+                    let text = format!("{before}{path}{after}");
+                    fits(pattern, &text, *any_case)
+                });
+                agree(all).map(|is_it| is_it != *is_not)
+            }
+            Condition::Beside { ending, is_not } => {
+                let other = top.root.join(format!("{path}{ending}"));
+                Some(other.is_file() != *is_not)
+            }
+        }
+    }
+}
+
+/// Files that a line closes, by their paths, each with the line. A folder in
+/// which one line closes everything is one entry, with `/` at its end. `open`
+/// are the other files.
+pub(crate) fn by_folder<'a>(
+    closed: &[(String, String)],
+    open: impl Iterator<Item = &'a str>,
+) -> BTreeMap<String, String> {
+    let folders = |path: &str| -> Vec<String> {
+        let ends = path.match_indices('/');
+        ends.map(|(at, _)| path[..=at].to_owned()).collect()
+    };
+    // Those with nothing else have their line here.
+    let mut lines: HashMap<String, Option<&str>> = HashMap::new();
+    for path in open {
+        lines.extend(folders(path).into_iter().map(|folder| (folder, None)));
+    }
+    for (path, line) in closed {
+        for folder in folders(path) {
+            let known = lines.entry(folder).or_insert(Some(line));
+            *known = known.filter(|known| known == line);
+        }
+    }
+    let entry = |(path, line): &(String, String)| {
+        let whole = folders(path)
+            .into_iter()
+            .find(|folder| lines[folder].is_some());
+        (whole.unwrap_or_else(|| path.clone()), line.clone())
+    };
+    closed.iter().map(entry).collect()
+}
+
+/// The words of a line. Quotes keep one together, and so does `\ `.
+fn arguments(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut chars = line.chars().peekable();
+    while let Some(first) = chars.next() {
+        if first == ' ' {
+            continue;
+        }
+        let quote = ['"', '\''].contains(&first).then_some(first);
+        let mut word = match quote {
+            Some(_) => String::new(),
+            None => first.to_string(),
+        };
+        let mut is_escaped = first == '\\';
+        for c in chars.by_ref() {
+            if is_escaped {
+                // Only the quote itself loses its `\`.
+                if Some(c) == quote {
+                    word.pop();
+                }
+                word.push(c);
+                is_escaped = false;
+                continue;
+            }
+            if Some(c) == quote || quote.is_none() && c == ' ' {
+                break;
+            }
+            is_escaped = c == '\\';
+            word.push(c);
+        }
+        words.push(word);
+    }
+    // Flags with a space between them.
+    if let Some(at) = words.iter().skip(1).position(|word| word.starts_with('['))
+        && words[at + 1..].len() > 1
+        && at >= 2
+    {
+        let flags = words.split_off(at + 1).concat();
+        words.push(flags);
+    }
+    words
+}

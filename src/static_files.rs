@@ -13,7 +13,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::config::Config;
 use crate::content::{URL_ENCODED, safe_url_segments};
-use crate::htaccess::{Access, Rules};
+use crate::htaccess::{Access, Rules, Top, by_folder};
 use crate::real_path::real_path;
 
 /// Never sent, whatever the site says. Nor is a name which goes on after one
@@ -84,18 +84,26 @@ pub(crate) struct StaticFiles {
     /// The path of the site's base URL, decoded.
     base: Vec<String>,
     folders: Vec<Folder>,
+    /// The site's folder, without links.
+    root: PathBuf,
     theme_dir: PathBuf,
     /// What the names of content files end with, folded.
     content_ext: String,
 }
 
 /// What can be sent.
+#[derive(Default)]
 pub(crate) struct Served {
     pub(crate) files: BTreeMap<String, Wanted>,
     /// What an `.htaccess` closes, by its address. That of a folder ends with
     /// `/`. `None` if a folder can't be read.
     pub(crate) closed: Vec<(String, Option<Access>)>,
-    /// Whether some of that is the theme's.
+    /// The files that the site's own `.htaccess` closes, with the line that
+    /// does. It is empty for a rule about names.
+    pub(crate) closed_at_top: Vec<(String, String)>,
+    /// Whether that file could close more of them.
+    pub(crate) is_unclear: bool,
+    /// Whether some of what is closed is the theme's.
     pub(crate) has_lost_theme: bool,
 }
 
@@ -168,6 +176,7 @@ impl StaticFiles {
             base,
             folders,
             theme_dir: theme_dir.to_owned(),
+            root: real_path(root).unwrap_or(root.to_owned()),
             content_ext: folded(&cfg.content_ext),
         })
     }
@@ -197,6 +206,13 @@ impl StaticFiles {
     pub(crate) fn closed(&self, root: &Path) -> Vec<(String, Access)> {
         let root = real_path(root).unwrap_or(root.to_owned());
         let mut found = Vec::new();
+        let served = self.all().unwrap_or_default();
+        let open = served.files.keys().map(String::as_str);
+        let at_top = by_folder(&served.closed_at_top, open);
+        found.extend(at_top.into_keys().map(|name| (name, Access::Closed)));
+        if served.is_unclear {
+            found.push((".htaccess".into(), Access::Unclear));
+        }
         for folder in &self.folders {
             // The files of a folder that can't be read aren't sent anyway.
             let below = names_below(&folder.dir).unwrap_or_default();
@@ -225,6 +241,9 @@ impl StaticFiles {
         let mut all = BTreeMap::new();
         let mut closed = Vec::new();
         let mut has_lost_theme = false;
+        let top = Top::of(&self.root);
+        let mut closed_at_top = Vec::new();
+        let mut is_unclear = !top.unclear.is_empty();
         for folder in &self.folders {
             let below = names_below(&folder.dir)?;
             has_lost_theme |= folder.dir == self.theme_dir
@@ -267,13 +286,23 @@ impl StaticFiles {
                     .collect();
                 // Another folder can have the same address.
                 if self.target(&format!("/{}", encoded.join("/"))) == Target::File(wanted.clone()) {
-                    all.insert(path.join("/"), wanted);
+                    let path = path.join("/");
+                    let verdict = top.file(&path);
+                    is_unclear |= verdict.access == Access::Unclear;
+                    if verdict.access != Access::Closed {
+                        all.insert(path, wanted);
+                        continue;
+                    }
+                    has_lost_theme |= self.is_of_theme(&wanted) && !is_html(&path);
+                    closed_at_top.push((path, verdict.line.unwrap_or_default()));
                 }
             }
         }
         Ok(Served {
             files: all,
             closed,
+            closed_at_top,
+            is_unclear,
             has_lost_theme,
         })
     }
@@ -321,13 +350,19 @@ impl StaticFiles {
     /// Whether an `.htaccess` on the way to the file closes it. It
     /// counts at once, as it does for Apache.
     fn is_closed(&self, wanted: &Wanted) -> bool {
-        // The one at the top of the site is Pico's own.
-        if !self
-            .folders
-            .iter()
-            .any(|folder| folder.dir == wanted.folder)
-        {
+        let served = |folder: &&Folder| folder.dir == wanted.folder;
+        let Some(place) = self.folders.iter().find(served) else {
+            // One of the site's own folder, which the export has looked at.
             return false;
+        };
+        let address: Vec<&str> = place
+            .names
+            .iter()
+            .chain(&wanted.names)
+            .map(String::as_str)
+            .collect();
+        if Top::of(&self.root).file(&address.join("/")).access == Access::Closed {
+            return true;
         }
         let mut folder = wanted.folder.clone();
         let Some((last, above)) = wanted.names.split_last() else {
@@ -399,6 +434,12 @@ impl StaticFiles {
             || is_content(&name, MARKDOWN)
             || is_content(&name, &self.content_ext)
     }
+}
+
+/// Old themes have their templates in such files too.
+pub(crate) fn is_html(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with(".html") || name.ends_with(".htm")
 }
 
 /// In lower case, and with each accent as a character of its own. Then equal
@@ -695,6 +736,7 @@ mod tests {
             let files = StaticFiles {
                 base: Vec::new(),
                 folders: Vec::new(),
+                root: PathBuf::new(),
                 theme_dir: PathBuf::new(),
                 content_ext: ".md".into(),
             };
@@ -736,6 +778,7 @@ mod tests {
         let files = StaticFiles {
             base: Vec::new(),
             folders: Vec::new(),
+            root: PathBuf::new(),
             theme_dir: PathBuf::new(),
             content_ext: ".md".into(),
         };

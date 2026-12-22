@@ -566,7 +566,11 @@ fn private_files_stay_at_home() {
         "themes/default/_a.png",
         "themes/default/a.png",
     ];
-    let text = |name: &str| if name.ends_with(".yml") { "a: 1" } else { "x" };
+    let text = |name: &str| match name {
+        ".htaccess" => "Options -Indexes",
+        name if name.ends_with(".yml") => "a: 1",
+        _ => "x",
+    };
     let all = private.iter().chain(&public);
     let site: Vec<(&str, &str)> = all.map(|name| (*name, text(name))).collect();
     let export = Export::of(&site, None);
@@ -1130,17 +1134,255 @@ fn folders_that_their_htaccess_closes_stay_closed() {
     }
 }
 
+const PICO_RULES: &str = "<IfModule mod_rewrite.c>
+    RewriteEngine On
+    #RewriteBase /
+
+    # May be required to access sub directories
+    RewriteRule ^(config|content|content-sample|lib|vendor)(/|$) index.php [L]
+    RewriteRule ^(CHANGELOG\\.md|composer\\.(json|lock|phar))(/|$) index.php [L]
+    RewriteRule (^\\.|/\\.)(?!well-known(/|$)) index.php [L]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [L]
+
+    <IfModule mod_env.c>
+        SetEnv PICO_URL_REWRITING 1
+    </IfModule>
+</IfModule>
+
+Options -Indexes -MultiViews
+";
+
+/// A site with files in its own folder, that nothing links to but for one.
+fn with_top_rules(rules: &str) -> Export {
+    Export::of(
+        &[
+            (".htaccess", rules),
+            ("content/index.md", "![](%base_url%/members/linked.jpg)"),
+            ("content/images/a.md", "A page"),
+            ("themes/default/style.css", "a {}"),
+            ("assets/a.png", "x"),
+            ("assets/images/a.png", "x"),
+            ("images/a.jpg", "x"),
+            ("images/deep/b.jpg", "x"),
+            ("members/linked.jpg", "x"),
+            ("members/photo.jpg", "x"),
+            ("members/deep/photo.jpg", "x"),
+            ("favicon.ico", "x"),
+        ],
+        None,
+    )
+}
+
+const ALL_OWN: [&str; 6] = [
+    "favicon.ico",
+    "images/a.jpg",
+    "images/deep/b.jpg",
+    "members/deep/photo.jpg",
+    "members/linked.jpg",
+    "members/photo.jpg",
+];
+
+/// What the export has from the site's own folder.
+fn own_files(export: &Export) -> Vec<String> {
+    let mut files = export.others();
+    files.retain(|name| !name.starts_with("assets/") && !name.starts_with("themes/"));
+    files
+}
+
 #[test]
 fn own_rules_at_the_top_are_noted() {
-    let pico = "<IfModule mod_rewrite.c>\n    RewriteEngine On\n    #RewriteBase /\n    \
-                RewriteRule ^(config|content|content-sample|lib|vendor)(/|$) index.php [L]\n    \
-                RewriteCond %{REQUEST_FILENAME} !-f\n    RewriteCond %{REQUEST_FILENAME} !-d\n    \
-                RewriteRule ^ index.php [L]\n</IfModule>\nOptions -Indexes -MultiViews\n";
-    let notes = Export::of(&[(".htaccess", pico)], None).notes("left-out");
-    assert_eq!(notes, "");
-    let own = format!("{pico}RewriteRule ^members/ - [F]\n");
-    let notes = Export::of(&[(".htaccess", &own)], None).notes("left-out");
+    let export = with_top_rules(PICO_RULES);
+    assert!(!export.notes("left-out").contains(".htaccess"));
+    let own = format!("{PICO_RULES}RewriteRule ^members/ - [F]\n");
+    let notes = with_top_rules(&own).notes("left-out");
     assert!(notes.contains("RewriteRule ^members/ - [F]"), "{notes}");
+}
+
+#[test]
+fn what_a_rule_at_the_top_closes_stays_at_home() {
+    let longer = PICO_RULES.replace("|vendor)", "|vendor|members)");
+    let with = |rule: &str| format!("{PICO_RULES}\n{rule}\n");
+    for rules in [
+        longer,
+        with("RewriteRule ^members/ - [F]"),
+        with("RewriteRule ^members/ - [G,NC]"),
+        with("RewriteRule \"^members/\" \"-\" [R=404,L]"),
+        with("RewriteRule ^members/(.*)$ - [R=403]"),
+        with("RewriteRule ^members(/.*)?$ /index.php?members$1 [L,QSA]"),
+        with("RewriteRule ^/?members\\b - [forbidden]"),
+        // A door with a script, or a page to sign in.
+        with("RewriteRule ^members/(.*)$ gate.php?file=$1 [L]"),
+        with("RewriteRule ^members/ https://site.example/login [R,L]"),
+        with("RewriteCond %{REQUEST_URI} ^/members/\nRewriteRule .* - [F]"),
+        with("RewriteCond %{REQUEST_FILENAME} -f\nRewriteRule ^members/ - [F]"),
+        with("RewriteCond %{HTTP_COOKIE} !signed_in\nRewriteRule ^members/ - [F]"),
+        with("RewriteRule !^(images|assets|themes|favicon) - [F]"),
+        with("RedirectMatch 403 ^/members/"),
+        with("RedirectMatch 404 /members(/|$)"),
+        with("RedirectMatch gone \"^/members/.*$\""),
+        with("Redirect 403 /members"),
+        with("Redirect 404 /members/"),
+        with("Redirect gone /members"),
+        with("Redirect /members https://site.example/login"),
+    ] {
+        let export = with_top_rules(&rules);
+        assert_eq!(
+            own_files(&export),
+            ["favicon.ico", "images/a.jpg", "images/deep/b.jpg"],
+            "{rules}"
+        );
+        let notes = export.notes("left-out");
+        let first = rules.lines().find(|line| line.contains("vendor|members"));
+        let line = first.or(rules.lines().last()).unwrap();
+        let named = format!(
+            "members/, closed by the site's .htaccess with {}",
+            line.trim()
+        );
+        assert!(notes.contains(&named), "{rules}\n{notes}");
+    }
+}
+
+#[test]
+fn a_rule_at_the_top_counts_in_assets_and_below() {
+    let rules = format!(
+        "{PICO_RULES}\nRewriteRule ^(assets/)?images/deep - [F]\nRedirect 404 /assets/images\n"
+    );
+    let export = with_top_rules(&rules);
+    let others = export.others();
+    for name in ["assets/images/a.png", "images/deep/b.jpg"] {
+        assert!(!others.iter().any(|other| other == name), "{others:?}");
+    }
+    for name in ["assets/a.png", "images/a.jpg"] {
+        assert!(others.iter().any(|other| other == name), "{others:?}");
+    }
+}
+
+#[test]
+fn a_rule_that_is_not_clear_leaves_only_linked_files() {
+    for rule in [
+        // They can't be read.
+        "RewriteRule ^(?=mem)(?<name>bers)/ - [F]",
+        "RewriteRule ^(a)\\1 - [F]",
+        "RewriteRule ^members/ - [F,Odd]",
+        "RewriteRule ^members/ - [S=1]",
+        "RewriteRule ^members/",
+        "RedirectMatch 403 ^/(a)\\1",
+        "RedirectMatch ^/a",
+        "SomethingNew members",
+        "<FilesMatch \"^(a)\\1\">\nRequire all denied\n</FilesMatch>",
+        "<If \"true\">\nRewriteRule ^members/ - [F]\n</If>",
+        // They hang on something that nobody can know here.
+        "RewriteCond %{HTTP_USER_AGENT} bot\nRewriteRule .* - [F]",
+        "RewriteCond %{HTTPS} on\nRewriteRule ^members/ - [F]",
+        "RewriteCond %{HTTPS} on [OR]\nRewriteCond %{QUERY_STRING} a\nRewriteRule ^members/ - [F]",
+        "RewriteCond expr \"true\"\nRewriteRule ^members/ - [F]",
+        // For a site in a folder of its server.
+        "RewriteCond %{REQUEST_URI} ^/site/members/\nRewriteRule ^ - [F]",
+        "RedirectMatch 403 ^/site/members/",
+        "Redirect 403 /site/members",
+    ] {
+        let export = with_top_rules(&format!("{PICO_RULES}\n{rule}\n"));
+        let own = own_files(&export);
+        assert!(
+            own == ["members/linked.jpg"]
+                || rule.contains("site") && !own.contains(&"members/photo.jpg".into()),
+            "{rule}: {own:?}"
+        );
+        // Those have their place, and pages may need them.
+        assert!(export.others().contains(&"assets/a.png".into()), "{rule}");
+        let first = &export.report.notes[0].text;
+        assert!(first.contains("can't tell"), "{rule}: {first}");
+        let line = rule
+            .lines()
+            .find(|line| !line.contains("RewriteCond") && !line.starts_with('<'));
+        assert!(
+            first.contains(line.unwrap()) || rule.contains("FilesMatch"),
+            "{first}"
+        );
+    }
+}
+
+#[test]
+fn the_usual_rules_at_the_top_leave_the_files() {
+    let old = [
+        // 0.8 and 0.9.
+        "RewriteEngine on\nRewriteBase /\n\nRewriteCond %{REQUEST_FILENAME} !-f\n\
+         RewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . index.php [L]\n\n\
+         # Prevent file browsing\nOptions -Indexes -MultiViews",
+        // 1.0.
+        "<IfModule mod_rewrite.c>\nRewriteEngine On\n#RewriteBase /\n\
+         RewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\n\
+         RewriteRule ^(.*)$ index.php?$1 [L,QSA]\n<IfModule mod_env.c>\n\
+         SetEnv PICO_URL_REWRITING 1\n</IfModule>\n</IfModule>\n\
+         RewriteRule ^(config|content|content-sample|lib|vendor)/.* - [R=404,L]\n\
+         RewriteRule ^(CHANGELOG\\.md|composer\\.(json|lock|phar)) - [R=404,L]\n\
+         RewriteRule (^\\.|/\\.) - [R=404,L]",
+        PICO_RULES,
+    ];
+    let own = [
+        "",
+        "RewriteCond %{HTTPS} off\nRewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]",
+        "RewriteCond %{HTTPS} !=on\nRewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]",
+        "RewriteCond %{SERVER_PORT} 80\nRewriteRule ^(.*)$ https://site.example/$1 [R,L]",
+        "RewriteCond %{HTTP:X-Forwarded-Proto} !https\nRewriteRule (.*) https://%{SERVER_NAME}/$1 [R=301,L]",
+        "RewriteCond %{HTTP_HOST} ^www\\.(.+)$ [NC]\nRewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]",
+        "RewriteCond %{HTTP_HOST} !^www\\. [NC]\nRewriteCond %{HTTP_HOST} !^$\n\
+         RewriteRule ^/?(.*) http://www.%{HTTP_HOST}/$1 [L,R,NE]",
+        // Nice addresses.
+        "RewriteCond %{REQUEST_FILENAME} -f [OR]\nRewriteCond %{REQUEST_FILENAME} -d\n\
+         RewriteRule ^ - [L]\nRewriteRule ^(.*)$ index.php?$1 [L,QSA]",
+        "RewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^([^.]+)/?$ $1.php [L]",
+        "RewriteCond %{REQUEST_FILENAME}\\.html -f\nRewriteRule ^(.*)$ $1.html [NC,L]",
+        "RewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule ^(.*)/$ /$1 [L,R=301]",
+        "RewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_URI} !(.*)/$\n\
+         RewriteRule ^(.*)$ /$1/ [L,R=301]",
+        "RewriteRule ^index\\.php$ - [L]\nRewriteRule ^index\\.(php|html)$ / [R=301,L]",
+        "RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]",
+        "RewriteRule ^old-page/?$ /new-page [R=301,L]\nRedirect 301 /old /new\n\
+         RedirectMatch 301 ^/blog/(.*)$ /news/$1\nRedirect permanent /feed.xml https://a.example/feed",
+        "RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)\nRewriteRule .* - [F]",
+        "RewriteCond %{QUERY_STRING} (<|%3C)([^s]*s)+cript.*(>|%3E) [NC,OR]\n\
+         RewriteCond %{QUERY_STRING} GLOBALS(=|\\[|\\%[0-9A-Z]{0,2})\nRewriteRule .* index.php [F]",
+        "RewriteCond %{HTTP_REFERER} !^$\nRewriteCond %{HTTP_REFERER} !^https://site\\.example/ [NC]\n\
+         RewriteRule \\.(jpe?g|png)$ - [F,NC]",
+        "Redirect / https://site.example/",
+        "SSLRequireSSL\nErrorDocument 404 /404\nHeader set X-Frame-Options DENY",
+    ];
+    for old in old {
+        for own in own {
+            for rules in [format!("{own}\n{old}"), format!("{old}\n{own}")] {
+                // The last line of these is only for what comes after it.
+                if own.contains("[OR]\nRewriteCond %{REQUEST_FILENAME} -d")
+                    && !rules.starts_with(own)
+                {
+                    continue;
+                }
+                let export = with_top_rules(&rules);
+                assert_eq!(own_files(&export), ALL_OWN, "{rules}");
+                let notes = export.notes("left-out");
+                assert!(!notes.contains("can't tell"), "{rules}\n{notes}");
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn top_rules_that_cannot_be_read_leave_only_linked_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let site = folder(&[
+        (".htaccess", "RewriteRule ^members/ - [F]"),
+        ("members/photo.jpg", "x"),
+    ]);
+    let closed = fs::Permissions::from_mode(0o0);
+    fs::set_permissions(site.path().join(".htaccess"), closed).unwrap();
+    let export = Export::from(site, None);
+    assert_eq!(own_files(&export), Vec::<String>::new());
+    assert!(export.report.notes[0].text.contains("can't be read"));
 }
 
 /// The note about them is the one that the owner has to act on.
@@ -1853,13 +2095,17 @@ fn rules_for_some_files_close_only_those() {
         ),
         ("<FilesMatch \"^l.*o\\.png$\">", &["logo.png"]),
         ("<FilesMatch \"^l.+2\\.png$\">", &["logo2.png"]),
-        ("<FilesMatch \"\\.png.*$\">", everything),
-        ("<FilesMatch \"(.*png)$\">", everything),
+        ("<FilesMatch \"\\.png.*$\">", &["logo.png", "logo2.png"]),
+        ("<FilesMatch \"(.*png)$\">", &["logo.png", "logo2.png"]),
+        ("<FilesMatch \"\\.p..$\">", &["logo.png", "logo2.png"]),
+        (
+            "<FilesMatch \"\\.(?!png)\">",
+            &["a.css", "a.csv", "a.js", "b.JS", "deep/a.csv"],
+        ),
         // Not understood, or all.
-        ("<FilesMatch \"\\.p..$\">", everything),
+        ("<FilesMatch \"(a)\\1\">", everything),
         ("<FilesMatch \"\\.php|.*\">", everything),
         ("<FilesMatch \".*\">", everything),
-        ("<FilesMatch \"\\.(?!png)\">", everything),
         ("<FilesMatch \"\\D\">", everything),
         ("<FilesMatch \"[^a]\">", everything),
         ("<FilesMatch \"\\.(csv\">", everything),
@@ -1947,7 +2193,7 @@ fn a_theme_that_is_left_out_as_a_whole_is_an_error() {
 #[test]
 fn rules_that_close_nothing_leave_nothing_out() {
     let shorter = "<FilesMatch \"\\.(js|css|html)$\">\nSetOutputFilter DEFLATE\n</FilesMatch>\n";
-    // At the top, the note on the rules covers what isn't clear.
+    // At the top, what isn't clear is only about the site's own folder.
     let unclear = "<FilesMatch \"\\.(js|css|html)$\">\nSomethingNew yes\n</FilesMatch>\n";
     for (place, rules) in [
         (".htaccess", shorter),
@@ -1963,7 +2209,10 @@ fn rules_that_close_nothing_leave_nothing_out() {
             ],
             None,
         );
-        let wanted = ["assets/a.js", "js/a.js", "themes/default/a.css"];
+        let mut wanted = vec!["assets/a.js", "js/a.js", "themes/default/a.css"];
+        if rules == unclear {
+            wanted.remove(1);
+        }
         assert_eq!(export.others(), wanted, "{place}: {rules}");
     }
 }
