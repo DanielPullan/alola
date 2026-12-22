@@ -1,5 +1,4 @@
 use std::fs;
-use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -8,7 +7,8 @@ use clap::{Args, Parser, Subcommand};
 use xtask::corpus::{Corpus, DEFAULT, ThemeFiles};
 use xtask::fetch::{Fetcher, Limits};
 use xtask::known::parse_known;
-use xtask::pico::{HOST, HttpPico, Versions};
+use xtask::pico::{HttpPico, Versions};
+use xtask::relay::Relay;
 use xtask::site::SampleSite;
 use xtask::themes::{check_default, parse_themes};
 use xtask::{markdown, twig_cases};
@@ -45,9 +45,6 @@ struct CorpusArgs {
     /// and it fetches nothing
     #[arg(long)]
     alola_only: bool,
-    /// Where the container listens
-    #[arg(long, value_name = "ADDR", default_value = HOST)]
-    pico: SocketAddr,
     /// The container was built with this version of PHP
     #[arg(long, value_name = "VERSION")]
     php: Option<String>,
@@ -145,7 +142,8 @@ fn corpus(args: &CorpusArgs) -> Result<()> {
         versions.pico_deprecated = None;
     }
     let is_whole = args.theme.is_none() && versions == usual;
-    let mut report = corpus.run(&themes, &HttpPico::new(args.pico, versions)?)?;
+    let relay = Relay::to_container()?;
+    let mut report = corpus.run(&themes, &HttpPico::new(relay.addr(), versions)?)?;
     report.only_theme.clone_from(&args.theme);
     print!("{}", report.table());
     // The shared report is about all themes, and about the usual versions.

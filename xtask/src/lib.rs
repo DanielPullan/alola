@@ -7,6 +7,7 @@ pub mod known;
 pub mod markdown;
 pub mod normalise;
 pub mod pico;
+pub mod relay;
 pub mod report;
 pub mod site;
 pub mod themes;

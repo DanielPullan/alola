@@ -3,7 +3,8 @@
 name: alola-corpus
 
 services:
-  # Runs the themes. It has no way out, and no port that this machine can reach.
+  # It has no network at all, so also no port. The harness asks it for pages
+  # with `docker exec`.
   pico:
     build:
       context: pico
@@ -13,9 +14,7 @@ services:
     environment:
       PICO_URL_REWRITING: "1"
       TZ: UTC
-    networks: [inside]
-    # Pico never has to look up a name.
-    dns: [127.0.0.1]
+    network_mode: none
     volumes:
       # `cargo xtask corpus --prepare` makes this folder.
       - { type: bind, source: ./cache.nosync/stage, target: /sites, read_only: true, bind: { create_host_path: false } }
@@ -25,7 +24,8 @@ services:
     read_only: true
     tmpfs: ["/tmp:size=16m,mode=1777,noexec,nosuid,nodev"]
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    # Docker can be set up without its filter for system calls, so it is named.
+    security_opt: ["no-new-privileges:true", "seccomp=builtin"]
     mem_limit: 256m
     memswap_limit: 256m
     pids_limit: 32
@@ -33,45 +33,3 @@ services:
     init: true
     restart: "no"
     logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
-
-  # Hands requests from this machine to Pico. Docker opens no port for a
-  # container that is only on an internal network, so this one is on two. It
-  # sees no themes and runs no code of theirs.
-  gate:
-    image: nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
-    entrypoint: [nginx, -e, stderr, -c, /etc/corpus/gate.conf, -g, "daemon off;"]
-    depends_on: [pico]
-    networks: [inside, outside]
-    # It only has to find `pico`, which Docker's own name server knows. Other
-    # names are asked for here, where nothing answers.
-    dns: [127.0.0.1]
-    ports: ["127.0.0.1:8421:8080"]
-    volumes:
-      - { type: bind, source: ./pico/gate.conf, target: /etc/corpus/gate.conf, read_only: true, bind: { create_host_path: false } }
-    user: "65534:65534"
-    read_only: true
-    tmpfs: ["/tmp:size=32m,mode=1777,noexec,nosuid,nodev"]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 64m
-    memswap_limit: 64m
-    pids_limit: 16
-    cpus: 0.5
-    init: true
-    restart: "no"
-    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
-
-networks:
-  inside:
-    internal: true
-    driver_opts:
-      # Not even the machine that runs Docker has an address in it. This needs
-      # Docker 28.
-      com.docker.network.bridge.gateway_mode_ipv4: isolated
-  outside:
-    driver_opts:
-      # Without this, no answer from the internet or the local network finds its
-      # way back, so the gate can't open a connection there. It does not cut the
-      # gate off: packets can still leave, and the machine that runs Docker (on a
-      # Mac, its virtual machine) can be reached at its address in this network.
-      com.docker.network.bridge.enable_ip_masquerade: "false"

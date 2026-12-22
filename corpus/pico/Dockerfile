@@ -49,4 +49,4 @@ COPY php.ini /usr/local/etc/php/conf.d/corpus.ini
 COPY router.php /pico/router.php
 USER 65534:65534
 WORKDIR /pico
-CMD ["php", "-S", "0.0.0.0:8080", "-t", "/pico/empty", "/pico/router.php"]
+CMD ["php", "-S", "127.0.0.1:8080", "-t", "/pico/empty", "/pico/router.php"]

@@ -8,8 +8,10 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-/// The site's address, for Pico and Alola alike. It is in every link, so it
-/// stays the same wherever the container really is.
+use crate::relay::CONTAINER;
+
+/// The site's address, for Pico and Alola alike. It is in every link. Nothing
+/// listens there: `relay` leads to the container.
 pub const HOST: &str = "127.0.0.1:8421";
 
 /// What can be chosen when the container is built. All the rest is fixed.
@@ -74,7 +76,7 @@ pub trait PicoPages {
     fn page(&self, theme: &str, url: &str) -> Result<Answer>;
 }
 
-/// The container of `corpus/docker-compose.yml`.
+/// The container of `corpus/docker-compose.yml`, at the address of a `Relay`.
 pub struct HttpPico {
     addr: SocketAddr,
     versions: Versions,
@@ -111,7 +113,7 @@ impl HttpPico {
         }
         let mut response = request.call()?;
         let status = response.status().as_u16();
-        // The gate in front of it, or some other program, could answer too.
+        // Some other program could answer too.
         let sender = response.headers().get("X-Corpus");
         let is_fault = sender.is_some_and(|sender| sender == "fault");
         if !is_fault && sender.is_none_or(|sender| sender != part) {
@@ -135,8 +137,7 @@ impl PicoPages for HttpPico {
                 Ok(answer) => break answer,
                 Err(e) if start.elapsed() > START => {
                     return Err(e.context(format!(
-                        "no Pico at {}; see corpus/README.md for how to start it",
-                        self.addr
+                        "Pico doesn't answer; see its log, with docker logs {CONTAINER}"
                     )));
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(250)),
