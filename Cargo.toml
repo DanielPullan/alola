@@ -36,7 +36,8 @@ tokio-util = { version = "0.7.20", default-features = false, features = ["io"], 
 unicode-normalization = "0.1.26"
 
 [target.'cfg(unix)'.dependencies]
-# Only for constants which the standard library lacks.
+# Only for what the standard library lacks: constants, and in tests the time that a
+# thread has worked.
 libc = "0.2.192"
 
 [dev-dependencies]

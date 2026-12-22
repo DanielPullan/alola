@@ -10,7 +10,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use super::blocks::TEXT_LEVEL_ELEMENTS;
 use super::inlines::{TagEnds, is_word};
 use super::lines::{Line, SourceLine, is_trimmed};
-use super::{Content, Element, Parser, Refused};
+use super::{Content, Element, Parser, READ_LIMIT, Refused};
 
 /// PHP's `preg_match` gives up on a list with more attributes, and it stays text.
 const ATTRIBUTES: usize = 4914;
@@ -18,7 +18,7 @@ const ATTRIBUTES: usize = 4914;
 /// What it takes to look for one word among the abbreviations, and to print one, in
 /// bytes that could be read in that time.
 const WORD_COST: usize = 2;
-const PLACE_COST: usize = 6;
+const PLACE_COST: usize = 24;
 
 /// Elements without an end tag. Only in small letters.
 const VOID_ELEMENTS: &[&str] = &[
@@ -143,8 +143,8 @@ impl Abbreviations {
     /// A `\b` is where a run of letters, or of other bytes, ends and the next one
     /// starts. So a name can only be at the start of a run, and starts with all of
     /// it. That finds them without going through the text for each name. `cost` is
-    /// what that takes.
-    fn find(&self, text: &[u8], cost: &mut usize) -> Vec<Place> {
+    /// what that takes, and the search ends as soon as it is more than `most`.
+    fn find(&self, text: &[u8], most: usize, cost: &mut usize) -> Vec<Place> {
         let mut places = Vec::new();
         let mut start = 0;
         while start < text.len() {
@@ -153,10 +153,14 @@ impl Abbreviations {
             let names = self.by_start.get(&text[start..end]);
             for &which in names.into_iter().flatten() {
                 let name = self.all[which].0.as_bytes();
-                *cost += name.len();
+                *cost += WORD_COST + name.len() / 16;
+                if *cost > most {
+                    return Vec::new();
+                }
                 if text[start..].starts_with(name) {
                     let end = start + name.len();
                     if end == text.len() || is_word(text[end - 1]) != is_word(text[end]) {
+                        *cost += PLACE_COST;
                         places.push(Place { start, end, which });
                     }
                 }
@@ -175,7 +179,6 @@ impl Abbreviations {
             }
             is_whole
         });
-        *cost += places.len() * PLACE_COST;
         // One inside of another comes after it.
         places.sort_by_key(|place| (place.start, std::cmp::Reverse(place.end)));
         places
@@ -535,7 +538,8 @@ impl Parser {
             return Ok(());
         }
         let mut cost = 0;
-        let places = self.definitions.abbreviations.find(text, &mut cost);
+        let left = READ_LIMIT.saturating_sub(self.read_again);
+        let places = self.definitions.abbreviations.find(text, left, &mut cost);
         self.count_read(cost, line)?;
         let mut open: Vec<usize> = Vec::new();
         let mut at = 0;

@@ -38,8 +38,9 @@ const DEPTH_LIMIT: usize = 100;
 /// long definition can be used very often, and is written out each time.
 const DEFINED_LIMIT: usize = 8 * 1024 * 1024;
 
-/// The most bytes that may be read again. Each `*` or link inside of another one
-/// reads all that is in it once more, and many abbreviations can start alike.
+/// The most bytes that may be read again. Each `*`, link or `markdown="1"` inside of
+/// another one reads all that is in it once more, and many abbreviations can start
+/// alike.
 const READ_LIMIT: usize = 32 * 1024 * 1024;
 
 /// Why a text has no HTML.
@@ -48,6 +49,13 @@ pub struct Refused {
     /// Counted from 1.
     pub line: usize,
     pub reason: String,
+}
+
+impl From<Doubt> for Refused {
+    fn from(Doubt { line, reason }: Doubt) -> Self {
+        let reason = reason.to_owned();
+        Refused { line, reason }
+    }
 }
 
 impl fmt::Display for Refused {
@@ -307,8 +315,8 @@ impl Parser {
         if self.read_again > READ_LIMIT {
             return refuse(
                 line,
-                "the markup up to here takes too much work: use fewer marks such as `*` inside of \
-                 each other, or fewer abbreviations",
+                "the markup up to here takes too much work: use fewer marks such as `*` or \
+                 `markdown=\"1\"` inside of each other, or fewer abbreviations",
             );
         }
         Ok(())

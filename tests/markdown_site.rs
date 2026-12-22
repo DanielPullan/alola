@@ -126,3 +126,35 @@ fn many_pages_do_not_flood_the_log() {
         site.warnings
     );
 }
+
+/// Pico can show such a page, so it is worth knowing before anyone asks for it.
+#[test]
+fn a_page_that_is_too_much_is_named_when_the_site_is_read() {
+    let deep = format!("---\nTitle: A\n---\n\na\n\n{}", ">".repeat(101));
+    let stairs: String = (0..110)
+        .map(|depth| format!("{}- a\n", "  ".repeat(depth)))
+        .collect();
+    let work = format!("a {} b\n\n", "*".repeat(8000)).repeat(6);
+    let taken = format!("[a]: /{}\n\n{}", "b".repeat(3000), "[a]. ".repeat(3000));
+    let site = site(&[
+        ("content/deep.md", &deep),
+        ("content/stairs.md", &stairs),
+        ("content/work.md", &work),
+        ("content/taken.md", &taken),
+        ("content/fine.md", "> a"),
+    ]);
+    assert_eq!(site.warnings.len(), 4, "{:#?}", site.warnings);
+    for (place, reason) in [
+        ("content/deep.md:7: ", "100 levels"),
+        ("content/stairs.md:101: ", "100 levels"),
+        ("content/work.md:", "too much work"),
+        ("content/taken.md:3: ", "definitions"),
+    ] {
+        let mut warnings = site.warnings.iter();
+        assert!(
+            warnings.any(|w| w.contains(place) && w.contains(reason)),
+            "{place} {:#?}",
+            site.warnings
+        );
+    }
+}

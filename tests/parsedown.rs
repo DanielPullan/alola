@@ -1,7 +1,7 @@
 //! The port of Parsedown against what the real one gave.
 
 use std::fs;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use alola::content::{Converter, MarkdownOptions, render_markdown_with};
 use serde_json::{Map, Value};
@@ -138,14 +138,14 @@ fn rows_of_marks_are_no_error() {
             }
         }
         // As deep as it gets, on many lines of a page.
-        let start = Instant::now();
+        let start = worked();
         let deepest = format!("a {} b\n\n", "*".repeat(8000));
         let html = render(&deepest.repeat(3));
         assert!(html.contains(&"<strong>".repeat(1900)), "{}", html.len());
         let ordinary = format!("a {} b\n\n", "*".repeat(450));
         render(&ordinary.repeat(1000));
         let most = if cfg!(debug_assertions) { 40 } else { 4 };
-        assert!(start.elapsed() < Duration::from_secs(most));
+        assert!(worked() - start < Duration::from_secs(most));
         // There is an end to it.
         let error = render_markdown_with(&deepest.repeat(100), &plain()).unwrap_err();
         assert!(error.contains("too much work"), "{error}");
@@ -180,13 +180,33 @@ fn very_long_emphasis_and_comments_stay_text() {
     }
 }
 
-/// The shortest time of a few, as other programs may be busy.
+/// The time that this thread has worked. Other programs don't count, however busy
+/// they are.
+#[cfg(unix)]
+fn worked() -> Duration {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: it only writes to `time`, which lives until after the call.
+    let result = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
+    assert_eq!(result, 0);
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+}
+
+#[cfg(not(unix))]
+fn worked() -> Duration {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed()
+}
+
+/// The shortest time of a few.
 fn time(md: &str, options: &MarkdownOptions) -> Duration {
     let run = || {
-        let start = Instant::now();
+        let start = worked();
         // Deep nesting is an error, but has to be found as quickly.
         let _ = render_markdown_with(md, options);
-        start.elapsed()
+        worked() - start
     };
     let first = run();
     // A long one says enough by itself.
@@ -197,8 +217,7 @@ fn time(md: &str, options: &MarkdownOptions) -> Duration {
 }
 
 /// The text of a number of bytes is made by `make`. Four times the text may take
-/// at most six times as long, and that at most four seconds. The slowest, a row of
-/// `_`, takes less than one on a Mac with nothing else to do.
+/// at most six times as long, and that at most four seconds.
 fn assert_linear(name: &str, make: impl Fn(usize) -> String) {
     for (extra, single_line) in [(false, false), (false, true), (true, false), (true, true)] {
         let options = MarkdownOptions {
@@ -210,8 +229,8 @@ fn assert_linear(name: &str, make: impl Fn(usize) -> String) {
         // Below this, it is the machine that is measured.
         let least = Duration::from_millis(5);
         let most = if cfg!(debug_assertions) { 20 } else { 4 };
-        // A busy machine can spoil one try, but a search that is not linear
-        // fails each of them.
+        // A busy machine still makes the memory slower and can spoil one try, but a
+        // search that is not linear fails each of them.
         let tries = (0..4).map(|_| (time(&short_text, &options), time(&long_text, &options)));
         let mut seen = Vec::new();
         let is_linear = tries.into_iter().any(|(short, long)| {
@@ -452,7 +471,16 @@ fn extras_take_linear_time() {
             });
         }
         type Make = fn(usize) -> String;
-        let texts: [(&str, Make); 13] = [
+        let texts: [(&str, Make); 16] = [
+            ("a long name of an attribute", |n| {
+                format!("<div {}>x</div>", "a".repeat(n))
+            }),
+            ("a long name of an element", |n| {
+                format!("<div>\n<{}>x</div>", "a".repeat(n))
+            }),
+            ("definitions with many ends", |n| {
+                "[a]: b \"c]: d \"".repeat(100) + &"\"]:a \"".repeat(n / 6)
+            }),
             ("many abbreviations and their use", |n| {
                 let names = (0..n / 24).map(|name| format!("*[a{name}]: b\n"));
                 let uses = (0..n / 24).map(|name| format!("a{name} "));
@@ -499,4 +527,94 @@ fn extras_take_linear_time() {
             assert_linear(name, make);
         }
     });
+}
+
+/// The budget has to end the work, and not only be checked after it.
+#[test]
+fn texts_that_are_read_again_are_stopped_in_time() {
+    on_small_stack(|| {
+        let around = |text: &str| {
+            let (start, end) = ("<div markdown=\"1\">\n", "\n</div>");
+            format!("{}{text}{}", start.repeat(95), end.repeat(95))
+        };
+        let nested_names = (1..=200).map(|count| format!("*[{}]: x\n", vec!["a"; count].join(" ")));
+        let same_start = (0..10_000).map(|name| format!("*[a {name}]: x\n"));
+        let uses = "a ".repeat(400_000);
+        let mut slow = Vec::new();
+        for (name, md) in [
+            (
+                "names in each other",
+                format!("{}\n{uses}", nested_names.collect::<String>()),
+            ),
+            (
+                "names with the same start",
+                format!("{}\n{uses}", same_start.collect::<String>()),
+            ),
+            ("Markdown in HTML", around(&"<p>a</p>\n".repeat(400_000))),
+        ] {
+            let start = worked();
+            let result = render_markdown_with(&md, &MarkdownOptions::default());
+            let took = worked() - start;
+            println!("{name}: {took:?}");
+            let most = if cfg!(debug_assertions) { 40 } else { 4 };
+            let is_refused = result.is_err_and(|e| e.contains("too much work"));
+            if took > Duration::from_secs(most) || !is_refused {
+                slow.push(format!("{name}: {took:?}, refused: {is_refused}"));
+            }
+        }
+        assert!(slow.is_empty(), "{slow:?}");
+        // What is ordinary fits.
+        let md = around(&"<p>a</p>\n".repeat(1000));
+        assert!(render_markdown_with(&md, &MarkdownOptions::default()).is_ok());
+    });
+}
+
+/// PHP's pattern for it takes a million steps, about four for each byte of the
+/// address, and Pico shows the definition as text beyond that. The lengths are
+/// those at which it gave up in the container.
+#[test]
+fn very_long_definitions_stay_text() {
+    let long = |count| "A".repeat(count);
+    type Make<'a> = &'a dyn Fn(usize) -> String;
+    let texts: [(&str, usize, Make); 9] = [
+        ("address", 250_000, &|n| format!("[y]: {}", long(n))),
+        ("in brackets", 249_978, &|n| {
+            format!("[y]: <data:image/png;base64,{}>", long(n))
+        }),
+        ("a long name", 249_750, &|n| {
+            format!("[{}]: {}", long(1000), long(n))
+        }),
+        ("a title", 249_999, &|n| {
+            format!("[y]: <{}> \"title here\"", long(n))
+        }),
+        ("two bytes each", 125_000, &|n| {
+            format!("[y]: {}", "é".repeat(n))
+        }),
+        ("blanks after a title", 199_995, &|n| {
+            format!("[y]: {} \"t\"{}", long(200_000), " ".repeat(n))
+        }),
+        ("another `]:`", 124_998, &|n| {
+            format!("[a]: {} c]: {}", long(100_000), long(n))
+        }),
+        ("a title that isn't right", 62_495, &|n| {
+            format!("[y]: a \"{} c]: {}", "\"".repeat(n), long(150_000))
+        }),
+        ("many `]:`", 182, &|n| {
+            format!("[{}b]: {}", "a]:".repeat(n), long(200_000))
+        }),
+    ];
+    let is_text = |md: String| {
+        let mut converter = Converter::new(&MarkdownOptions::default());
+        let html = converter.html(&md, false).unwrap();
+        (!html.html.is_empty(), html.doubt.is_some())
+    };
+    for (name, limit, make) in texts {
+        // Next to the limit there is a warning, as the count may be a little off.
+        let (here, before) = (is_text(make(limit)), is_text(make(limit - 1)));
+        assert!(here.1 || here.0, "{name}");
+        assert!(before.1 || !before.0, "{name}");
+        let far = limit / 50 + 1;
+        assert_eq!(is_text(make(limit + far)), (true, false), "{name}");
+        assert_eq!(is_text(make(limit - far)), (false, false), "{name}");
+    }
 }

@@ -14,7 +14,7 @@ use serde_json::{Map, Value as Json};
 
 use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
 use crate::content::{
-    ContentError, ContentTree, Converter, Doubt, MarkdownOptions, MetaOptions, Page, PageFile,
+    ContentError, ContentTree, Converter, MarkdownOptions, MetaOptions, Page, PageFile, Refused,
     Resolution, YamlCount, build_pages, parse_page,
 };
 use crate::date::{self, Basis};
@@ -309,8 +309,8 @@ impl Site {
         let doubts = doubts(pages.iter().chain(&error_pages), &cfg);
         let mut markdown_warnings = Vec::new();
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-        for (page, Doubt { line, reason }) in &doubts {
-            let count = counts.entry(reason).or_default();
+        for (page, Refused { line, reason }) in &doubts {
+            let count = counts.entry(reason.as_str()).or_default();
             *count += 1;
             if *count <= NAMED {
                 let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
@@ -687,15 +687,18 @@ impl Asked<'_> {
     }
 }
 
-/// The pages whose HTML may differ from Pico's, with the line in the file.
-fn doubts<'p>(pages: impl Iterator<Item = &'p Page>, cfg: &Config) -> Vec<(&'p Page, Doubt)> {
+/// The pages whose HTML may differ from Pico's or can't be made, with the reason
+/// and the line in the file.
+fn doubts<'p>(pages: impl Iterator<Item = &'p Page>, cfg: &Config) -> Vec<(&'p Page, Refused)> {
     let options = MarkdownOptions::from_config(cfg);
     let doubt = |page: &'p Page| {
         let text = page
             .text()
             .filter(|text| Converter::can_doubt(&options, text))?;
-        let html = Converter::new(&options).html(text, false).ok()?;
-        let mut doubt = html.doubt?;
+        let mut doubt = match Converter::new(&options).html(text, false) {
+            Ok(html) => html.doubt?.into(),
+            Err(refused) => refused,
+        };
         doubt.line += page.lines_before_text();
         Some((page, doubt))
     };

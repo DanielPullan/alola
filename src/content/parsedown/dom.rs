@@ -427,8 +427,9 @@ impl<'h> Dom<'h> {
         if !self.bytes.get(at).is_some_and(|&b| is_start(b)) {
             return (String::new(), at);
         }
-        let end = self.find(at, |b| !(is_start(b) || b.is_ascii_digit() || b == b'-'));
-        let end = end.min(at + NAME_LENGTH);
+        let name = self.bytes[at..].iter().take(NAME_LENGTH);
+        let is_name = |b: &&u8| is_start(**b) || b.is_ascii_digit() || **b == b'-';
+        let end = at + name.take_while(is_name).count();
         (self.text[at..end].to_ascii_lowercase(), end)
     }
 
@@ -635,15 +636,10 @@ impl<'h> Dom<'h> {
         let Some(mut value) = value.filter(|_| !BOOLEAN.contains(&name)) else {
             return;
         };
-        let mut is_address =
+        let is_address =
             matches!(name, "href" | "action" | "src") || name == "name" && element == "a";
         if is_address {
             value = value.trim_start_matches([' ', '\t', '\n', '\r']);
-            if value.contains("<!--") {
-                // Such a mark is for another program, and libxml2 leaves it alone.
-                self.mend(self.at);
-                is_address = false;
-            }
         }
         let value = escape_attribute(value, is_address);
         self.out.push('=');
@@ -781,7 +777,7 @@ fn escape_attribute(value: &str, is_address: bool) -> String {
         // These two are marks for other programs.
         if last_comment_end > at
             && rest.starts_with("<!--")
-            && let Some(length) = rest.find("-->")
+            && let Some(length) = rest.find("-->").map(|at| at + 3)
         {
             out.push_str(&rest[..length]);
             at += length;
@@ -813,7 +809,10 @@ impl Parser {
             let number = numbers.get(line).or(numbers.last());
             number.copied().unwrap_or(1)
         };
-        let mut read = |text: &str, line: usize| self.inner_text(text, |at| number(line + at));
+        let mut read = |text: &str, line: usize| {
+            self.count_read(text.len(), number(line))?;
+            self.inner_text(text, |at| number(line + at))
+        };
         let html = process_tag(html, &mut read)?;
         if let Some(line) = html.mended {
             self.doubt(number(line), MENDED);

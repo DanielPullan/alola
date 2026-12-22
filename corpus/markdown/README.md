@@ -55,16 +55,32 @@ shows the marks as text beyond that:
   4914 attributes in a `{.class}`.
 - It does so too for bold and italic text with dozens of `\*` after it, which PHP
   tries in every combination. Right at the limit there is a warning.
-- It still reads brackets that are more than 3072 deep in each other, a single tag
-  or piece of code of hundreds of thousands of characters, and HTML with more than
-  24,569 attributes in one tag.
+- It does so for the definition of a link with an address of about 250,000 bytes or
+  more, such as a picture in `[image1]: <data:image/png;base64,…>`. Right at the
+  limit there is a warning.
+
+**Not matched, and without a warning.** None of these should be in an ordinary page:
+
+- Brackets that are more than 3072 deep in each other, a single tag or piece of code
+  of hundreds of thousands of characters, and more than 24,569 attributes in one tag.
+  Alola still reads them, and Pico shows text.
+- The same goes for an abbreviation whose meaning has 500,000 bytes or more, a
+  footnote whose label has about a million, and a line of about a million bytes
+  within an HTML element that ends with its closing tag.
+- The text `placeholder\x1A`, written just so, in an attribute of an HTML block.
+  Parsedown Extra uses it as a mark of its own, and Pico puts the content of the
+  element there. Alola leaves it as it is.
 
 **Alola's own limits.** Each gives an error with the file and line:
 
 - Quotes, lists and other blocks more than 100 deep in each other.
 - More than 8 MiB from definitions of links and abbreviations.
 - More than 32 MiB of text that is read again. Each `*` around others reads what is
-  inside once more. A row of 16,000 marks in a line is fine, one of 32,000 `_` isn't.
+  inside once more, and so does each `markdown="1"`. A row of 16,000 marks in a line
+  is fine, one of 32,000 `_` isn't. Looking for abbreviations counts as well, as
+  thousands of them can start with the same word.
+
+A page with such an error is named when Alola starts, like those with a warning.
 
 The cases whose name starts with `SAMPLE` are Pico's own sample pages, under
 Pico's MIT licence, which is in `LICENSE-pico.md`.

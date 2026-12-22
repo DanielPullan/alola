@@ -1078,5 +1078,25 @@
             "auto_urls off": "<p>a <del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del> b `````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````` c</p>",
             "single_line": "a <del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del> b `````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````` c"
         }
+    },
+    "html, comments in values": {
+        "md": "<div>\n<p title=\"<!-- a & b --> c <d> <!-- e\" lang=\"f --> g\">h</p>\n<a href=\"i j<!-- k é --> é <!-- l\">m</a>\n</div>",
+        "html": {
+            "usual": "<div>\n<p title=\"<!-- a & b --> c &lt;d&gt; &lt;!-- e\" lang=\"f --&gt; g\">h</p>\n<a href=\"i%20j<!-- k é -->%20%C3%A9%20&lt;!--%20l\">m</a>\n</div>",
+            "breaks": "<div>\n<p title=\"<!-- a & b --> c &lt;d&gt; &lt;!-- e\" lang=\"f --&gt; g\">h</p>\n<a href=\"i%20j<!-- k é -->%20%C3%A9%20&lt;!--%20l\">m</a>\n</div>",
+            "escape": "<p>&lt;div&gt;\n&lt;p title=\"&lt;!-- a &amp; b --&gt; c &lt;d&gt; &lt;!-- e\" lang=\"f --&gt; g\"&gt;h&lt;/p&gt;\n&lt;a href=\"i j&lt;!-- k é --&gt; é &lt;!-- l\"&gt;m&lt;/a&gt;\n&lt;/div&gt;</p>",
+            "auto_urls off": "<div>\n<p title=\"<!-- a & b --> c &lt;d&gt; &lt;!-- e\" lang=\"f --&gt; g\">h</p>\n<a href=\"i%20j<!-- k é -->%20%C3%A9%20&lt;!--%20l\">m</a>\n</div>",
+            "single_line": "<div>\n<p title=\"<!-- a & b --> c <d> <!-- e\" lang=\"f --> g\">h</p>\n<a href=\"i j<!-- k é --> é <!-- l\">m</a>\n</div>"
+        }
+    },
+    "html, a comment in a value, short": {
+        "md": "<div title=\"<!-->a>\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
+        "html": {
+            "usual": "<div title=\"<!-->a&gt;\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
+            "breaks": "<div title=\"<!-->a&gt;\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
+            "escape": "<p>&lt;div title=\"&lt;!--&gt;a&gt;\"&gt;\n&lt;div&gt;&lt;p title=\"&lt;!---&gt;b\"&gt;c&lt;/p&gt;&lt;/div&gt;\n&lt;/div&gt;</p>",
+            "auto_urls off": "<div title=\"<!-->a&gt;\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
+            "single_line": "<div title=\"<!-->a>\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>"
+        }
     }
 }

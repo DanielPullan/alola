@@ -409,7 +409,10 @@ impl Parser {
     }
 
     fn block_reference<'t>(&mut self, line: &Line) -> Option<Block<'t>> {
-        let (name, definition) = read_reference(line.text())?;
+        let (name, definition, is_near_limit) = read_reference(line.text())?;
+        if is_near_limit {
+            self.doubt(line.number, NEAR_LIMIT);
+        }
         self.definitions.references.insert(name, definition);
         Some(Block::new(State::Done(Element::empty())))
     }
@@ -640,8 +643,18 @@ fn block_definition_list<'t>(line: &Line<'t>, current: &Option<Block>) -> Option
     Some(Block::new(State::DefinitionList(list)))
 }
 
+/// How many steps PHP may take for a definition. The count here was right to about
+/// ten for all that were tried, so a warning in this range is on the safe side.
+const REFERENCE_STEPS: std::ops::Range<usize> = 999_000..1_001_000;
+
+const NEAR_LIMIT: &str = "this definition of a link is so long that Pico may show it as text, and \
+     the page may differ from Pico's";
+
 /// The parts of `^\[(.+?)\]:[ ]*+<?(\S+?)>?(?:[ ]+["'(](.+)["')])?[ ]*+$`.
-fn read_reference(text: &str) -> Option<(&str, Definition)> {
+///
+/// PHP gives up after `REFERENCE_STEPS`, and there is no definition then. The last
+/// part of the answer is whether that is so close that nobody can tell.
+fn read_reference(text: &str) -> Option<(&str, Definition, bool)> {
     let bytes = text.as_bytes();
     if bytes[0] != b'[' {
         return None;
@@ -652,6 +665,10 @@ fn read_reference(text: &str) -> Option<(&str, Definition)> {
     // that was right. Many `]:` can have the same one.
     let mut address_end = 0;
     let mut title = None;
+    let mut steps = 0;
+    let mut title_steps = 0;
+    // The marks at which a title can end, all of them and those up to `address_end`.
+    let mut marks = (None, 0);
     // The name may have such marks in it, but not at its start.
     let after_first = bytes.get(2..)?;
     for name_end in memchr::memmem::find_iter(after_first, "]:").map(|at| at + 2) {
@@ -662,8 +679,28 @@ fn read_reference(text: &str) -> Option<(&str, Definition)> {
             if length == 0 {
                 continue;
             }
-            address_end = start + length;
+            let from = std::mem::replace(&mut address_end, start + length);
             title = read_title(text, address_end, last);
+            title_steps = 0;
+            let quoted = text[address_end..].trim_start_matches(' ');
+            if quoted.len() < text.len() - address_end && quoted.starts_with(['"', '\'', '(']) {
+                // It goes to the end of the line, and then back to the last mark that
+                // is right.
+                title_steps = text.len() - last;
+                if title.is_none() {
+                    let count = |bytes: &[u8]| {
+                        let is_mark = |b: &&u8| matches!(b, b'"' | b'\'' | b')');
+                        bytes.iter().filter(is_mark).count()
+                    };
+                    marks.1 += count(&bytes[from..address_end]);
+                    let all = *marks.0.get_or_insert_with(|| count(bytes));
+                    title_steps = quoted.len() + 2 * (all - marks.1);
+                }
+            }
+        }
+        steps += 3 + 4 * (address_end - start) + title_steps;
+        if name_end + steps > REFERENCE_STEPS.end {
+            return None;
         }
         let Some(title) = title else { continue };
         let mut url = &text[start..address_end];
@@ -677,7 +714,8 @@ fn read_reference(text: &str) -> Option<(&str, Definition)> {
             url: url.to_owned(),
             title: title.map(str::to_owned),
         };
-        return Some((&text[1..name_end], definition));
+        let is_near_limit = name_end + steps > REFERENCE_STEPS.start;
+        return Some((&text[1..name_end], definition, is_near_limit));
     }
     None
 }

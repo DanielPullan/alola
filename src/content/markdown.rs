@@ -69,11 +69,26 @@ pub struct Html {
 }
 
 impl Converter {
-    /// Whether there can be a doubt about the HTML of `md`.
+    /// Whether there can be a doubt about the HTML of `md`, or none at all. It is
+    /// quicker than to make the HTML. Those few that it misses get their warning when
+    /// the page is asked for.
     pub(crate) fn can_doubt(options: &MarkdownOptions, md: &str) -> bool {
+        // The budgets are far too large for a text this short, unless it is deep.
+        // Each level takes at least a column, and a tab has four.
+        const SHORT: usize = 4096;
+        const DEEP: usize = 25;
+        let is_deep = |line: &[u8]| {
+            let start = line.iter().take(DEEP);
+            start.filter(|b| !b.is_ascii_alphabetic()).count() == DEEP
+        };
         options.extra && !options.escape && md.contains('<')
             || md.contains("\\*")
             || md.contains("\\_")
+            || md.len() > SHORT
+            || md
+                .as_bytes()
+                .split(|b| matches!(b, b'\n' | b'\r'))
+                .any(is_deep)
     }
 
     /// `single_line` in `options` has no effect here.
