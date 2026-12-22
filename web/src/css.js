@@ -42,6 +42,7 @@ export function cleanStyle(css, { change, open }) {
     const stack = [];
     let mayImport = isTop;
     let at = from;
+    let listEnd = 0;
     while (at < to) {
       const piece = pieces[at];
       const { kind, text } = piece;
@@ -53,7 +54,8 @@ export function cleanStyle(css, { change, open }) {
           at = end;
         } else if (AT_RULES.has(piece.name)) {
           // An `@import` may only come after a list of layers, not after a block.
-          if (piece.name !== 'layer' || !isList(pieces, at + 1, to)) mayImport = false;
+          listEnd = piece.name === 'layer' ? endOfList(pieces, at + 1, to) : -1;
+          if (listEnd < 0) mayImport = false;
           out.push(`@${piece.name}`);
           at++;
         } else {
@@ -62,7 +64,7 @@ export function cleanStyle(css, { change, open }) {
         }
         continue;
       }
-      if (kind !== 'space' && kind !== 'comment') mayImport &&= kind === 'sign' && text === ';';
+      if (at >= listEnd && kind !== 'space' && kind !== 'comment') mayImport &&= kind === 'sign' && text === ';';
       const within = stack.at(-1)?.name;
       if (kind === 'address') {
         out.push(address(change(piece.value)));
@@ -170,11 +172,12 @@ function depthOf(pieces) {
   return deepest;
 }
 
-/// Whether the names from `at` on end with a `;`, without looking further than
-/// needed: many rules in a row would take long otherwise.
-function isList(pieces, at, to) {
+/// The place of the `;` after the names from `at` on, or -1 if something else
+/// comes first. It looks no further than needed: many rules in a row would take
+/// long otherwise.
+function endOfList(pieces, at, to) {
   while (at < to && (/^(space|comment|name)$/.test(pieces[at].kind) || /^[,.]$/.test(pieces[at].text))) at++;
-  return at >= to || pieces[at].text === ';';
+  return at >= to || pieces[at].text === ';' ? at : -1;
 }
 
 /// The place after the block that begins at `at`.
