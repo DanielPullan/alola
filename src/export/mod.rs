@@ -75,12 +75,7 @@ fn build_into(root: &Path, out: &Path, address: Option<&str>, report: &mut Repor
         .filter(|(name, file)| file.is_taken && name.split('/').any(|name| name.starts_with('_')))
         .map(|(name, _)| name.clone())
         .collect();
-    let links = Links {
-        site: &site,
-        files: &known,
-        optional: &optional,
-        address: address.as_deref(),
-    };
+    let links = Links::new(&site, &known, &optional, address.as_deref());
     let mut writer = Writer::new(out)?;
     let result = write_all(&site, &links, &planned, &mut files, &mut writer, report);
     if result.is_err() {

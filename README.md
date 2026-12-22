@@ -39,6 +39,24 @@ Ctrl-C stops it. `alola serve --help` shows the options.
   A page or template that can't be used gives an error page, not a wrong one. Some things differ
   without a warning: a few cases in the [roadmap](docs/roadmap.md).
 
+## Turn a site into plain files
+
+`alola build` writes the whole site as HTML and files that any web host can send, without PHP and without Alola:
+
+    target/release/alola build --root /path/to/your/site --out /path/to/a/new/folder
+
+- **The new folder works anywhere**, also in a folder of a host. Each page is a folder with an `index.html`, and its links
+  start at the page.
+- **Say where it will be**, if you know, with `--address https://example.com/notes/`. Search engines, feeds and previews of
+  links want whole addresses, and so does `404.html`.
+- **It takes what your visitors can get now**: the pages, the theme's files, `assets/`, and the other files in the site's own
+  folder, such as `images/` and `favicon.ico`. Settings, templates, PHP, archives and databases stay at home, and so do files
+  in `content/` that aren't pages.
+- **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
+  the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
+
+The same program runs in a browser too: `web/build-engine.sh` builds it for that.
+
 ## What isn't there yet
 
 - **Plugins.** None are run. The ones you have are named at the start.
@@ -48,7 +66,7 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 - **Some of Twig.** A template with something Alola doesn't know gives an error with the file and line.
 - **Names of files that are put together or in a variable**, as in `{% include name ~ '.html' %}`, work for `.twig` files. Any other
   file needs its whole name in some `include`, `extends`, `import` or `from`, as in `{% include 'header.html' %}`. Otherwise you get an error that says so.
-- **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. Let a web server in
+- **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. `alola serve` doesn't send them. Let a web server in
   front send them, or move them to `assets/`. Then their addresses change, so links to them have to change too:
   `/images/a.jpg` becomes `/assets/images/a.jpg`.
 - **Links in `content/`.** Linked files and folders are skipped, with a warning.

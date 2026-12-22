@@ -1,6 +1,7 @@
 //! Where a link in a page leads, and how the exported page says so.
 
-use std::collections::{BTreeSet, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use percent_encoding::percent_decode_str;
 
@@ -12,13 +13,14 @@ use crate::site::Site;
 
 /// What all pages of an export share.
 pub(super) struct Links<'a> {
-    pub(super) site: &'a Site,
+    site: &'a Site,
     /// The other files of the export, by their address.
-    pub(super) files: &'a HashSet<String>,
+    files: &'a HashSet<String>,
     /// Those of `files` which only come along if something links to them.
     pub(super) optional: &'a HashSet<String>,
     /// Where the export will be, with a `/` at the end, if that is known.
     pub(super) address: Option<&'a str>,
+    targets: RefCell<HashMap<String, Target<'a>>>,
 }
 
 /// The page that is being written.
@@ -67,8 +69,10 @@ struct Own {
     part: Option<String>,
 }
 
+#[derive(Clone, Copy)]
 enum Target<'a> {
-    Page(&'a str),
+    /// Its id, and whether the query names it.
+    Page(&'a str, bool),
     File,
     Nothing,
 }
@@ -165,20 +169,45 @@ fn after_host<'t>(link: &'t str, host: &str) -> Option<&'t str> {
     (is_end && head.eq_ignore_ascii_case(host)).then_some(after)
 }
 
-impl Links<'_> {
-    fn target(&self, own: &Own) -> Target<'_> {
+impl<'a> Links<'a> {
+    pub(super) fn new(
+        site: &'a Site,
+        files: &'a HashSet<String>,
+        optional: &'a HashSet<String>,
+        address: Option<&'a str>,
+    ) -> Links<'a> {
+        Links {
+            site,
+            files,
+            optional,
+            address,
+            targets: RefCell::default(),
+        }
+    }
+
+    /// Large sites have the same links on every page, so this keeps them.
+    fn target(&self, own: &Own) -> Target<'a> {
+        let key = match &own.query {
+            Some(query) => format!("{}?{query}", own.path),
+            None => own.path.clone(),
+        };
+        if let Some(target) = self.targets.borrow().get(&key) {
+            return *target;
+        }
+        let target = self.look_up(own);
+        self.targets.borrow_mut().insert(key, target);
+        target
+    }
+
+    fn look_up(&self, own: &Own) -> Target<'a> {
         if self.files.contains(&own.decoded()) {
             return Target::File;
         }
         let path = format!("/{}", own.path);
-        match self.site.leads_to(&path, own.query.as_deref()) {
-            Some((id, _)) => Target::Page(id),
-            // To Pico, `/about?print` is a page called `print`.
-            None => match self.site.leads_to(&path, None) {
-                Some((id, _)) => Target::Page(id),
-                None => Target::Nothing,
-            },
-        }
+        let page = self.site.leads_to(&path, own.query.as_deref());
+        // To Pico, `/about?print` is a page called `print`.
+        let page = page.or_else(|| self.site.leads_to(&path, None));
+        page.map_or(Target::Nothing, |(id, is_named)| Target::Page(id, is_named))
     }
 
     /// Whether some file is below this address.
@@ -336,19 +365,14 @@ impl Links<'_> {
         let mut path = own.path.clone();
         let mut is_same = false;
         self.note_used(own, seen);
-        if let Target::Page(id) = self.target(own) {
+        if let Target::Page(id, is_named) = self.target(own) {
             path = page_url(id, "", true);
             if !path.is_empty() {
                 path.push('/');
             }
             is_same = place.id.as_deref() == Some(id);
             seen.pages.insert(id.to_owned());
-            let by_path = Own {
-                path: format!("/{}", own.path),
-                query: None,
-                part: None,
-            };
-            if let Some((_, true)) = self.site.leads_to(&by_path.path, own.query.as_deref()) {
+            if is_named {
                 // The first part of the query is the page.
                 query = query.and_then(|query| Some(query.split_once('&')?.1.to_owned()));
             }

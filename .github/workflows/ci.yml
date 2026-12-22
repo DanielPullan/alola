@@ -30,3 +30,8 @@ jobs:
           ALOLA_OPTIMISED: "true"
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
+      # The program for the browser has to make the same files.
+      - run: rustup target add wasm32-wasip1
+      - run: web/build-engine.sh
+      - run: cargo build --locked --release
+      - run: node web/test/compare.mjs

@@ -313,8 +313,8 @@ async fn an_unusual_assets_folder_is_not_served() {
             "assets_dir",
         ),
         (
-            "assets_dir: pub/_own",
-            ["/pub/_own/a.txt", "/_own/a.txt"],
+            "assets_dir: pub/.own",
+            ["/pub/.own/a.txt", "/.own/a.txt"],
             "assets_dir",
         ),
         (
@@ -347,7 +347,7 @@ async fn an_unusual_assets_folder_is_not_served() {
             ("config/sub/a.txt", "SECRET"),
             (".git/config", "SECRET"),
             (".git/a.txt", "SECRET"),
-            ("pub/_own/a.txt", "SECRET"),
+            ("pub/.own/a.txt", "SECRET"),
             ("themes/other/a.txt", "SECRET"),
             ("a.txt", "SECRET"),
             ("assets/a.txt", "SECRET"),
@@ -468,8 +468,6 @@ fn private_site() -> TempDir {
             ".env",
             ".git/config",
             "sub/.htaccess",
-            "_draft.css",
-            "_sub/a.css",
             "sub/a.twig",
             "r.page",
             "s.page.bak",
@@ -512,6 +510,9 @@ fn private_site() -> TempDir {
             "a.md5",
             "a.mdx",
             "ok.css",
+            // Only pages are hidden like this.
+            "_style.css",
+            "_sub/a.css",
             "sub/ok.css",
             "my.min.js",
             "a b\u{e9}.txt",
@@ -678,6 +679,25 @@ fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
         }
     }
     files
+}
+
+/// Real Pico only hides pages with such names.
+#[tokio::test]
+async fn a_linked_style_sheet_may_start_with_an_underscore() {
+    let root = folder(&[
+        (
+            "themes/default/index.twig",
+            "{{ theme_url }}/css/_style.css",
+        ),
+        ("themes/default/css/_style.css", "a {}"),
+        ("content/_plan.md", "x"),
+    ]);
+    let app = open(root.path());
+    let page = fetch(&app, "/").await.text().to_owned();
+    let path = page.strip_prefix("http://x").unwrap();
+    let style = fetch(&app, path).await;
+    assert_eq!((style.status.as_u16(), &*style.text()), (200, "a {}"));
+    assert_eq!(fetch(&app, "/_plan").await.status, 404);
 }
 
 #[tokio::test]
