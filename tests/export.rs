@@ -575,8 +575,8 @@ fn private_files_stay_at_home() {
     let taken = "taken from the site's own folder: favicon.ico, images/ (2 files), robots.txt: \
                  check that they may be public\n";
     assert!(notes.contains(taken), "{notes}");
-    let left = "nothing links to them: all.sqlite, images/ (10 left out), node_modules/, old.php, \
-                site.zip\n";
+    let left = "nothing links to them: all.sqlite; images/a.jpg.bak, images/a.php5, images/a.phtml, \
+                images/a.twig, images/a.yaml and 5 more in images/; node_modules/; old.php; site.zip\n";
     assert!(notes.contains(left), "{notes}");
 }
 
@@ -614,7 +614,7 @@ fn names_with_an_underscore_come_along_if_something_links_to_them() {
     assert!(page.contains(r#"href="themes/default/css/_style.css""#));
     let notes = export.notes("left-out");
     assert!(
-        notes.contains("links to them: _images/ (1 left out), _more/ (2 left out)\n"),
+        notes.contains("links to them: _images/unused.png; _more/c.png, _more/unused.css\n"),
         "{notes}"
     );
 }
@@ -1045,7 +1045,7 @@ fn only_known_kinds_come_along_by_themselves() {
         .unwrap();
     for part in [
         ".well-known/",
-        "docs/ (2",
+        "docs/a.docx, docs/robots.txt",
         "old.html",
         "users.csv",
         "data.json",
@@ -1404,4 +1404,42 @@ fn doubts_about_markdown_come_from_the_pages_that_are_made() {
         .filter(|note| note.kind == "markdown");
     let files: Vec<&str> = notes.filter_map(|note| note.file.as_deref()).collect();
     assert_eq!(files, ["content/a.md"]);
+}
+
+#[test]
+fn what_is_left_out_is_named() {
+    let export = Export::of(
+        &[
+            ("private/.htaccess", "Require all denied"),
+            ("private/a.png", "x"),
+            ("private/b.png", "x"),
+            ("backup/a.png", "x"),
+            ("images/closed/.htaccess", "Deny from all"),
+            ("images/closed/a.png", "x"),
+            ("images/a.psd", "x"),
+            ("images/b.psd", "x"),
+            ("many/1.csv", "x"),
+            ("many/2.csv", "x"),
+            ("many/3.csv", "x"),
+            ("many/4.csv", "x"),
+            ("many/5.csv", "x"),
+            ("many/6.csv", "x"),
+            ("many/7.sql", "x"),
+            // What systems leave behind is nobody's.
+            ("Thumbs.db", "x"),
+            ("images/.DS_Store", "x"),
+            ("images/._a.png", "x"),
+            ("images/desktop.ini", "x"),
+            ("images/thumbs.db", "x"),
+            ("__MACOSX/a.png", "x"),
+            ("themes/default/index.twig", "<a href='/many/7.sql'>"),
+        ],
+        None,
+    );
+    let wanted = "nothing links to them: many/7.sql (linked from /, 404); backup/; images/a.psd, \
+                  images/b.psd, images/closed/, closed by its .htaccess; many/1.csv, many/2.csv, \
+                  many/3.csv, many/4.csv, many/5.csv and 1 more in many/; private/, closed by its \
+                  .htaccess (hint: ";
+    let notes = export.notes("left-out");
+    assert!(notes.contains(wanted), "{notes}");
 }

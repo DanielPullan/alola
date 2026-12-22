@@ -277,14 +277,7 @@ impl AllSeen {
                 format!("{more} more links to what isn't in the export"),
             );
         }
-        let others = files.left.0.iter();
-        let others = others
-            .filter(|(name, _)| !named.contains(&***name))
-            .map(|(name, count)| match count {
-                Some(count) => format!("{name} ({count} left out)"),
-                None => name.clone(),
-            });
-        let others: Vec<String> = others.collect();
+        let others = files.left.texts(&named);
         let (rank, hint) = match own.is_empty() {
             true => (Rank::Own, ""),
             false => (
@@ -301,7 +294,7 @@ impl AllSeen {
                 format!(
                     "left out from the site's own folder, as they may be private or nothing links \
                      to them: {}{hint}",
-                    own.join(", ")
+                    own.join("; ")
                 ),
             );
         }

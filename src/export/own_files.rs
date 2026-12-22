@@ -2,7 +2,7 @@
 //! everything there, also what the owner has forgotten. So only files of the
 //! kinds that a page is made of come along by themselves.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::Path;
@@ -287,27 +287,59 @@ pub(super) struct OwnFiles {
     pub(super) rules: Vec<String>,
 }
 
-/// How much is left out of each top-level file or folder. Folders end with `/`.
-/// `None` if it is the whole of it.
+/// What is left out, by top-level file or folder. A folder that is left out as
+/// a whole is one entry, and ends with `/`.
 #[derive(Default)]
-pub(super) struct Left(pub(super) BTreeMap<String, Option<usize>>);
+pub(super) struct Left(BTreeMap<String, BTreeMap<String, &'static str>>);
 
 impl Left {
     /// `name` is a path from the site's folder.
     pub(super) fn add(&mut self, name: &str) {
-        match name.split_once('/') {
-            None => {
-                self.0.insert(name.to_owned(), None);
-            }
-            Some((top, "")) => {
-                self.0.insert(format!("{top}/"), None);
-            }
-            Some((top, _)) => {
-                let count = self.0.entry(format!("{top}/")).or_insert(Some(0));
-                *count = count.map(|count| count + 1);
-            }
-        }
+        self.add_for(name, "");
     }
+
+    /// `reason` follows the name in the note.
+    fn add_for(&mut self, name: &str, reason: &'static str) {
+        let top = name
+            .split_once('/')
+            .map_or(name.to_owned(), |(top, _)| format!("{top}/"));
+        self.0
+            .entry(top)
+            .or_default()
+            .insert(name.to_owned(), reason);
+    }
+
+    /// A text for each top-level name, without the files that are `named`
+    /// elsewhere.
+    pub(super) fn texts(&self, named: &BTreeSet<&str>) -> Vec<String> {
+        let text = |(top, names): (&String, &BTreeMap<String, &str>)| {
+            let names = names.iter().filter(|(name, _)| !named.contains(&***name));
+            let names: Vec<String> = names.map(|(name, why)| format!("{name}{why}")).collect();
+            let first = names[..names.len().min(LISTED)].join(", ");
+            match names.len().saturating_sub(LISTED) {
+                0 => first,
+                more => format!("{first} and {more} more in {top}"),
+            }
+        };
+        let texts = self.0.iter().map(text);
+        texts.filter(|text| !text.is_empty()).collect()
+    }
+}
+
+/// How many files of each folder the note names.
+const LISTED: usize = 5;
+
+/// What systems leave in folders. It is nothing of the owner's.
+fn is_litter(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let names = [
+        ".ds_store",
+        "__macosx",
+        "desktop.ini",
+        "ehthumbs.db",
+        "thumbs.db",
+    ];
+    names.contains(&&*name) || name.starts_with("._")
 }
 
 /// Looks through the names `tops` in the site's folder `root`. `is_page` tells
@@ -349,7 +381,7 @@ fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
 /// The same for a folder that is left out if it can't be read.
 fn entries_of(folder: &Path, names: &[String], left: &mut Left) -> Vec<DirEntry> {
     entries(folder).unwrap_or_else(|_| {
-        left.add(&(names.join("/") + "/"));
+        left.add_for(&(names.join("/") + "/"), ", which can't be read");
         Vec::new()
     })
 }
@@ -365,6 +397,9 @@ impl OwnFiles {
         for entry in entries {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
+            if is_litter(&name) {
+                continue;
+            }
             let is_plain = entry.file_name().to_str().is_some() && !name.contains('\\');
             let mut names = above.to_vec();
             names.push(name.clone());
@@ -375,7 +410,10 @@ impl OwnFiles {
                 let is_hidden = name.starts_with('.') && !is_well_known;
                 if is_hidden && !above.is_empty() {
                     // Pico's web server sends nothing hidden either.
-                } else if is_plain && !is_hidden && !is_private_folder(&name) && !is_closed(&path) {
+                } else if is_closed(&path) {
+                    self.left
+                        .add_for(&(full + "/"), ", closed by its .htaccess");
+                } else if is_plain && !is_hidden && !is_private_folder(&name) {
                     folders.push((path, names));
                 } else {
                     self.left.add(&(full + "/"));
