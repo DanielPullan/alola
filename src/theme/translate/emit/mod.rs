@@ -27,7 +27,8 @@ const MAX_DEPTH: usize = 140;
 /// Undefined, as a value.
 const UNDEFINED: &str = "('' if false)";
 
-pub(super) fn emit(pieces: &[Piece]) -> Result<String, Fail> {
+/// The template as minijinja source, and the files it names.
+pub(super) fn emit(pieces: &[Piece]) -> Result<(String, Vec<FileTag>), Fail> {
     let mut emitter = Emitter {
         child: pieces
             .iter()
@@ -39,7 +40,17 @@ pub(super) fn emit(pieces: &[Piece]) -> Result<String, Fail> {
     for piece in pieces {
         emitter.piece(piece)?;
     }
-    emitter.finish()
+    let named = std::mem::take(&mut emitter.named);
+    Ok((emitter.finish()?, named))
+}
+
+/// The files which one tag names in the source, not with a variable.
+#[derive(Debug)]
+pub(super) struct FileTag {
+    pub(super) at: usize,
+    pub(super) files: Vec<String>,
+    /// Whether the page fails if none of them is there.
+    pub(super) is_needed: bool,
 }
 
 fn tag_name(piece: &Piece) -> Option<&str> {
@@ -227,6 +238,7 @@ struct Emitter {
     /// Names which hold a macro, and which hold a variable.
     macro_names: BTreeMap<String, usize>,
     variables: BTreeMap<String, usize>,
+    named: Vec<FileTag>,
 }
 
 /// Text, comments and the outside of tags.

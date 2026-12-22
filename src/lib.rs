@@ -7,5 +7,6 @@ pub mod server;
 pub mod site;
 mod static_files;
 pub mod theme;
+mod theme_choice;
 pub mod watch;
 mod yaml;

@@ -2,18 +2,24 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use notify::event::{AccessKind, AccessMode, MetadataKind, ModifyKind};
 use notify::{Event, EventKind};
 
 use crate::config::Config;
+use crate::content::is_ignored;
 use crate::static_files::{Identity, identity};
 
 /// Where a site's files should be.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Wanted {
     pub(super) root: PathBuf,
+    /// Settings files which are links. They can lead to a place which isn't
+    /// watched, such as `..data/config.yml`.
+    pub(super) links: Vec<PathBuf>,
     pub(super) contents: Vec<PathBuf>,
     pub(super) content_ext: String,
     pub(super) assets: PathBuf,
@@ -28,9 +34,18 @@ impl Wanted {
         }
         Wanted {
             root: root.to_owned(),
+            links: settings_links(&root.join("config")),
             contents,
             content_ext: cfg.content_ext.clone(),
             assets: cfg.raw["assets_dir"].as_str().unwrap_or("assets").into(),
+        }
+    }
+
+    /// The same places, for settings which can't be read.
+    pub(super) fn renew(&self) -> Wanted {
+        Wanted {
+            links: settings_links(&self.root.join("config")),
+            ..self.clone()
         }
     }
 
@@ -64,9 +79,50 @@ impl Wanted {
                 .chain(contents)
                 .filter_map(|(kind, path)| folder(kind, &path))
                 .collect(),
+            linked: self.links.iter().map(|link| Linked::find(link)).collect(),
             assets: self.assets.canonicalize().ok().filter(|dir| dir.is_dir()),
             wanted: self.clone(),
         }
+    }
+}
+
+/// The links among the files that a site reads its settings from.
+fn settings_links(config: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(config).into_iter().flatten().flatten();
+    let is_wanted = |entry: &fs::DirEntry| {
+        let name = entry.file_name();
+        let name = name.as_encoded_bytes();
+        let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+        is_link && is_settings(name) && !is_ignored(name)
+    };
+    let mut links: Vec<PathBuf> = entries.filter(is_wanted).map(|e| e.path()).collect();
+    links.sort();
+    links
+}
+
+fn is_settings(name: &[u8]) -> bool {
+    name.ends_with(b".yml")
+}
+
+/// What a link leads to. It differs once that file is replaced or changed.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Linked {
+    real: PathBuf,
+    id: Identity,
+    length: u64,
+    modified: Option<SystemTime>,
+}
+
+impl Linked {
+    fn find(link: &Path) -> Option<Linked> {
+        let real = link.canonicalize().ok()?;
+        let meta = fs::metadata(&real).ok()?;
+        Some(Linked {
+            id: identity(&meta),
+            length: meta.len(),
+            modified: meta.modified().ok(),
+            real,
+        })
     }
 }
 
@@ -75,6 +131,8 @@ impl Wanted {
 pub(super) struct Places {
     pub(super) wanted: Wanted,
     pub(super) folders: Vec<Folder>,
+    /// For each of `wanted.links`.
+    pub(super) linked: Vec<Option<Linked>>,
     /// Its files are served live, so only its place matters.
     pub(super) assets: Option<PathBuf>,
 }
@@ -122,14 +180,35 @@ impl Places {
         changes.max().unwrap_or(Change::Nothing)
     }
 
-    /// Everything which may hold pages or templates.
-    pub(super) fn known_folders(&self) -> HashSet<PathBuf> {
+    /// What the owner should know about these places.
+    pub(super) fn note(&self) -> Option<String> {
+        let is_whole = |folder: &&Folder| folder.kind == Kind::Content && !folder.is_deep;
+        let folder = self.folders.iter().find(is_whole)?;
+        Some(format!(
+            "the content folder {} holds the whole site, so changes in the folders inside it \
+             need a restart",
+            folder.real.display()
+        ))
+    }
+
+    /// Everything which may hold pages or templates, and why that may not be
+    /// all.
+    pub(super) fn known_folders(&self) -> (HashSet<PathBuf>, Option<io::Error>) {
         let mut known = HashSet::new();
+        let mut error = None;
         for folder in self.folders.iter().filter(|f| f.kind != Kind::Config) {
             let mut left = vec![folder.real.clone()];
             while let Some(dir) = left.pop() {
-                // One which has just gone away has nothing to know.
-                for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+                let entries = match fs::read_dir(dir) {
+                    Ok(entries) => entries,
+                    // It has just gone away.
+                    Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                    Err(e) => {
+                        error = Some(e);
+                        continue;
+                    }
+                };
+                for entry in entries.flatten() {
                     let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
                     if is_file || is_ignored(entry.file_name().as_encoded_bytes()) {
                         continue;
@@ -141,7 +220,7 @@ impl Places {
                 }
             }
         }
-        known
+        (known, error)
     }
 }
 
@@ -154,11 +233,6 @@ pub(super) fn can_matter(kind: &EventKind) -> bool {
         EventKind::Modify(ModifyKind::Metadata(MetadataKind::Extended)) => false,
         _ => true,
     }
-}
-
-/// Hidden files, and those that editors keep for themselves.
-pub(super) fn is_ignored(name: &[u8]) -> bool {
-    name.starts_with(b".") || name.ends_with(b"~") || name.ends_with(b"#")
 }
 
 impl Folder {
@@ -179,7 +253,7 @@ impl Folder {
             return Change::Nothing;
         }
         let is_wanted = match self.kind {
-            Kind::Config => inside.components().count() == 1 && name.ends_with(b".yml"),
+            Kind::Config => inside.components().count() == 1 && is_settings(name),
             Kind::Themes => name.ends_with(b".twig") || name == b"pico-theme.yml",
             Kind::Content => name.ends_with(content_ext.as_bytes()),
         };
@@ -224,7 +298,7 @@ mod tests {
             write(&real, name, "");
         }
         let places = places(root.path());
-        let known = places.known_folders();
+        let known = places.known_folders().0;
         fs::rename(real.join("content/sub.d"), real.join("away")).unwrap();
         fs::create_dir(real.join("content/new")).unwrap();
 
@@ -295,8 +369,9 @@ mod tests {
             let content = places.folders.iter().find(|f| f.kind == Kind::Content);
             assert_eq!(content.unwrap().is_deep, !name.is_empty(), "{settings}");
             let shared = Shared::new(places.clone(), Log::to_stderr());
-            let (_watcher, problems) = arm(&Arc::new(shared), &places).unwrap();
-            assert_eq!(problems.is_empty(), !name.is_empty(), "{problems:?}");
+            let armed = arm(&Arc::new(shared), &places);
+            assert_eq!(armed.problems, [""; 0]);
+            assert_eq!(places.note().is_none(), !name.is_empty(), "{settings}");
         }
     }
 

@@ -39,13 +39,29 @@ impl Drop for Server {
 
 impl Server {
     fn start(dir: &Path, args: &[&str]) -> Server {
-        let mut child = alola(dir, args).spawn().unwrap();
+        Server::of(alola(dir, args))
+    }
+
+    fn of(mut command: Command) -> Server {
+        let mut child = command.spawn().unwrap();
         let mut line = String::new();
         let stdout = child.stdout.as_mut().unwrap();
         BufReader::new(stdout).read_line(&mut line).unwrap();
         let address = line.trim().rsplit_once("http://").unwrap().1;
         let address = address.trim_end_matches('/').to_owned();
         Server { child, address }
+    }
+
+    /// Its log, line by line.
+    fn log(&mut self) -> Receiver<String> {
+        let stderr = BufReader::new(self.child.stderr.take().unwrap());
+        let (lines, log) = channel();
+        std::thread::spawn(move || {
+            for line in stderr.lines().map_while(Result::ok) {
+                let _ = lines.send(line);
+            }
+        });
+        log
     }
 
     fn send(&self, request: &str) -> TcpStream {
@@ -164,13 +180,7 @@ fn it_shows_changes_and_logs_them() {
     let root = folder(&[("config/config.yml", "odd_setting: 1")]);
     let args = ["serve", "--listen", "127.0.0.1:0"];
     let mut server = Server::start(root.path(), &args);
-    let stderr = BufReader::new(server.child.stderr.take().unwrap());
-    let (lines, log) = channel();
-    std::thread::spawn(move || {
-        for line in stderr.lines().map_while(Result::ok) {
-            let _ = lines.send(line);
-        }
-    });
+    let log = server.log();
     wait_for_line(&log, "odd_setting");
     let get = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
 
@@ -194,6 +204,35 @@ fn it_shows_changes_and_logs_them() {
     assert!(line.starts_with("reload: failed"), "{line}");
     assert!(line.contains("which files are private"), "{line}");
     assert!(read_all(server.send(get)).ends_with("<p>Welcome</p>"));
+}
+
+/// Visitors must not be able to make the server miss an edit.
+#[test]
+fn a_reload_which_fails_for_a_while_is_tried_again() {
+    let root = folder(&[("content/new.md", "Old")]);
+    let mut command = Command::new("sh");
+    let run = "ulimit -n 100 && exec \"$0\" serve --listen 127.0.0.1:0";
+    command.args(["-c", run, env!("CARGO_BIN_EXE_alola")]);
+    command.current_dir(root.path()).stdin(Stdio::null());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut server = Server::of(command);
+    let log = server.log();
+    let idle: Vec<TcpStream> = (0..120)
+        .map(|_| TcpStream::connect(&server.address).unwrap())
+        .collect();
+    // The server takes them all in before it can't open the page.
+    std::thread::sleep(Duration::from_secs(1));
+    write(root.path(), "content/new.md", "Edited");
+    let line = wait_for_line(&log, "Too many open files");
+    // Several more tries say nothing new.
+    std::thread::sleep(Duration::from_secs(4));
+    let more: Vec<String> = log.try_iter().collect();
+    assert!(!more.contains(&line), "{line} {more:?}");
+    drop(idle);
+    wait_for_line(&log, "reload: done");
+    let get = "GET /new HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+    let page = read_all(server.send(get));
+    assert!(page.ends_with("<p>Edited</p>"), "{page}");
 }
 
 /// The pipe holds up the reload for ever.

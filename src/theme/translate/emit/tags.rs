@@ -3,7 +3,7 @@
 use super::names::{
     check_target, check_variable, filter_rule, is_identifier, match_arguments, unknown_tag,
 };
-use super::{Block, Emitter, Escape, Loop, LoopPart, Open, Scope, atom};
+use super::{Block, Emitter, Escape, FileTag, Loop, LoopPart, Open, Scope, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
 use crate::theme::translate::lexer::{Tag, Tok};
 use crate::theme::translate::{Fail, Rule, rule};
@@ -244,6 +244,7 @@ impl Emitter {
         let name = self.expr(&parent)?;
         self.check_depth(&name, parent.at)?;
         self.write(tag, &format!("extends {}", name.text));
+        self.name_files(&parent, true);
         self.extended = true;
         self.dynamic_parent = !matches!(parent.kind, Kind::Str(_));
         Ok(())
@@ -306,6 +307,7 @@ impl Emitter {
         }
         let file = self.expr(name)?;
         self.check_depth(&file, name.at)?;
+        self.name_files(name, !ignore);
         let mut file = file.text;
         if only {
             let variables = match with {
@@ -349,6 +351,25 @@ impl Emitter {
         }
         self.push_tag(format!("{{% include {file}{ignore} %}}{{% endwith %}}"));
         Ok(())
+    }
+
+    /// Notes the files in the argument of a tag. A name which is only known
+    /// later could be one that is there.
+    pub(super) fn name_files(&mut self, name: &Expr, is_needed: bool) {
+        let names = match &name.kind {
+            Kind::List(names) => names.as_slice(),
+            _ => std::slice::from_ref(name),
+        };
+        let fixed = |name: &Expr| match &name.kind {
+            Kind::Str(name) => Some(name.clone()),
+            _ => None,
+        };
+        let files: Vec<String> = names.iter().filter_map(fixed).collect();
+        self.named.push(FileTag {
+            at: name.at,
+            is_needed: is_needed && !files.is_empty() && files.len() == names.len(),
+            files,
+        });
     }
 
     /// The names and values in `{a: 1, b: 2}`, as variables.

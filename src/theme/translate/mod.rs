@@ -45,17 +45,49 @@ impl Fail {
     }
 }
 
+/// A translated template.
+pub(crate) struct Translated {
+    pub(crate) source: String,
+    pub(crate) named: Vec<NamedFiles>,
+}
+
+/// The files which one tag of a template names, not with a variable.
+#[derive(Debug, Clone)]
+pub(crate) struct NamedFiles {
+    pub(crate) line: usize,
+    pub(crate) files: Vec<String>,
+    /// Whether the page fails if none of them is there.
+    pub(crate) is_needed: bool,
+}
+
 /// Translates one template. `file` is only used in errors.
 pub fn translate(src: &str, file: &str) -> Result<String, TranslateError> {
+    translate_and_list(src, file).map(|translated| translated.source)
+}
+
+/// Also lists the files which the template names.
+pub(crate) fn translate_and_list(src: &str, file: &str) -> Result<Translated, TranslateError> {
     // As Twig does. It changes no line or column.
     let code = src.replace("\r\n", "\n").replace('\r', "\n");
     let translated = lexer::lex(&code).and_then(|pieces| emit::emit(&pieces));
+    let line_at = |at: usize| code[..at.min(code.len())].matches('\n').count() + 1;
+    let translated = translated.map(|(source, named)| Translated {
+        source,
+        named: named
+            .into_iter()
+            .map(|tag| NamedFiles {
+                line: line_at(tag.at),
+                files: tag.files,
+                is_needed: tag.is_needed,
+            })
+            .collect(),
+    });
     translated.map_err(|fail| {
         let before = &code[..fail.at.min(code.len())];
         let line = before.rfind('\n').map_or(0, |i| i + 1);
         TranslateError {
             file: file.into(),
-            line: before.matches('\n').count() + 1,
+            line: line_at(fail.at),
             col: before[line..]
                 .trim_start_matches('\u{feff}')
                 .chars()

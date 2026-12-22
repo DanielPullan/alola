@@ -2,7 +2,18 @@
 //!
 //! The system tells which files change. It can't tell of a folder which isn't
 //! there yet, or of a link on the way to one. So the few places themselves are
-//! also looked at once a second.
+//! also looked at once a second, and so are settings files which are links.
+//!
+//! What can't be read is tried again after a while, as it may only be that the
+//! server has too many files open.
+//!
+//! Limits:
+//! - On a network or shared disk, the system only tells of changes made on this
+//!   machine. After an edit on another one, restart the server, or change any
+//!   page or settings file from this machine.
+//! - While a broken theme is on the disk, its templates from before stay in use,
+//!   but its CSS, scripts and images are sent from the disk. So changes to those
+//!   are live at once, beside the old templates.
 
 mod places;
 mod reloader;
@@ -10,14 +21,16 @@ mod timing;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use arc_swap::ArcSwap;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
-use self::places::{Kind, Places, Wanted};
+use self::places::{Places, Wanted};
 use self::reloader::Reloader;
-use self::timing::Shared;
+use self::timing::{Retry, Shared};
 use crate::config::Config;
 use crate::log::Log;
 use crate::site::Site;
@@ -27,6 +40,9 @@ const STACK: usize = 8 * 1024 * 1024;
 
 /// How often to try to watch a folder. One inside it may just be going away.
 const TRIES: usize = 3;
+
+/// How long to wait for an old watcher to end.
+const END: Duration = Duration::from_secs(1);
 
 /// Keeps `site` up to date with the files in the folder `root`, until the
 /// result is dropped. Changes before the call may go unnoticed.
@@ -52,7 +68,7 @@ pub(crate) struct Prepared {
     log: Log,
     shared: Arc<Shared>,
     places: Places,
-    watcher: RecommendedWatcher,
+    watcher: FileWatcher,
     problems: Vec<String>,
 }
 
@@ -61,8 +77,10 @@ impl Prepared {
         let (cfg, _) = Config::load(&root)?;
         let places = Wanted::new(&root, &cfg).find();
         let shared = Arc::new(Shared::new(places.clone(), log.clone()));
-        let (watcher, problems) = arm(&shared, &places)?;
+        let Armed { watcher, problems } = arm(&shared, &places);
+        let watcher = watcher.ok_or_else(|| anyhow!("{}", problems.join("\n")))?;
         log.lines("watch", &problems);
+        log.lines("watch", places.note().as_slice());
         Ok(Prepared {
             root,
             log,
@@ -88,6 +106,7 @@ impl Prepared {
     }
 
     fn reloader(self, site: Arc<ArcSwap<Site>>) -> Reloader {
+        let is_fine = self.problems.is_empty() && !site.load().has_unread();
         Reloader {
             warnings: site.load().warnings.clone(),
             site,
@@ -96,34 +115,69 @@ impl Prepared {
             shared: self.shared,
             seen: self.places.clone(),
             places: self.places,
-            watcher: self.watcher,
+            watcher: Some(self.watcher),
+            failure: None,
+            retry: (!is_fine).then(|| Retry::after(None, Instant::now())),
             problems: self.problems,
             retired: Vec::new(),
         }
     }
 }
 
-/// Watches these places, and lists what is wrong with that.
-fn arm(shared: &Arc<Shared>, places: &Places) -> notify::Result<(RecommendedWatcher, Vec<String>)> {
+/// A watcher, and what tells that it is gone.
+struct FileWatcher {
+    watcher: RecommendedWatcher,
+    /// Closed once the watcher has let go of everything.
+    is_gone: Receiver<()>,
+}
+
+/// Something which takes a moment to let go of what it holds.
+trait End {
+    /// Waits for that.
+    fn end(self);
+}
+
+impl End for FileWatcher {
+    fn end(self) {
+        drop(self.watcher);
+        let _ = self.is_gone.recv_timeout(END);
+    }
+}
+
+/// What came of watching the places. Without a watcher there is a problem.
+struct Armed<W = FileWatcher> {
+    watcher: Option<W>,
+    problems: Vec<String>,
+}
+
+/// Watches these places.
+fn arm(shared: &Arc<Shared>, places: &Places) -> Armed {
     shared.lock().places = Arc::new(places.clone());
-    let mut problems = Vec::new();
     // Links in the content or a theme can lead anywhere.
     let settings = notify::Config::default().with_follow_symlinks(false);
     let handler = shared.clone();
-    let mut watcher = RecommendedWatcher::new(move |event| handler.notice(event), settings)?;
+    let (held, is_gone) = channel::<()>();
+    let handler = move |event| {
+        // The watcher drops this last.
+        let _held = &held;
+        handler.notice(event);
+    };
+    let mut watcher = match RecommendedWatcher::new(handler, settings) {
+        Ok(watcher) => watcher,
+        Err(e) => {
+            return Armed {
+                watcher: None,
+                problems: vec![format!("nothing new can be watched: {e}")],
+            };
+        }
+    };
+    let mut problems = Vec::new();
     for folder in &places.folders {
         let mode = if folder.is_deep {
             RecursiveMode::Recursive
         } else {
             RecursiveMode::NonRecursive
         };
-        if folder.kind == Kind::Content && !folder.is_deep {
-            problems.push(format!(
-                "the content folder {} holds the whole site, so changes in the folders inside it \
-                 need a restart",
-                folder.real.display()
-            ));
-        }
         let mut result = watcher.watch(&folder.real, mode);
         for _ in 1..TRIES {
             if result.is_err() {
@@ -138,9 +192,13 @@ fn arm(shared: &Arc<Shared>, places: &Places) -> notify::Result<(RecommendedWatc
         }
     }
     // Only now, so that a folder which comes later is noticed as a change.
-    let known = places.known_folders();
+    let (known, error) = places.known_folders();
+    problems.extend(error.map(|e| format!("some changes may go unnoticed: {e}")));
     shared.lock().known = Arc::new(known);
-    Ok((watcher, problems))
+    Armed {
+        watcher: Some(FileWatcher { watcher, is_gone }),
+        problems,
+    }
 }
 
 /// What the tests of this folder share.

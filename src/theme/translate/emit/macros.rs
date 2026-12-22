@@ -87,6 +87,7 @@ impl Emitter {
         } else {
             let file = self.expr(&from)?;
             self.check_depth(&file, from.at)?;
+            self.name_files(&from, true);
             self.note_variable(&name, at);
             self.write(tag, &format!("import {} as {name}", file.text));
             Import::File
@@ -152,6 +153,7 @@ impl Emitter {
         }
         let file = self.expr(&from)?;
         self.check_depth(&file, from.at)?;
+        self.name_files(&from, true);
         let names = names.join(", ");
         self.write(tag, &format!("from {} import {names}", file.text));
         Ok(())

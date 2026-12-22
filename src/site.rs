@@ -17,6 +17,7 @@ use crate::php;
 use crate::static_files::StaticFiles;
 use crate::theme::request::{Request, SiteData, meta_value};
 use crate::theme::{Content, RenderError, ThemeEnv, escape};
+use crate::theme_choice::{self, Kept};
 
 /// What a page is always sent as.
 const HTML: &str = "text/html; charset=utf-8";
@@ -45,9 +46,10 @@ pub struct Site {
     /// Where `theme` comes from.
     theme_source: ThemeSource,
     keeps_theme: bool,
+    has_unread: bool,
     data: Arc<SiteData>,
     /// The `404` files, which aren't in `pages`.
-    error_pages: Vec<Page>,
+    pub(crate) error_pages: Vec<Page>,
     not_found: Page,
 }
 
@@ -90,51 +92,48 @@ impl Site {
         Site::build(root, None)
     }
 
-    /// Reads the site again. If a template is broken now which works in this
-    /// site, the new one keeps the theme of this one.
+    /// Reads the site again. If the theme got worse, the new site keeps the
+    /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        Site::build(&self.root, Some(self))
+        let new = Site::build(&self.root, None)?;
+        match theme_choice::choose(&new, self) {
+            Some(kept) => Site::build(&self.root, Some(&kept)),
+            None => Ok(new),
+        }
     }
 
-    /// Whether the theme is an older one, as the one on the disk is broken.
+    /// Whether the theme is an older one, as the one on the disk is worse.
     pub fn keeps_theme(&self) -> bool {
         self.keeps_theme
     }
 
-    fn build(root: &Path, running: Option<&Site>) -> Result<Site> {
+    /// Whether a page or template could not be read. That may be over soon.
+    pub(crate) fn has_unread(&self) -> bool {
+        self.has_unread
+    }
+
+    fn build(root: &Path, kept: Option<&Kept>) -> Result<Site> {
         let (mut cfg, mut warnings) = Config::load(root)?;
-        let mut theme_source = ThemeSource::load(root, &cfg.theme, &mut warnings)?;
-        let folder = root.join("themes").join(&cfg.theme);
-        let mut theme = ThemeEnv::load_lenient(&folder).map_err(|errors| {
-            let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
-            anyhow!(
-                "the theme \"{}\" can't be used:\n{}",
-                cfg.theme,
-                errors.join("\n")
-            )
-        })?;
-        warnings.extend(theme.warnings.iter().cloned());
-        warnings.extend(theme.errors.iter().map(ToString::to_string));
-        let kept = running.filter(|running| is_newly_broken(&theme, &running.theme));
-        if let Some(running) = kept {
-            let old = &running.cfg.theme;
-            let what = if *old == cfg.theme {
-                "its last working version".to_owned()
-            } else {
-                format!("the last working theme, \"{old}\",")
-            };
-            warnings.push(format!(
-                "the theme \"{}\" has broken templates, so {what} stays in use",
-                cfg.theme
-            ));
-            theme = running.theme.clone();
-            theme_source = running.theme_source.clone();
-            cfg.theme = old.clone();
-            cfg.raw["theme"] = old.as_str().into();
-        }
         if cfg.raw["debug"].is_null() {
             cfg.raw["debug"] = false.into();
         }
+        let (theme_source, mut theme) = match kept {
+            Some(kept) => {
+                warnings.extend(kept.warnings.iter().cloned());
+                keep_theme(&mut cfg, kept.running);
+                (
+                    kept.running.theme_source.clone(),
+                    kept.running.theme.clone(),
+                )
+            }
+            None => {
+                let source = ThemeSource::load(root, &cfg.theme, &mut warnings)?;
+                let theme = load_theme(root, &cfg.theme)?;
+                warnings.extend(theme.warnings.iter().cloned());
+                warnings.extend(theme.errors.iter().map(ToString::to_string));
+                (source, theme)
+            }
+        };
         let settings = theme_source.settings(&mut cfg, &mut warnings)?;
         theme.set_escapes(settings.escapes);
 
@@ -163,6 +162,10 @@ impl Site {
             warnings.extend(page.error.as_ref().map(ContentError::to_string));
         }
 
+        let is_unread = |page: &Page| matches!(page.error, Some(ContentError::Read { .. }));
+        let has_unread = kept.map_or(theme.has_unread, |kept| kept.has_unread)
+            || pages.iter().chain(&error_pages).any(is_unread);
+
         let pages = Arc::new(pages);
         let data = SiteData::new(
             &cfg,
@@ -178,6 +181,7 @@ impl Site {
             files,
             theme_source,
             keeps_theme: kept.is_some(),
+            has_unread,
             not_found: built_in_page(&opts)?,
             data: Arc::new(data),
             root: root.to_owned(),
@@ -308,18 +312,38 @@ impl Site {
         }
     }
 
+    /// The template a page names, if any. `Some(None)` is one which isn't a
+    /// name.
+    pub(crate) fn template_of(page: &Page) -> Option<Option<String>> {
+        let name = page.meta.get("template").filter(|name| is_truthy(name))?;
+        Some(php::to_text(name).map(|name| format!("{name}.twig")))
+    }
+
+    /// The page with this id, also if it is an error page.
+    pub(crate) fn page(&self, id: &str) -> Option<&Page> {
+        match self.data.find(id) {
+            Some(at) => self.pages.get(at),
+            None => self.error_pages.iter().find(|page| page.id == id),
+        }
+    }
+
+    /// The file of a page as messages name it.
+    pub(crate) fn file_name(&self, page: &Page) -> String {
+        self.data.file_name(&page.id)
+    }
+
     fn show(&self, shown: &Shown, request: &Arc<Request>) -> Result<String> {
         let page = shown.page;
         if let Some(error) = self.data.error_text(page) {
             bail!("{error}");
         }
         let file = self.data.file_name(&page.id);
-        let template = match page.meta.get("template").filter(|name| is_truthy(name)) {
-            Some(name) => php::to_text(name)
-                .ok_or_else(|| anyhow!("{file}: the template must be a name, not a list"))?,
-            None => "index".into(),
+        let template = match Site::template_of(page) {
+            Some(name) => {
+                name.ok_or_else(|| anyhow!("{file}: the template must be a name, not a list"))?
+            }
+            None => "index.twig".into(),
         };
-        let template = format!("{template}.twig");
         if !self.theme.has(&template) {
             bail!("{file}: the theme has no template \"{template}\"");
         }
@@ -364,11 +388,29 @@ impl Site {
     }
 }
 
-/// Whether a template is broken which works in the running theme. Those of
-/// another theme have other files, so each of them counts.
-fn is_newly_broken(theme: &ThemeEnv, running: &ThemeEnv) -> bool {
-    let is_old = |file: &str| running.errors.iter().any(|error| error.file == file);
-    theme.errors.iter().any(|error| !is_old(&error.file))
+fn load_theme(root: &Path, name: &str) -> Result<ThemeEnv> {
+    ThemeEnv::load_lenient(&root.join("themes").join(name)).map_err(|errors| {
+        let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        anyhow!("the theme \"{name}\" can't be used:\n{}", errors.join("\n"))
+    })
+}
+
+/// Puts the name of the running theme into the settings.
+fn keep_theme(cfg: &mut Config, running: &Site) {
+    if cfg.theme == running.cfg.theme {
+        return;
+    }
+    cfg.theme.clone_from(&running.cfg.theme);
+    cfg.raw["theme"] = cfg.theme.as_str().into();
+    // The new setting is meant for the other theme. This one could need to
+    // escape.
+    let escapes = running.cfg.raw["twig_config"]["autoescape"].clone();
+    match &mut cfg.raw["twig_config"] {
+        Json::Object(twig) => {
+            twig.insert("autoescape".into(), escapes);
+        }
+        other => *other = Map::from_iter([("autoescape".to_owned(), escapes)]).into(),
+    }
 }
 
 /// A theme's folder and what its `pico-theme.yml` says.

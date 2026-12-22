@@ -19,6 +19,9 @@ const LATEST: Duration = Duration::from_secs(2);
 /// How often to look for places which are new or were replaced.
 const LOOK: Duration = Duration::from_secs(1);
 
+/// The longest time between two tries after something failed.
+const LONGEST: Duration = Duration::from_secs(30);
+
 /// Changes since the site was last read.
 #[derive(Debug, Default)]
 pub(super) struct Pending {
@@ -40,6 +43,24 @@ impl Pending {
     pub(super) fn due(&self) -> Option<Instant> {
         let (first, last) = self.times?;
         Some((last + QUIET).min(first + LATEST))
+    }
+}
+
+/// When to try again after something failed that may be over soon.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Retry {
+    pub(super) at: Instant,
+    delay: Duration,
+}
+
+impl Retry {
+    /// Waits twice as long as `before`, the last one in a row.
+    pub(super) fn after(before: Option<Retry>, now: Instant) -> Retry {
+        let delay = before.map_or(LOOK, |before| (before.delay * 2).min(LONGEST));
+        Retry {
+            at: now + delay,
+            delay,
+        }
     }
 }
 
@@ -176,6 +197,19 @@ mod tests {
             pending.add(Change::Files, at(ms));
         }
         assert_eq!(pending.due(), Some(at(2000)));
+    }
+
+    #[test]
+    fn tries_get_rarer() {
+        let now = Instant::now();
+        let mut retry = None;
+        let delays = [1, 2, 4, 8, 16, 30, 30].map(|_| {
+            let next = Retry::after(retry, now);
+            retry = Some(next);
+            (next.at - now).as_secs()
+        });
+        assert_eq!(delays, [1, 2, 4, 8, 16, 30, 30]);
+        assert_eq!(Retry::after(None, now).at - now, LOOK);
     }
 
     #[test]

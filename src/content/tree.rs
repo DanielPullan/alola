@@ -191,13 +191,18 @@ fn first_segments(path: &str, count: usize) -> &str {
     }
 }
 
+/// Hidden files, and those that editors keep for themselves.
+pub(crate) fn is_ignored(name: &[u8]) -> bool {
+    name.starts_with(b".") || name.ends_with(b"~") || name.ends_with(b"#")
+}
+
 fn scan_folder(root: &Path, folder: &Path, ext: &str, files: &mut Vec<PageFile>) -> Result<()> {
     let cannot_read = || format!("cannot read content folder {}", folder.display());
     for entry in fs::read_dir(folder).with_context(cannot_read)? {
         let entry = entry.with_context(cannot_read)?;
         let name = entry.file_name();
         let name = name.as_encoded_bytes();
-        if name.starts_with(b".") || name.ends_with(b"~") || name.ends_with(b"#") {
+        if is_ignored(name) {
             continue;
         }
         // This does not follow links, so a link is neither a folder nor a file.

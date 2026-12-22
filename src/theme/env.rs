@@ -12,7 +12,9 @@ use minijinja::value::Value;
 use minijinja::{AutoEscape, Environment, Error, ErrorKind, Output, State, UndefinedBehavior};
 
 use super::pico_api;
-use super::translate::{NameKind, TranslateError, required_names, syntax, translate};
+use super::translate::{
+    NameKind, NamedFiles, TranslateError, required_names, syntax, translate_and_list,
+};
 use super::twig_api::value::{
     Php, charge, escape, fail, is_array, item, list, note, php, start_clock, text, truth, values,
 };
@@ -65,9 +67,24 @@ pub struct ThemeEnv {
     /// What is wrong with each template that can't be used. Only pages which
     /// need one of them fail.
     pub errors: Vec<TranslateError>,
+    /// The template of each of `errors`.
+    broken: Vec<String>,
+    /// What the working templates name.
+    pub(crate) uses: Vec<Use>,
+    /// Whether a file could not be read. That may be over soon.
+    pub(crate) has_unread: bool,
     /// How long one page may take.
     pub time_limit: Duration,
     pub(crate) stack: usize,
+}
+
+/// The files which one tag of a template names.
+#[derive(Debug, Clone)]
+pub(crate) struct Use {
+    pub(crate) template: String,
+    /// As errors name the template.
+    pub(crate) place: String,
+    pub(crate) named: NamedFiles,
 }
 
 /// Why a page can't be made.
@@ -125,6 +142,7 @@ impl ThemeEnv {
         });
         let mut theme = ThemeEnv::build(sources, true);
         theme.warnings = files.warnings;
+        theme.has_unread = files.has_unread;
         Ok(theme)
     }
 
@@ -151,21 +169,33 @@ impl ThemeEnv {
     fn build<'a>(sources: impl Iterator<Item = Source<'a>>, escapes: bool) -> ThemeEnv {
         let mut env = environment(escapes);
         let mut errors = Vec::new();
-        let mut broken = HashMap::new();
+        let mut reasons = HashMap::new();
+        let mut broken = Vec::new();
+        let mut uses = Vec::new();
         for (name, file, source) in sources {
-            let translated = source.and_then(|source| translate(source, &file));
+            let translated = source.and_then(|source| translate_and_list(source, &file));
             let added = translated.and_then(|translated| {
-                let added = env.add_template_owned(name.to_owned(), translated);
-                added.map_err(|error| TranslateError {
-                    file,
-                    line: error.line().unwrap_or(1),
-                    col: 1,
-                    msg: error.detail().unwrap_or("syntax error").to_owned(),
-                    hint: "check that every tag on this line is right and closed".into(),
-                })
+                let added = env.add_template_owned(name.to_owned(), translated.source);
+                let place = file.clone();
+                added
+                    .map(|()| {
+                        uses.extend(translated.named.into_iter().map(|named| Use {
+                            template: name.to_owned(),
+                            place: format!("{place}:{}", named.line),
+                            named,
+                        }));
+                    })
+                    .map_err(|error| TranslateError {
+                        file,
+                        line: error.line().unwrap_or(1),
+                        col: 1,
+                        msg: error.detail().unwrap_or("syntax error").to_owned(),
+                        hint: "check that every tag on this line is right and closed".into(),
+                    })
             });
             if let Err(error) = added {
-                broken.insert(
+                broken.push(name.to_owned());
+                reasons.insert(
                     name.to_owned(),
                     format!("{} (hint: {})", error.msg, error.hint),
                 );
@@ -178,13 +208,16 @@ impl ThemeEnv {
             }
         }
         env.add_function(BROKEN, move |state: &State| -> Result<Value, Error> {
-            let reason = broken.get(state.name()).cloned();
+            let reason = reasons.get(state.name()).cloned();
             Err(fail(reason.unwrap_or_default()))
         });
         ThemeEnv {
             env,
             warnings: Vec::new(),
             errors,
+            broken,
+            uses,
+            has_unread: false,
             time_limit: TIME_LIMIT,
             stack: STACK,
         }
@@ -200,6 +233,16 @@ impl ThemeEnv {
     /// Whether the theme has this template.
     pub fn has(&self, template: &str) -> bool {
         normal_name(template).is_some_and(|name| self.env.get_template(&name).is_ok())
+    }
+
+    /// Whether the theme has this template, and it isn't broken.
+    pub(crate) fn has_working(&self, template: &str) -> bool {
+        self.has(template) && normal_name(template).is_some_and(|name| !self.broken.contains(&name))
+    }
+
+    /// The broken templates by name, with what is wrong.
+    pub(crate) fn broken(&self) -> impl Iterator<Item = (&str, &TranslateError)> {
+        self.broken.iter().map(String::as_str).zip(&self.errors)
     }
 
     /// Renders a template by its name, such as `index.twig`. The helpers need
@@ -294,6 +337,11 @@ fn print(out: &mut Output, value: &Value, escapes: bool) -> Result<(), Error> {
         _ => text(value)?,
     };
     out.write_str(&printed).map_err(Error::from)
+}
+
+/// Whether a tag or page which says `other` means the template `name`.
+pub(crate) fn is_name_of(other: &str, name: &str) -> bool {
+    normal_name(other).is_some_and(|other| other == name)
 }
 
 /// `name` without `.`, `..` and double slashes, as in Twig's loader. `None`
@@ -451,6 +499,7 @@ struct Files {
     /// By name, with the file and what is in it.
     found: BTreeMap<String, (String, Result<String, TranslateError>)>,
     warnings: Vec<String>,
+    has_unread: bool,
     /// Why the theme can't be used at all.
     errors: Vec<TranslateError>,
 }
@@ -517,7 +566,7 @@ impl Files {
                     }
                 }
             }
-            let source = read_template(&path);
+            let source = read_template(&path, &mut self.has_unread);
             self.found
                 .insert(name, (path.display().to_string(), source));
         }
@@ -528,10 +577,14 @@ impl Files {
     }
 }
 
-fn read_template(path: &Path) -> Result<String, TranslateError> {
+/// Sets `has_unread` if the system fails. All other errors are in the file.
+fn read_template(path: &Path, has_unread: &mut bool) -> Result<String, TranslateError> {
     let fail = |msg: String| unreadable(path, 1, msg);
-    let cannot_read = |e: std::io::Error| fail(format!("cannot read the file: {e}"));
-    let meta = fs::metadata(path).map_err(cannot_read)?;
+    let mut cannot_read = |e: std::io::Error| {
+        *has_unread = true;
+        fail(format!("cannot read the file: {e}"))
+    };
+    let meta = fs::metadata(path).map_err(&mut cannot_read)?;
     if !meta.is_file() {
         return Err(fail("it is not a file".into()));
     }

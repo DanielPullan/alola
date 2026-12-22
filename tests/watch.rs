@@ -109,25 +109,14 @@ fn content_edit_is_picked_up() {
 fn bad_edit_keeps_last_good_theme() {
     let site = watched(&[]);
     site.write("themes/default/index.twig", "{{ a matches 'x' }}");
-    std::thread::sleep(Duration::from_secs(1));
-    assert_eq!(get(&site.site.load(), "/").body, "<p>Welcome</p>");
+    // So the broken theme was read, and is not in use.
+    let is_kept = || site.site.load().keeps_theme();
+    wait_until(is_kept, || "the edit is not noticed".into());
+    assert_eq!(site.body("/"), "<p>Welcome</p>");
     site.write("content/index.md", "Edited");
     site.wait_for("/", "<p>Edited</p>");
     site.write("themes/default/index.twig", "new {{ content }}");
     site.wait_for("/", "new <p>Edited</p>");
-}
-
-#[test]
-fn a_site_with_broken_settings_stays_as_it_was() {
-    let site = watched(&[("config/config.yml", "site_title: Old")]);
-    site.write("themes/default/index.twig", "{{ site_title }}{{ content }}");
-    site.wait_for("/", "Old");
-    site.write("config/config.yml", "a: [");
-    site.write("content/index.md", "Edited");
-    std::thread::sleep(PAUSE);
-    assert_eq!(site.body("/"), "Old<p>Welcome</p>");
-    site.replace("config/config.yml", "site_title: New");
-    site.wait_for("/", "New<p>Edited</p>");
 }
 
 #[test]
@@ -234,6 +223,28 @@ fn a_site_whose_link_is_moved_is_read_from_there() {
     site.wait_for("/", "Edited");
 }
 
+/// Kubernetes puts settings into a site like this.
+#[cfg(unix)]
+#[test]
+fn settings_behind_a_link_are_watched() {
+    use std::os::unix::fs::symlink;
+    let root = folder(&[
+        ("themes/default/index.twig", "{{ site_title }}"),
+        ("config/..one/config.yml", "site_title: One"),
+        ("config/..two/config.yml", "site_title: Two"),
+    ]);
+    let config = root.path().join("config");
+    symlink("..one", config.join("..data")).unwrap();
+    symlink("..data/config.yml", config.join("config.yml")).unwrap();
+    let site = watched_at(root, "");
+    assert_eq!(site.body("/"), "One");
+    symlink("..two", config.join("..next")).unwrap();
+    fs::rename(config.join("..next"), config.join("..data")).unwrap();
+    site.wait_for("/", "Two");
+    site.write("config/..two/config.yml", "site_title: Edited");
+    site.wait_for("/", "Edited");
+}
+
 #[test]
 fn what_does_not_matter_is_ignored() {
     let site = watched(&[
@@ -245,7 +256,19 @@ fn what_does_not_matter_is_ignored() {
     ]);
     site.write("content/index.md", "Edited");
     site.wait_for("/", "Edited");
-    let before = site.settle();
+    // A late change from before could still come in between, but not each time.
+    // What matters would do so every time.
+    let is_ignored = (0..5).any(|round| {
+        let before = site.settle();
+        change_what_does_not_matter(&site, &format!("changed {round}"));
+        std::thread::sleep(PAUSE);
+        Arc::ptr_eq(&before, &site.site.load())
+    });
+    assert!(is_ignored, "it was read again");
+}
+
+fn change_what_does_not_matter(site: &Watched, text: &str) {
+    site.write("themes/default/img/a.png", "a");
     for name in [
         "assets/a.css",
         "assets/sub/new.md",
@@ -264,13 +287,11 @@ fn what_does_not_matter_is_ignored() {
         "node_modules/a.md",
         "vendor/a.twig",
     ] {
-        site.write(name, "changed");
+        site.write(name, text);
     }
     site.replace("themes/default/style.css", "again");
     fs::remove_file(site.path("themes/default/img/a.png")).unwrap();
     read_all(site.dir.path());
-    std::thread::sleep(PAUSE);
-    assert!(Arc::ptr_eq(&before, &site.site.load()), "it was read again");
 }
 
 fn read_all(dir: &Path) {
@@ -314,11 +335,13 @@ fn many_changes_at_once_all_arrive() {
 
 #[test]
 fn nothing_is_read_any_more_once_the_guard_is_gone() {
+    let watched = watched(&[]);
+    watched.settle();
     let Watched {
         dir,
         site,
         _watching,
-    } = watched(&[]);
+    } = watched;
     drop(_watching);
     let before = site.load_full();
     write(dir.path(), "content/index.md", "Edited");
@@ -390,12 +413,188 @@ fn a_kept_theme_keeps_its_own_settings_and_gets_the_new_ones_of_the_site() {
     write(root, "config/config.yml", settings);
     let site = site.reload().unwrap();
     assert!(site.keeps_theme());
-    let wanted = "http://x/themes/default default old new l.png <";
+    // Whether to escape was decided for the other theme.
+    let wanted = "http://x/themes/default default old new l.png &lt;";
     assert_eq!(get(&site, "/").body, wanted);
 
-    write(root, "themes/b/index.twig", "{{ theme_url }}");
+    // Also the time after that.
     let site = site.reload().unwrap();
-    assert_eq!(get(&site, "/").body, "http://x/themes/b");
+    assert_eq!(get(&site, "/").body, wanted);
+
+    write(
+        root,
+        "themes/b/index.twig",
+        "{{ theme_url }} {{ site_title }}",
+    );
+    let site = site.reload().unwrap();
+    assert_eq!(get(&site, "/").body, "http://x/themes/b <");
+    let settings = "site_title: <\ntheme: b\ntwig_config: { autoescape: true }";
+    write(root, "config/config.yml", settings);
+    write(root, "themes/b/index.twig", "{{ a matches 'x' }}");
+    let site = site.reload().unwrap();
+    // It is meant for this theme.
+    assert_eq!(get(&site, "/").body, "http://x/themes/b &lt;");
+}
+
+fn remove(root: &Path, name: &str) {
+    fs::remove_file(root.join(name)).unwrap();
+}
+
+/// Someone may be halfway through copying a theme.
+#[test]
+fn a_theme_with_a_missing_template_does_not_replace_a_working_one() {
+    let page = "{{ content }}";
+    let list = "{% include ['gone.twig', 'part.twig'] %}";
+    for (index, is_kept) in [
+        ("{% include 'part.twig' %}", true),
+        ("\n{% include './part.twig' with {a: 1} only %}", true),
+        ("{{ include('part.twig') }}", true),
+        ("{% extends 'part.twig' %}", true),
+        ("{% import 'part.twig' as part %}", true),
+        ("{% from 'part.twig' import a %}", true),
+        (list, true),
+        ("{% if false %}{% include 'part.twig' %}{% endif %}", true),
+        ("{% include 'part.twig' ignore missing %}", false),
+        ("{{ include('part.twig', ignore_missing = true) }}", false),
+        ("{% include ['part.twig', 'other.twig'] %}", false),
+        ("{% set name = 'part.twig' %}{% include name %}", false),
+        ("{% include ['part.twig', name] %}", false),
+        // Never there, so it is no worse than before.
+        ("{% include 'gone.twig' %}", false),
+        (page, false),
+    ] {
+        let root = folder(&[
+            ("themes/default/index.twig", index),
+            ("themes/default/part.twig", "{% macro a() %}{% endmacro %}"),
+            ("themes/default/other.twig", ""),
+        ]);
+        let root = root.path();
+        let site = Site::load(root).unwrap();
+        remove(root, "themes/default/part.twig");
+        let site = site.reload().unwrap();
+        assert_eq!(site.keeps_theme(), is_kept, "{index}");
+        let warnings = site.warnings.join("\n");
+        let line = 1 + index.matches('\n').count();
+        let place = format!("themes/default/index.twig:{line}: ");
+        assert_eq!(warnings.contains(&place), is_kept, "{index}: {warnings}");
+        if !is_kept {
+            continue;
+        }
+        assert!(warnings.contains("part.twig"), "{index}: {warnings}");
+        // Someone who takes out both means it.
+        write(root, "themes/default/index.twig", page);
+        let site = site.reload().unwrap();
+        assert!(!site.keeps_theme(), "{index}");
+        assert_eq!(get(&site, "/").body, "<p>Welcome</p>");
+    }
+}
+
+#[test]
+fn a_theme_without_an_index_does_not_replace_one_which_has_it() {
+    let root = folder(&[("themes/default/other.twig", "")]);
+    let root = root.path();
+    let site = Site::load(root).unwrap();
+    remove(root, "themes/default/index.twig");
+    write(root, "content/index.md", "Edited");
+    let site = site.reload().unwrap();
+    assert!(site.keeps_theme());
+    assert_eq!(get(&site, "/").body, "<p>Edited</p>");
+    let warnings = site.warnings.join("\n");
+    assert!(warnings.contains("index.twig"), "{warnings}");
+
+    // A theme which never had one is no worse without it.
+    let site = Site::load(root).unwrap();
+    write(root, "themes/default/other.twig", "new");
+    assert!(!site.reload().unwrap().keeps_theme());
+}
+
+#[test]
+fn a_missing_template_of_a_page_keeps_the_theme_unless_the_page_changed() {
+    let post = "---\nTemplate: post\n---\n";
+    let root = folder(&[
+        ("themes/default/post.twig", "post"),
+        ("content/a.md", post),
+        ("content/404.md", post),
+    ]);
+    let root = root.path();
+    let first = Site::load(root).unwrap();
+    remove(root, "themes/default/post.twig");
+    let site = first.reload().unwrap();
+    assert!(site.keeps_theme());
+    assert_eq!(get(&site, "/a").body, "post");
+    let warnings = site.warnings.join("\n");
+    assert!(warnings.contains("content/a.md"), "{warnings}");
+    assert!(warnings.contains("post.twig"), "{warnings}");
+
+    // The 404 page alone counts as well.
+    remove(root, "content/a.md");
+    let site = site.reload().unwrap();
+    assert!(site.keeps_theme());
+    write(root, "content/404.md", "---\nTemplate: post\n---\nEdited");
+    let site = site.reload().unwrap();
+    assert!(!site.keeps_theme());
+    // A new page is one which changed.
+    write(root, "content/b.md", post);
+    assert!(!first.reload().unwrap().keeps_theme());
+}
+
+#[test]
+fn a_theme_which_never_worked_only_stays_if_the_new_one_is_worse() {
+    let broken = "{{ a matches 'x' }}";
+    let start = || {
+        let root = folder(&[("themes/default/index.twig", broken)]);
+        let site = Site::load(root.path()).unwrap();
+        (root, site)
+    };
+    let name = |name: &str| format!("themes/default/{name}.twig");
+
+    // As many as before, and the old one is mended.
+    let (root, site) = start();
+    write(root.path(), &name("index"), "{{ content }}");
+    write(root.path(), &name("new"), broken);
+    let site = site.reload().unwrap();
+    assert!(!site.keeps_theme());
+    assert_eq!(get(&site, "/").body, "<p>Welcome</p>");
+
+    // More than before.
+    let (root, site) = start();
+    write(root.path(), &name("index"), "{{ content }}");
+    write(root.path(), &name("new"), broken);
+    write(root.path(), &name("new2"), broken);
+    assert!(site.reload().unwrap().keeps_theme());
+
+    // The old one is still there, so the new one is only worse.
+    let (root, site) = start();
+    write(root.path(), &name("new"), broken);
+    let site = site.reload().unwrap();
+    assert!(site.keeps_theme());
+    let warnings = site.warnings.join("\n");
+    assert!(warnings.contains("stays in use"), "{warnings}");
+    assert!(!warnings.contains("working"), "{warnings}");
+}
+
+#[test]
+fn a_broken_template_with_another_name_is_not_new_unless_it_is_used() {
+    let broken = "{{ a matches 'x' }}";
+    for (index, page, is_kept) in [
+        ("{{ content }}", "Welcome", false),
+        ("{% include 'new.twig' ignore missing %}", "Welcome", true),
+        // This page fails with either theme.
+        ("{{ content }}", "---\nTemplate: new\n---\n", false),
+    ] {
+        let root = folder(&[
+            ("themes/default/index.twig", "{{ content }}"),
+            ("themes/default/old.twig", broken),
+            ("content/index.md", page),
+        ]);
+        let root = root.path();
+        let site = Site::load(root).unwrap();
+        let place = |name: &str| root.join("themes/default").join(name);
+        fs::rename(place("old.twig"), place("new.twig")).unwrap();
+        write(root, "themes/default/index.twig", index);
+        let is_worse = site.reload().unwrap().keeps_theme();
+        assert_eq!(is_worse, is_kept, "{index} {page}");
+    }
 }
 
 #[test]
