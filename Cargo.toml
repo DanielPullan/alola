@@ -8,6 +8,9 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
+arc-swap = "1.9.5"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 comrak = { version = "1.4.0", default-features = false, features = ["attributes"] }
 # The time zone data is built in, so it does not depend on the server.
 jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tz-fat", "tzdb-bundle-always"] }
@@ -17,7 +20,11 @@ percent-encoding = "2.3.2"
 saphyr-parser = "0.4.1"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 thiserror = "2.0.21"
+tokio = { version = "1.55.0", default-features = false, features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+# Turns a file into a response body.
+tokio-util = { version = "0.7.20", default-features = false, features = ["io"] }
 unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+tower = { version = "0.5.3", default-features = false, features = ["util"] }

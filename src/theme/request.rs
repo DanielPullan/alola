@@ -137,6 +137,13 @@ impl SiteData {
         self.siblings[at]
     }
 
+    /// The URLs of the theme's folder and of the assets. Those under the base
+    /// URL are given without it.
+    pub(crate) fn static_urls(&self) -> (String, String) {
+        let theme = format!("{}{}", self.themes.url(""), self.theme);
+        (theme, self.assets.url(""))
+    }
+
     /// The file of a page as messages name it.
     pub(crate) fn file_name(&self, id: &str) -> String {
         format!("{}{id}{}", self.content_name, self.content_ext)

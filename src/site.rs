@@ -14,6 +14,7 @@ use crate::content::{
     ContentError, ContentTree, MetaOptions, Page, PageFile, Resolution, build_pages, parse_page,
 };
 use crate::php;
+use crate::static_files::StaticFiles;
 use crate::theme::request::{Request, SiteData, meta_value};
 use crate::theme::{Content, RenderError, ThemeEnv, escape};
 
@@ -39,6 +40,8 @@ pub struct Site {
     pub root: PathBuf,
     /// Things that are wrong but don't stop the site.
     pub warnings: Vec<String>,
+    /// The files which the server sends as they are.
+    pub(crate) files: StaticFiles,
     data: Arc<SiteData>,
     /// The `404` files, which aren't in `pages`.
     error_pages: Vec<Page>,
@@ -130,7 +133,12 @@ impl Site {
             folder_name(root, &cfg.content_dir),
             assets_folder(root, &cfg.raw),
         );
+        let (theme_url, assets_url) = data.static_urls();
+        let theme_folder = (&*theme_dir, &*theme_url);
+        let files = StaticFiles::new(root, &cfg, theme_folder, &assets_url, &mut warnings)
+            .with_context(|| format!("cannot read {}", root.display()))?;
         Ok(Site {
+            files,
             not_found: built_in_page(&opts)?,
             data: Arc::new(data),
             root: root.to_owned(),
@@ -167,6 +175,17 @@ impl Site {
             error,
             warnings: request.take_warnings(),
         }
+    }
+
+    /// The page for something that isn't there, whatever the visitor asked
+    /// for. Its status is 404, unless that page has an error.
+    pub(crate) fn not_found(&self, req: PageRequest) -> PageResponse {
+        self.handle(&PageRequest {
+            // No page can have this path, and a query could name one.
+            path: "/..".into(),
+            query: None,
+            ..req
+        })
     }
 
     /// The variables that a template gets for this request.

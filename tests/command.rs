@@ -1,0 +1,167 @@
+//! The command line, with a real process and a real socket.
+#![cfg(unix)]
+
+mod support;
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use support::folder;
+
+/// Work for a page that takes a while, and ends with an error at last.
+const SLOW: &str = "{% for a in 1..99999 %}{% for b in 1..99999 %}{% endfor %}{% endfor %}";
+
+fn alola(dir: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_alola"));
+    command.current_dir(dir).args(args);
+    command.stdin(Stdio::null());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    command
+}
+
+/// Stops the server also if the test fails.
+struct Server {
+    child: Child,
+    address: String,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Server {
+    fn start(dir: &Path, args: &[&str]) -> Server {
+        let mut child = alola(dir, args).spawn().unwrap();
+        let mut line = String::new();
+        let stdout = child.stdout.as_mut().unwrap();
+        BufReader::new(stdout).read_line(&mut line).unwrap();
+        let address = line.trim().rsplit_once("http://").unwrap().1;
+        let address = address.trim_end_matches('/').to_owned();
+        Server { child, address }
+    }
+
+    fn send(&self, request: &str) -> TcpStream {
+        let mut stream = TcpStream::connect(&self.address).unwrap();
+        let limit = Some(Duration::from_secs(60));
+        stream.set_read_timeout(limit).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        stream
+    }
+
+    fn signal(&self, name: &str) {
+        let id = self.child.id().to_string();
+        let sent = Command::new("kill").args([name, &id]).status().unwrap();
+        assert!(sent.success());
+    }
+
+    /// Whether it ended well, and what it wrote to stderr.
+    fn end(mut self) -> (bool, String) {
+        let mut log = String::new();
+        let mut stderr = self.child.stderr.take().unwrap();
+        stderr.read_to_string(&mut log).unwrap();
+        (self.child.wait().unwrap().success(), log)
+    }
+}
+
+fn read_all(mut stream: TcpStream) -> String {
+    let mut text = Vec::new();
+    // The end may be a reset, if the server didn't read everything.
+    let _ = stream.read_to_end(&mut text);
+    String::from_utf8_lossy(&text).into_owned()
+}
+
+fn error_of(output: Output) -> String {
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    String::from_utf8(output.stderr).unwrap()
+}
+
+#[test]
+fn it_serves_and_stops() {
+    let root = folder(&[
+        ("config/config.yml", "odd_setting: 1"),
+        ("themes/default/slow.twig", SLOW),
+        ("content/slow.md", "---\nTemplate: slow\n---\n"),
+        ("content/bad.md", "---\na: [\n---\n"),
+    ]);
+    for (signal, args) in [
+        ("-TERM", vec!["serve", "--listen", "127.0.0.1:0"]),
+        (
+            "-INT",
+            vec!["serve", "--root", "", "--listen", "127.0.0.1:0"],
+        ),
+    ] {
+        let server = Server::start(root.path(), &args);
+        let page = read_all(server.send("GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
+        assert!(page.starts_with("HTTP/1.1 200 OK\r\n"), "{page}");
+        assert!(page.ends_with("<p>Welcome</p>"), "{page}");
+        let head = read_all(server.send("HEAD / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
+        assert!(head.contains("content-length: 14\r\n"), "{head}");
+        assert!(head.ends_with("\r\n\r\n"), "{head}");
+
+        // The server neither waits for this body nor reads it all.
+        let begun = "GET / HTTP/1.1\r\nHost: x\r\nContent-Length: 9999999999\r\n\r\nabc";
+        let page = read_all(server.send(begun));
+        assert!(page.ends_with("<p>Welcome</p>"), "{page}");
+
+        let get = |url| format!("GET {url} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        read_all(server.send(&get("/bad?a=1")));
+
+        // More than can be made at once, so most still wait for their turn
+        // when the first is done.
+        let cpus = std::thread::available_parallelism().unwrap().get();
+        let count = cpus.max(2) * 2;
+        let mut slow: Vec<TcpStream> = (0..count).map(|_| server.send(&get("/slow"))).collect();
+        // This request never ends.
+        let unfinished = (signal == "-TERM").then(|| server.send("GET / HTTP/1.1\r\nHo"));
+        read_all(slow.remove(0));
+        let start = Instant::now();
+        server.signal(signal);
+        for slow in slow {
+            let page = read_all(slow);
+            assert!(page.starts_with("HTTP/1.1 500 "), "{page}");
+            assert!(page.ends_with("</html>\n"), "{page}");
+        }
+        let address = server.address.clone();
+        let (is_success, log) = server.end();
+        assert!(is_success, "{log}");
+        assert!(start.elapsed() < Duration::from_secs(20));
+        assert!(TcpStream::connect(address).is_err());
+
+        let lines: Vec<&str> = log.lines().collect();
+        let count = |start: &str| lines.iter().filter(|l| l.starts_with(start)).count();
+        assert_eq!(count("warning: "), 2, "{log}");
+        assert!(log.contains("odd_setting"), "{log}");
+        assert_eq!(count("/bad: error 500: content/bad.md:2"), 1, "{log}");
+        assert_eq!(count("/slow: error 500: "), cpus.max(2) * 2, "{log}");
+        let cut_off = usize::from(unfinished.is_some());
+        assert_eq!(count("stopping: "), cut_off, "{log}");
+        assert_eq!(count("/: "), 0, "{log}");
+    }
+}
+
+#[test]
+fn a_site_which_cannot_load_is_an_error() {
+    let root = tempfile::tempdir().unwrap();
+    let output = alola(root.path(), &["serve", "--listen", "127.0.0.1:0"]).output();
+    let error = error_of(output.unwrap());
+    assert!(error.contains("themes/default"), "{error}");
+}
+
+#[test]
+fn a_port_in_use_is_an_error() {
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = taken.local_addr().unwrap().to_string();
+    let root = folder(&[]);
+    let output = alola(root.path(), &["serve", "--listen", &address]).output();
+    let error = error_of(output.unwrap());
+    for part in [&*address, "another program", "--listen"] {
+        assert!(error.contains(part), "no {part} in {error}");
+    }
+}
