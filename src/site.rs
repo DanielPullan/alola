@@ -46,6 +46,8 @@ pub struct Site {
     pub(crate) files: StaticFiles,
     /// Where `theme` comes from.
     theme_source: ThemeSource,
+    /// Whether templates escape what they print.
+    escapes: bool,
     keeps_theme: bool,
     needs_retry: bool,
     data: Arc<SiteData>,
@@ -135,11 +137,36 @@ impl Site {
     /// Reads the site again. If the theme got worse, the new site keeps the
     /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        let new = Site::build(&self.root, None)?;
+        let mut new = Site::build(&self.root, None)?;
         match theme_choice::choose(&new, self) {
             Some(kept) => Site::build(&self.root, Some(&kept)),
-            None => Ok(new),
+            None => {
+                new.warnings.extend(new.stops_escaping(self));
+                Ok(new)
+            }
         }
+    }
+
+    /// The warning for a theme which became an old one, so that text which was
+    /// escaped isn't any more. Its settings file may only have got lost.
+    fn stops_escaping(&self, before: &Site) -> Option<String> {
+        let (name, new, old) = (
+            &self.cfg.theme,
+            self.theme_source.version,
+            before.theme_source.version,
+        );
+        let is_it = *name == before.cfg.theme
+            && new.is_old()
+            && !old.is_old()
+            && before.escapes
+            && !self.escapes;
+        is_it.then(|| {
+            format!(
+                "the theme \"{name}\" was for version {old} of Pico's themes and now is for version \
+                 {new}, so its templates no longer escape text, as in Pico (hint: `api_version: {old}` \
+                 in its pico-theme.yml brings that back)"
+            )
+        })
     }
 
     /// Whether the theme is an older one, as the one on the disk is worse.
@@ -161,10 +188,12 @@ impl Site {
         if cfg.raw["debug"].is_null() {
             cfg.raw["debug"] = false.into();
         }
+        let maybe_old = left_out::maybe_old_plugins(root);
+        let mut kept_escapes = None;
         let (theme_source, mut theme) = match kept {
             Some(kept) => {
                 warnings.extend(kept.warnings.iter().cloned());
-                keep_theme(&mut cfg, kept.running);
+                kept_escapes = keep_theme(&mut cfg, kept.running);
                 (
                     kept.running.theme_source.clone(),
                     kept.running.theme.clone(),
@@ -175,14 +204,15 @@ impl Site {
                 let theme = load_theme(root, &cfg.theme)?;
                 warnings.extend(theme.warnings.iter().cloned());
                 warnings.extend(theme.errors.iter().map(ToString::to_string));
-                if source.version.is_old() {
-                    warnings.extend(old_theme_warnings(&cfg, &theme));
-                }
                 (source, theme)
             }
         };
-        let settings = theme_source.settings(&mut cfg, &mut warnings)?;
-        theme.set_escapes(settings.escapes);
+        if theme_source.version.is_old() && kept_escapes.is_none() {
+            warnings.extend(old_theme_warnings(&cfg, &theme, &maybe_old));
+        }
+        let settings = theme_source.settings(&mut cfg, &maybe_old, &mut warnings)?;
+        let escapes = kept_escapes.unwrap_or(settings.escapes);
+        theme.set_escapes(escapes);
 
         // What Pico works out for itself.
         for (name, value) in [
@@ -239,6 +269,7 @@ impl Site {
         Ok(Site {
             files,
             theme_source,
+            escapes,
             keeps_theme: kept.is_some(),
             needs_retry,
             not_found: built_in_page(&opts)?,
@@ -516,12 +547,39 @@ impl Asked<'_> {
     }
 }
 
+/// Whether the site's own `autoescape` counts for an old theme.
+///
+/// PicoDeprecated means to let it win, but it only sees the setting if its part
+/// for old themes is there before the settings are read. A plugin for an older
+/// version of Pico brings that part in, and the theme itself is too late. Which
+/// version a plugin is for can't be told here, so any plugin will do: text that
+/// is escaped does less harm. `true` never counts, as Pico turns it into `html`
+/// and then doesn't know it again.
+fn own_autoescape_wins(cfg: &Config, maybe_old: &[String]) -> bool {
+    cfg.raw["twig_config"]["autoescape"] == "html" && !maybe_old.is_empty()
+}
+
 /// What the owner of a site with an old theme should know.
-fn old_theme_warnings(cfg: &Config, theme: &ThemeEnv) -> Vec<String> {
+fn old_theme_warnings(cfg: &Config, theme: &ThemeEnv, maybe_old: &[String]) -> Vec<String> {
     let mut warnings = Vec::new();
-    if is_truthy(&cfg.raw["twig_config"]["autoescape"]) {
+    let own = &cfg.raw["twig_config"]["autoescape"];
+    if own_autoescape_wins(cfg, maybe_old) {
         warnings.push(format!(
-            "setting \"twig_config\": autoescape has no effect, as in Pico, because the theme \
+            "setting \"twig_config\": autoescape is on, so the templates of the theme \"{}\" escape \
+             text. The theme is for a version before Pico 2.1, and for such a theme Pico only does so \
+             if a plugin for an older version of Pico is there too. Alola can't tell whether one of \
+             these is: {}",
+            cfg.theme,
+            left_out::listed(maybe_old)
+        ));
+    } else if is_truthy(own) {
+        let unless = if *own == true {
+            ""
+        } else {
+            " without plugins for older versions"
+        };
+        warnings.push(format!(
+            "setting \"twig_config\": autoescape has no effect, as in Pico{unless}, because the theme \
              \"{}\" is for a version before Pico 2.1: its templates print text as it is (hint: they \
              can use the filter `escape`)",
             cfg.theme
@@ -558,15 +616,14 @@ fn load_theme(root: &Path, name: &str) -> Result<ThemeEnv> {
     })
 }
 
-/// Puts the name of the running theme into the settings.
-fn keep_theme(cfg: &mut Config, running: &Site) {
+/// Puts the name of the running theme into the settings. If they name another
+/// one, this returns whether to escape, as their own option is meant for that.
+fn keep_theme(cfg: &mut Config, running: &Site) -> Option<bool> {
     if cfg.theme == running.cfg.theme {
-        return;
+        return None;
     }
     cfg.theme.clone_from(&running.cfg.theme);
     cfg.raw["theme"] = cfg.theme.as_str().into();
-    // The new setting is meant for the other theme. This one could need to
-    // escape.
     let escapes = running.cfg.raw["twig_config"]["autoescape"].clone();
     match &mut cfg.raw["twig_config"] {
         Json::Object(twig) => {
@@ -574,6 +631,7 @@ fn keep_theme(cfg: &mut Config, running: &Site) {
         }
         other => *other = Map::from_iter([("autoescape".to_owned(), escapes)]).into(),
     }
+    Some(running.escapes)
 }
 
 /// A theme's folder and what its `pico-theme.yml` says.
@@ -626,7 +684,13 @@ impl ThemeSource {
     }
 
     /// Pico's `loadTheme`. Puts the result into `cfg.raw` for themes.
-    fn settings(&self, cfg: &mut Config, warnings: &mut Vec<String>) -> Result<ThemeSettings> {
+    fn settings(
+        &self,
+        cfg: &mut Config,
+        maybe_old: &[String],
+        warnings: &mut Vec<String>,
+    ) -> Result<ThemeSettings> {
+        let own_wins = own_autoescape_wins(cfg, maybe_old);
         let mut theme = self.own.clone();
         let own_twig = theme.shift_remove("twig_config");
         let mut twig = Map::from_iter([
@@ -654,7 +718,7 @@ impl ThemeSource {
                 twig.insert(name.clone(), value.clone());
             }
         }
-        let escapes = check_twig_options(&mut twig, self.version)?;
+        let escapes = check_twig_options(&mut twig, self.version, own_wins)?;
         cfg.raw["twig_config"] = twig.into();
 
         let mut meta = MetaOptions::default();
@@ -692,16 +756,18 @@ impl ThemeSource {
 /// Refuses options which would change the page in a way that isn't here.
 /// Returns whether templates escape.
 ///
-/// Those of old themes never do. PicoDeprecated means to let the site's own
-/// setting win, but it reads the settings before it knows the theme, so it never
-/// sees one.
-fn check_twig_options(twig: &mut Map<String, Json>, version: ThemeVersion) -> Result<bool> {
+/// Those of old themes only do if `own_wins`: see `own_autoescape_wins`.
+fn check_twig_options(
+    twig: &mut Map<String, Json>,
+    version: ThemeVersion,
+    own_wins: bool,
+) -> Result<bool> {
     let escapes = match &twig["autoescape"] {
         Json::Bool(true) if version.is_old() => {
             twig["autoescape"] = "html".into();
             false
         }
-        _ if version.is_old() => false,
+        _ if version.is_old() => own_wins,
         Json::Bool(false) => false,
         Json::Bool(true) => true,
         Json::String(strategy) if strategy == "html" => true,

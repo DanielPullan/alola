@@ -298,7 +298,7 @@ fn lower_names(
             }
         };
         if is_free && let Some(value) = meta.get(&name).cloned() {
-            if lowered.contains_key(&lower) {
+            if keys.contains(target.as_str()) {
                 filled.push((name, target.clone()));
             }
             meta.insert(target, value);

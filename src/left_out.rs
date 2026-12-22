@@ -54,7 +54,7 @@ fn names_in(folder: &Path) -> Vec<(String, bool)> {
 }
 
 /// The first of these names, and how many more there are.
-fn listed(names: &[String]) -> String {
+pub(crate) fn listed(names: &[String]) -> String {
     let first = names[..names.len().min(NAMED)].join(", ");
     match names.len().saturating_sub(NAMED) {
         0 => first,
@@ -62,16 +62,9 @@ fn listed(names: &[String]) -> String {
     }
 }
 
-/// About the plugins which Pico would run.
-pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
-    let is_off = |name: &str| {
-        let own = [
-            &settings[format!("{name}.enabled")],
-            &settings[name]["enabled"],
-        ];
-        let set = own.into_iter().find(|value| !value.is_null());
-        set.is_some_and(|value| !is_truthy(value))
-    };
+/// The plugins in `plugins/`, in order, also those which are switched off.
+/// Without Pico's example, which does nothing.
+fn installed(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = names_in(&root.join("plugins"))
         .into_iter()
         .filter_map(|(file, is_folder)| {
@@ -88,11 +81,34 @@ pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
             };
             Some(name.to_owned())
         })
-        // The first is Pico's example, which does nothing.
-        .filter(|name| name != "DummyPlugin" && !is_off(name))
+        .filter(|name| name != "DummyPlugin")
         .collect();
     names.sort();
     names.dedup();
+    names
+}
+
+/// The plugins which could be for an older version of Pico. PicoDeprecated
+/// looks at their versions before the settings are read, so one which is
+/// switched off counts as well.
+pub(crate) fn maybe_old_plugins(root: &Path) -> Vec<String> {
+    let mut names = installed(root);
+    names.retain(|name| name != "PicoDeprecated");
+    names
+}
+
+/// About the plugins which Pico would run.
+pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
+    let is_off = |name: &str| {
+        let own = [
+            &settings[format!("{name}.enabled")],
+            &settings[name]["enabled"],
+        ];
+        let set = own.into_iter().find(|value| !value.is_null());
+        set.is_some_and(|value| !is_truthy(value))
+    };
+    let mut names = installed(root);
+    names.retain(|name| !is_off(name));
     let count = names.len();
     names.retain(|name| name != "PicoDeprecated");
     let mut warnings = Vec::new();

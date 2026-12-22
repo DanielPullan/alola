@@ -35,20 +35,23 @@ fn a_theme_without_a_file_is_version_0_and_works() {
     assert_eq!(site.warnings, Vec::<String>::new());
 }
 
+/// As Pico reads them, but for -1 and those above 3. Pico has no part for
+/// these in PicoDeprecated and stops.
 #[test]
-fn versions_are_read_as_in_pico() {
+fn a_theme_has_one_of_four_versions() {
     assert_eq!(
         ThemeVersion::read(None),
         ThemeVersion::read(Some(&json!(0)))
     );
     // Whether it is old, whether it is older than Pico 2.0, and whether there
-    // is a warning as it can't be read.
+    // is a warning that it is no version.
     for (yaml, wanted) in [
         ("api_version: 0", (true, true, false)),
         ("api_version: '1'", (true, true, false)),
         ("api_version: 2", (true, false, false)),
         ("api_version: 3", (false, false, false)),
         ("api_version: '3'", (false, false, false)),
+        // Pico stops at these two.
         ("api_version: 4", (false, false, false)),
         ("api_version: 99999999999999999999", (false, false, false)),
         ("api_version: ~", (true, true, false)),
@@ -57,6 +60,7 @@ fn versions_are_read_as_in_pico() {
         ("api_version: '+3'", (true, true, true)),
         ("api_version: x", (true, true, true)),
         ("api_version: 2.5", (true, true, true)),
+        // And at this one.
         ("api_version: -1", (true, true, true)),
         ("api_version: [3]", (true, true, true)),
     ] {
@@ -108,11 +112,28 @@ fn old_themes_do_not_escape() {
     }
 }
 
-/// PicoDeprecated has code to let it win, but that only runs if a plugin for an
-/// older version of Pico is there. Otherwise its part for old themes is loaded
+/// The home page of a site whose title is `<b>`, and the warnings.
+fn with_autoescape(theme: &str, own: &str, more: &[(&str, &str)]) -> (String, String) {
+    let config = format!("twig_config: {{autoescape: {own}}}");
+    let files = [
+        (THEME, theme),
+        (INDEX, "{{ meta.title }}"),
+        ("content/index.md", "---\nTitle: <b>\n---\n"),
+        ("config/config.yml", &config),
+    ];
+    let site = site(&[&files, more].concat());
+    (get(&site, "/").body, site.warnings.join("\n"))
+}
+
+/// PicoDeprecated has code to let it win, but its part for old themes is loaded
 /// after the settings, and never hears of them.
 #[test]
-fn the_sites_own_autoescape_changes_nothing() {
+fn the_sites_own_autoescape_changes_nothing_without_plugins() {
+    // Neither of these is for an older version.
+    let plugins = [
+        ("plugins/PicoDeprecated/PicoDeprecated.php", ""),
+        ("plugins/DummyPlugin.php", ""),
+    ];
     for (own, warns) in [
         ("html", true),
         ("true", true),
@@ -123,21 +144,61 @@ fn the_sites_own_autoescape_changes_nothing() {
             "api_version: 2",
             "api_version: 0\ntwig_config: {autoescape: html}",
         ] {
-            let site = site(&[
-                (THEME, theme),
-                (INDEX, "{{ meta.title }}"),
-                ("content/index.md", "---\nTitle: <b>\n---\n"),
-                (
-                    "config/config.yml",
-                    &format!("twig_config: {{autoescape: {own}}}"),
-                ),
-            ]);
-            assert_eq!(get(&site, "/").body, "<b>", "{own}, {theme}");
-            let warnings = site.warnings.join("\n");
-            let has_warning = warnings.contains("autoescape has no effect");
-            assert_eq!(has_warning, warns, "{own}, {theme}: {warnings}");
+            for more in [&[][..], &plugins] {
+                let (body, warnings) = with_autoescape(theme, own, more);
+                assert_eq!(body, "<b>", "{own}, {theme}");
+                let has_warning = warnings.contains("autoescape has no effect, as in Pico");
+                assert_eq!(has_warning, warns, "{own}, {theme}: {warnings}");
+            }
         }
     }
+}
+
+/// A plugin for an older version brings that part in before the settings.
+/// Which version it is for can't be told here.
+#[test]
+fn with_a_plugin_the_sites_own_html_escapes() {
+    let plugins = [
+        ("plugins/PicoDeprecated/PicoDeprecated.php", ""),
+        ("plugins/10-Search/Search.php", ""),
+        ("plugins/PicoTags.php", ""),
+    ];
+    for version in 0..3 {
+        let theme = format!("api_version: {version}");
+        let (body, warnings) = with_autoescape(&theme, "html", &plugins);
+        assert_eq!(body, "&lt;b&gt;", "{version}");
+        assert!(
+            warnings.contains("Pico only does so if a plugin for an older version"),
+            "{warnings}"
+        );
+        assert!(
+            warnings.contains("one of these is: PicoTags, Search"),
+            "{warnings}"
+        );
+        assert!(!warnings.contains("has no effect"), "{warnings}");
+        // Pico turns `true` into `html`, and then doesn't know it again.
+        for own in ["true", "false", "~"] {
+            let (body, warnings) = with_autoescape(&theme, own, &plugins);
+            assert_eq!(body, "<b>", "{version} {own}");
+            let has_warning = warnings.contains("autoescape has no effect, as in Pico, because");
+            assert_eq!(has_warning, own == "true", "{own}: {warnings}");
+        }
+    }
+    // The theme's own option isn't the site's.
+    let theme = "api_version: 2\ntwig_config: {autoescape: html}";
+    assert_eq!(with_autoescape(theme, "~", &plugins).0, "<b>");
+}
+
+/// PicoDeprecated looks at the plugins before the settings switch one off.
+#[test]
+fn a_plugin_that_is_switched_off_counts_for_this_as_well() {
+    let more = [
+        ("plugins/PicoTags.php", ""),
+        ("config/more.yml", "PicoTags.enabled: false"),
+    ];
+    let (body, warnings) = with_autoescape("api_version: 1", "html", &more);
+    assert_eq!(body, "&lt;b&gt;");
+    assert!(warnings.contains("one of these is: PicoTags"), "{warnings}");
 }
 
 #[test]
@@ -185,7 +246,7 @@ fn names_are_lower_case_as_well() {
 #[test]
 fn headers_of_the_theme_match_in_any_letters() {
     let site = site(&[
-        (THEME, "meta: {My Logo: Logo, title: other}"),
+        (THEME, "meta:\n  My Logo: Logo\n  title: other\n"),
         (
             INDEX,
             "{{ meta.Logo }},{{ meta.logo }},{{ meta.other }},{{ meta.title }}",
@@ -218,6 +279,22 @@ fn other_pages_see_such_a_title_only_in_the_meta_data() {
     let warnings = site.warnings.join("\n");
     assert!(warnings.contains("z.md:3: "), "{warnings}");
     assert!(warnings.contains("\"HIDDEN\" only counts"), "{warnings}");
+}
+
+/// The key of a header in other letters, which isn't the name of one.
+#[test]
+fn other_pages_see_such_a_date_only_in_the_meta_data() {
+    let site = site(&[
+        (THEME, "api_version: 1"),
+        (
+            INDEX,
+            "{% for p in pages %}{{ p.date_formatted }},{{ p.meta.date_formatted }};{% endfor %}",
+        ),
+        ("content/a.md", "---\nDATE_FORMATTED: soon\n---\n"),
+        ("content/b.md", "---\nDate_Formatted: later\n---\n"),
+    ]);
+    assert_eq!(get(&site, "/").body, ",;,soon;,later;");
+    assert_eq!(get(&site, "/a").body, ",;soon,soon;,later;");
 }
 
 #[test]
@@ -366,6 +443,64 @@ fn an_old_theme_that_is_kept_stays_an_old_one() {
     support::write(root.path(), INDEX, "{{ meta.title }}{{ meta.logo }}");
     let site = site.reload().unwrap();
     assert_eq!(get(&site, "/").body, "&lt;b&gt;");
+}
+
+/// The settings of a running theme decide for it, not those for the next one.
+#[test]
+fn an_old_theme_that_is_kept_escapes_as_before() {
+    let root = folder(&[
+        (THEME, "api_version: 1"),
+        (INDEX, "{{ meta.title }}"),
+        ("content/index.md", "---\nTitle: <b>\n---\n"),
+        ("plugins/PicoTags.php", ""),
+        ("themes/b/index.twig", "{{ a matches 'x' }}"),
+    ]);
+    for (own, wanted) in [("true", "<b>"), ("html", "&lt;b&gt;")] {
+        let settings = format!("twig_config: {{autoescape: {own}}}");
+        support::write(root.path(), "config/config.yml", &settings);
+        let mut site = Site::load(root.path()).unwrap();
+        let next = "theme: b\ntwig_config: {autoescape: false}";
+        support::write(root.path(), "config/config.yml", next);
+        for _ in 0..2 {
+            site = site.reload().unwrap();
+            assert!(site.keeps_theme());
+            assert_eq!(get(&site, "/").body, wanted, "{own}");
+        }
+    }
+}
+
+/// Its settings file may only have got lost.
+#[test]
+fn a_running_theme_that_becomes_an_old_one_says_that_it_stops_escaping() {
+    let stops = |site: &Site| {
+        let mut warnings = site.warnings.iter();
+        warnings.find(|w| w.contains("no longer escape")).cloned()
+    };
+    let start = |config: &str| {
+        let root = folder(&[
+            (INDEX, "{{ meta.title }}"),
+            ("content/index.md", "---\nTitle: <b>\n---\n"),
+            ("config/config.yml", config),
+        ]);
+        let site = Site::load(root.path()).unwrap();
+        (root, site)
+    };
+    let (root, site) = start("");
+    assert_eq!(get(&site, "/").body, "&lt;b&gt;");
+    fs::remove_file(root.path().join(THEME)).unwrap();
+    let site = site.reload().unwrap();
+    assert_eq!(get(&site, "/").body, "<b>");
+    let warning = stops(&site).unwrap();
+    for part in ["\"default\"", "was for version 3", "for version 0,"] {
+        assert!(warning.contains(part), "no {part} in {warning}");
+    }
+    // It is no news the next time.
+    assert_eq!(stops(&site.reload().unwrap()), None);
+
+    // Nothing changes for a site that didn't escape.
+    let (root, site) = start("twig_config: {autoescape: false}");
+    support::write(root.path(), THEME, "api_version: 2");
+    assert_eq!(stops(&site.reload().unwrap()), None);
 }
 
 #[test]

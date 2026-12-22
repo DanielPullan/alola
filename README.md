@@ -73,12 +73,15 @@ Pico can show 36 of them. None passes, which means the same HTML on every page w
 A theme says in its `pico-theme.yml` which version of Pico it is for: `api_version: 3` is Pico 2.1. A lower number, or
 none, means an older one. Such a theme gets what Pico's plugin PicoDeprecated gives it, and you don't need the plugin:
 
-- **Its templates don't escape text.** A `<` in a title goes into the page as it is. As in Pico, `autoescape` in
-  the site's `twig_config` doesn't change that, and you get a warning if it is on.
+- **Its templates don't escape text.** A `<` in a title goes into the page as it is. `autoescape` in the site's
+  `twig_config` doesn't change that, but for one case: with `autoescape: html`, Pico does escape if a plugin for an
+  older version of Pico is in `plugins/`, even one that is switched off. Alola can't tell which version a plugin is for,
+  so it escapes if there is any besides PicoDeprecated and DummyPlugin. If `autoescape` is on, a warning says which it is.
 - **It has the variables** `prev_page`, `base_dir` and `theme_dir`. The last two are folders on your server, so you get
   a warning if a template uses them.
 - **Below version 2** it also has `rewrite_url` and `is_front_page`, and finds every name in front matter in lower case
-  too: `Thumbnail: a.jpg` is `meta.thumbnail` as well.
+  too: `Thumbnail: a.jpg` is `meta.thumbnail` as well. One difference is left: with `HIDDEN:` or `TIME:` in capitals,
+  Pico can give a page another place among the others while it is shown. Alola doesn't, and warns.
 
 ## Before others can see it
 
