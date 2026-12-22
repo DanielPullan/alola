@@ -16,6 +16,12 @@ Rust rewrite of Pico CMS, compatible with existing Pico 2.x sites.
 | 4 | Vimto | Multi-site mode |
 | 5 | Ribena | CLI, static build, releases |
 
+## Tools
+
+- `cargo xtask` has the tools in `xtask/`. `cargo xtask corpus` compares Alola's pages with real Pico's: see `corpus/README.md`.
+- `cargo test --release` and `cargo clippy --all-targets` at the root take in both crates.
+- Build releases with `cargo build --release -p alola`, so that nothing `xtask` needs has a part in them.
+
 ## Versioning
 
 `<StageName>.<stage>.<task>.<revisions>` — e.g. `DrPepper.2.5.2` = stage 2, task 5, revised twice.

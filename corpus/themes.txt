@@ -1,0 +1,14 @@
+# The themes that the compatibility score is about, one on each line:
+#
+#   NAME  URL  COMMIT
+#
+# NAME    letters, digits, dots, - and _. It names the folder of the theme.
+# URL     where git finds it. Only https.
+# COMMIT  in full. It keeps the theme the same, so that scores can be compared.
+#         To see the newest one: git ls-remote URL HEAD
+#
+# Only public themes for Pico 2 belong here. They are made by strangers. Read
+# "Safety" in README.md before you add one.
+
+# Pico's own default theme, version 2.1.4
+default  https://github.com/picocms/pico-theme.git  d4ec8df28356f1e034a97d37327b9aecb3129eed

@@ -1,1 +1,203 @@
-fn main() {}
+use std::fs;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, bail};
+use clap::{Args, Parser, Subcommand};
+use xtask::corpus::{Corpus, ThemeFiles};
+use xtask::fetch::{Fetcher, Limits};
+use xtask::known::parse_known;
+use xtask::pico::{HOST, HttpPico, PicoPages, RecordedPico, Recorder};
+use xtask::site::SampleSite;
+use xtask::themes::parse_themes;
+use xtask::{markdown, twig_cases};
+
+/// Tools for working on Alola.
+#[derive(Parser)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Compare Alola's pages with Pico's, for each theme in corpus/themes.txt
+    ///
+    /// Pico has to run in its container. corpus/README.md says how. The result
+    /// goes to corpus/report.json.
+    Corpus(CorpusArgs),
+    /// Compare Alola's Markdown with what Pico made of the same texts
+    Markdown,
+    /// Write the templates of Alola's tests to corpus/twig/cases.json
+    TwigCases,
+}
+
+#[derive(Args)]
+struct CorpusArgs {
+    /// Only this theme
+    #[arg(long, value_name = "NAME")]
+    theme: Option<String>,
+    /// Only fetch the themes and make the sites that the container shows
+    #[arg(long, conflicts_with = "alola_only")]
+    prepare: bool,
+    /// Only make the pages with Alola and list their status. This is no score,
+    /// and it fetches nothing
+    #[arg(long)]
+    alola_only: bool,
+    /// Where the container listens
+    #[arg(long, value_name = "ADDR", default_value = HOST)]
+    pico: SocketAddr,
+    /// Keep Pico's answers in this folder
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["recorded", "alola_only", "prepare"])]
+    record: Option<PathBuf>,
+    /// Take Pico's answers from this folder, and not from the container
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["alola_only", "prepare"])]
+    recorded: Option<PathBuf>,
+}
+
+fn main() -> ExitCode {
+    let result = match Cli::parse().command {
+        Command::Corpus(args) => corpus(&args),
+        Command::Markdown => markdown::write(&root()),
+        Command::TwigCases => twig_cases::write(&root()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("xtask: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The folder with Alola's `Cargo.toml`.
+fn root() -> PathBuf {
+    let own = Path::new(env!("CARGO_MANIFEST_DIR"));
+    own.parent().unwrap_or(own).to_owned()
+}
+
+fn corpus(args: &CorpusArgs) -> Result<()> {
+    let dir = root().join("corpus");
+    let known = dir.join("known-differences.json");
+    let known =
+        parse_known(&fs::read_to_string(&known)?).with_context(|| known.display().to_string())?;
+    let corpus = Corpus {
+        site: SampleSite::load(&dir.join("sites/demo"))?,
+        stage: dir.join("cache/stage"),
+        known,
+    };
+    let is_wanted = |name: &str| args.theme.as_ref().is_none_or(|theme| theme == name);
+    let own = own_themes(&corpus.site.dir.join("themes"))?;
+    let mut themes = Vec::new();
+    if args.alola_only {
+        // Pico's default theme, from Alola's own tests.
+        themes.push(ThemeFiles {
+            name: "default".into(),
+            dir: root().join("tests/fixtures/site_basic/themes/default"),
+            commit: None,
+            is_own: false,
+            notes: Vec::new(),
+        });
+    } else {
+        themes.extend(public_themes(&dir, is_wanted)?);
+    }
+    themes.extend(own);
+    themes.retain(|theme| is_wanted(&theme.name));
+    if themes.is_empty() {
+        let place = if args.alola_only {
+            "for this"
+        } else {
+            "in themes.txt"
+        };
+        bail!("there is no such theme {place}");
+    }
+
+    if args.alola_only {
+        let (text, is_fine) = corpus.alola_only(&themes)?;
+        print!("{text}");
+        if !is_fine {
+            bail!("some pages are not as pages.txt says");
+        }
+        return Ok(());
+    }
+    if args.prepare {
+        corpus.prepare(&themes)?;
+        println!(
+            "{} themes are ready in {}",
+            themes.len(),
+            corpus.stage.display()
+        );
+        return Ok(());
+    }
+
+    let pico: Box<dyn PicoPages> = match &args.recorded {
+        Some(dir) => Box::new(RecordedPico { dir: dir.clone() }),
+        None => Box::new(HttpPico::new(args.pico)?),
+    };
+    let report = match &args.record {
+        Some(dir) => {
+            let recorder = Recorder::new(&*pico, dir);
+            let report = corpus.run(&themes, &recorder)?;
+            recorder.save()?;
+            report
+        }
+        None => corpus.run(&themes, &*pico)?,
+    };
+    let mut json = report.json();
+    // A report on one theme isn't the score.
+    json["only_theme"] = args.theme.clone().into();
+    let path = dir.join("report.json");
+    fs::write(&path, serde_json::to_string_pretty(&json)? + "\n")?;
+    print!("{}", report.table());
+    println!("\nThe details are in {}", path.display());
+    Ok(())
+}
+
+/// The themes in `themes.txt`, which are fetched if they aren't here yet.
+fn public_themes(dir: &Path, is_wanted: impl Fn(&str) -> bool) -> Result<Vec<ThemeFiles>> {
+    let fetcher = Fetcher {
+        cache: dir.join("cache"),
+        protocol: "https",
+        limits: Limits::default(),
+    };
+    let list = parse_themes(&fs::read_to_string(dir.join("themes.txt"))?)?;
+    let list = list.into_iter().filter(|theme| is_wanted(&theme.name));
+    list.map(|theme| {
+        let fetched = fetcher.fetch(&theme)?;
+        for name in &fetched.left_out {
+            println!("{}: left out {name}", theme.name);
+        }
+        Ok(ThemeFiles {
+            name: theme.name,
+            dir: fetched.dir,
+            commit: Some(theme.commit),
+            is_own: false,
+            notes: fetched
+                .left_out
+                .iter()
+                .map(|name| format!("left out {name}"))
+                .collect(),
+        })
+    })
+    .collect()
+}
+
+/// The themes that come with the sample site.
+fn own_themes(dir: &Path) -> Result<Vec<ThemeFiles>> {
+    let mut themes = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            themes.push(ThemeFiles {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                dir: entry.path(),
+                commit: None,
+                is_own: true,
+                notes: Vec::new(),
+            });
+        }
+    }
+    themes.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(themes)
+}

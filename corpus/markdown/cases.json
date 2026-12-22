@@ -1,0 +1,430 @@
+{
+ "paragraphs": {
+  "md": "One\ntwo\n\nThree",
+  "opts": {}
+ },
+ "hard break spaces": {
+  "md": "One  \ntwo",
+  "opts": {}
+ },
+ "hard break backslash": {
+  "md": "One\\\ntwo",
+  "opts": {}
+ },
+ "breaks on": {
+  "md": "One\ntwo",
+  "opts": {
+   "breaks": true
+  }
+ },
+ "atx heading": {
+  "md": "# One\n## Two ##\n###### Six",
+  "opts": {}
+ },
+ "heading no space": {
+  "md": "#NoSpace\n\ntext",
+  "opts": {}
+ },
+ "setext": {
+  "md": "One\n===\n\nTwo\n---",
+  "opts": {}
+ },
+ "heading attrs": {
+  "md": "## Hi {#top .big}",
+  "opts": {}
+ },
+ "heading ends in hash": {
+  "md": "# C#",
+  "opts": {}
+ },
+ "heading then text": {
+  "md": "# A\ntext\n## B\nmore",
+  "opts": {}
+ },
+ "emphasis": {
+  "md": "*a* **b** ***c*** _d_ __e__",
+  "opts": {}
+ },
+ "intraword underscore": {
+  "md": "snake_case_name and a*b*c",
+  "opts": {}
+ },
+ "strike": {
+  "md": "~~gone~~",
+  "opts": {}
+ },
+ "one tilde": {
+  "md": "~one~",
+  "opts": {}
+ },
+ "code span": {
+  "md": "`a < b` and ``a ` b``",
+  "opts": {}
+ },
+ "fenced": {
+  "md": "```php\n<?php echo 1;\n```",
+  "opts": {}
+ },
+ "fenced tilde": {
+  "md": "~~~\nx\n~~~",
+  "opts": {}
+ },
+ "fence info words": {
+  "md": "```js title\nx\n```",
+  "opts": {}
+ },
+ "indented code": {
+  "md": "    a\n    b\n\ntext",
+  "opts": {}
+ },
+ "fence after text": {
+  "md": "text\n```\ncode\n```\nmore",
+  "opts": {}
+ },
+ "ul": {
+  "md": "- a\n- b\n- c",
+  "opts": {}
+ },
+ "ul star": {
+  "md": "* a\n* b",
+  "opts": {}
+ },
+ "ol": {
+  "md": "1. a\n2. b",
+  "opts": {}
+ },
+ "ol start 5": {
+  "md": "5. a\n6. b",
+  "opts": {}
+ },
+ "loose list": {
+  "md": "- a\n\n- b",
+  "opts": {}
+ },
+ "nested list 4": {
+  "md": "- a\n    - b\n- c",
+  "opts": {}
+ },
+ "nested list 2": {
+  "md": "- a\n  - b\n- c",
+  "opts": {}
+ },
+ "list after text": {
+  "md": "text\n- a\n- b",
+  "opts": {}
+ },
+ "ol after text": {
+  "md": "text\n1. a\n2. b",
+  "opts": {}
+ },
+ "ol paren": {
+  "md": "1) a\n2) b",
+  "opts": {}
+ },
+ "list two paras": {
+  "md": "- a\n\n    b\n- c",
+  "opts": {}
+ },
+ "ul marker change": {
+  "md": "- a\n* b",
+  "opts": {}
+ },
+ "task list": {
+  "md": "- [ ] a\n- [x] b",
+  "opts": {}
+ },
+ "quote": {
+  "md": "> a\n> b\n\ntext",
+  "opts": {}
+ },
+ "quote lazy": {
+  "md": "> a\nb",
+  "opts": {}
+ },
+ "quote nested": {
+  "md": "> a\n>\n> > b",
+  "opts": {}
+ },
+ "hr": {
+  "md": "a\n\n---\n\nb\n\n***",
+  "opts": {}
+ },
+ "link": {
+  "md": "[a](http://x.org/)",
+  "opts": {}
+ },
+ "link title": {
+  "md": "[a](/b \"T\")",
+  "opts": {}
+ },
+ "ref link": {
+  "md": "[a][1]\n\n[1]: /b 'T'",
+  "opts": {}
+ },
+ "ref link short": {
+  "md": "[a]\n\n[a]: /b",
+  "opts": {}
+ },
+ "link attrs": {
+  "md": "[a](b){.c}",
+  "opts": {}
+ },
+ "link query": {
+  "md": "[a](?sub/page&x=1)",
+  "opts": {}
+ },
+ "link space": {
+  "md": "[l](a b.html)",
+  "opts": {}
+ },
+ "link umlaut": {
+  "md": "[l](/café)",
+  "opts": {}
+ },
+ "link quotes in url": {
+  "md": "[l](/a\"b)",
+  "opts": {}
+ },
+ "image": {
+  "md": "![alt](/i.png)",
+  "opts": {}
+ },
+ "image title": {
+  "md": "![alt](/i.png \"T\")",
+  "opts": {}
+ },
+ "image attrs": {
+  "md": "![alt](/i.png){.c #d}",
+  "opts": {}
+ },
+ "linked image": {
+  "md": "[![alt](/i.png)](/b)",
+  "opts": {}
+ },
+ "autolink angle": {
+  "md": "<http://x.org> <me@x.org>",
+  "opts": {}
+ },
+ "autolink bare": {
+  "md": "see http://x.org/a_b. End",
+  "opts": {}
+ },
+ "autolink www": {
+  "md": "see www.x.org",
+  "opts": {}
+ },
+ "autolink mail": {
+  "md": "mail me@x.org",
+  "opts": {}
+ },
+ "auto_urls off": {
+  "md": "see http://x.org",
+  "opts": {
+   "auto_urls": false
+  }
+ },
+ "bare url paren": {
+  "md": "(http://x.org/a)",
+  "opts": {}
+ },
+ "html block": {
+  "md": "<div class=\"x\">hi</div>",
+  "opts": {}
+ },
+ "html block md inside": {
+  "md": "<div>\n\n**b**\n\n</div>",
+  "opts": {}
+ },
+ "html block no blank": {
+  "md": "<div>\n**b**\n</div>\nafter **c**",
+  "opts": {}
+ },
+ "html inline": {
+  "md": "a <span class=\"x\">b **c**</span>",
+  "opts": {}
+ },
+ "html comment": {
+  "md": "<!-- c -->\n\ntext",
+  "opts": {}
+ },
+ "html void": {
+  "md": "a<br>b\n\n<hr>\n\n<img src=\"a.png\">",
+  "opts": {}
+ },
+ "html iframe": {
+  "md": "<iframe src=\"x\"></iframe>",
+  "opts": {}
+ },
+ "html then text": {
+  "md": "<p>a</p>\ntext **b**",
+  "opts": {}
+ },
+ "script": {
+  "md": "<script>\nvar a = 1 < 2;\n\nvar b = '*x*';\n</script>",
+  "opts": {}
+ },
+ "style": {
+  "md": "<style>\n.a { b: c }\n\n.d { e: f }\n</style>",
+  "opts": {}
+ },
+ "markdown=1": {
+  "md": "<div markdown=\"1\">\n**b**\n</div>",
+  "opts": {}
+ },
+ "escape html": {
+  "md": "a <b>x</b>\n\n<div>y</div>",
+  "opts": {
+   "escape": true
+  }
+ },
+ "entities": {
+  "md": "&copy; &amp; & &#169; &nbsp;x",
+  "opts": {}
+ },
+ "quotes": {
+  "md": "\"a\" 'b' < >",
+  "opts": {}
+ },
+ "backslash escapes": {
+  "md": "\\*a\\* \\# \\_b\\_ \\| \\~",
+  "opts": {}
+ },
+ "smart dashes": {
+  "md": "a -- b ... c",
+  "opts": {}
+ },
+ "table": {
+  "md": "| a | b |\n|---|---|\n| 1 | 2 |",
+  "opts": {}
+ },
+ "table align": {
+  "md": "|a|b|c|\n|:-|:-:|-:|\n|1|2|3|",
+  "opts": {}
+ },
+ "table no pipes": {
+  "md": "a | b\n--- | ---\n1 | 2",
+  "opts": {}
+ },
+ "table inline": {
+  "md": "|a|\n|-|\n|**b** `c`|",
+  "opts": {}
+ },
+ "table short row": {
+  "md": "|a|b|\n|-|-|\n|1|",
+  "opts": {}
+ },
+ "table after text": {
+  "md": "text\n|a|b|\n|-|-|\n|1|2|",
+  "opts": {}
+ },
+ "table escaped pipe": {
+  "md": "|a|\n|-|\n|x \\| y|",
+  "opts": {}
+ },
+ "footnote": {
+  "md": "x[^1]\n\n[^1]: note",
+  "opts": {}
+ },
+ "footnote twice": {
+  "md": "x[^a] y[^a] z[^b]\n\n[^a]: one\n[^b]: two",
+  "opts": {}
+ },
+ "footnote unused": {
+  "md": "x\n\n[^1]: note",
+  "opts": {}
+ },
+ "deflist": {
+  "md": "Term\n: Def",
+  "opts": {}
+ },
+ "deflist two": {
+  "md": "A\n: 1\n: 2\n\nB\n: 3",
+  "opts": {}
+ },
+ "deflist loose": {
+  "md": "A\n\n: one\n\n: two",
+  "opts": {}
+ },
+ "abbr": {
+  "md": "The HTML spec\n\n*[HTML]: Hyper Text",
+  "opts": {}
+ },
+ "extra off": {
+  "md": "## Hi {#a}\n\nx[^1]\n\n[^1]: n\n\nT\n: D\n\n|a|\n|-|\n|1|",
+  "opts": {
+   "extra": false
+  }
+ },
+ "line": {
+  "md": "**b** a\n\n# c",
+  "opts": {
+   "single_line": true
+  }
+ },
+ "line link": {
+  "md": "[a](b) `c`",
+  "opts": {
+   "single_line": true
+  }
+ },
+ "placeholder url": {
+  "md": "[a](%base_url%?sub)",
+  "opts": {}
+ },
+ "tabs": {
+  "md": "-\ta\n-\tb",
+  "opts": {}
+ },
+ "crlf": {
+  "md": "# A\r\n\r\ntext\r\nmore\r\n",
+  "opts": {}
+ },
+ "unicode": {
+  "md": "# Über\n\ncafé – 日本",
+  "opts": {}
+ },
+ "empty": {
+  "md": "",
+  "opts": {}
+ },
+ "spaces before heading": {
+  "md": "   # A",
+  "opts": {}
+ },
+ "heading in list": {
+  "md": "- # A\n- b",
+  "opts": {}
+ },
+ "code in list": {
+  "md": "- a\n\n      code\n- b",
+  "opts": {}
+ },
+ "fence in list": {
+  "md": "- a\n    ```\n    x\n    ```\n- b",
+  "opts": {}
+ },
+ "SAMPLE 404.md": {
+  "md": "\nError 404\n=========\n\nWoops. Looks like this page doesn't exist.\n",
+  "opts": {}
+ },
+ "SAMPLE _meta.md": {
+  "md": "",
+  "opts": {}
+ },
+ "SAMPLE index.md": {
+  "md": "\n## Welcome to Pico\n\nCongratulations, you have successfully installed [Pico][] %version%.\n%meta.description% <!-- replaced by the above Description header -->\n\n## Creating Content\n\nPico is a flat file CMS. This means there is no administration backend or\ndatabase to deal with. You simply create `.md` files in the `content` folder\nand those files become your pages. For example, this file is called `index.md`\nand is shown as the main landing page.\n\nWhen you install Pico, it comes with some sample contents that will display\nuntil you add your own content. Simply add some `.md` files to your `content`\nfolder in Pico's root directory. No configuration is required, Pico will\nautomatically use the `content` folder as soon as you create your own\n`index.md`. Just check out [Pico's sample contents][SampleContents] for an\nexample!\n\nIf you create a folder within the content directory (e.g. `content/sub`) and\nput an `index.md` inside it, you can access that folder at the URL\n`%base_url%?sub`. If you want another page within the sub folder, simply create\na text file with the corresponding name and you will be able to access it\n(e.g. `content/sub/page.md` is accessible from the URL `%base_url%?sub/page`).\nBelow we've shown some examples of locations and their corresponding URLs:\n\n<table style=\"width: 100%; max-width: 40em;\">\n    <thead>\n        <tr>\n            <th style=\"width: 50%;\">Physical Location</th>\n            <th style=\"width: 50%;\">URL</th>\n        </tr>\n    </thead>\n    <tbody>\n        <tr>\n            <td>content/index.md</td>\n            <td><a href=\"%base_url%\">/</a></td>\n        </tr>\n        <tr>\n            <td>content/sub.md</td>\n            <td><del>?sub</del> (not accessible, see below)</td>\n        </tr>\n        <tr>\n            <td>content/sub/index.md</td>\n            <td><a href=\"%base_url%?sub\">?sub</a> (same as above)</td>\n        </tr>\n        <tr>\n            <td>content/sub/page.md</td>\n            <td><a href=\"%base_url%?sub/page\">?sub/page</a></td>\n        </tr>\n        <tr>\n            <td>content/theme.md</td>\n            <td><a href=\"%base_url%?theme\">?theme</a> (hidden in menu)</td>\n        </tr>\n        <tr>\n            <td>content/a/very/long/url.md</td>\n            <td>\n              <a href=\"%base_url%?a/very/long/url\">?a/very/long/url</a>\n              (doesn't exist)\n            </td>\n        </tr>\n    </tbody>\n</table>\n\nIf a file cannot be found, the file `content/404.md` will be shown. You can add\n`404.md` files to any directory. So, for example, if you wanted to use a special\nerror page for your blog, you could simply create `content/blog/404.md`.\n\nPico strictly separates contents of your website (the Markdown files in your\n`content` directory) and how these contents should be displayed (the Twig\ntemplates in your `themes` directory). However, not every file in your `content`\ndirectory might actually be a distinct page. For example, some themes (including\nPico's default theme) use some special \"hidden\" file to manage meta data (like\n`_meta.md` in Pico's sample contents). Some other themes use a `_footer.md` to\nrepresent the contents of the website's footer. The common point is the `_`: all\nfiles and directories prefixed by a `_` in your `content` directory are hidden.\nThese pages can't be accessed from a web browser, Pico will show a 404 error\npage instead.\n\nAs a common practice, we recommend you to separate your contents and assets\n(like images, downloads, etc.). We even deny access to your `content` directory\nby default. If you want to use some assets (e.g. a image) in one of your content\nfiles, use Pico's `assets` folder. You can then access them in your Markdown\nusing the <code>&#37;assets_url&#37;</code> placeholder, for example:\n<code>!\\[Image Title\\](&#37;assets_url&#37;/image.png)</code>\n\n### Text File Markup\n\nText files are marked up using [Markdown][] and [Markdown Extra][MarkdownExtra].\nThey can also contain regular HTML.\n\nAt the top of text files you can place a block comment and specify certain meta\nattributes of the page using [YAML][] (the \"YAML header\"). For example:\n\n    ---\n    Title: Welcome\n    Description: This description will go in the meta description tag\n    Author: Joe Bloggs\n    Date: 2001-04-25\n    Robots: noindex,nofollow\n    Template: index\n    ---\n\nThese values will be contained in the `{{ meta }}` variable in themes (see\nbelow). Meta headers sometimes have a special meaning: For instance, Pico not\nonly passes through the `Date` meta header, but rather evaluates it to really\n\"understand\" when this page was created. This comes into play when you want to\nsort your pages not just alphabetically, but by date. Another example is the\n`Template` meta header: It controls what Twig template Pico uses to display\nthis page (e.g. if you add `Template: blog`, Pico uses `blog.twig`).\n\nIn an attempt to separate contents and styling, we recommend you to not use\ninline CSS in your Markdown files. You should rather add appropriate CSS\nclasses to your theme. For example, you might want to add some CSS classes to\nyour theme to rule how much of the available space a image should use (e.g.\n`img.small { width: 80%; }`). You can then use these CSS classes in your\nMarkdown files, for example:\n<code>!\\[Image Title\\](&#37;assets_url&#37;/image.png) {.small}</code>\n\nThere are also certain variables that you can use in your text files:\n\n* <code>&#37;site_title&#37;</code> - The title of your Pico site\n* <code>&#37;base_url&#37;</code> - The URL to your Pico site; internal links\n  can be specified using <code>&#37;base_url&#37;?sub/page</code>\n* <code>&#37;theme_url&#37;</code> - The URL to the currently used theme\n* <code>&#37;assets_url&#37;</code> - The URL to Pico's `assets` directory\n* <code>&#37;themes_url&#37;</code> - The URL to Pico's `themes` directory;\n  don't confuse this with <code>&#37;theme_url&#37;</code>\n* <code>&#37;plugins_url&#37;</code> - The URL to Pico's `plugins` directory\n* <code>&#37;version&#37;</code> - Pico's current version string (e.g. `2.0.0`)\n* <code>&#37;meta.&#42;&#37;</code> - Access any meta variable of the current\n  page, e.g. <code>&#37;meta.author&#37;</code> is replaced with `Joe Bloggs`\n* <code>&#37;config.&#42;&#37;</code> - Access any scalar config variable,\n  e.g. <code>&#37;config.theme&#37;</code> is replaced with `default`\n\n### Blogging\n\nPico is not blogging software - but makes it very easy for you to use it as a\nblog. You can find many plugins out there implementing typical blogging\nfeatures like authentication, tagging, pagination and social plugins. See the\nbelow Plugins section for details.\n\nIf you want to use Pico as a blogging software, you probably want to do\nsomething like the following:\n\n1. Put all your blog articles in a separate `blog` folder in your `content`\n   directory. All these articles should have a `Date` meta header.\n2. Create a `blog.md` or `blog/index.md` in your `content` directory. Add\n   `Template: blog-index` to the YAML header of this page. It will later show a\n   list of all your blog articles (see step 3).\n3. Create the new Twig template `blog-index.twig` (the file name must match the\n   `Template` meta header from Step 2) in your theme directory. This template\n   probably isn't very different from your default `index.twig` (i.e. copy\n   `index.twig`), it will create a list of all your blog articles. Add the\n   following Twig snippet to `blog-index.twig` near `{{ content }}`:\n   ```\n    {% for page in pages(\"blog\")|sort_by(\"time\")|reverse if not page.hidden %}\n        <div class=\"post\">\n            <h3><a href=\"{{ page.url }}\">{{ page.title }}</a></h3>\n            <p class=\"date\">{{ page.date_formatted }}</p>\n            <p class=\"excerpt\">{{ page.description }}</p>\n        </div>\n    {% endfor %}\n   ```\n\n## Customization\n\nPico is highly customizable in two different ways: On the one hand you can\nchange Pico's appearance by using themes, on the other hand you can add new\nfunctionality by using plugins. Doing the former includes changing Pico's HTML,\nCSS and JavaScript, the latter mostly consists of PHP programming.\n\nThis is all Greek to you? Don't worry, you don't have to spend time on these\ntechie talk - it's very easy to use one of the great themes or plugins others\ndeveloped and released to the public. Please refer to the next sections for\ndetails.\n\n### Themes\n\nYou can create themes for your Pico installation in the `themes` folder. Pico\nuses [Twig][] for template rendering. You can select your theme by setting the\n`theme` option in `config/config.yml` to the name of your theme folder.\n\n[Pico's default theme][PicoTheme] isn't really intended to be used for a\nproductive website, it's rather a starting point for creating your own theme.\nIf the default theme isn't sufficient for you, and you don't want to create\nyour own theme, you can use one of the great themes third-party developers and\ndesigners created in the past. As with plugins, you can find themes in\n[our Wiki][WikiThemes] and on [our website][OfficialThemes].\n\nAll themes must include an `index.twig` file to define the HTML structure of\nthe theme, and a `pico-theme.yml` to set the necessary config parameters. Just\nrefer to Pico's default theme as an example. You can use different templates\nfor different content files by specifying the `Template` meta header. Simply\nadd e.g. `Template: blog` to the YAML header of a content file and Pico will\nuse the `blog.twig` template in your theme folder to display the page.\n\nBelow are the Twig variables that are available to use in themes. Please note\nthat URLs (e.g. `{{ base_url }}`) never include a trailing slash.\n\n* `{{ site_title }}` - Shortcut to the site title (see `config/config.yml`)\n* `{{ config }}` - Contains the values you set in `config/config.yml`\n                   (e.g. `{{ config.theme }}` becomes `default`)\n* `{{ base_url }}` - The URL to your Pico site; use Twig's `link` filter to\n                     specify internal links (e.g. `{{ \"sub/page\"|link }}`),\n                     this guarantees that your link works whether URL rewriting\n                     is enabled or not\n* `{{ theme_url }}` - The URL to the currently active theme\n* `{{ assets_url }}` - The URL to Pico's `assets` directory\n* `{{ themes_url }}` - The URL to Pico's `themes` directory; don't confuse this\n                       with `{{ theme_url }}`\n* `{{ plugins_url }}` - The URL to Pico's `plugins` directory\n* `{{ version }}` - Pico's current version string (e.g. `%version%`)\n* `{{ meta }}` - Contains the meta values of the current page\n    * `{{ meta.title }}` - The `Title` YAML header\n    * `{{ meta.description }}` - The `Description` YAML header\n    * `{{ meta.author }}` - The `Author` YAML header\n    * `{{ meta.date }}` - The `Date` YAML header\n    * `{{ meta.date_formatted }}` - The formatted date of the page as specified\n                                    by the `date_format` parameter in your\n                                    `config/config.yml`\n    * `{{ meta.time }}` - The [Unix timestamp][UnixTimestamp] derived from the\n                          `Date` YAML header\n    * `{{ meta.robots }}` - The `Robots` YAML header\n    * ...\n* `{{ content }}` - The content of the current page after it has been processed\n                    through Markdown\n* `{{ previous_page }}` - The data of the previous page, relative to\n                          `current_page`\n* `{{ current_page }}` - The data of the current page; refer to the \"Pages\"\n                         section below for details\n* `{{ next_page }}` - The data of the next page, relative to `current_page`\n\nTo call assets from your theme, use `{{ theme_url }}`. For instance, to include\nthe CSS file `themes/my_theme/example.css`, add\n`<link rel=\"stylesheet\" href=\"{{ theme_url }}/example.css\" type=\"text/css\" />`\nto your `index.twig`. This works for arbitrary files in your theme's folder,\nincluding images and JavaScript files.\n\nPlease note that Twig escapes HTML in all strings before outputting them. So\nfor example, if you add `headline: My <strong>favorite</strong> color` to the\nYAML header of a page and output it using `{{ meta.headline }}`, you'll end up\nseeing `My <strong>favorite</strong> color` - yes, including the markup! To\nactually get it parsed, you must use `{{ meta.headline|raw }}` (resulting in\nthe expected <code>My **favorite** color</code>). Notable exceptions to this\nare Pico's `content` variable (e.g. `{{ content }}`), Pico's `content` filter\n(e.g. `{{ \"sub/page\"|content }}`), and Pico's `markdown` filter, they all are\nmarked as HTML safe.\n\n#### Dealing with pages\n\nThere are several ways to access Pico's pages list. You can access the current\npage's data using the `current_page` variable, or use the `prev_page` and/or\n`next_page` variables to access the respective previous/next page in Pico's\npages list. But more importantly there's the `pages()` function. No matter how\nyou access a page, it will always consist of the following data:\n\n* `{{ id }}` - The relative path to the content file (unique ID)\n* `{{ url }}` - The URL to the page\n* `{{ title }}` - The title of the page (`Title` YAML header)\n* `{{ description }}` - The description of the page (`Description` YAML header)\n* `{{ author }}` - The author of the page (`Author` YAML header)\n* `{{ date }}` - The date of the page (`Date` YAML header)\n* `{{ date_formatted }}` - The formatted date of the page as specified by the\n                           `date_format` parameter in your `config/config.yml`\n* `{{ time }}` - The [Unix timestamp][UnixTimestamp] derived from the page's\n                 date\n* `{{ raw_content }}` - The raw, not yet parsed contents of the page; use the\n                        filter to get the parsed contents of a page by passing\n                        its unique ID (e.g. `{{ \"sub/page\"|content }}`)\n* `{{ meta }}` - The meta values of the page (see global `{{ meta }}` above)\n* `{{ prev_page }}` - The data of the respective previous page\n* `{{ next_page }}` - The data of the respective next page\n* `{{ tree_node }}` - The page's node in Pico's page tree; check out Pico's\n                      [page tree documentation][FeaturesPageTree] for details\n\nPico's `pages()` function is the best way to access all of your site's pages.\nIt uses Pico's page tree to easily traverse a subset of Pico's pages list. It\nallows you to filter pages and to build recursive menus (like dropdowns). By\ndefault, `pages()` returns a list of all main pages (e.g. `content/page.md` and\n`content/sub/index.md`, but not `content/sub/page.md` or `content/index.md`).\nIf you want to return all pages below a specific folder (e.g. `content/blog/`),\npass the folder name as first parameter to the function (e.g. `pages(\"blog\")`).\nNaturally you can also pass variables to the function. For example, to return a\nlist of all child pages of the current page, use `pages(current_page.id)`.\nCheck out the following code snippet:\n\n    <section class=\"articles\">\n        {% for page in pages(current_page.id) if not page.hidden %}\n            <article>\n                <h2><a href=\"{{ page.url }}\">{{ page.title }}</a></h2>\n                {{ page.id|content }}\n            </article>\n        {% endfor %}\n    </section>\n\nThe `pages()` function is very powerful and also allows you to return not just\na page's child pages by passing the `depth` and `depthOffset` params. For\nexample, if you pass `pages(depthOffset=-1)`, the list will also include Pico's\nmain index page (i.e. `content/index.md`). This one is commonly used to create\na theme's main navigation. If you want to learn more, head over to Pico's\ncomplete [`pages()` function documentation][FeaturesPagesFunction].\n\nIf you want to access the data of a particular page, use Pico's `pages`\nvariable. Just take `content/_meta.md` in Pico's sample contents for an\nexample: `content/_meta.md` contains some meta data you might want to use in\nyour theme. If you want to output the page's `tagline` meta value, use\n`{{ pages[\"_meta\"].meta.logo }}`. Don't ever try to use Pico's `pages` variable\nas an replacement for Pico's `pages()` function. Its usage looks very similar,\nit will kinda work and you might even see it being used in old themes, but be\nwarned: It slows down Pico. Always use Pico's `pages()` function when iterating\nPico's page list (e.g. `{% for page in pages() %}…{% endfor %}`).\n\n#### Twig filters and functions\n\nAdditional to [Twig][]'s extensive list of filters, functions and tags, Pico\nalso provides some useful additional filters and functions to make theming\neven easier.\n\n* Pass the unique ID of a page to the `link` filter to return the page's URL\n  (e.g. `{{ \"sub/page\"|link }}` gets `%base_url%?sub/page`).\n* You can replace URL placeholders (like <code>&#37;base_url&#37;</code>) in\n  arbitrary strings using the `url` filter. This is helpful together with meta\n  variables, e.g. if you add <code>image: &#37;assets_url&#37;/stock.jpg</code>\n  to the YAML header of a page, `{{ meta.image|url }}` will return\n  `%assets_url%/stock.jpg`.\n* To get the parsed contents of a page, pass its unique ID to the `content`\n  filter (e.g. `{{ \"sub/page\"|content }}`).\n* You can parse any Markdown string using the `markdown` filter. For example,\n  you might use Markdown in the `description` meta variable and later parse it\n  in your theme using `{{ meta.description|markdown }}`. You can also pass meta\n  data as parameter to replace <code>&#37;meta.&#42;&#37;</code> placeholders\n  (e.g. `{{ \"Written by *%meta.author%*\"|markdown(meta) }}` yields \"Written by\n  *John Doe*\"). However, please note that all contents will be wrapped inside\n  HTML paragraph elements (i.e. `<p>…</p>`). If you want to parse just a single\n  line of Markdown markup, pass the `singleLine` param to the `markdown` filter\n  (e.g. `{{ \"This really is a *single* line\"|markdown(singleLine=true) }}`).\n* Arrays can be sorted by one of its keys using the `sort_by` filter\n  (e.g. `{% for page in pages|sort_by([ 'meta', 'nav' ]) %}...{% endfor %}`\n  iterates through all pages, ordered by the `nav` meta header; please note the\n  `[ 'meta', 'nav' ]` part of the example, it instructs Pico to sort by\n  `page.meta.nav`). Items which couldn't be sorted are moved to the bottom of\n  the array; you can specify `bottom` (move items to bottom; default), `top`\n  (move items to top), `keep` (keep original order) or `remove` (remove items)\n  as second parameter to change this behavior.\n* You can return all values of a given array key using the `map` filter\n  (e.g. `{{ pages|map(\"title\") }}` returns all page titles).\n* Use the `url_param` and `form_param` Twig functions to access HTTP GET (i.e.\n  a URL's query string like `?some-variable=my-value`) and HTTP POST (i.e. data\n  of a submitted form) parameters. This allows you to implement things like\n  pagination, tags and categories, dynamic pages, and even more - with pure\n  Twig! Simply head over to our [introductory page for accessing HTTP\n  parameters][FeaturesHttpParams] for details.\n\n### Plugins\n\n#### Plugins for users\n\nOfficially tested plugins can be found at http://picocms.org/plugins/, but\nthere are many awesome third-party plugins out there! A good start point for\ndiscovery is [our Wiki][WikiPlugins].\n\nPico makes it very easy for you to add new features to your website using\nplugins. Just like Pico, you can install plugins either using [Composer][]\n(e.g. `composer require phrozenbyte/pico-file-prefixes`), or manually by\nuploading the plugin's file (just for small plugins consisting of a single file,\ne.g. `PicoFilePrefixes.php`) or directory (e.g. `PicoFilePrefixes`) to your\n`plugins` directory. We always recommend you to use Composer whenever possible,\nbecause it makes updating both Pico and your plugins way easier. Anyway,\ndepending on the plugin you want to install, you may have to go through some\nmore steps (e.g. specifying config variables) to make the plugin work. Thus you\nshould always check out the plugin's docs or `README.md` file to learn the\nnecessary steps.\n\nPlugins which were written to work with Pico 1.0 and later can be enabled and\ndisabled through your `config/config.yml`. If you want to e.g. disable the\n`PicoDeprecated` plugin, add the following line to your `config/config.yml`:\n`PicoDeprecated.enabled: false`. To force the plugin to be enabled, replace\n`false` by `true`.\n\n#### Plugins for developers\n\nYou're a plugin developer? We love you guys! You can find tons of information\nabout how to develop plugins at http://picocms.org/development/. If you've\ndeveloped a plugin before and want to upgrade it to Pico 2.0, refer to the\n[upgrade section of the docs][PluginUpgrade].\n\n## Config\n\nConfiguring Pico really is stupidly simple: Just create a `config/config.yml`\nto override the default Pico settings (and add your own custom settings). Take\na look at the `config/config.yml.template` for a brief overview of the\navailable settings and their defaults. To override a setting, simply copy the\nline from `config/config.yml.template` to `config/config.yml` and set your\ncustom value.\n\nBut we didn't stop there. Rather than having just a single config file, you can\nuse a arbitrary number of config files. Simply create a `.yml` file in Pico's\n`config` dir and you're good to go. This allows you to add some structure to\nyour config, like a separate config file for your theme (`config/my_theme.yml`).\n\nPlease note that Pico loads config files in a special way you should be aware\nof. First of all it loads the main config file `config/config.yml`, and then\nany other `*.yml` file in Pico's `config` dir in alphabetical order. The file\norder is crucial: Config values which have been set already, cannot be\noverwritten by a succeeding file. For example, if you set `site_title: Pico` in\n`config/a.yml` and `site_title: My awesome site!` in `config/b.yml`, your site\ntitle will be \"Pico\".\n\nSince YAML files are plain text files, users might read your Pico config by\nnavigating to `%base_url%/config/config.yml`. This is no problem in the first\nplace, but might get a problem if you use plugins that require you to store\nsecurity-relevant data in the config (like credentials). Thus you should\n*always* make sure to configure your webserver to deny access to Pico's\n`config` dir. Just refer to the \"URL Rewriting\" section below. By following the\ninstructions, you will not just enable URL rewriting, but also deny access to\nPico's `config` dir.\n\n### URL Rewriting\n\nPico's default URLs (e.g. %base_url%/?sub/page) already are very user-friendly.\nAdditionally, Pico offers you a URL rewrite feature to make URLs even more\nuser-friendly (e.g. %base_url%/sub/page). Below you'll find some basic info\nabout how to configure your webserver proberly to enable URL rewriting.\n\n#### Apache\n\nIf you're using the Apache web server, URL rewriting probably already is\nenabled - try it yourself, click on the [second URL](%base_url%/sub/page). If\nURL rewriting doesn't work (you're getting `404 Not Found` error messages from\nApache), please make sure to enable the [`mod_rewrite` module][ModRewrite] and\nto enable `.htaccess` overrides. You might have to set the\n[`AllowOverride` directive][AllowOverride] to `AllowOverride All` in your\nvirtual host config file or global `httpd.conf`/`apache.conf`. Assuming\nrewritten URLs work, but Pico still shows no rewritten URLs, force URL\nrewriting by setting `rewrite_url: true` in your `config/config.yml`. If you\nrather get a `500 Internal Server Error` no matter what you do, try removing\nthe `Options` directive from Pico's `.htaccess` file (it's the last line).\n\n#### Nginx\n\nIf you're using Nginx, you can use the following config to enable URL rewriting\n(lines `5` to `8`) and denying access to Pico's internal files (lines `1` to\n`3`). You'll need to adjust the path (`/pico` on lines `1`, `2`, `5` and `7`)\nto match your installation directory. Additionally, you'll need to enable URL\nrewriting by setting `rewrite_url: true` in your `config/config.yml`. The Nginx\nconfig should provide the *bare minimum* you need for Pico. Nginx is a very\nextensive subject. If you have any trouble, please read through our\n[Nginx config docs][NginxConfig].\n\n```\nlocation ~ ^/pico/((config|content|vendor|composer\\.(json|lock|phar))(/|$)|(.+/)?\\.(?!well-known(/|$))) {\n    try_files /pico/index.php$is_args$args =404;\n}\n\nlocation /pico/ {\n    index index.php;\n    try_files $uri $uri/ /pico/index.php$is_args$args;\n}\n```\n\n#### Lighttpd\n\nPico runs smoothly on Lighttpd. You can use the following config to enable URL\nrewriting (lines `6` to `9`) and denying access to Pico's internal files (lines\n`1` to `4`). Make sure to adjust the path (`/pico` on lines `2`, `3` and `7`)\nto match your installation directory, and let Pico know about available URL\nrewriting by setting `rewrite_url: true` in your `config/config.yml`. The\nconfig below should provide the *bare minimum* you need for Pico.\n\n```\nurl.rewrite-once = (\n    \"^/pico/(config|content|vendor|composer\\.(json|lock|phar))(/|$)\" => \"/pico/index.php\",\n    \"^/pico/(.+/)?\\.(?!well-known(/|$))\" => \"/pico/index.php\"\n)\n\nurl.rewrite-if-not-file = (\n    \"^/pico(/|$)\" => \"/pico/index.php\"\n)\n```\n\n## Documentation\n\nFor more help have a look at the Pico documentation at http://picocms.org/docs.\n\n[Pico]: http://picocms.org/\n[PicoTheme]: https://github.com/picocms/pico-theme\n[SampleContents]: https://github.com/picocms/Pico/tree/master/content-sample\n[Markdown]: http://daringfireball.net/projects/markdown/syntax\n[MarkdownExtra]: https://michelf.ca/projects/php-markdown/extra/\n[YAML]: https://en.wikipedia.org/wiki/YAML\n[Twig]: http://twig.sensiolabs.org/documentation\n[UnixTimestamp]: https://en.wikipedia.org/wiki/Unix_timestamp\n[Composer]: https://getcomposer.org/\n[FeaturesHttpParams]: http://picocms.org/in-depth/features/http-params/\n[FeaturesPageTree]: http://picocms.org/in-depth/features/page-tree/\n[FeaturesPagesFunction]: http://picocms.org/in-depth/features/pages-function/\n[WikiThemes]: https://github.com/picocms/Pico/wiki/Pico-Themes\n[WikiPlugins]: https://github.com/picocms/Pico/wiki/Pico-Plugins\n[OfficialThemes]: http://picocms.org/themes/\n[PluginUpgrade]: http://picocms.org/development/#upgrade\n[ModRewrite]: https://httpd.apache.org/docs/current/mod/mod_rewrite.html\n[AllowOverride]: https://httpd.apache.org/docs/current/mod/core.html#allowoverride\n[NginxConfig]: http://picocms.org/in-depth/nginx/\n",
+  "opts": {}
+ },
+ "SAMPLE sub/index.md": {
+  "md": "\n## This is a Sub Page Index\n\nThis is `index.md` in the `sub` folder.\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Donec ultricies tristique nulla et mattis. Phasellus id massa eget nisl congue blandit sit amet id ligula. Praesent et nulla eu augue tempus sagittis. Mauris faucibus nibh et nibh cursus in vestibulum sapien egestas. Curabitur ut lectus tortor. Sed ipsum eros, egestas ut eleifend non, elementum vitae eros. Mauris felis diam, pellentesque vel lacinia ac, dictum a nunc. Mauris mattis nunc sed mi sagittis et facilisis tortor volutpat. Etiam tincidunt urna mattis erat placerat placerat ac eu tellus. Ut nec velit id nisl tincidunt vehicula id a metus. Pellentesque erat neque, faucibus id ultricies vel, mattis in ante. Donec lobortis, mauris id congue scelerisque, diam nisl accumsan orci, condimentum porta est magna vel arcu. Curabitur varius ante dui. Vivamus sit amet ante ac diam ullamcorper sodales sed a odio.\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Donec ultricies tristique nulla et mattis. Phasellus id massa eget nisl congue blandit sit amet id ligula. Praesent et nulla eu augue tempus sagittis. Mauris faucibus nibh et nibh cursus in vestibulum sapien egestas. Curabitur ut lectus tortor. Sed ipsum eros, egestas ut eleifend non, elementum vitae eros. Mauris felis diam, pellentesque vel lacinia ac, dictum a nunc. Mauris mattis nunc sed mi sagittis et facilisis tortor volutpat. Etiam tincidunt urna mattis erat placerat placerat ac eu tellus. Ut nec velit id nisl tincidunt vehicula id a metus. Pellentesque erat neque, faucibus id ultricies vel, mattis in ante. Donec lobortis, mauris id congue scelerisque, diam nisl accumsan orci, condimentum porta est magna vel arcu. Curabitur varius ante dui. Vivamus sit amet ante ac diam ullamcorper sodales sed a odio.",
+  "opts": {}
+ },
+ "SAMPLE sub/page.md": {
+  "md": "\n## This is a Sub Page\n\nThis is `page.md` in the `sub` folder.\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Donec ultricies tristique nulla et mattis. Phasellus id massa eget nisl congue blandit sit amet id ligula. Praesent et nulla eu augue tempus sagittis. Mauris faucibus nibh et nibh cursus in vestibulum sapien egestas. Curabitur ut lectus tortor. Sed ipsum eros, egestas ut eleifend non, elementum vitae eros. Mauris felis diam, pellentesque vel lacinia ac, dictum a nunc. Mauris mattis nunc sed mi sagittis et facilisis tortor volutpat. Etiam tincidunt urna mattis erat placerat placerat ac eu tellus. Ut nec velit id nisl tincidunt vehicula id a metus. Pellentesque erat neque, faucibus id ultricies vel, mattis in ante. Donec lobortis, mauris id congue scelerisque, diam nisl accumsan orci, condimentum porta est magna vel arcu. Curabitur varius ante dui. Vivamus sit amet ante ac diam ullamcorper sodales sed a odio.\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Donec ultricies tristique nulla et mattis. Phasellus id massa eget nisl congue blandit sit amet id ligula. Praesent et nulla eu augue tempus sagittis. Mauris faucibus nibh et nibh cursus in vestibulum sapien egestas. Curabitur ut lectus tortor. Sed ipsum eros, egestas ut eleifend non, elementum vitae eros. Mauris felis diam, pellentesque vel lacinia ac, dictum a nunc. Mauris mattis nunc sed mi sagittis et facilisis tortor volutpat. Etiam tincidunt urna mattis erat placerat placerat ac eu tellus. Ut nec velit id nisl tincidunt vehicula id a metus. Pellentesque erat neque, faucibus id ultricies vel, mattis in ante. Donec lobortis, mauris id congue scelerisque, diam nisl accumsan orci, condimentum porta est magna vel arcu. Curabitur varius ante dui. Vivamus sit amet ante ac diam ullamcorper sodales sed a odio.",
+  "opts": {}
+ },
+ "SAMPLE theme.md": {
+  "md": "\nTheme Styling Test\n==================\n\nThis is `theme.md` in Pico's content directory. This page doesn't show up in the website's menu due to `hidden: true` in the page's YAML header. The purpose of this page is to aid theme development - below you'll find basically every format that is possible with Markdown. If you develop a theme, you should make sure that all examples below show decent.\n\nText\n----\n\n**Lorem ipsum dolor sit amet,** consectetur adipisici elit, *sed eiusmod tempor* incidunt ut labore et dolore magna aliqua.[^1] ~~Ut enim ad minim veniam,~~ quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat.[^2] [Quis aute iure reprehenderit][Link] in voluptate velit esse cillum dolore eu fugiat nulla pariatur. `Excepteur` sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\n[![Pico Logo](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIiB2aWV3Qm94PSIwIDAgNDAwIDQwMCI+PHBhdGggZD0ibTI5OC40IDE5NC43cTAtMTQuMTUtLjgtMzEuMmwtLjg1LTE0LjI1aC01MS4wNXY4OS45NWw4IDEuMXE5LjYgMS4wNSAxNy42IDEuMDUgNy45NSAwIDE3LjUtMS4wNSA0LjgtLjU1IDcuOTUtMS4xIDEuNjUtMjIuMiAxLjY1LTQ0LjVtLTY5Ljc1LTQ1LjhoLTQ5LjN2MTgyLjQ1bDcuNy44NXE5LjMuOCAxNyAuOCAxMi4zIDAgMjQuNi0xLjY1eiIgZmlsbD0iIzJlYWU5YiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4Ljg1IC00MC45NSkiLz48L3N2Zz4K)](%base_url% \"Pico Logo\") {.image .small .float-right}\n\nDuis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\n\nUt wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.\n\nNam liber tempor cum soluta nobis eleifend option congue nihil imperdiet doming id quod mazim placerat facer possim assum. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat.\n\nHeadings\n--------\n\n# h1\n\nLorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat. Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\n## h2\n\nDuis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\n\n### h3\n\nUt wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.\n\n#### h4\n\nNam liber tempor cum soluta nobis eleifend option congue nihil imperdiet doming id quod mazim placerat facer possim assum. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat.\n\n##### h5\n\nDuis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis.\n\n###### h6\n\nAt vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum.\n\nHorizontal line\n---------------\n\nLorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat. Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\n---\n\nDuis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\n\nList\n----\n\nLorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat. Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\n* Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.\n  1. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\n  2. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat.\n  3. Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.\n* Nam liber tempor cum soluta nobis eleifend option congue nihil imperdiet doming id quod mazim placerat facer possim assum.\n  - Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\n  - Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat.\n    1. Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis.\n    2. At vero eos et accusam et justo duo dolores et ea rebum.\n       1. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet\n       2. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua.\n       3. At vero eos et accusam et justo duo dolores et ea rebum.\n\nStet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, At accusam aliquyam diam diam dolore dolores duo eirmod eos erat, et nonumy sed tempor et et invidunt justo labore Stet clita ea et gubergren, kasd magna no rebum. sanctus sea sed takimata ut vero voluptua. est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat.\n\nDefinition list\n---------------\n\nLorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat. Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\nDuis autem\n: Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.\n\nLorem ipsum dolor sit amet\n: Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\n\nUt wisi enim ad minim veniam\n: Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat.\n: Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi.\n\nNam liber tempor cum soluta nobis eleifend option congue nihil imperdiet doming id quod mazim placerat facer possim assum. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat.\n\nBlockquote\n----------\n\nLorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat. Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\n> Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse\n> molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero\n> eros et accumsan et iusto odio dignissim qui blandit praesent luptatum\n> zzril delenit augue duis dolore te feugait nulla facilisi. Lorem ipsum\n> dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod\n> tincidunt ut laoreet dolore magna aliquam erat volutpat.\n>\n> > Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit\n> > lobortis nisl ut aliquip ex ea commodo consequat. Duis autem vel eum iriure\n> > dolor in hendrerit in vulputate velit esse molestie consequat, vel illum\n> > dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio\n> > dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te\n> > feugait nulla facilisi.\n>\n> Nam liber tempor cum soluta nobis eleifend option congue nihil imperdiet\n> doming id quod mazim placerat facer possim assum. Lorem ipsum dolor sit amet,\n> consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut\n> laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam,\n> quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex\n> ea commodo consequat.\n\nDuis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis.\n\nCode block\n----------\n\nLorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat. Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\n```\n<!DOCTYPE html>\n<html>\n    <head>\n        <title>This is a title</title>\n    </head>\n    <body>\n        <p>Hello world!</p>\n    </body>\n</html>\n```\n\nDuis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\n\nTable\n-----\n\nLorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat. Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\nLorem ipsum | Duis autem vel eum | Ut wisi enim ad minim veniam\n----------- | ------------------ | ----------------------------\n**Duis autem vel eum iriure dolor** in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi. | *Lorem ipsum dolor sit amet,* consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. | ~~Ut wisi enim ad minim veniam,~~ quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat.\n[Duis autem vel eum iriure dolor][Link] in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi. | `Nam liber tempor` cum soluta nobis eleifend option congue nihil imperdiet doming id quod mazim placerat facer possim assum. | Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\nUt wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. | | Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis.\n\nAt vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum.\n\nForms\n-----\n\nLorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat. Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n\n<fieldset>\n    <legend>Legend</legend>\n    <label>Label</label>\n    <input type=\"checkbox\"/>\n    <input type=\"checkbox\" checked=\"checked\"/>\n    <input type=\"radio\"/>\n    <input type=\"radio\" checked=\"checked\"/><br/>\n    <input type=\"text\" value=\"Lorem ipsum\"/>\n    <input type=\"password\" value=\"Ut enim\"/><br/>\n    <input type=\"submit\" value=\"Submit\"/>\n    <input type=\"reset\" value=\"Reset\"/>\n    <input type=\"button\" value=\"Button (Input)\"/>\n    <button>Button</button><br/>\n    <textarea>Lorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua<br/>.</textarea><br/>\n    <select>\n        <option>Lorem ipsum</option>\n        <option>Ut enim</option>\n    </select><br/>\n    <select multiple=\"multiple\">\n        <option>Lorem ipsum</option>\n        <option selected=\"selected\">Ut enim</option>\n        <option>Quis aute iure</option>\n        <option>Excepteur sint</option>\n    </select>\n</fieldset>\n\nDuis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat, vel illum dolore eu feugiat nulla facilisis at vero eros et accumsan et iusto odio dignissim qui blandit praesent luptatum zzril delenit augue duis dolore te feugait nulla facilisi. Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat.\n\n*[Lorem ipsum]: Lorem ipsum dolor sit amet, consectetur adipisici elit, sed eiusmod tempor incidunt ut labore et dolore magna aliqua.\n\n[Link]: %base_url% \"Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat.\"\n\n[^1]: Quis aute iure reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.\n[^2]: Excepteur sint obcaecat cupiditat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.\n",
+  "opts": {}
+ }
+}
