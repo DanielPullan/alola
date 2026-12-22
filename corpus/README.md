@@ -207,7 +207,7 @@ To check Alola's template tests against the real Twig:
 
     docker compose -f corpus/docker-compose.yml run --rm --no-deps pico php /corpus/twig/run.php
 
-All 202 cases give the same in both. With `--answers` it prints what Twig gave,
+All 227 cases give the same in both. With `--answers` it prints what Twig gave,
 which is kept in `twig/twig.json`. A test compares it with the cases, so that
 needs no PHP.
 
@@ -216,10 +216,10 @@ needs no PHP.
 there, make `twig.json` anew.
 
 `cargo xtask twig-fuzz --seed 1 --cases 1000` makes random templates with macros,
-imports, loops with a condition, arrow functions and `_context`, and compares
-what Twig and Alola print. It counts where one of them stops with an error, and
-fails only if both print and it isn't the same. It shows the shortest difference,
-which then belongs in `twig_cases.rs`.
+imports, loops with a condition, blocks, arrow functions, HTML and `_context`, and
+compares what Twig and Alola print. It counts where one of them stops with an error.
+It fails if both print and it isn't the same, or if only Twig stops. It shows the
+shortest of these, which then belongs in `twig_cases.rs`.
 
 `dates/cases.json` has 591 ways to write a date, good and bad. `dates/php.json` has
 what PHP's `strtotime` makes of each at two moments. If the two times differ, the
