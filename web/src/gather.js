@@ -24,8 +24,22 @@ export async function gatherDropped(entries) {
   return pick(found.files, found.folders);
 }
 
+/// The files and folders among what was dropped. It asks for all of them before
+/// it waits, as the list is empty after the event. If the page was opened from
+/// the disk, Chrome can't look into its own entries, so handles take their place.
+/// Text has neither. A file without a handle keeps its entry: reading it may
+/// fail, and that is said, while a file left out here would be lost unseen.
+export async function entriesOf(items, isFromDisk) {
+  const given = [...items].map((item) => [item.webkitGetAsEntry?.(), isFromDisk ? item.getAsFileSystemHandle?.() : null]);
+  const entries = given.map(async ([entry, asked]) => {
+    const handle = await Promise.resolve(asked).catch(() => null);
+    return handle ? entryOf(handle) : entry;
+  });
+  return (await Promise.all(entries)).filter(Boolean);
+}
+
 /// A handle, the newer way to read what was dropped, in the shape of an entry.
-export function entryOf(handle) {
+function entryOf(handle) {
   if (handle.kind === 'file') return { isFile: true, name: handle.name, file: (done, stop) => handle.getFile().then(done, stop) };
   const children = async () => {
     const all = [];

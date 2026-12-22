@@ -4,7 +4,7 @@
 import { Fleet } from './boats.js';
 import { drawChart, markOpen } from './chart.js';
 import { Failure } from './failure.js';
-import { entryOf, gatherDropped, gatherList } from './gather.js';
+import { entriesOf, gatherDropped, gatherList } from './gather.js';
 import { isHidden, hasUnclearRules, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
 import { Preview, PreviewFrame } from './preview.js';
 
@@ -293,12 +293,11 @@ addEventListener('drop', (event) => {
   setOver(0);
   // Both lists are empty once this function has ended.
   const files = [...event.dataTransfer.files];
-  const entries = [...event.dataTransfer.items].map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
-  // Chrome can't look into such an entry on a page that was opened from the disk.
-  const handles = location.protocol === 'file:' ? [...event.dataTransfer.items].map((item) => item.getAsFileSystemHandle?.()).filter(Boolean) : [];
+  const isFolder = [...event.dataTransfer.items].some((item) => item.webkitGetAsEntry?.()?.isDirectory);
+  const entries = entriesOf(event.dataTransfer.items, location.protocol === 'file:');
   if (worker) return;
-  if (files.length === 1 && isZip(files[0]) && !entries[0]?.isDirectory) start(async () => ({ zip: files[0] }));
-  else start(async () => ({ site: await gatherDropped(handles.length > 0 ? (await Promise.all(handles)).map(entryOf) : entries) }));
+  if (files.length === 1 && isZip(files[0]) && !isFolder) start(async () => ({ zip: files[0] }));
+  else start(async () => ({ site: await gatherDropped(await entries) }));
 });
 
 $('cancel').addEventListener('click', () => {
