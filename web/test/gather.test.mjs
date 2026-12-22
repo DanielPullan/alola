@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { entriesOf } from '../src/gather.js';
+import { entriesOf, gatherDropped, gatherList } from '../src/gather.js';
 
 const entry = { name: 'site', isDirectory: true };
 const item = (handle, own = entry) => ({ webkitGetAsEntry: () => own, getAsFileSystemHandle: handle });
@@ -30,4 +30,18 @@ test('everything is asked for at once, as the list is soon empty', () => {
   };
   entriesOf([item(count), item(count)], true);
   assert.equal(asked, 2);
+});
+
+test('rules above the site come with a chosen and a dropped folder', async () => {
+  const names = ['par/.htaccess', 'par/pico/.htaccess', 'par/pico/content/index.md'];
+  const chosen = await gatherList(names.map((path) => ({ webkitRelativePath: path, name: path })));
+  assert.deepEqual(chosen.rulesAbove, ['par/.htaccess']);
+  assert.deepEqual(chosen.files.map(([path]) => path), ['.htaccess', 'content/index.md']);
+  const file = (name) => ({ name, isFile: true, file: (done) => done({ name }) });
+  const folder = (name, ...children) => ({
+    name,
+    createReader: () => ({ readEntries: (done) => done(children.splice(0)) }),
+  });
+  const dropped = await gatherDropped([folder('par', file('.htaccess'), folder('pico', file('.htaccess'), folder('content', file('index.md'))))]);
+  assert.deepEqual(dropped.rulesAbove, ['par/.htaccess']);
 });

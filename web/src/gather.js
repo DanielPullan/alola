@@ -1,7 +1,7 @@
 // Collects the files of a folder that was dropped or chosen. It opens only
 // what the site needs, so a large `node_modules` costs nothing.
 
-import { findSite, foldersInUse, isSettings, isWanted, LEFT_OUT } from './find-site.js';
+import { findSite, foldersInUse, isSettings, isWanted, LEFT_OUT, rulesAbove } from './find-site.js';
 import { Failure } from './failure.js';
 import { MOST_FILES } from './limits.js';
 import { cleanName, isClutter } from './names.js';
@@ -66,6 +66,7 @@ async function pick(files, folders) {
   return {
     files: files.filter(([path]) => isWanted(path, root, inUse)).map(([path, file]) => [short(path), file]),
     folders: folders.filter((path) => path.length > root.length && isWanted(path, root, inUse)).map(short),
+    rulesAbove: rulesAbove(files.map(([path]) => path), root),
   };
 }
 

@@ -50,6 +50,15 @@ export function findSite(paths) {
 
 const isProgram = (folder) => isClutter(folder) || folder.split('/').some((part) => LEFT_OUT.includes(part) || part.startsWith('.'));
 
+/// The .htaccess files in the folders above the site at `root`. A web server
+/// follows them for the site too, but Alola only gets the site.
+export function rulesAbove(paths, root) {
+  const parts = root.split('/').slice(0, -1);
+  const above = parts.map((_, depth) => [...parts.slice(0, depth), '.htaccess'].join('/'));
+  const all = new Set(paths);
+  return above.filter((path) => all.has(path));
+}
+
 /// Whether `path` is a settings file of the site at `root`.
 export function isSettings(path, root) {
   return path.startsWith(`${root}config/`) && /^[^/.][^/]*\.yml$/.test(path.slice(root.length + 'config/'.length));

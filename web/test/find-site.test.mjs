@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findSite, foldersInUse, isSettings, isWanted } from '../src/find-site.js';
+import { findSite, foldersInUse, isSettings, isWanted, rulesAbove } from '../src/find-site.js';
 
 test('the site is found at the top, or one or two folders down', () => {
   assert.equal(findSite(['content/index.md', 'config/config.yml']), '');
@@ -57,4 +57,12 @@ test('folders of programs are left out unless the settings use them', () => {
   assert.ok(!isWanted('site/themes/story/.git/HEAD', 'site/', none));
   assert.ok(!isWanted('other/content/a.md', 'site/', none));
   assert.ok(isWanted('site/plugins/PicoSearch', 'site/', none));
+});
+
+test('rules in the folders above the site are found, and no others', () => {
+  const paths = ['.htaccess', 'a/.htaccess', 'a/b/.htaccess', 'a/b/assets/.htaccess', 'a/c/.htaccess', 'a/x.htaccess'];
+  assert.deepEqual(rulesAbove(paths, 'a/b/'), ['.htaccess', 'a/.htaccess']);
+  assert.deepEqual(rulesAbove(paths, 'a/'), ['.htaccess']);
+  assert.deepEqual(rulesAbove(paths, ''), []);
+  assert.deepEqual(rulesAbove(['a/b/.htaccess'], 'a/b/'), []);
 });

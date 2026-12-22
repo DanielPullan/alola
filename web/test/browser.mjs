@@ -120,6 +120,10 @@ writeFileSync(join(closed, 'themes/t/index.twig'), '<!doctype html><title>x</tit
 writeFileSync(join(closed, 'assets/logbook/.htaccess'), 'Require all denied\n');
 writeFileSync(join(closed, 'assets/logbook/crew.csv'), 'Ada,1\n');
 writeFileSync(join(closed, 'assets/tides.csv'), '06:12\n');
+// The same site in a folder that has rules too, which are about the site.
+const above = join(temporary, 'harbour');
+cpSync(closed, join(above, 'pico'), { recursive: true });
+writeFileSync(join(above, '.htaccess'), 'RewriteEngine On\nRewriteRule ^pico/assets/tides - [F]\n');
 const sites = [sample, ...(options.site ?? [])];
 
 let failed = 0;
@@ -229,9 +233,9 @@ async function open(url, { width = 1440, height = 900, dark = false, mobile = fa
     const { nodeId } = await tab('DOM.querySelector', { nodeId: root.nodeId, selector: `#${id}` });
     await tab('DOM.setFileInputFiles', { nodeId, files });
   };
-  const drop = async (files) => {
+  const drop = async (files, items = []) => {
     const { x, y } = await run(`(() => { const box = landing.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    for (const type of ['dragEnter', 'dragOver', 'drop']) await tab('Input.dispatchDragEvent', { type, x, y, data: { items: [], files, dragOperationsMask: 1 } });
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await tab('Input.dispatchDragEvent', { type, x, y, data: { items, files, dragOperationsMask: 1 } });
     await wait(50);
   };
   /// The names in the zip that the button saves.
@@ -390,13 +394,23 @@ try {
   // The .htaccess of a folder is hidden, and has to come along each way.
   writeFileSync(join(temporary, 'closed.zip'), zipSync(Object.fromEntries(filesUnder(closed))));
   const parts = ['assets', 'config', 'content', 'themes'].map((name) => join(closed, name));
+  writeFileSync(join(temporary, 'harbour.zip'), zipSync(Object.fromEntries(filesUnder(above))));
   const ways = [
     ['a folder that is chosen', (tab) => tab.choose('folder', [closed]), true],
     ['a folder that is dropped', (tab) => tab.drop([closed]), true],
     ['a zip that is chosen', (tab) => tab.choose('zip', [join(temporary, 'closed.zip')]), true],
     ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'closed.zip')]), true],
     ['the parts of a folder, without its hidden files', (tab) => tab.drop(parts), false],
+    ['a folder that is dropped along with some text', (tab) => tab.drop([closed], [{ mimeType: 'text/plain', data: 'x' }]), true],
   ];
+  const waysAbove = [
+    ['a folder that is chosen', (tab) => tab.choose('folder', [above]), 'harbour/.htaccess'],
+    ['a folder that is dropped', (tab) => tab.drop([above]), 'harbour/.htaccess'],
+    ['the parts of a folder that are dropped', (tab) => tab.drop([join(above, '.htaccess'), join(above, 'pico')]), '.htaccess'],
+    ['a zip that is chosen', (tab) => tab.choose('zip', [join(temporary, 'harbour.zip')]), '.htaccess'],
+    ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'harbour.zip')]), '.htaccess'],
+  ];
+  const warningAbove = `(() => { const words = document.getElementById('rules-above'); return [words?.checkVisibility(), document.getElementById('rules-above-names')?.textContent, !!words && !!(words.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)].join(); })()`;
   for (const [where, url] of [['served', home], ['from the disk', pathToFileURL(join(web, 'dist/index.html')).href]]) {
     for (const [number, [way, bring, isWhole]] of ways.entries()) {
       const tab = await open(url);
@@ -409,11 +423,23 @@ try {
       check(/crew\.csv/.test(words), `${where}, ${way}: and that is said`, words);
       const warning = await tab.run(`(() => { const words = document.getElementById('rules-lack'); return [words.checkVisibility(), !!(words.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)].join(); })()`);
       check(warning === `${!isWhole},true`, `${where}, ${way}: ${isWhole ? 'no warning' : 'a warning before the download'}`, warning);
+      check((await tab.run(warningAbove)) === 'false,,true', `${where}, ${way}: no word of rules above the site`, await tab.run(warningAbove));
       if (!isWhole && where === 'served') await tab.shot('no-htaccess');
       if (number === 0) {
         const count = await tab.run(`document.getElementById('result-count').textContent`);
         check(/ 1 page couldn’t be made\. 1 page asks for a template that isn’t there, .* 1 draft is left out/.test(count), `${where}: drafts, missing templates and faults are told apart`, count);
       }
+      await tab.close();
+    }
+    for (const [way, bring, name] of waysAbove) {
+      const tab = await open(url);
+      await bring(tab);
+      await tab.settle();
+      const warning = await tab.run(warningAbove);
+      check(warning === `true,${name},true`, `${where}, ${way}: rules above the site are named before the download`, `${warning} ${await tab.run('failure.innerText')}`);
+      if (way === 'a folder that is chosen' && where === 'served') await tab.shot('rules-above');
+      await tab.run(`document.querySelector('#result [data-again]').click()`);
+      check((await tab.run(`document.getElementById('rules-above-names')?.textContent`)) === '', `${where}, ${way}: their names don't stay in the page`);
       await tab.close();
     }
   }

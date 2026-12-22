@@ -50,14 +50,14 @@ function reset() {
     made = null;
   }
   // Nothing of the last site stays in the page.
-  for (const id of ['result-title', 'result-count', 'page-name', 'page-aside', 'page-list', 'note-groups', 'own-count', 'own-list', 'theme-words', 'failure-what', 'failure-next', 'failure-details']) {
+  for (const id of ['result-title', 'result-count', 'page-name', 'page-aside', 'page-list', 'note-groups', 'own-count', 'own-list', 'theme-words', 'rules-above-names', 'failure-what', 'failure-next', 'failure-details']) {
     $(id).replaceChildren();
   }
   $('page-aside').removeAttribute('title');
   $('download').removeAttribute('href');
   $('download').removeAttribute('download');
   $('theme-lacks').hidden = true;
-  $('rules-lack').hidden = $('rules-unclear').hidden = true;
+  $('rules-lack').hidden = $('rules-unclear').hidden = $('rules-above').hidden = true;
   $('own-files').hidden = true;
   $('own-files').open = false;
 }
@@ -107,7 +107,7 @@ function fail({ what, next, details }) {
   $('failure-what').focus();
 }
 
-function finish({ report, files, zip, size, links, guessed, hasRules }, address) {
+function finish({ report, files, zip, size, links, guessed, hasRules, rulesAbove }, address) {
   stop();
   const pages = report.pages
     .map((page) => ({ ...page, name: nameOf(page, report) }))
@@ -151,6 +151,8 @@ function finish({ report, files, zip, size, links, guessed, hasRules }, address)
   $('theme-lacks').hidden = $('theme-words').textContent === '';
   $('rules-lack').hidden = hasRules;
   $('rules-unclear').hidden = !hasUnclearRules(notes);
+  $('rules-above-names').textContent = rulesAbove.join(', ');
+  $('rules-above').hidden = rulesAbove.length === 0;
   showNotes(groups);
   show('done');
   $('notes').hidden = $('to-notes').hidden = groups.length === 0;

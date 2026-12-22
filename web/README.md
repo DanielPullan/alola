@@ -97,6 +97,9 @@ and Firefox 162 on a Mac give it all hidden files, from a chosen folder, a dropp
 someone picks the visible files in a folder and drops or packs only those. So if the `.htaccess` at the top of the site is
 missing, the page warns before the download. It can't tell if only one further down is.
 
+A web server also follows an `.htaccess` in the folders above the site. Alola doesn't look at those. If one comes along, the
+page names it in a warning before the download. If only the site's own folder is dropped, the page can't know of it.
+
 **Links in a folder.** If the site's folder has symbolic links, some browsers follow them and others leave them out, and
 the page isn't told. Look for missing files, or drop a zip: for a zip, the page names the links that it left out.
 

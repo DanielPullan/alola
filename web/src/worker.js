@@ -4,7 +4,7 @@
 import { strFromU8, zipSync } from '../vendor/fflate/browser.js';
 import { build } from './engine.js';
 import { Failure } from './failure.js';
-import { findSite, foldersInUse, isSettings, isWanted } from './find-site.js';
+import { findSite, foldersInUse, isSettings, isWanted, rulesAbove } from './find-site.js';
 import { sizeInWords } from './limits.js';
 import { checkSizes, listZip, readEntry } from './zip-read.js';
 
@@ -37,7 +37,7 @@ self.onmessage = async ({ data: job }) => {
 async function work({ engine, address, zip, site }) {
   const step = (text) => self.postMessage({ kind: 'step', text });
   step(zip ? 'Opening the zip' : 'Reading your files');
-  const { files, folders, links, guessed } = zip ? await fromZip(zip) : await fromFolder(site);
+  const { files, folders, links, guessed, rulesAbove } = zip ? await fromZip(zip) : await fromFolder(site);
   step(`Making pages from ${files.size.toLocaleString('en-GB')} ${files.size === 1 ? 'file' : 'files'}`);
   // Pico comes with this file. It is hidden, so it is easily left behind.
   const hasRules = files.has('.htaccess');
@@ -59,6 +59,7 @@ async function work({ engine, address, zip, site }) {
     links,
     guessed,
     hasRules,
+    rulesAbove,
   });
 }
 
@@ -83,10 +84,12 @@ async function fromZip(file) {
     folders: [...zip.folders].filter(inSite).map((path) => path.slice(root.length)),
     links: zip.links.filter(inSite).map((path) => path.slice(root.length)),
     guessed: zip.guessed.filter(inSite).map((path) => path.slice(root.length)),
+    // One that is a link counts too, as a web server follows it.
+    rulesAbove: rulesAbove([...zip.files.keys(), ...zip.links], root),
   };
 }
 
-async function fromFolder({ files, folders }) {
+async function fromFolder({ files, folders, rulesAbove }) {
   checkSizes(files.map(([, file]) => file.size));
   const read = new Map();
   for (const [path, file] of files) {
@@ -100,5 +103,5 @@ async function fromFolder({ files, folders }) {
       );
     }
   }
-  return { files: read, folders, links: [], guessed: [] };
+  return { files: read, folders, links: [], guessed: [], rulesAbove };
 }
