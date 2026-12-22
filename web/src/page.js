@@ -7,7 +7,10 @@ import { Failure } from './failure.js';
 import { entriesOf, gatherDropped, gatherList } from './gather.js';
 import { isHidden, hasUnclearRules, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
 import { Preview, PreviewFrame } from './preview.js';
+import { buffersIn, withBytes } from './read.js';
 
+/// Then Chrome and WebKit are stricter with the files they give.
+const isFromDisk = location.protocol === 'file:';
 const $ = (id) => document.getElementById(id);
 const count = (number, one, many) => `${number.toLocaleString('en-GB')} ${number === 1 ? one : many}`;
 
@@ -77,8 +80,13 @@ async function start(gather) {
   show('working');
   $('cancel').focus();
   try {
-    const job = await gather();
+    let job = await gather();
     if (mine !== turn) return;
+    if (isFromDisk) {
+      step('Reading your files');
+      job = await withBytes(job);
+      if (mine !== turn) return;
+    }
     const source = URL.createObjectURL(new Blob([$('worker').textContent], { type: 'text/javascript' }));
     worker = new Worker(source);
     worker.onmessage = ({ data }) => {
@@ -87,7 +95,7 @@ async function start(gather) {
       else fail(data);
     };
     worker.onerror = (event) => fail(new Failure('The work stopped, and the page doesn’t know why.', 'Load the page again and try once more. An up-to-date browser may help.', event.message));
-    worker.postMessage({ ...job, address, engine: $('engine').textContent });
+    worker.postMessage({ ...job, address, engine: $('engine').textContent }, buffersIn(job));
     // Not before the worker has read it.
     worker.addEventListener('message', () => URL.revokeObjectURL(source), { once: true });
   } catch (error) {
@@ -296,7 +304,7 @@ addEventListener('drop', (event) => {
   // Both lists are empty once this function has ended.
   const files = [...event.dataTransfer.files];
   const isFolder = [...event.dataTransfer.items].some((item) => item.webkitGetAsEntry?.()?.isDirectory);
-  const entries = entriesOf(event.dataTransfer.items, location.protocol === 'file:');
+  const entries = entriesOf(event.dataTransfer.items, isFromDisk);
   if (worker) return;
   if (files.length === 1 && isZip(files[0]) && !isFolder) start(async () => ({ zip: files[0] }));
   else start(async () => ({ site: await gatherDropped(await entries) }));

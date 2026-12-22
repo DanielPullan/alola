@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { zipSync } from '../vendor/fflate/browser.js';
-import { MOST_BYTES } from '../src/limits.js';
-import { checkSizes, listZip, readEntry } from '../src/zip-read.js';
+import { checkSizes, MOST_BYTES } from '../src/limits.js';
+import { listZip, readEntry } from '../src/zip-read.js';
 import { text } from './helpers.mjs';
 
 const zip = (files, options) => zipSync(files, options);

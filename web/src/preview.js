@@ -67,7 +67,11 @@ export class Preview {
     page.whole = page;
     const parsed = new DOMParser().parseFromString(new TextDecoder().decode(this.files.get(path)), 'text/html');
     const [made] = this.element(rootOf(parsed), page);
-    into.replaceChild(made, rootOf(into));
+    // Into the root that is there: under a new one, WebKit may lay nothing out
+    // until it next paints.
+    const root = rootOf(into);
+    for (const name of namesOf(made)) root.setAttribute(name, get(made, name));
+    root.replaceChildren(...childrenOf(made));
     return page;
   }
 
