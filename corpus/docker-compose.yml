@@ -1,0 +1,36 @@
+# Real Pico 2.1.4, to compare Alola with. README.md says how to use it, and why
+# it is locked up like this: the themes are other people's code, which we haven't
+# reviewed.
+name: alola-corpus
+
+services:
+  # It has no network at all, so also no port. The harness asks it for pages
+  # with `docker exec`.
+  pico:
+    build:
+      context: pico
+      args:
+        PHP_IMAGE: ${PHP_IMAGE:-php:7.4.33-cli-bullseye@sha256:620a6b9f4d4feef2210026172570465e9d0c1de79766418d3affd09190a7fda5}
+        PICO_DEPRECATED: ${PICO_DEPRECATED:-1}
+    environment:
+      PICO_URL_REWRITING: "1"
+      TZ: UTC
+    network_mode: none
+    volumes:
+      # `cargo xtask corpus --prepare` makes this folder.
+      - { type: bind, source: ./cache.nosync/stage, target: /sites, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./twig, target: /corpus/twig, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./markdown, target: /corpus/markdown, read_only: true, bind: { create_host_path: false } }
+    user: "65534:65534"
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    # Docker can be set up without its filter for system calls, so it is named.
+    security_opt: ["no-new-privileges:true", "seccomp=builtin"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 32
+    cpus: 1
+    init: true
+    restart: "no"
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }

@@ -1,0 +1,19 @@
+/* After the style of the page: the chart fills the window. */
+html, body { height: 100%; overflow: hidden; background: var(--deep); }
+#view { position: relative; transform-origin: 0 0; }
+#boats { display: block; }
+.idle { cursor: none; }
+
+/* A lighthouse, and no other places. */
+.place { display: none; }
+.front { display: block; cursor: inherit; }
+.front text, .front .reach { display: none; }
+.sounding { fill-opacity: 0.5; }
+
+/* By day a boat is a small hull with its bow ahead, and has no lights. */
+.day .red, .day .green { display: none; }
+#boats .course { width: 26px; }
+.day #boats .course { left: 6px; width: 20px; background: linear-gradient(90deg, var(--ink), transparent); }
+.day .white { inset: -3px -7px; border-radius: 0; background: var(--ink); clip-path: polygon(0 12%, 58% 0, 100% 50%, 58% 100%, 0 88%); }
+
+:root:not(.day) .light { fill-opacity: 0.8; }

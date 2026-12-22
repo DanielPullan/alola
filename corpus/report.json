@@ -1,0 +1,3652 @@
+{
+  "only_theme": null,
+  "core": {
+    "pass": 29,
+    "total": 36,
+    "partly_tested": 4,
+    "not_scored": 4,
+    "pages_same": 1583,
+    "pages_total": 1630,
+    "pages_random": 50,
+    "markdown_only": 0,
+    "refused": [],
+    "without_own_text": [
+      "clean-blog",
+      "magazine",
+      "Identity",
+      "hold",
+      "personal",
+      "pico_lespas",
+      "NotePaper",
+      "launch",
+      "pico_mondrian",
+      "pico-theme-webfolio"
+    ],
+    "files_there": 337,
+    "files_pages": 0,
+    "files_missing_in_both": 43,
+    "files_folders": 24,
+    "files_different": 1
+  },
+  "pico": {
+    "pico": "2.1.4",
+    "php": "7.4.33",
+    "twig": "1.44.8",
+    "url_rewriting": true,
+    "timezone": "UTC",
+    "pico_deprecated": "2.1.4"
+  },
+  "themes": [
+    {
+      "name": "default",
+      "status": "pass",
+      "detail": "",
+      "commit": "d4ec8df28356f1e034a97d37327b9aecb3129eed",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 28,
+        "there": 27,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/default"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "Bits-and-Pieces-Theme-for-Pico",
+      "status": "pass",
+      "detail": "",
+      "commit": "fe0866b7863bd21042a5f11de97d37c5ca29d2e0",
+      "own": false,
+      "notes": [
+        "left out images: a link"
+      ],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 19,
+        "there": 18,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/Bits-and-Pieces-Theme-for-Pico"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "clean-blog",
+      "status": "pass",
+      "detail": "",
+      "commit": "c7e3b243005ab03a9feea9d5f7050a85030fdca1",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 4,
+        "there": 4,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "dimension",
+      "status": "pass",
+      "detail": "",
+      "commit": "3d343740f3f7bbacbf3d67b9e7f17e9f143976af",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 42,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 8,
+        "there": 8,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "magazine",
+      "status": "pass",
+      "detail": "",
+      "commit": "86d157814c99f26116b2ec5609395065c1000fe4",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 22,
+        "there": 15,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/magazine/favicon.ico",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.eot",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.svg",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.ttf",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.woff",
+          "/themes/magazine/fonts/bootstrap/glyphicons-halflings-regular.woff2"
+        ],
+        "folders": [
+          "/assets/"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "clutter",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter.",
+      "commit": "73cdb5f20ffb0ab214891b2764a31335937d69e9",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 1,
+        "different": 44,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 44
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"root\" filter."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "astral-pico",
+      "status": "translate_error",
+      "detail": "/: themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`",
+      "commit": "aedeb8e854c1df996afc358d9b1c4389efa2023d",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 0,
+        "different": 45,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 15,
+        "there": 15,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "alola_error": 45
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/about",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/about/",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/index",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/unlisted",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/both",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/guides",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/guides/index",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/guides/first",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/guides/second",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/named-template",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/?about",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/nowhere",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/broken",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "as on all other pages"
+          ]
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/dates",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/dates/day",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/dates/time",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/dates/words",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/dates/none",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/markdown",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "alola_error",
+          "place": "",
+          "pico": [],
+          "alola": [
+            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "freelancer-pico",
+      "status": "partly_tested",
+      "detail": "",
+      "commit": "f4b5b06224a59daa4b11af43c4b4eaf1fb1cb235",
+      "own": false,
+      "notes": [
+        "some pages show the error of the broken sample page, whose wording is not compared"
+      ],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 43,
+        "different": 0,
+        "random": 2
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 42,
+        "markdown_shown": 7
+      },
+      "files": {
+        "random": true,
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "Identity",
+      "status": "pass",
+      "detail": "",
+      "commit": "b290f5dccf50721fadf9a9b3968b74f004e3a966",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 10,
+        "there": 10,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "hold",
+      "status": "pass",
+      "detail": "",
+      "commit": "0f4971d76a1b9eb8185af358c028d81afcd4c6ba",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 28,
+        "there": 21,
+        "pages": 0,
+        "missing_in_both": [
+          "/about/favicon.ico",
+          "/dates/favicon.ico",
+          "/favicon.ico",
+          "/front-matter/favicon.ico",
+          "/guides/deep/favicon.ico",
+          "/guides/favicon.ico",
+          "/markdown/favicon.ico"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "personal",
+      "status": "pass",
+      "detail": "",
+      "commit": "a50df4e6377380865ddbd377ee0dfeeb838a4ab4",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 21,
+        "there": 16,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/personal/css/fonts/icomoon.eot",
+          "/themes/personal/css/fonts/icomoon.svg",
+          "/themes/personal/css/fonts/icomoon.ttf",
+          "/themes/personal/css/fonts/icomoon.woff",
+          "/themes/personal/favicon.ico"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pikion",
+      "status": "diff",
+      "detail": "/corpus-templates/template-search: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"apply_search\" filter.",
+      "commit": "1ebc947e1ee892cb0f08d95274ae1c69c6d6e833",
+      "own": false,
+      "notes": [],
+      "unused_templates": [
+        "search.twig"
+      ],
+      "pages": {
+        "total": 48,
+        "same": 47,
+        "different": 1,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 9,
+        "there": 8,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/pikion"
+        ],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 1
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/corpus-templates/template-search",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"apply_search\" filter."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "simpleTwo",
+      "status": "pass",
+      "detail": "",
+      "commit": "a0984aaebe9ea4570839fdf4ecf1bd96704f4239",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 48,
+        "same": 48,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 5,
+        "there": 4,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/simpleTwo"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "skelepico-theme",
+      "status": "pass",
+      "detail": "",
+      "commit": "b8a20fc20bd2ec1bfd0d82e05d231efba478d835",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 51,
+        "same": 51,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 8,
+        "there": 7,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/skelepico-theme"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico_lespas",
+      "status": "pass",
+      "detail": "",
+      "commit": "4e5858d069da9d258321f1125f971b3ec7355993",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 29,
+        "there": 19,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/pico_lespas/css/fonts/icomoon.eot",
+          "/themes/pico_lespas/css/fonts/icomoon.svg",
+          "/themes/pico_lespas/css/fonts/icomoon.ttf",
+          "/themes/pico_lespas/css/fonts/icomoon.woff",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.eot",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.svg",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.ttf",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.woff",
+          "/themes/pico_lespas/fonts/bootstrap/glyphicons-halflings-regular.woff2"
+        ],
+        "folders": [
+          "/assets/"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "just-pico",
+      "status": "pass",
+      "detail": "",
+      "commit": "5ba57d5140051d861082340f24e8ba0ccec2e7bd",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 50,
+        "same": 50,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 7,
+        "there": 5,
+        "pages": 0,
+        "missing_in_both": [
+          "/assets/images/"
+        ],
+        "folders": [
+          "/themes/just-pico"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "NotePaper",
+      "status": "pass",
+      "detail": "",
+      "commit": "5bfc2f59ac8147ba7a6fd89b4d8297420f5db072",
+      "own": false,
+      "notes": [
+        "44 pages show the error of the broken sample page, whose wording is not compared"
+      ],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 4,
+        "there": 4,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "launch",
+      "status": "pass",
+      "detail": "",
+      "commit": "bdca8ed35ead98204ea925df7e35b03b3a4db2a5",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 18,
+        "there": 18,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-bulma",
+      "status": "pass",
+      "detail": "",
+      "commit": "6b24419630d08b6f32cc25d0168d6f263d7490e4",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 48,
+        "same": 48,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 15,
+        "there": 14,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/pico-bulma"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico_mondrian",
+      "status": "pass",
+      "detail": "",
+      "commit": "01365eb211951044ab1140f091776e9cd234ebeb",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 2,
+        "there": 1,
+        "pages": 0,
+        "missing_in_both": [
+          "/assets/main.css"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "axcora-pico",
+      "status": "pass",
+      "detail": "",
+      "commit": "681221520cc0ffee7b7656c854cff6160154f450",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 8,
+        "there": 7,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/axcora-pico"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-femto",
+      "status": "pass",
+      "detail": "",
+      "commit": "4b14842cbeefd582586531549cb04c1da4ac2ad6",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 3,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/pico-femto"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "LazyStrapPico",
+      "status": "pass",
+      "detail": "",
+      "commit": "fcd4aaeff8f33adb9c939eaea9649d6404b8cc5f",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 4,
+        "there": 3,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/LazyStrapPico"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "single",
+      "status": "pass",
+      "detail": "",
+      "commit": "a4a8dd8e4efefc6f3a3db0eec351eee289d646be",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 21,
+        "there": 20,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/single/favicon.ico"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "stellar-pico",
+      "status": "partly_tested",
+      "detail": "",
+      "commit": "6fc6709552f6430de6fe315b8dbfaf709184952a",
+      "own": false,
+      "notes": [
+        "44 pages show the error of the broken sample page, whose wording is not compared"
+      ],
+      "unused_templates": [
+        "includes/actions.twig"
+      ],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 13,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 26,
+        "there": 26,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "picoauth-theme",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function.",
+      "commit": "824e06538c743066fddfc2d878ca8d7c099fc710",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 1,
+        "different": 45,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 45
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-picoAuth_base",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"csrf_field\" function."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "Tooloop-Docs-Theme",
+      "status": "diff",
+      "detail": "/corpus-templates/template-search: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"apply_search\" filter.",
+      "commit": "25a80b9ca3ed25ed4ef181b606d63db65d6279a8",
+      "own": false,
+      "notes": [
+        "left out vendor/bulma: a submodule"
+      ],
+      "unused_templates": [
+        "search.twig"
+      ],
+      "pages": {
+        "total": 49,
+        "same": 48,
+        "different": 1,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 18,
+        "there": 17,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/Tooloop-Docs-Theme"
+        ],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 1
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/corpus-templates/template-search",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"apply_search\" filter."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "pico-theme-webfolio",
+      "status": "pass",
+      "detail": "",
+      "commit": "f36669c0e086c8be27367405098590f39a394a21",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 13,
+        "there": 6,
+        "pages": 0,
+        "missing_in_both": [
+          "/system/assets/jquery/jquery-2.x.min.js",
+          "/user/css/webfolio.css",
+          "/user/images/webfolio/favicon.png",
+          "/user/images/webfolio/logo-mobile.png",
+          "/user/plugins/form/assets/form-styles.css",
+          "/user/plugins/login/css/login.css",
+          "/user/plugins/markdown-notices/assets/notices.css"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "picobook",
+      "status": "pass",
+      "detail": "",
+      "commit": "20759694fd0ea7d3a37bc0b27c721f43f5f65c7d",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 49,
+        "same": 49,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 3,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/picobook"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "Pico-Theme-Bootstrap",
+      "status": "partly_tested",
+      "detail": "",
+      "commit": "e000de1188305596a0b7204ede65c0515b65f63b",
+      "own": false,
+      "notes": [
+        "some pages show the error of the broken sample page, whose wording is not compared"
+      ],
+      "unused_templates": [],
+      "pages": {
+        "total": 49,
+        "same": 1,
+        "different": 0,
+        "random": 48
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "random": true,
+        "folders": [
+          "/assets/",
+          "/themes/Pico-Theme-Bootstrap"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "Pico-Theme-NOS",
+      "status": "partly_tested",
+      "detail": "",
+      "commit": "12d088e9648e6678c12958cd1131f3ad76594bd6",
+      "own": false,
+      "notes": [],
+      "unused_templates": [
+        "modules/index-content.twig"
+      ],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 7,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [
+          "/assets/bg-1.jpg",
+          "/assets/bigcity-2.jpg",
+          "/plugins/TableOfContents/style.css"
+        ],
+        "folders": [
+          "/assets/",
+          "/themes/Pico-Theme-NOS"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "Pico-Theme-Teaser-Matrix",
+      "status": "pass",
+      "detail": "",
+      "commit": "958a8ff818dddb3d56351443ff443e5bccb0864b",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 7,
+        "there": 3,
+        "pages": 0,
+        "missing_in_both": [
+          "/assets/blende-3.png",
+          "/assets/oliver-lohse.png"
+        ],
+        "folders": [
+          "/assets/",
+          "/themes/Pico-Theme-Teaser-Matrix"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-theme-noir",
+      "status": "pass",
+      "detail": "",
+      "commit": "c2cf0f13b69cb0e96558072c44e8d9ae668c2122",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 4,
+        "there": 3,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/pico-theme-noir"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-theme-sepia",
+      "status": "pass",
+      "detail": "",
+      "commit": "594f8ed266bc95a1174f29b7966a14f53832cd85",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 4,
+        "there": 3,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/pico-theme-sepia"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "picocms_learn2",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter.",
+      "commit": "f2c974971a99636b84936b5510d3495e696d6b45",
+      "own": false,
+      "notes": [],
+      "unused_templates": [
+        "blog-index.twig",
+        "blog-item.twig",
+        "blog.twig",
+        "default.twig",
+        "doc-index.twig",
+        "doc-item.twig",
+        "doc.twig",
+        "error.twig",
+        "index.twig",
+        "partials/base.html.twig",
+        "partials/content.blog-index.html.twig",
+        "partials/content.blog-item.html.twig",
+        "partials/content.doc-index.html.twig",
+        "partials/content.doc-item.html.twig",
+        "partials/content.error.html.twig",
+        "partials/content.html.twig",
+        "partials/content.index.html.twig",
+        "partials/content.page_header.html.twig",
+        "partials/content.searchresults.html.twig",
+        "partials/head.html.twig",
+        "partials/index.html.twig",
+        "partials/nav.html.twig",
+        "partials/search.html.twig",
+        "partials/topbar.html.twig",
+        "partials/topnav.html.twig",
+        "search.twig"
+      ],
+      "pages": {
+        "total": 55,
+        "same": 2,
+        "different": 53,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 53
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-blog-index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-blog-item",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-blog",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-default",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-doc-index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-doc-item",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-doc",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-error",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-search",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"only\" filter."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "share-fccn-theme",
+      "status": "pass",
+      "detail": "",
+      "commit": "a8c32227848ddb7ade69934f36b42d5fa39d2444",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 17,
+        "there": 15,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/share-fccn-theme/css/%23sw-gradient-0"
+        ],
+        "folders": [
+          "/themes/share-fccn-theme"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "piconic",
+      "status": "pass",
+      "detail": "",
+      "commit": "44f6807db42a31f0f0248d45355ca8e00cfb155d",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 56,
+        "same": 56,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 3,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/piconic"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-pure",
+      "status": "pass",
+      "detail": "",
+      "commit": "3a60101a04087369c291c6e2222100b24474fd32",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 42,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 6,
+        "there": 6,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "skull",
+      "status": "pass",
+      "detail": "",
+      "commit": "5bb9bdca472365a34160c3b224ab716d8cca7aeb",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 7,
+        "there": 6,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/skull",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "yoctophoto",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter.",
+      "commit": "674a8b54a22e238cd030153a07812dd3aa2953cd",
+      "own": false,
+      "notes": [
+        "left out zigfy: a submodule"
+      ],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 1,
+        "different": 46,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 46
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-gallery",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-page",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "demo",
+      "status": "pass",
+      "detail": "",
+      "commit": null,
+      "own": true,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 45,
+        "shown": 45,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 3,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/demo"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "demo-by-name",
+      "status": "pass",
+      "detail": "",
+      "commit": null,
+      "own": true,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 3,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/demo-by-name"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    }
+  ],
+  "on_purpose": [
+    {
+      "page": "/404",
+      "reason": "The page for what isn't there is always sent as such. By its source, Pico sends it as an ordinary page if its own address is asked for.",
+      "as_expected": true,
+      "found": null
+    },
+    {
+      "page": "/_private",
+      "reason": "A page whose name starts with _ can't be seen, so Alola doesn't say that it is there. By its source, Pico has it as current_page of the 404 page.",
+      "as_expected": true,
+      "found": null
+    },
+    {
+      "page": "/_drafts/plan",
+      "reason": "As for /_private. Here the folder's name starts with _.",
+      "as_expected": true,
+      "found": null
+    }
+  ]
+}

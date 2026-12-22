@@ -1,0 +1,65 @@
+# The themes that the compatibility score is about, one on each line:
+#
+#   NAME  URL  COMMIT  [FOLDER]
+#
+# NAME    letters, digits, dots, - and _. It names the folder of the theme.
+# URL     where git finds it. Only https.
+# COMMIT  in full. It keeps the theme the same, so that scores can be compared.
+#         To see the newest one: git ls-remote URL HEAD
+# FOLDER  where the theme is in the repository, if it isn't at the top.
+#
+# The themes are other people's code, which we haven't reviewed. Read "Safety" in
+# README.md before you add one.
+#
+# How these were chosen, on 22 December 2026: GitHub was searched for Pico CMS
+# themes, by topic, name and description. Of the repositories that say they are
+# one theme for Pico CMS, all with a pico-theme.yml are here, and then those with
+# the most stars, those with the same number by name. How well Alola does was not
+# known then, and none was taken out for doing badly. Themes that are copies of
+# another one here, collections, and whole sites were left out.
+
+# Pico's own default theme, version 2.1.4
+default  https://github.com/picocms/pico-theme.git  d4ec8df28356f1e034a97d37327b9aecb3129eed
+
+# Themes with .twig templates, in no order
+Bits-and-Pieces-Theme-for-Pico  https://github.com/lostkeys/Bits-and-Pieces-Theme-for-Pico.git  fe0866b7863bd21042a5f11de97d37c5ca29d2e0  bitsandpieces
+clean-blog  https://github.com/BesrourMS/clean-blog.git  c7e3b243005ab03a9feea9d5f7050a85030fdca1  clean-blog
+dimension  https://github.com/BesrourMS/dimension.git  3d343740f3f7bbacbf3d67b9e7f17e9f143976af  dimension
+magazine  https://github.com/BesrourMS/magazine.git  86d157814c99f26116b2ec5609395065c1000fe4  magazine
+clutter  https://github.com/faith-luo/clutter.git  73cdb5f20ffb0ab214891b2764a31335937d69e9  themes/clutter
+astral-pico  https://github.com/mayamcdougall/astral-pico.git  aedeb8e854c1df996afc358d9b1c4389efa2023d  themes/astral
+freelancer-pico  https://github.com/mayamcdougall/freelancer-pico.git  f4b5b06224a59daa4b11af43c4b4eaf1fb1cb235
+Identity  https://github.com/BesrourMS/Identity.git  b290f5dccf50721fadf9a9b3968b74f004e3a966  identity
+hold  https://github.com/BesrourMS/hold.git  0f4971d76a1b9eb8185af358c028d81afcd4c6ba  hold
+personal  https://github.com/BesrourMS/personal.git  a50df4e6377380865ddbd377ee0dfeeb838a4ab4  personal
+pikion  https://github.com/SrGMC/pikion.git  1ebc947e1ee892cb0f08d95274ae1c69c6d6e833
+simpleTwo  https://github.com/sonst-was/simpleTwo.git  a0984aaebe9ea4570839fdf4ecf1bd96704f4239  simpletwo
+skelepico-theme  https://github.com/paulcarl/skelepico-theme.git  b8a20fc20bd2ec1bfd0d82e05d231efba478d835
+pico_lespas  https://github.com/scubajeff/pico_lespas.git  4e5858d069da9d258321f1125f971b3ec7355993  pico_lespas
+just-pico  https://github.com/blocknotes/just-pico.git  5ba57d5140051d861082340f24e8ba0ccec2e7bd
+NotePaper  https://github.com/mayamcdougall/NotePaper.git  5bfc2f59ac8147ba7a6fd89b4d8297420f5db072  themes/NotePaper
+launch  https://github.com/BesrourMS/launch.git  bdca8ed35ead98204ea925df7e35b03b3a4db2a5  launch
+pico-bulma  https://github.com/unicate/pico-bulma.git  6b24419630d08b6f32cc25d0168d6f263d7490e4  themes/bulma
+pico_mondrian  https://github.com/codeandmedia/pico_mondrian.git  01365eb211951044ab1140f091776e9cd234ebeb  themes/mondrian
+axcora-pico  https://github.com/mesinkasir/axcora-pico.git  681221520cc0ffee7b7656c854cff6160154f450  axcorapico
+pico-femto  https://github.com/randomchars42/pico-femto.git  4b14842cbeefd582586531549cb04c1da4ac2ad6
+LazyStrapPico  https://github.com/BesrourMS/LazyStrapPico.git  fcd4aaeff8f33adb9c939eaea9649d6404b8cc5f  lazystrap
+single  https://github.com/BesrourMS/single.git  a4a8dd8e4efefc6f3a3db0eec351eee289d646be  single
+stellar-pico  https://github.com/mayamcdougall/stellar-pico.git  6fc6709552f6430de6fe315b8dbfaf709184952a  themes/stellar
+picoauth-theme  https://github.com/picoauth/picoauth-theme.git  824e06538c743066fddfc2d878ca8d7c099fc710
+Tooloop-Docs-Theme  https://github.com/Tooloop/Tooloop-Docs-Theme.git  25a80b9ca3ed25ed4ef181b606d63db65d6279a8
+pico-theme-webfolio  https://github.com/danialjose/pico-theme-webfolio.git  f36669c0e086c8be27367405098590f39a394a21  themes/webfolio
+picobook  https://github.com/mesinkasir/picobook.git  20759694fd0ea7d3a37bc0b27c721f43f5f65c7d  picobook
+Pico-Theme-Bootstrap  https://github.com/Oliver-Lohse/Pico-Theme-Bootstrap.git  e000de1188305596a0b7204ede65c0515b65f63b
+Pico-Theme-NOS  https://github.com/Oliver-Lohse/Pico-Theme-NOS.git  12d088e9648e6678c12958cd1131f3ad76594bd6
+Pico-Theme-Teaser-Matrix  https://github.com/Oliver-Lohse/Pico-Theme-Teaser-Matrix.git  958a8ff818dddb3d56351443ff443e5bccb0864b
+pico-theme-noir  https://github.com/dave-kennedy/pico-theme-noir.git  c2cf0f13b69cb0e96558072c44e8d9ae668c2122  themes/noir
+pico-theme-sepia  https://github.com/dave-kennedy/pico-theme-sepia.git  594f8ed266bc95a1174f29b7966a14f53832cd85  src
+picocms_learn2  https://github.com/dcrobertson01/picocms_learn2.git  f2c974971a99636b84936b5510d3495e696d6b45
+share-fccn-theme  https://github.com/fccn/share-fccn-theme.git  a8c32227848ddb7ade69934f36b42d5fa39d2444
+piconic  https://github.com/mesinkasir/piconic.git  44f6807db42a31f0f0248d45355ca8e00cfb155d  themes/piconic
+
+# For Pico 0.x, with .html templates
+pico-pure  https://github.com/narcis-radu/pico-pure.git  3a60101a04087369c291c6e2222100b24474fd32
+skull  https://github.com/bananana/skull.git  5bb9bdca472365a34160c3b224ab716d8cca7aeb
+yoctophoto  https://github.com/xionluhnis/yoctophoto.git  674a8b54a22e238cd030153a07812dd3aa2953cd

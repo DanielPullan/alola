@@ -1,0 +1,762 @@
+{
+ "title": "Ferries off Dorset",
+ "made": "2026-12-22",
+ "crs": "WGS 84, [longitude, latitude]",
+ "not_for_navigation": true,
+ "licence": "Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/",
+ "credit": "Ferry routes © OpenStreetMap contributors, available under the Open Database License. https://www.openstreetmap.org/copyright",
+ "notes": [
+  "estimated: from and to are indexes into points, both included.",
+  "running_now is about 2026-12-22; null means not confirmed.",
+  "Ship lines run 2 km past the edge of the box.",
+  "Points start at the Dorset end (Poole or Weymouth; Sandbanks for the chain ferry)."
+ ],
+ "routes": [
+  {
+   "id": "poole-cherbourg",
+   "name": "to Cherbourg",
+   "kind": "ship",
+   "running_now": false,
+   "status": "Ended. The last ship left Poole on 12 October 2026. Cherbourg is now reached from Portsmouth.",
+   "season": "was all year; no longer runs",
+   "stops": [
+    {
+     "place": "Port of Poole",
+     "wait_minutes": 60,
+     "wait_basis": "estimate",
+     "at": "start"
+    },
+    {
+     "place": "Cherbourg",
+     "at": "beyond the picture"
+    }
+   ],
+   "crossing_minutes": 255,
+   "speed_knots": 19.5,
+   "harbour_speed_knots": 9,
+   "harbour_speed_basis": "estimate",
+   "length_m": 158,
+   "direction": "both ways",
+   "sources": [
+    {
+     "url": "https://www.openstreetmap.org/way/4400176",
+     "what": "line; © OpenStreetMap contributors, ODbL; taken from the map as it stood on 2026-07-01, since removed because the route ended",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://www.phc.co.uk/poole-quay-boat-haven-wins-tyha-marina-of-the-year-2026-for-the-seventh-time-2/",
+     "what": "harbour commissioners: last sailing 08:30 on 12 October 2026",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://brittanyferriesnewsroom.com/brittany-ferries-move-barfleur-to-rosslare-cherbourg-route/",
+     "what": "operator: route closed early (read as a search extract)",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://corporate.brittany-ferries.com/en/fleet.aspx",
+     "what": "length 158 m, 19.5 knots (read as a search extract; the harbour commissioners say 166 m)",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://www.cruisemapper.com/ships/Barfleur-ferry-2044",
+     "what": "4 h 15 min (not an official page)",
+     "looked": "2026-12-22"
+    }
+   ],
+   "estimated": [
+    {
+     "from": 60,
+     "to": 70,
+     "why": "Mapped only as a straight line to Cherbourg (OpenStreetMap says \"extrapolation\"); a ship shifts a little with tide and traffic."
+    }
+   ],
+   "points": [
+    [-1.992869, 50.707429],
+    [-1.991232, 50.707143],
+    [-1.990131, 50.706985],
+    [-1.989017, 50.706864],
+    [-1.985375, 50.706534],
+    [-1.98399, 50.706353],
+    [-1.982064, 50.706056],
+    [-1.977531, 50.705334],
+    [-1.975755, 50.705027],
+    [-1.971976, 50.704268],
+    [-1.969567, 50.70374],
+    [-1.967595, 50.703241],
+    [-1.965005, 50.702513],
+    [-1.95959, 50.700951],
+    [-1.957801, 50.70041],
+    [-1.956798, 50.700081],
+    [-1.95573, 50.699656],
+    [-1.954862, 50.699207],
+    [-1.953987, 50.698629],
+    [-1.95332, 50.69806],
+    [-1.953038, 50.697755],
+    [-1.952794, 50.697437],
+    [-1.952589, 50.697108],
+    [-1.952384, 50.696685],
+    [-1.952147, 50.695899],
+    [-1.952076, 50.695099],
+    [-1.952112, 50.694473],
+    [-1.952225, 50.693668],
+    [-1.952676, 50.691621],
+    [-1.953166, 50.68985],
+    [-1.954002, 50.687485],
+    [-1.954154, 50.686782],
+    [-1.954161, 50.686255],
+    [-1.954036, 50.685644],
+    [-1.953753, 50.684956],
+    [-1.953352, 50.684292],
+    [-1.953036, 50.683898],
+    [-1.952664, 50.683525],
+    [-1.952236, 50.683178],
+    [-1.951856, 50.682922],
+    [-1.951335, 50.68263],
+    [-1.950658, 50.682316],
+    [-1.947675, 50.681122],
+    [-1.947112, 50.680856],
+    [-1.94647, 50.68051],
+    [-1.944969, 50.679562],
+    [-1.938126, 50.67501],
+    [-1.93703, 50.67419],
+    [-1.935777, 50.673103],
+    [-1.932451, 50.670082],
+    [-1.93184, 50.669479],
+    [-1.931285, 50.668856],
+    [-1.930305, 50.667561],
+    [-1.920758, 50.654316],
+    [-1.919788, 50.653118],
+    [-1.915845, 50.648647],
+    [-1.91365, 50.646032],
+    [-1.912421, 50.644417],
+    [-1.910228, 50.641205],
+    [-1.908648, 50.638802],
+    [-1.906645, 50.635632],
+    [-1.893159, 50.61388],
+    [-1.891752, 50.611529],
+    [-1.890693, 50.609673],
+    [-1.889788, 50.607975],
+    [-1.888992, 50.60635],
+    [-1.888082, 50.604278],
+    [-1.887202, 50.602015],
+    [-1.88625, 50.599297],
+    [-1.884921, 50.595249],
+    [-1.763085, 50.214415]
+   ]
+  },
+  {
+   "id": "poole-guernsey-st-malo",
+   "name": "to Guernsey and Saint-Malo",
+   "kind": "ship",
+   "running_now": null,
+   "status": "Runs in 2026 and is on sale to 7 November 2027. No page read shows whether it sails in midwinter.",
+   "season": "up to six days a week in season; midwinter not confirmed",
+   "stops": [
+    {
+     "place": "Port of Poole",
+     "wait_minutes": 60,
+     "wait_basis": "estimate",
+     "at": "start"
+    },
+    {
+     "place": "Guernsey",
+     "at": "beyond the picture"
+    },
+    {
+     "place": "Saint-Malo",
+     "at": "beyond the picture"
+    }
+   ],
+   "crossing_minutes": 180,
+   "crossing_note": "to Guernsey; six hours to Saint-Malo",
+   "speed_knots": 30,
+   "speed_basis": "estimate from the crossing time; the ship can do up to 44",
+   "harbour_speed_knots": 9,
+   "harbour_speed_basis": "estimate",
+   "length_m": 98,
+   "direction": "both ways",
+   "sources": [
+    {
+     "url": "https://www.openstreetmap.org/way/149421317",
+     "what": "line; © OpenStreetMap contributors, ODbL",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://brittanyferriesnewsroom.com/poole-to-france-in-six-hours-brittany-ferries-opens-2027-high-speed-bookings/",
+     "what": "operator: route, times, days, booking period",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://www.shippax.com/en/news/brittany-ferries-opens-2027-bookings-on-high-speed-poole-route.aspx",
+     "what": "ship: 98 m, up to 44 knots",
+     "looked": "2026-12-22"
+    }
+   ],
+   "estimated": [
+    {
+     "from": 50,
+     "to": 69,
+     "why": "Offshore the map has a plain straight line."
+    }
+   ],
+   "points": [
+    [-1.990509, 50.707528],
+    [-1.989448, 50.707305],
+    [-1.988366, 50.70711],
+    [-1.979851, 50.705754],
+    [-1.976016, 50.705117],
+    [-1.971288, 50.704174],
+    [-1.968757, 50.703598],
+    [-1.966541, 50.703001],
+    [-1.960997, 50.701402],
+    [-1.958049, 50.700525],
+    [-1.956665, 50.700077],
+    [-1.95571, 50.699702],
+    [-1.954829, 50.699263],
+    [-1.954037, 50.69876],
+    [-1.953354, 50.698198],
+    [-1.952806, 50.697583],
+    [-1.952589, 50.697257],
+    [-1.95237, 50.696836],
+    [-1.952108, 50.696054],
+    [-1.952032, 50.695611],
+    [-1.952006, 50.695166],
+    [-1.952039, 50.69454],
+    [-1.952152, 50.693736],
+    [-1.952582, 50.691777],
+    [-1.953011, 50.690182],
+    [-1.953901, 50.687639],
+    [-1.954085, 50.68685],
+    [-1.95409, 50.686235],
+    [-1.953954, 50.685623],
+    [-1.953621, 50.684851],
+    [-1.953204, 50.684192],
+    [-1.952874, 50.683804],
+    [-1.952482, 50.683444],
+    [-1.952025, 50.683118],
+    [-1.951508, 50.682828],
+    [-1.950467, 50.682384],
+    [-1.947401, 50.681276],
+    [-1.946599, 50.680918],
+    [-1.945852, 50.680515],
+    [-1.944552, 50.679693],
+    [-1.93818, 50.675477],
+    [-1.936959, 50.674606],
+    [-1.935928, 50.673751],
+    [-1.932177, 50.670371],
+    [-1.931555, 50.669772],
+    [-1.931051, 50.669233],
+    [-1.930156, 50.668112],
+    [-1.926298, 50.662905],
+    [-1.920722, 50.655132],
+    [-1.919616, 50.653674],
+    [-1.89232, 50.620941],
+    [-1.890116, 50.618238],
+    [-1.888714, 50.616404],
+    [-1.887832, 50.615124],
+    [-1.887114, 50.613918],
+    [-1.886573, 50.612785],
+    [-1.886204, 50.611727],
+    [-1.885979, 50.610662],
+    [-1.885904, 50.609671],
+    [-1.885964, 50.608591],
+    [-1.886178, 50.60742],
+    [-1.886582, 50.606073],
+    [-1.887224, 50.604466],
+    [-1.888105, 50.602598],
+    [-1.889417, 50.600045],
+    [-1.933251, 50.517495],
+    [-1.939102, 50.506509],
+    [-1.962141, 50.463632],
+    [-2.008624, 50.377027],
+    [-2.114671, 50.178985]
+   ]
+  },
+  {
+   "id": "poole-jersey",
+   "name": "to Jersey",
+   "kind": "ship",
+   "running_now": false,
+   "status": "Closed for the winter; sails again in April 2027.",
+   "season": "spring to autumn",
+   "stops": [
+    {
+     "place": "Port of Poole",
+     "wait_minutes": 60,
+     "wait_basis": "estimate",
+     "at": "start"
+    },
+    {
+     "place": "Jersey",
+     "at": "beyond the picture"
+    }
+   ],
+   "crossing_minutes": 270,
+   "speed_knots": 30,
+   "speed_basis": "estimate; the ship can do up to 40",
+   "harbour_speed_knots": 9,
+   "harbour_speed_basis": "estimate",
+   "length_m": 85.2,
+   "direction": "both ways",
+   "sources": [
+    {
+     "url": "https://www.openstreetmap.org/way/44645100",
+     "what": "line; © OpenStreetMap contributors, ODbL",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://www.dfds.com/en-gb/passenger-ferries/ferry-crossings/ferries-to-jersey/poole-jersey",
+     "what": "operator: winter closure, April 2027, 4 h 30 min",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/HSC_Levante_Jet",
+     "what": "length and top speed (not an official page)",
+     "looked": "2026-12-22"
+    }
+   ],
+   "estimated": [
+    {
+     "from": 57,
+     "to": 77,
+     "why": "Offshore the map has a plain straight line."
+    }
+   ],
+   "points": [
+    [-1.990509, 50.707528],
+    [-1.988743, 50.707216],
+    [-1.984067, 50.706493],
+    [-1.976393, 50.705226],
+    [-1.974628, 50.704895],
+    [-1.971523, 50.70427],
+    [-1.968985, 50.703708],
+    [-1.966897, 50.703152],
+    [-1.962002, 50.701734],
+    [-1.958663, 50.700749],
+    [-1.956762, 50.700153],
+    [-1.955792, 50.699792],
+    [-1.954891, 50.699369],
+    [-1.954081, 50.698878],
+    [-1.95346, 50.698398],
+    [-1.953075, 50.698029],
+    [-1.952809, 50.697718],
+    [-1.952581, 50.697396],
+    [-1.952349, 50.696978],
+    [-1.95217, 50.696548],
+    [-1.95204, 50.696111],
+    [-1.951932, 50.695313],
+    [-1.951945, 50.694778],
+    [-1.952032, 50.694063],
+    [-1.952424, 50.692193],
+    [-1.952995, 50.690066],
+    [-1.953854, 50.687612],
+    [-1.954023, 50.686821],
+    [-1.954016, 50.686204],
+    [-1.953847, 50.685504],
+    [-1.953495, 50.684736],
+    [-1.953046, 50.684087],
+    [-1.952688, 50.683712],
+    [-1.952353, 50.683435],
+    [-1.951976, 50.683182],
+    [-1.951448, 50.682902],
+    [-1.950989, 50.682706],
+    [-1.950382, 50.682486],
+    [-1.947587, 50.681626],
+    [-1.946483, 50.68124],
+    [-1.946021, 50.681043],
+    [-1.945474, 50.68077],
+    [-1.944456, 50.680156],
+    [-1.938131, 50.675914],
+    [-1.936718, 50.67491],
+    [-1.93602, 50.674347],
+    [-1.935273, 50.673692],
+    [-1.932192, 50.670892],
+    [-1.931248, 50.669997],
+    [-1.930672, 50.669381],
+    [-1.930084, 50.668665],
+    [-1.926968, 50.664529],
+    [-1.925099, 50.662007],
+    [-1.92043, 50.655455],
+    [-1.919809, 50.654649],
+    [-1.919258, 50.654023],
+    [-1.917892, 50.652659],
+    [-1.888366, 50.624005],
+    [-1.885725, 50.621363],
+    [-1.88397, 50.619458],
+    [-1.883025, 50.618301],
+    [-1.8823, 50.617286],
+    [-1.881729, 50.616336],
+    [-1.881264, 50.615372],
+    [-1.880913, 50.614393],
+    [-1.880678, 50.613398],
+    [-1.880554, 50.612389],
+    [-1.880533, 50.611281],
+    [-1.880651, 50.609812],
+    [-1.880927, 50.608151],
+    [-1.881382, 50.606125],
+    [-1.88211, 50.603294],
+    [-1.905791, 50.515102],
+    [-1.907781, 50.507838],
+    [-1.910289, 50.49899],
+    [-1.942427, 50.386279],
+    [-1.9457, 50.374869],
+    [-2.003323, 50.179041]
+   ]
+  },
+  {
+   "id": "sandbanks-chain",
+   "name": "Sandbanks ferry",
+   "kind": "chain",
+   "running_now": false,
+   "status": "Away for a refit since 2 November 2026; due back towards the end of January 2027.",
+   "season": "all year, every day, 07:00 to 23:10",
+   "stops": [
+    {
+     "place": "Sandbanks",
+     "wait_minutes": 6,
+     "wait_basis": "timetable: leaves at :00, :20 and :40",
+     "at": "start"
+    },
+    {
+     "place": "Shell Bay",
+     "wait_minutes": 6,
+     "wait_basis": "timetable: leaves at :10, :30 and :50",
+     "at": "end"
+    }
+   ],
+   "crossing_minutes": 4,
+   "speed_knots": 2.7,
+   "speed_basis": "line length over crossing time",
+   "length_m": 74,
+   "direction": "both ways",
+   "note": "Runs straight along its chains; both ends lie on the slipways.",
+   "sources": [
+    {
+     "url": "https://www.openstreetmap.org/way/147985346",
+     "what": "line; © OpenStreetMap contributors, ODbL",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://www.sandbanksferry.co.uk/",
+     "what": "operator: times and four-minute crossing",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://sandbanksferry.co.uk/sandbanks-ferry-refit-completion-date-revised-to-january-2027/",
+     "what": "operator: back towards the end of January 2027",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://sandbanksferry.co.uk/?p=26",
+     "what": "operator: 242 feet overall (read as a search extract)",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://deeparrival.com/news/sandbanks-ferry-closes-november-2-2026/",
+     "what": "closed from 2 November 2026 (not an official page)",
+     "looked": "2026-12-22"
+    }
+   ],
+   "estimated": [],
+   "points": [
+    [-1.948758, 50.683041],
+    [-1.949947, 50.680176]
+   ]
+  },
+  {
+   "id": "poole-brownsea",
+   "name": "to Brownsea Island",
+   "kind": "small",
+   "running_now": false,
+   "status": "Closed for the winter; the island opens again on 13 March 2027.",
+   "season": "2026: 14 March to 1 November",
+   "stops": [
+    {
+     "place": "Poole Quay",
+     "wait_minutes": 20,
+     "wait_basis": "estimate",
+     "at": "start"
+    },
+    {
+     "place": "Brownsea Island",
+     "wait_minutes": 10,
+     "wait_basis": "estimate",
+     "at": "end"
+    }
+   ],
+   "crossing_minutes": 20,
+   "speed_knots": 6.3,
+   "speed_basis": "line length over crossing time",
+   "length_m": null,
+   "direction": "both ways",
+   "sources": [
+    {
+     "url": "https://www.openstreetmap.org/way/4757919",
+     "what": "line; © OpenStreetMap contributors, ODbL",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://www.greensladepleasureboats.co.uk/brownsea-island-ferry",
+     "what": "operator: season, times, 20 minutes",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://www.nationaltrust.org.uk/visit/dorset/brownsea-island/booking-your-visit-and-travelling-to-brownsea-island",
+     "what": "island closed for 2026, opens 13 March 2027",
+     "looked": "2026-12-22"
+    }
+   ],
+   "estimated": [],
+   "points": [
+    [-1.98568, 50.711902],
+    [-1.985739, 50.71114],
+    [-1.98568, 50.710604],
+    [-1.98554, 50.710261],
+    [-1.984995, 50.709338],
+    [-1.984789, 50.708542],
+    [-1.984748, 50.70805],
+    [-1.984831, 50.707201],
+    [-1.984787, 50.706755],
+    [-1.984713, 50.70654],
+    [-1.984607, 50.706384],
+    [-1.984446, 50.706249],
+    [-1.984239, 50.706136],
+    [-1.983817, 50.705981],
+    [-1.983358, 50.70587],
+    [-1.977452, 50.704763],
+    [-1.972517, 50.703649],
+    [-1.97028, 50.703087],
+    [-1.96835, 50.702525],
+    [-1.966007, 50.701782],
+    [-1.962979, 50.701024],
+    [-1.959725, 50.700143],
+    [-1.959182, 50.699935],
+    [-1.958095, 50.699434],
+    [-1.957573, 50.699133],
+    [-1.956996, 50.69874],
+    [-1.95668, 50.698445],
+    [-1.95636, 50.698047],
+    [-1.956143, 50.697621],
+    [-1.955974, 50.69714],
+    [-1.955763, 50.695799],
+    [-1.955452, 50.692839],
+    [-1.955372, 50.691177],
+    [-1.95539, 50.690818],
+    [-1.955467, 50.690326],
+    [-1.955565, 50.689882],
+    [-1.955703, 50.689535],
+    [-1.95588, 50.689243],
+    [-1.956174, 50.688886]
+   ]
+  },
+  {
+   "id": "poole-swanage",
+   "name": "to Swanage",
+   "kind": "small",
+   "running_now": false,
+   "status": "A sightseeing boat between the two places; summer only.",
+   "season": "summer; 2026 dates not found",
+   "stops": [
+    {
+     "place": "Poole Quay",
+     "wait_minutes": 15,
+     "wait_basis": "estimate",
+     "at": "start"
+    },
+    {
+     "place": "Swanage Pier",
+     "wait_minutes": 15,
+     "wait_basis": "estimate",
+     "at": "end"
+    }
+   ],
+   "crossing_minutes": 60,
+   "crossing_note": "an hour, from an older listing",
+   "speed_knots": 7.9,
+   "speed_basis": "line length over crossing time",
+   "length_m": null,
+   "direction": "both ways",
+   "sources": [
+    {
+     "url": "https://www.openstreetmap.org/way/4757919",
+     "what": "line; © OpenStreetMap contributors, ODbL; the part by Poole Quay",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://www.openstreetmap.org/way/149421317",
+     "what": "line; © OpenStreetMap contributors, ODbL; the part in the ship channel",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://swanagepiertrust.com/boat-trips",
+     "what": "pier: boats to Poole through the summer",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "https://pooletourism.com/things-to-do/coastal-cruises-poole-ltd-p2414363",
+     "what": "Poole Quay to Swanage, past Old Harry Rocks",
+     "looked": "2026-12-22"
+    }
+   ],
+   "estimated": [
+    {
+     "from": 24,
+     "to": 102,
+     "why": "No mapped line. Drawn along the marked channel, then round Old Harry Rocks and Ballard Point to Swanage Pier."
+    }
+   ],
+   "points": [
+    [-1.98568, 50.711902],
+    [-1.985726, 50.71114],
+    [-1.985655, 50.710607],
+    [-1.985521, 50.710263],
+    [-1.985014, 50.709333],
+    [-1.984814, 50.708629],
+    [-1.984764, 50.708093],
+    [-1.984816, 50.707199],
+    [-1.984766, 50.706803],
+    [-1.984685, 50.706594],
+    [-1.984548, 50.706405],
+    [-1.984393, 50.706272],
+    [-1.984147, 50.706131],
+    [-1.983798, 50.705997],
+    [-1.983281, 50.705863],
+    [-1.977649, 50.704801],
+    [-1.97198, 50.703518],
+    [-1.96956, 50.702881],
+    [-1.965863, 50.701748],
+    [-1.962836, 50.700985],
+    [-1.959845, 50.70017],
+    [-1.95894, 50.699824],
+    [-1.95793, 50.699334],
+    [-1.95644, 50.698439],
+    [-1.952798, 50.696373],
+    [-1.952451, 50.696156],
+    [-1.95224, 50.69599],
+    [-1.95211, 50.695845],
+    [-1.95202, 50.695688],
+    [-1.95196, 50.695479],
+    [-1.951943, 50.69526],
+    [-1.952001, 50.694634],
+    [-1.952243, 50.693159],
+    [-1.953029, 50.690051],
+    [-1.954084, 50.687207],
+    [-1.954223, 50.686634],
+    [-1.954196, 50.686192],
+    [-1.954002, 50.685578],
+    [-1.953553, 50.684631],
+    [-1.953198, 50.684047],
+    [-1.95289, 50.683696],
+    [-1.952483, 50.683331],
+    [-1.952117, 50.683061],
+    [-1.951753, 50.682856],
+    [-1.951044, 50.682568],
+    [-1.94695, 50.681143],
+    [-1.946336, 50.680849],
+    [-1.945535, 50.680344],
+    [-1.937736, 50.675189],
+    [-1.936974, 50.674659],
+    [-1.93625, 50.67405],
+    [-1.931408, 50.669673],
+    [-1.93108, 50.669327],
+    [-1.930729, 50.668887],
+    [-1.925966, 50.662459],
+    [-1.918352, 50.651865],
+    [-1.917671, 50.650831],
+    [-1.917168, 50.649949],
+    [-1.916748, 50.649048],
+    [-1.916347, 50.648003],
+    [-1.915789, 50.646333],
+    [-1.915488, 50.645233],
+    [-1.915346, 50.644308],
+    [-1.915349, 50.64347],
+    [-1.915432, 50.642853],
+    [-1.915576, 50.642191],
+    [-1.915799, 50.641399],
+    [-1.916053, 50.640658],
+    [-1.916286, 50.640101],
+    [-1.916522, 50.639642],
+    [-1.916803, 50.639195],
+    [-1.917132, 50.638763],
+    [-1.91777, 50.638084],
+    [-1.918707, 50.637253],
+    [-1.92142, 50.635066],
+    [-1.923292, 50.633601],
+    [-1.924399, 50.632784],
+    [-1.925588, 50.631954],
+    [-1.932481, 50.627317],
+    [-1.933635, 50.626425],
+    [-1.934071, 50.626027],
+    [-1.934468, 50.625614],
+    [-1.935128, 50.624785],
+    [-1.935849, 50.62367],
+    [-1.936993, 50.621688],
+    [-1.937623, 50.620407],
+    [-1.937916, 50.619626],
+    [-1.938139, 50.618834],
+    [-1.938823, 50.615458],
+    [-1.939013, 50.614851],
+    [-1.939248, 50.6143],
+    [-1.939576, 50.613723],
+    [-1.94001, 50.613124],
+    [-1.940548, 50.612504],
+    [-1.941217, 50.611827],
+    [-1.941904, 50.611221],
+    [-1.942523, 50.610762],
+    [-1.943207, 50.610357],
+    [-1.94391, 50.610035],
+    [-1.944673, 50.609764],
+    [-1.945614, 50.6095],
+    [-1.946793, 50.609224],
+    [-1.9488, 50.6088]
+   ]
+  },
+  {
+   "id": "weymouth-harbour",
+   "name": "Weymouth rowing ferry",
+   "kind": "small",
+   "running_now": null,
+   "status": "Season and times not found; the harbour page says to ring.",
+   "season": "not confirmed",
+   "stops": [
+    {
+     "place": "Custom House Quay",
+     "wait_minutes": 5,
+     "wait_basis": "estimate",
+     "at": "start"
+    },
+    {
+     "place": "Nothe side",
+     "wait_minutes": 5,
+     "wait_basis": "estimate",
+     "at": "end"
+    }
+   ],
+   "crossing_minutes": 5,
+   "speed_knots": 0.6,
+   "speed_basis": "line length over crossing time; 2 looks more natural for a rowing boat",
+   "length_m": null,
+   "direction": "both ways",
+   "note": "About 86 m: only a few pixels on the wide view.",
+   "sources": [
+    {
+     "url": "https://www.openstreetmap.org/way/172225093",
+     "what": "line; © OpenStreetMap contributors, ODbL",
+     "looked": "2026-12-22"
+    },
+    {
+     "url": "http://www.weymouth-harbour.co.uk/Rowingferry/",
+     "what": "harbour: where it leaves and lands",
+     "looked": "2026-12-22"
+    }
+   ],
+   "estimated": [],
+   "points": [
+    [-2.449669, 50.608245],
+    [-2.449555, 50.60804],
+    [-2.449191, 50.607537]
+   ]
+  }
+ ]
+}

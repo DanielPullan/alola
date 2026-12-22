@@ -1,0 +1,115 @@
+# Design
+
+Alola turns websites made for Pico CMS 2.x into plain files, or shows them, from the folders they already have. This page
+says which rule it follows, why themes are translated, and how we know that the pages are right.
+
+## The rule
+
+**The same page as Pico, or a loud error with file and line.**
+
+- What counts is what Pico 2.1.4 does, also where that is odd. People have built their sites on it.
+- If Alola can't do something, it says so and names the place. A page that is quietly wrong is the worst outcome, as
+  nobody may notice it.
+- Between the two are warnings, for what may differ. A few cases differ without one. They are bugs or gaps, and the
+  [README](../README.md) and the [roadmap](roadmap.md) name those we know.
+- A few differences are meant. `corpus/known-differences.json` has them, with the reason for each.
+- Alola never changes the files of a site.
+
+## The parts
+
+| Part | What it does |
+|---|---|
+| `src/config.rs`, `src/yaml/` | Read the settings, as Pico's YAML reader does |
+| `src/content/` | Finds the pages, reads their front matter, and turns Markdown into HTML |
+| `src/date/` | Reads and writes dates as PHP does |
+| `src/theme/` | Translates the templates, and gives them the variables, filters and functions of Pico and Twig |
+| `src/site.rs` | Turns a request into a page |
+| `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
+| `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the export and for the server |
+| `src/private_names.rs` | Which names of files and folders say that they are private |
+| `web/` | The web page that does the same in a browser |
+| `src/server.rs`, `src/static_files.rs`, `src/watch/` | The server, the files it sends as they are, and reading the site again after a change |
+| `xtask/` | Tools for working on Alola. Never part of the program |
+
+Markdown, YAML and dates are ports of the libraries that Pico and PHP use. Other libraries for these read many texts in
+another way, and each such difference could change a page.
+
+## Why Twig is translated to minijinja
+
+Pico's themes are written in Twig 1.x. [minijinja](https://github.com/mitsuhiko/minijinja) is a template engine for
+Rust with a syntax close to Twig's. There were three ways to bring them together:
+
+- **Write a Twig engine.** That is a large project of its own, next to the one we want.
+- **Change minijinja to read Twig.** Then we would have to keep our own copy of it up to date for good.
+- **Translate each template into minijinja's syntax.** This is what Alola does.
+
+The translation happens in memory when a site is read, not for each request. Where the two engines differ, the
+translated template calls a helper that does what Twig or PHP would do. Each tag stays on its line, so errors from
+minijinja point to the right place too. What the translator doesn't know, it refuses, with the line and a hint.
+
+Templates can only use what Alola gives them. Time, size and depth are limited, so a loop without end stops one page
+and not the server.
+
+## How the export works
+
+`alola build --root DIR --out DIR [--address URL] [--report FILE]` writes each page as a folder with an `index.html`, and
+the files that pages need next to them. The web page runs the same command. `--out` has to be a new or empty folder
+outside the site. If the export fails, everything that was made is taken away again.
+
+**Links.** Links in Pico are whole addresses, but nobody knows yet where the export is going to be. So Alola makes the
+pages for a made-up host with a long random name. Afterwards it looks for this name in the finished pages, and turns each
+address into a link that starts from the page itself, or at `--address` where a link has to be whole. The name is one of a
+few in `src/export/address.rs`, and Alola takes the first of which the site has no piece. If a filter of the theme has cut
+an address up, the rest of it goes, with a note.
+
+**Folders on the server.** Old themes can print `base_dir` and `theme_dir`. In an export these are `/site` and
+`/site/themes/NAME`, and not the folders of the computer that made it.
+
+**Private files.** An export is for everybody, so if in doubt, a file stays at home and a note names it.
+
+- Nothing comes from `content/`, `config/` or the folders of plugins.
+- From `assets/` and the theme comes what `alola serve` sends. Files with a private name need a link.
+- In the site's own folder, only pictures, fonts, styles and scripts come along by themselves. The comment at the top of
+  `src/export/own_files.rs` has all rules, in their order.
+- What an `.htaccess` closes stays out, linked or not. This counts for one in a folder, and for the rules in the site's
+  own one that end at `index.php`, at another address, or with an error such as 403 or 404. `alola serve` doesn't send
+  those files either.
+- If a line in the site's own `.htaccess` isn't clear, nothing comes from the site's own folder without a link, and the
+  first note says why. A line isn't clear if Alola can't read it, or if it depends on something that nobody can know
+  here, such as the scheme. A rule that sends visitors to another host isn't clear either, unless it is one of the usual
+  ones for `https` and `www`: the other host can have a sign-in. The rules that come with Pico, and those for nice addresses
+  and against bots, are clear. Files in `assets/` and the theme come along all the same, and so do linked files and pages.
+- Pages stay out if a rule refuses visitors or sends them to another host. `alola serve` answers 404 for them. A rule that
+  hands over to `index.php` closes files only, as Pico makes the page there. If all pages are closed, the export fails.
+- An `.htaccess` in a folder above the site isn't read. Both commands name it in a warning, but the report doesn't, as this
+  is a place on somebody's computer.
+
+**The report.** `--report` writes a JSON file, which can't be inside `--out`:
+
+| Name | What it has |
+|---|---|
+| `alola` | The version |
+| `title`, `theme` | From the site's settings, or `null` |
+| `pages` | For each page its address in Pico, `url`, and its `file` |
+| `assets` | How many other files there are |
+| `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address`, `closed` or `clash`), `text`, `file` and `line` |
+| `notes` | What the owner should know, the most urgent first: `kind` (`plugin`, `form`, `query`, `php`, `left-out`, `markdown` or `other`), `text`, `file` and `line` |
+| `error` | Why there is no export, or `null` |
+
+**Exit codes.** 0 means that there is an export, also if some pages are missing: the notes and the report name them. 1 means
+that there is none, or that the report couldn't be written. 2 means that the command itself was wrong.
+
+## How it is checked against real Pico
+
+Nothing here relies on what somebody remembers of Pico. A container has real Pico 2.1.4, with the versions of PHP, Twig
+and YAML that belong to it.
+
+- **Cases.** `corpus/` has texts for Twig, Markdown, YAML and dates, with the answers that the real programs gave. The
+  normal tests compare Alola with these files, so they need neither PHP nor Docker.
+- **Themes.** `cargo xtask corpus` shows a sample site with 40 public themes in both programs, and compares the pages as
+  a browser would read them. A theme passes only if every page is the same and every template was used. It also checks the
+  files that the pages link to, by Pico's `.htaccess`.
+- **Random texts.** `cargo xtask twig-fuzz` and `cargo xtask markdown-fuzz` make random templates and texts, and
+  compare what both programs make of them. They cut a difference down to a short one, which then becomes a case.
+
+[corpus/README.md](../corpus/README.md) has the results, what they can't say, and how to run it all.

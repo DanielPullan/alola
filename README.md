@@ -1,0 +1,159 @@
+# Alola
+
+Alola turns a website made with [Pico CMS](https://github.com/picocms/Pico) 2.x into plain files that any web host can
+send, without PHP. Pico makes a site from Markdown files, without a database. Alola reads the same folders, `content/`,
+`config/`, `themes/` and `assets/`, and makes the same pages from them. It is written in Rust.
+
+There are three ways to use it:
+
+- **On a web page.** Drop your site on it, look through the pages, and save a zip. All of it happens in your browser, and
+  nothing is sent anywhere. For now you have to build the page yourself: [web/README.md](web/README.md) says how, and how to
+  check that nothing is sent.
+- **`alola build`** makes the same files from the command line.
+- **`alola serve`** shows the site as Pico does, straight from its folders. It is for your own computer so far.
+
+Alola is an independent project. It is not made by, or connected with, the Pico CMS project.
+
+It is an early version. Try it on your own computer first, and compare the pages with your old site.
+
+## Build it
+
+You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux and macOS. In Alola's folder:
+
+    cargo build --locked --release
+
+The program is then `target/release/alola`.
+
+## Run it
+
+To try it without a site of your own, take the small one from the tests:
+
+    target/release/alola serve --root tests/fixtures/site_basic
+
+Open <http://127.0.0.1:8080/>. The warning about a link is meant to be there, as a test needs it. For your own site, name
+its folder:
+
+    target/release/alola serve --root /path/to/your/site
+
+To use another port, add `--listen`:
+
+    target/release/alola serve --root /path/to/your/site --listen 127.0.0.1:9000
+
+Ctrl-C stops it. `alola serve --help` shows the options.
+
+- **It never changes your site's files.** It only reads them.
+- **Edits show at once.** Change a page, a setting or a template and load the page again.
+- **Read what it prints at the start.** It names what it can't use, with the file and line where there is one.
+  A page or template that can't be used gives an error page, not a wrong one. A few rare things can
+  differ without a warning. The [roadmap](docs/roadmap.md) names those we know.
+
+## Turn a site into plain files
+
+`alola build` writes the whole site as HTML and files that any web host can send, without PHP and without Alola:
+
+    target/release/alola build --root /path/to/your/site --out /path/to/a/new/folder
+
+The new folder can't be inside the site.
+
+- **The new folder works anywhere**, also in a folder of a host. Each page is a folder with an `index.html`, and its links
+  start at the page.
+- **Say where it will be**, if you know, with `--address https://example.com/notes/`. Search engines, feeds and previews of
+  links want whole addresses, and so does `404.html`.
+- **It takes the pages, the theme's files and `assets/`.** Files in `content/` that aren't pages stay at home.
+- **From the site's own folder it takes only what pages are made of**: pictures, fonts, styles, scripts, sound and films, and
+  files such as `robots.txt`. Others, such as PDFs, `prices.csv` or what is in `js/vendor/`, come along if a page or a style
+  sheet links to them. Keys, settings, databases, logs and copies never do, nor does anything in a folder that is private by
+  its name, such as `backup/` or `drafts/`.
+- **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. The rules in the site's own
+  `.htaccess` count too, such as `RewriteRule ^members/ - [F]`. If Alola can't tell what one of them closes, it takes only linked
+  files from the site's own folder, and the first note says so. It doesn't read an `.htaccess` in a folder above the site, but
+  names it in a warning. In `assets/` and the theme, keys, databases and
+  settings only come along if they are linked.
+- **It leaves out pages that the `.htaccess` closes** to visitors, such as with `RewriteRule ^intern(/|$) - [F]`. `alola serve`
+  doesn't show them either. A page on another part of the site can still have their titles, descriptions or
+  some of their text, as in Pico.
+- **A password doesn't come along.** If the site has one in its `.htaccess`, everybody can see the export all the same.
+- **The notes name what was taken and what was left out.** Read them before you put the export online.
+- **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
+  the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
+
+The web page runs this same program, and gives the same files.
+
+## What isn't there yet
+
+- **Plugins.** None are run. The ones you have are named at the start.
+- **HTML in a page that isn't in order**, such as a `<div>` without its end. Pico mends it in its own way. Alola does
+  much the same, but the page may differ, and you get a warning with the file and line. All other Markdown looks as in
+  Pico, with footnotes, abbreviations, `{.class}` and `markdown="1"`.
+- **Some of Twig.** A template with something Alola doesn't know gives an error with the file and line.
+- **Names of files that are put together or in a variable**, as in `{% include name ~ '.html' %}`, work for `.twig` files. Any other
+  file needs its whole name in some `include`, `extends`, `import` or `from`, as in `{% include 'header.html' %}`. Otherwise you get an error that says so.
+- **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. `alola serve` doesn't send them. Let a web server in
+  front send them, or move them to `assets/`. Then their addresses change, so links to them have to change too:
+  `/images/a.jpg` becomes `/assets/images/a.jpg`.
+- **Links in `content/`.** Linked files and folders are skipped, with a warning.
+- **More than one site.** Each site needs a program of its own.
+
+**How it does with real themes.** 40 public themes were tried against real Pico 2.1.4, on a small sample site.
+Pico can show 36 of them. 29 pass, which means the same HTML on every page with every template used. The other 7:
+
+- 4 have no difference either, but not all of them could be compared: two have a template that was never used, and two
+  show something random.
+- 2 have a search template that needs a plugin. Pico can't show it without that either. All their other pages are the same.
+- 1 stops on every page, with an error, as it prints a list from our sample site.
+
+This is about HTML on one small site of ours. 10 of the 29 never show the text of its pages, but only what is around it.
+The pages were compared as the engine makes them, for `alola serve`. What `alola build` and the web page write, with other
+links, wasn't compared with Pico. Nobody has compared how the pages look. Three addresses are left out, as Alola differs
+there on purpose: `/404`, `/_private` and `/_drafts/plan`. The style sheets, scripts and pictures that the pages link to in
+the theme and in `assets/` were checked too: Alola sends all that are there.
+[corpus/README.md](corpus/README.md) has the numbers and what they can't say.
+
+## Old themes
+
+A theme says in its `pico-theme.yml` which version of Pico it is for: `api_version: 3` is Pico 2.1. A lower number, or
+none, means an older one. Such a theme gets what Pico's plugin PicoDeprecated gives it, and you don't need the plugin:
+
+- **Its templates don't escape text.** A `<` in a title goes into the page as it is. `autoescape` in the site's
+  `twig_config` doesn't change that, but for one case: with `autoescape: html`, Pico does escape if a plugin for an
+  older version of Pico is in `plugins/`, even one that is switched off. Alola can't tell which version a plugin is for,
+  so it escapes if there is any besides PicoDeprecated and DummyPlugin. If `autoescape` is on, a warning says which it is.
+  With such a plugin and `autoescape: js`, Pico escapes for JavaScript. Alola doesn't escape then.
+- **It has the variables** `prev_page`, `base_dir` and `theme_dir`. The last two are folders on your server, so you get
+  a warning if a template uses them. In an export they are `/site` and `/site/themes/NAME`, so nobody sees the folders of your
+  computer.
+- **Below version 2** it also has `rewrite_url` and `is_front_page`, and finds every name in front matter in lower case
+  too: `Thumbnail: a.jpg` is `meta.thumbnail` as well. One difference is left: with `HIDDEN:` or `TIME:` in capitals,
+  Pico can give a page another place among the others while it is shown. Alola doesn't, and warns.
+- **Below version 2** a page's template can also be an `.html` file, such as `index.html`, if there is no `.twig` file with
+  that name.
+
+As in Pico, all of this is off with `PicoDeprecated.enabled: false` in the settings. The theme then counts as one for version 3.
+
+## Before others can see it
+
+Don't put it on a public address yet. Slow visitors and the number of connections aren't limited, and
+error pages show the names of your files and what is wrong in them.
+
+If a proxy in front does HTTPS, set `base_url` in `config/config.yml`. Without it, the links in your pages start
+with `http://`:
+
+    base_url: https://example.com/
+
+## More
+
+- [docs/design.md](docs/design.md) says how Alola works, and how it is checked against real Pico.
+- [docs/roadmap.md](docs/roadmap.md) has what isn't done yet.
+- [CONTRIBUTING.md](CONTRIBUTING.md) is for those who want to change something.
+- [SECURITY.md](SECURITY.md) says how to report a security problem.
+
+## Sea charts
+
+[charts](charts/README.md) holds two moving sea charts, made in the style of the web page: they are for looking at and aren't
+part of the program. The map data in them has licences of its own, which are named there.
+
+## Licence
+
+Alola has the [MIT licence](LICENSE). It also contains code by others, and parts of it are ports of other programs, such
+as Parsedown, Symfony YAML and timelib. Their licences and notices are in
+[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). That file and `LICENSE` must go with every copy of the program.

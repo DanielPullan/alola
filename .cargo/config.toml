@@ -1,0 +1,6 @@
+[alias]
+xtask = "run --quiet --release --package xtask --"
+
+[target.wasm32-wasip1]
+# There are no threads, so templates are rendered on this stack too.
+rustflags = ["-C", "link-arg=-zstack-size=16777216"]

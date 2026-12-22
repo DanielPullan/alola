@@ -1,0 +1,6 @@
+{% extends "index.twig" %}
+
+{% block main %}
+    <section class="hero">{{ meta.hero|markdown }}</section>
+    {{ parent() }}
+{% endblock %}

@@ -1,0 +1,10 @@
+{
+  "name": "alola-page",
+  "private": true,
+  "type": "module",
+  "repository": "https://github.com/DanielPullan/alola",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

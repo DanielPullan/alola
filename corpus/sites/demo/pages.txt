@@ -1,0 +1,69 @@
+# What to ask for, one page on each line:
+#
+#   STATUS  URL  [THEME]
+#
+# STATUS is what Alola should answer. 500 is for a page which can't be made. Pico
+# has to fail there too, and then the page counts as the same. The two messages
+# are not compared. URL is written as a browser sends it.
+# With THEME, only that theme has the template which the page names.
+
+# Pages and folders
+200 /
+200 /about
+200 /about/
+200 /index
+200 /unlisted
+200 /both
+200 /guides
+200 /guides/index
+200 /guides/first
+200 /guides/second
+200 /guides/deep/tides
+200 /named-template
+200 /landing demo
+
+# Names with accents, spaces and other letters
+200 /caf%C3%A9
+200 /summer%20trip
+200 /%E5%B3%B6
+
+# Pages named in the query, and parameters
+200 /?about
+200 /?guides/first&lang=en
+200 /about?lang=%3Cb%3E%26
+
+# What isn't there. The nearest 404.md is used
+404 /nowhere
+404 /guides/nowhere
+404 /guides/deep
+404 /guides/deep/nowhere
+404 /?nowhere
+404 /404
+404 /_private
+404 /_drafts/plan
+
+# Front matter and dates
+500 /broken
+200 /front-matter/comment
+200 /front-matter/windows
+200 /front-matter/none
+200 /front-matter/empty
+200 /front-matter/case
+200 /front-matter/rule
+200 /dates
+200 /dates/day
+200 /dates/time
+200 /dates/zone
+200 /dates/quoted
+200 /dates/words
+200 /dates/none
+
+# Markdown
+200 /markdown
+200 /markdown/text
+200 /markdown/lists
+200 /markdown/links
+200 /markdown/code
+200 /markdown/tables
+200 /markdown/html
+200 /markdown/extra

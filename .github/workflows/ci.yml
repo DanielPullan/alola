@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # A fixed version, so that a new one can't fail a change that is fine.
+      - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy
+      - run: rustup default 1.89.0
+      - run: cargo fmt --all --check
+      # All crates, also those for other systems, whose licences are read.
+      - run: cargo fetch --locked
+      - run: python3 scripts/third_party_licenses.py --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The tests of time limits are made for optimised code. These checks are
+      # only for the tests; released programs are built without them.
+      - run: cargo test --locked --release --workspace
+        env:
+          # For the tests, which can't see it themselves.
+          ALOLA_OPTIMISED: "true"
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
+      # The program for the browser has to make the same files.
+      - run: rustup target add wasm32-wasip1
+      - run: web/build-engine.sh
+      - run: cargo build --locked --release
+      # The tests of the page need a WebSocket, which Node has since 22.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node web/test/compare.mjs
+      - run: node --test web/test/*.test.mjs
+      # The page itself, in the Chrome that is already on the runner.
+      - run: node web/build.mjs
+      - run: node web/test/browser.mjs --chrome "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome" --shots "$RUNNER_TEMP/shots"
+      - run: node web/test/ways-out.mjs --browser chrome --program "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome-2"

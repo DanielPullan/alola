@@ -1,0 +1,12 @@
+api_version: 3
+
+meta:
+    Logo: logo
+    Tagline: tagline
+    Social: social
+    Hero: hero
+    Rank: rank
+    My Own Key: own_key
+
+accent: none
+columns: 2

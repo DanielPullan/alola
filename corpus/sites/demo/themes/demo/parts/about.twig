@@ -1,0 +1,10 @@
+<aside>
+    <h2>{{ heading }}</h2>
+    <dl>
+        <dt>Author</dt><dd>{{ meta.author ?: "nobody" }}</dd>
+        <dt>Date</dt><dd>{{ meta.date ? meta.time|date("Y-m-d H:i") : "none" }}</dd>
+        <dt>Words</dt><dd>{{ meta.own_key ?? "none" }}</dd>
+        {% for tag in meta.Tags %}<dt>Tag {{ loop.index }}</dt><dd>{{ tag }}</dd>{% endfor %}
+        {% for name, value in meta.Contact %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}
+    </dl>
+</aside>

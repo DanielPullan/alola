@@ -1,0 +1,456 @@
+//! `alola build`: a site as plain files, which any web host can send.
+//!
+//! The rules for what visitors may get are those of `alola serve`. Pages are
+//! made with an address that no site has. Then each address in them becomes a
+//! path that starts at the page, so that the export works in any folder.
+
+mod address;
+mod folder;
+mod html;
+mod links;
+mod names;
+mod notes;
+mod own_files;
+mod plan;
+mod report;
+
+use std::collections::HashSet;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, bail};
+
+use crate::left_out::{self, listed};
+use crate::real_path::real_path;
+use crate::site::Site;
+use folder::{OutFolder, Written};
+use links::{Links, Place, folder_of};
+use names::Names;
+use notes::AllSeen;
+use plan::{Files, PlannedPage};
+use report::Rank;
+pub use report::{MadePage, Note, Report, Skipped};
+
+/// The page for what isn't there.
+const NOT_FOUND: &str = "404.html";
+
+/// The front page.
+const FRONT: &str = "index.html";
+
+/// What a whole export may ask for. One page has limits of its own.
+struct Limits {
+    /// In bytes.
+    output: Option<u64>,
+    /// For making all pages.
+    time: Option<Duration>,
+}
+
+/// A browser keeps the export in its memory, and the site may be anybody's.
+#[cfg(target_os = "wasi")]
+const LIMITS: Limits = Limits {
+    output: Some(1024 * 1024 * 1024),
+    time: Some(Duration::from_secs(10 * 60)),
+};
+
+#[cfg(not(target_os = "wasi"))]
+const LIMITS: Limits = Limits {
+    output: None,
+    time: None,
+};
+
+/// The most time that counts for one page.
+const PAGE_TIME: Duration = Duration::from_secs(60);
+
+/// Writes the site in `root` into the folder `out`, which must be empty or not
+/// there yet. `address` is where the export is going to be, if that is known.
+///
+/// If the report has an error, nothing was made.
+pub fn build(root: &Path, out: &Path, address: Option<&str>) -> Report {
+    build_within(&LIMITS, root, out, address)
+}
+
+fn build_within(limits: &Limits, root: &Path, out: &Path, address: Option<&str>) -> Report {
+    let mut report = Report::default();
+    let mut host = address::HOSTS[0];
+    if let Err(e) = build_into(limits, root, out, address, &mut host, &mut report) {
+        report.error = Some(without_root(&format!("{e:#}"), root));
+        report.pages.clear();
+        report.assets = 0;
+    }
+    report.order_notes();
+    for text in report
+        .notes
+        .iter_mut()
+        .map(|note| &mut note.text)
+        .chain(report.skipped.iter_mut().map(|page| &mut page.text))
+    {
+        *text = without_host(&without_root(text, root), host);
+    }
+    if let Some(error) = &mut report.error {
+        *error = without_host(error, host);
+    }
+    report
+}
+
+fn build_into(
+    limits: &Limits,
+    root: &Path,
+    out: &Path,
+    address: Option<&str>,
+    host: &mut &'static str,
+    report: &mut Report,
+) -> Result<()> {
+    let address = address.map(whole_address).transpose()?;
+    let site = load(root, address.as_deref(), host)?;
+    report.title = Some(site.cfg.site_title.clone());
+    report.theme = Some(site.cfg.theme.clone());
+    folder::check(root, out)?;
+    note_warnings(&site, report);
+
+    let mut names = Names::default();
+    let planned = plan::pages(&site, &mut names, report);
+    let mut files = plan::files(&site, &mut names, report)?;
+    let (known, optional) = (files.names(), files.optional());
+    let links = Links::new(&site, &known, &optional, host, address.as_deref());
+    let mut folder = OutFolder::new(out, limits.output)?;
+    let result = write_all(
+        limits,
+        &site,
+        &links,
+        &planned,
+        &mut files,
+        &mut folder,
+        report,
+    );
+    if result.is_err() {
+        folder.undo();
+    }
+    result
+}
+
+/// Loads the site with a made-up host that none of its own texts has a piece
+/// of. So what looks like a piece of it in a finished page is one.
+fn load(root: &Path, address: Option<&str>, host: &mut &'static str) -> Result<Site> {
+    let mut found = String::new();
+    for next in address::HOSTS {
+        *host = next;
+        let site = Site::load_for_export(root, &address::base(next))?;
+        let given = address.filter(|address| address::is_in(address, next));
+        match given.map(str::to_owned).or_else(|| holder(&site, next)) {
+            Some(name) => found = name,
+            None => return Ok(site),
+        }
+    }
+    bail!(
+        "Alola makes pages with a made-up address, and has none left that this site doesn't have a \
+         part of already. One part is in {found} (hint: this is most likely chance, in a large \
+         picture that is written into the text as base64. Save such pictures as files in assets/, \
+         and link to them)"
+    )
+}
+
+/// The page, template or settings file that has a piece of the host in its text
+/// or its name.
+fn holder(site: &Site, host: &str) -> Option<String> {
+    let settings = site.root.join("config");
+    let theme = site.root.join("themes").join(&site.cfg.theme);
+    let pages = site.tree.files.iter().map(|file| {
+        let name = format!("{}{}", file.id, site.cfg.content_ext);
+        site.tree.root.join(name)
+    });
+    // Templates can include any file, such as a picture in SVG.
+    let included = site.theme.other_files().map(|name| theme.join(name));
+    let mut files: Vec<PathBuf> = pages.chain(included).collect();
+    let mut folders = vec![settings, theme.clone()];
+    while let Some(folder) = folders.pop() {
+        // What can't be read can't be in a page either.
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let lower = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if entry.path().is_dir() && !entry.path().is_symlink() {
+                folders.push(entry.path());
+            } else if [".yml", ".yaml", ".twig", ".html", ".htm"]
+                .iter()
+                .any(|ending| lower.ends_with(ending))
+            {
+                files.push(entry.path());
+            }
+        }
+    }
+    let found = files.into_iter().find(|path| {
+        let name = path.strip_prefix(&site.root).unwrap_or(path);
+        address::is_in(&name.to_string_lossy(), host)
+            || std::fs::read(path)
+                .is_ok_and(|text| address::is_in(&String::from_utf8_lossy(&text), host))
+    })?;
+    let name = found.strip_prefix(&site.root).unwrap_or(&found);
+    Some(name.display().to_string())
+}
+
+/// The report never names the made-up address.
+fn without_host(text: &str, host: &str) -> String {
+    address::cleaned(text, host, "").unwrap_or_else(|| text.to_owned())
+}
+
+/// Whether a file would be in the folder `out`, which may not be there yet.
+pub fn is_inside(file: &Path, out: &Path) -> bool {
+    let place = |path| folder::place_to_be(path).ok();
+    match (place(file), place(out)) {
+        (Some(file), Some(out)) => file.starts_with(out),
+        _ => false,
+    }
+}
+
+fn write_all(
+    limits: &Limits,
+    site: &Site,
+    links: &Links,
+    planned: &[PlannedPage],
+    files: &mut Files,
+    folder: &mut OutFolder,
+    report: &mut Report,
+) -> Result<()> {
+    let mut seen = AllSeen::default();
+    let mut work = Duration::ZERO;
+    for page in planned {
+        let start = Instant::now();
+        write_page(site, links, page, folder, &mut seen, report)?;
+        // A computer that slept in between didn't work for all that time.
+        work += start.elapsed().min(PAGE_TIME);
+        if limits.time.is_some_and(|limit| work > limit) {
+            bail!(
+                "the pages take too long to make, and it stopped at the page {} (hint: `alola \
+                 build` on a computer of your own has no limit)",
+                page.name
+            );
+        }
+    }
+    if !report.pages.iter().any(|page| page.file != NOT_FOUND) {
+        let first = report.skipped.iter().find(|page| page.why == "error");
+        let reason = first.map_or("there are none".into(), |page| {
+            format!("the first says: {}", page.message())
+        });
+        if let Some(page) = report.skipped.iter().find(|page| page.why == "closed") {
+            bail!(
+                "no page can go along, as the site's .htaccess closes them. The first says: {} \
+                 (hint: if visitors may have the pages, take the rule out of the .htaccess)",
+                page.message()
+            );
+        }
+        bail!("no page could be made; {reason}");
+    }
+    if planned.iter().any(|page| page.file == FRONT)
+        && !report.pages.iter().any(|page| page.file == FRONT)
+    {
+        report.note_early(
+            Rank::Front,
+            "other",
+            "the front page couldn't be made, so the export has no index.html at the top",
+        );
+    }
+    look_in_styles(site, links, files, &mut seen);
+    files.keep_linked(|name| seen.used.contains(name));
+    files.note_taken(|name| seen.used.contains(name), report);
+    plan::note_names(planned, files, report);
+    for (name, file) in &files.all {
+        // It could be read when the files were planned.
+        let Ok(Some(mut found)) = site.files.open(&file.wanted) else {
+            bail!("{name} can't be read any more");
+        };
+        match folder.write(name, &mut found.file)? {
+            Written::Yes => report.assets += 1,
+            Written::Taken => report.skip(
+                name,
+                "clash",
+                "this system takes its name for that of another file, so it is left out",
+            ),
+        }
+    }
+    seen.report(site, links.address, files, report);
+    Ok(())
+}
+
+/// Looks at the links in the style sheets that are in the export. Those can
+/// bring in others.
+fn look_in_styles(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) {
+    let mut done = HashSet::new();
+    loop {
+        let is_next = |name: &&String| {
+            name.to_ascii_lowercase().ends_with(".css")
+                && !done.contains(*name)
+                && (!links.optional.contains(*name) || seen.used.contains(*name))
+        };
+        let next: Vec<&String> = files.all.keys().filter(is_next).collect();
+        if next.is_empty() {
+            return;
+        }
+        for name in next {
+            done.insert(name.clone());
+            let mut text = Vec::new();
+            // If it can't be read, writing it says so.
+            if let Ok(Some(mut found)) = site.files.open(&files.all[name].wanted)
+                && found.file.read_to_end(&mut text).is_ok()
+            {
+                let style = links.look_in_style(name, &String::from_utf8_lossy(&text));
+                if style.needs_top {
+                    seen.styles.push(name.clone());
+                }
+                seen.add(name, style.seen, false);
+            }
+        }
+    }
+}
+
+/// What was wrong when the site was read.
+fn note_warnings(site: &Site, report: &mut Report) {
+    let plugins = left_out::plugins_on(&site.root, &site.cfg.raw);
+    if !plugins.is_empty() {
+        report.note(
+            "plugin",
+            format!(
+                "plugins aren't run, so what they add to the site is missing: {}",
+                listed(&plugins)
+            ),
+        );
+    }
+    for warning in &site.warnings {
+        let kind = match site.markdown_warnings.contains(warning) {
+            true => "markdown",
+            false => "other",
+        };
+        report.note_at(kind, &without_root(warning, &site.root));
+    }
+}
+
+fn write_page(
+    site: &Site,
+    links: &Links,
+    page: &PlannedPage,
+    folder: &mut OutFolder,
+    all: &mut AllSeen,
+    report: &mut Report,
+) -> Result<()> {
+    let id = page.id.as_deref();
+    let Some(made) = site.make(id) else {
+        return Ok(());
+    };
+    for warning in made.warnings {
+        let warning = without_root(&warning, &site.root);
+        if all.warnings.insert(warning.clone()) {
+            report.note_at("markdown", &warning);
+        }
+    }
+    let body = match made.body {
+        Ok(body) => body,
+        Err(reason) => {
+            report.skip(&page.name, "error", &without_root(&reason, &site.root));
+            if let Some(skipped) = report.skipped.last_mut() {
+                skipped.id = page.id.clone();
+            }
+            return Ok(());
+        }
+    };
+    let (body, seen) = html::write(links, Place::new(id), &body);
+    if !html::is_html(&body) {
+        all.feeds.push(page.name.clone());
+    }
+    all.add(&page.name, seen, made.reads_query);
+    match folder.write(&page.file, &mut body.as_bytes())? {
+        Written::Yes => report.pages.push(MadePage {
+            url: id.map_or("404", folder_of).to_owned(),
+            file: page.file.clone(),
+        }),
+        Written::Taken => report.skip(
+            &page.name,
+            "clash",
+            "this system takes the name of its file for that of another page",
+        ),
+    }
+    Ok(())
+}
+
+/// Checks the address of the new site, and ends it with a `/`.
+fn whole_address(address: &str) -> Result<String> {
+    let rest = ["https://", "http://"].iter().find_map(|scheme| {
+        let (head, rest) = address.split_at_checked(scheme.len())?;
+        head.eq_ignore_ascii_case(scheme).then_some(rest)
+    });
+    let is_good = rest.is_some_and(|rest| {
+        !rest.starts_with('/')
+            && !rest.is_empty()
+            && !rest.contains(|c: char| {
+                c.is_whitespace() || c.is_control() || "\"'<>?#\\`{}|^".contains(c)
+            })
+    });
+    if !is_good {
+        bail!(
+            "\"{address}\" is not the address of a site (hint: it starts with https:// and has no \
+             `?` or `#`, such as https://example.com/notes/)"
+        );
+    }
+    Ok(format!("{}/", address.trim_end_matches('/')))
+}
+
+/// Messages name files from the site's folder, as its place is nobody's
+/// business.
+fn without_root(text: &str, root: &Path) -> String {
+    let mut text = text.to_owned();
+    let real = real_path(root).ok();
+    for root in [Some(root.to_owned()), real].into_iter().flatten() {
+        let folder = format!("{}/", root.display().to_string().trim_end_matches('/'));
+        if folder == "./" || folder == "/" {
+            if let Some(rest) = text.strip_prefix("./") {
+                text = rest.to_owned();
+            }
+            continue;
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut rest = &*text;
+        while let Some(at) = rest.find(&folder) {
+            let before = rest[..at].chars().next_back().or(out.chars().next_back());
+            out.push_str(&rest[..at]);
+            // Not in the middle of another path.
+            if before.is_some_and(|c| c.is_alphanumeric() || "/.-_".contains(c)) {
+                out.push_str(&folder);
+            }
+            rest = &rest[at + folder.len()..];
+        }
+        out.push_str(rest);
+        text = out;
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn an_export_has_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("site");
+        for (name, text) in [
+            ("content/index.md", "x"),
+            ("content/long.md", &*"x".repeat(5000)),
+            ("themes/default/index.twig", "{{ content }}"),
+            ("assets/a.png", "x"),
+        ] {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let out = dir.path().join("out");
+        let run = |output, time| build_within(&Limits { output, time }, &root, &out, None).error;
+        let error = run(Some(5000), None).unwrap();
+        assert!(
+            error.contains("too large, and stopped at long/index.html"),
+            "{error}"
+        );
+        let error = run(None, Some(Duration::ZERO)).unwrap();
+        assert!(error.contains("stopped at the page /"), "{error}");
+        assert!(!out.exists());
+        assert_eq!(run(Some(20_000), Some(Duration::from_secs(60))), None);
+    }
+}

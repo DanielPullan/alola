@@ -1,0 +1,160 @@
+use std::convert::Infallible;
+use std::io::Write;
+#[cfg(feature = "server")]
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context, bail};
+use clap::error::{ContextKind, ContextValue, ErrorKind};
+use clap::{Parser, Subcommand};
+
+/// Serves existing Pico 2.x sites, or turns them into plain files.
+#[derive(Parser)]
+#[command(version)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Serve a site over HTTP
+    ///
+    /// Slow visitors and the number of connections are not limited. So if others
+    /// can reach the address, a proxy such as nginx or Caddy must be in front.
+    #[cfg(feature = "server")]
+    Serve {
+        /// The folder of the site
+        // As text first, as clap refuses an empty path.
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
+        root: PathBuf,
+        /// The address and port to listen on. Any but a loopback address, such
+        /// as 127.0.0.1, needs a proxy in front
+        #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:8080")]
+        listen: SocketAddr,
+    },
+    /// Write a site as plain files that any web host can send
+    ///
+    /// The export needs no server of its own: each page is a folder with an
+    /// index.html. The site itself isn't changed.
+    Build {
+        /// The folder of the site
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
+        root: PathBuf,
+        /// The folder to write to. It must be new or empty
+        #[arg(long, value_name = "DIR", value_parser = folder)]
+        out: PathBuf,
+        /// Where the export will be, such as https://example.com/notes/. Only
+        /// places that need a whole address use it, such as those for search
+        /// engines
+        #[arg(long, value_name = "URL")]
+        address: Option<String>,
+        /// A file for what was made and what to look at, as JSON
+        #[arg(long, value_name = "FILE")]
+        report: Option<PathBuf>,
+    },
+}
+
+fn folder(name: &str) -> Result<PathBuf, Infallible> {
+    Ok(if name.is_empty() { "." } else { name }.into())
+}
+
+/// For someone who gives the folder without `--root`.
+fn with_hint(mut error: clap::Error) -> clap::Error {
+    if error.kind() == ErrorKind::UnknownArgument
+        && let Some(ContextValue::String(given)) = error.get(ContextKind::InvalidArg)
+        && !given.starts_with('-')
+    {
+        // As one word for a shell, whatever is in it.
+        let given = given.replace('\'', r"'\''");
+        let hint = format!("to serve the site in this folder, use --root '{given}'");
+        let hint = ContextValue::StyledStrs(vec![hint.into()]);
+        error.insert(ContextKind::Suggested, hint);
+    }
+    error
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::try_parse().unwrap_or_else(|e| with_hint(e).exit());
+    let result = match cli.command {
+        #[cfg(feature = "server")]
+        Command::Serve { root, listen } => alola::server::run(&root, listen),
+        Command::Build {
+            root,
+            out,
+            address,
+            report,
+        } => build(&root, &out, address.as_deref(), report.as_deref()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("alola: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn build(
+    root: &Path,
+    out: &Path,
+    address: Option<&str>,
+    report_file: Option<&Path>,
+) -> anyhow::Result<()> {
+    let cannot = |file: &Path| format!("cannot write {}", file.display());
+    if let Some(file) = report_file.filter(|file| alola::export::is_inside(file, out)) {
+        bail!(
+            "{}: the report can't be in the folder of the export, which others are going to see \
+             (hint: --report needs a file elsewhere)",
+            file.display()
+        );
+    }
+    // Before anything is made, as an export without its report is half a one.
+    // What is in the file stays until there is something to put in its place.
+    let report_file = report_file
+        .map(|file| {
+            let mut options = std::fs::File::options();
+            let options = options.write(true).create(true).truncate(false);
+            let opened = options.open(file).with_context(|| cannot(file))?;
+            anyhow::Ok((file, opened))
+        })
+        .transpose()?;
+    // Not in the report, as it names folders of this computer.
+    for warning in alola::htaccess_above(root) {
+        eprintln!("warning: {warning}");
+    }
+    let report = alola::export::build(root, out, address);
+    let written = report_file.map_or(Ok(()), |(file, mut opened)| {
+        opened
+            .set_len(0)
+            .and_then(|()| opened.write_all(report.to_json().as_bytes()))
+            .with_context(|| cannot(file))
+    });
+    if let Some(error) = report.error {
+        bail!("{error}");
+    }
+    let place = |file: &Option<String>, line: Option<usize>| match (file, line) {
+        (Some(file), Some(line)) => format!("{file}:{line}: "),
+        (Some(file), None) => format!("{file}: "),
+        _ => String::new(),
+    };
+    for page in &report.skipped {
+        eprintln!(
+            "skipped: {}: {}{}",
+            page.what,
+            place(&page.file, page.line),
+            page.text
+        );
+    }
+    for note in &report.notes {
+        eprintln!("note: {}{}", place(&note.file, note.line), note.text);
+    }
+    println!(
+        "Made {} pages and {} other files in {}",
+        report.pages.len(),
+        report.assets,
+        out.display()
+    );
+    written
+}

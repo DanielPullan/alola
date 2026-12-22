@@ -1,0 +1,1132 @@
+{
+    "abbreviation": {
+        "md": "*[HTML]: Hyper Text\n\nThe HTML of an HTMLs, HTML-5 and XHTML.",
+        "html": {
+            "usual": "<p>The <abbr title=\"Hyper Text\">HTML</abbr> of an HTMLs, <abbr title=\"Hyper Text\">HTML</abbr>-5 and XHTML.</p>",
+            "breaks": "<p>The <abbr title=\"Hyper Text\">HTML</abbr> of an HTMLs, <abbr title=\"Hyper Text\">HTML</abbr>-5 and XHTML.</p>",
+            "escape": "<p>The <abbr title=\"Hyper Text\">HTML</abbr> of an HTMLs, <abbr title=\"Hyper Text\">HTML</abbr>-5 and XHTML.</p>",
+            "auto_urls off": "<p>The <abbr title=\"Hyper Text\">HTML</abbr> of an HTMLs, <abbr title=\"Hyper Text\">HTML</abbr>-5 and XHTML.</p>",
+            "single_line": "*[HTML]: Hyper Text\n\nThe HTML of an HTMLs, HTML-5 and XHTML."
+        }
+    },
+    "abbreviation, spaces": {
+        "md": "*[a b]:   c   d  \n\na b, ab, a  b",
+        "html": {
+            "usual": "<p><abbr title=\"c   d\">a b</abbr>, ab, a  b</p>",
+            "breaks": "<p><abbr title=\"c   d\">a b</abbr>, ab, a  b</p>",
+            "escape": "<p><abbr title=\"c   d\">a b</abbr>, ab, a  b</p>",
+            "auto_urls off": "<p><abbr title=\"c   d\">a b</abbr>, ab, a  b</p>",
+            "single_line": "*[a b]:   c   d<br />\n\na b, ab, a  b"
+        }
+    },
+    "abbreviation, only blanks": {
+        "md": "*[a]:  \n\na *[b]:\n\nb",
+        "html": {
+            "usual": "<p><abbr title=\" \">a</abbr> *[b]:</p>\n<p>b</p>",
+            "breaks": "<p><abbr title=\" \">a</abbr> *[b]:</p>\n<p>b</p>",
+            "escape": "<p><abbr title=\" \">a</abbr> *[b]:</p>\n<p>b</p>",
+            "auto_urls off": "<p><abbr title=\" \">a</abbr> *[b]:</p>\n<p>b</p>",
+            "single_line": "<em>[a]:<br />\n\na </em>[b]:\n\nb"
+        }
+    },
+    "abbreviation, twice": {
+        "md": "*[a]: b\n*[c]: d\n*[a]: e\n\na c",
+        "html": {
+            "usual": "<p><abbr title=\"e\">a</abbr> <abbr title=\"d\">c</abbr></p>",
+            "breaks": "<p><abbr title=\"e\">a</abbr> <abbr title=\"d\">c</abbr></p>",
+            "escape": "<p><abbr title=\"e\">a</abbr> <abbr title=\"d\">c</abbr></p>",
+            "auto_urls off": "<p><abbr title=\"e\">a</abbr> <abbr title=\"d\">c</abbr></p>",
+            "single_line": "<em>[a]: b\n</em>[c]: d\n*[a]: e\n\na c"
+        }
+    },
+    "abbreviation in abbreviation": {
+        "md": "*[a b]: c\n*[b]: d\n*[a]: e\n\na b a",
+        "html": {
+            "usual": "<p><abbr title=\"c\"><abbr title=\"e\">a</abbr> <abbr title=\"d\">b</abbr></abbr> <abbr title=\"e\">a</abbr></p>",
+            "breaks": "<p><abbr title=\"c\"><abbr title=\"e\">a</abbr> <abbr title=\"d\">b</abbr></abbr> <abbr title=\"e\">a</abbr></p>",
+            "escape": "<p><abbr title=\"c\"><abbr title=\"e\">a</abbr> <abbr title=\"d\">b</abbr></abbr> <abbr title=\"e\">a</abbr></p>",
+            "auto_urls off": "<p><abbr title=\"c\"><abbr title=\"e\">a</abbr> <abbr title=\"d\">b</abbr></abbr> <abbr title=\"e\">a</abbr></p>",
+            "single_line": "<em>[a b]: c\n</em>[b]: d\n*[a]: e\n\na b a"
+        }
+    },
+    "abbreviation, the part first": {
+        "md": "*[b]: d\n*[a b]: c\n\na b",
+        "html": {
+            "usual": "<p>a <abbr title=\"d\">b</abbr></p>",
+            "breaks": "<p>a <abbr title=\"d\">b</abbr></p>",
+            "escape": "<p>a <abbr title=\"d\">b</abbr></p>",
+            "auto_urls off": "<p>a <abbr title=\"d\">b</abbr></p>",
+            "single_line": "<em>[b]: d\n</em>[a b]: c\n\na b"
+        }
+    },
+    "abbreviations that overlap": {
+        "md": "*[a b]: 1\n*[b c]: 2\n\na b c",
+        "html": {
+            "usual": "<p><abbr title=\"1\">a b</abbr> c</p>",
+            "breaks": "<p><abbr title=\"1\">a b</abbr> c</p>",
+            "escape": "<p><abbr title=\"1\">a b</abbr> c</p>",
+            "auto_urls off": "<p><abbr title=\"1\">a b</abbr> c</p>",
+            "single_line": "<em>[a b]: 1\n</em>[b c]: 2\n\na b c"
+        }
+    },
+    "abbreviation of signs": {
+        "md": "*[-]: x\n*[c++]: y\n\na-b - c++ c++d",
+        "html": {
+            "usual": "<p>a<abbr title=\"x\">-</abbr>b - c++ <abbr title=\"y\">c++</abbr>d</p>",
+            "breaks": "<p>a<abbr title=\"x\">-</abbr>b - c++ <abbr title=\"y\">c++</abbr>d</p>",
+            "escape": "<p>a<abbr title=\"x\">-</abbr>b - c++ <abbr title=\"y\">c++</abbr>d</p>",
+            "auto_urls off": "<p>a<abbr title=\"x\">-</abbr>b - c++ <abbr title=\"y\">c++</abbr>d</p>",
+            "single_line": "<em>[-]: x\n</em>[c++]: y\n\na-b - c++ c++d"
+        }
+    },
+    "abbreviation of signs, cut": {
+        "md": "*[a]: x\n*[-]: y\n\na-a- -",
+        "html": {
+            "usual": "<p><abbr title=\"x\">a</abbr>-<abbr title=\"x\">a</abbr>- -</p>",
+            "breaks": "<p><abbr title=\"x\">a</abbr>-<abbr title=\"x\">a</abbr>- -</p>",
+            "escape": "<p><abbr title=\"x\">a</abbr>-<abbr title=\"x\">a</abbr>- -</p>",
+            "auto_urls off": "<p><abbr title=\"x\">a</abbr>-<abbr title=\"x\">a</abbr>- -</p>",
+            "single_line": "<em>[a]: x\n</em>[-]: y\n\na-a- -"
+        }
+    },
+    "abbreviation, letters": {
+        "md": "*[é]: x\n*[a]: y\n\né a éa aé",
+        "html": {
+            "usual": "<p>é <abbr title=\"y\">a</abbr> é<abbr title=\"y\">a</abbr> <abbr title=\"y\">a</abbr>é</p>",
+            "breaks": "<p>é <abbr title=\"y\">a</abbr> é<abbr title=\"y\">a</abbr> <abbr title=\"y\">a</abbr>é</p>",
+            "escape": "<p>é <abbr title=\"y\">a</abbr> é<abbr title=\"y\">a</abbr> <abbr title=\"y\">a</abbr>é</p>",
+            "auto_urls off": "<p>é <abbr title=\"y\">a</abbr> é<abbr title=\"y\">a</abbr> <abbr title=\"y\">a</abbr>é</p>",
+            "single_line": "<em>[é]: x\n</em>[a]: y\n\né a éa aé"
+        }
+    },
+    "abbreviation with signs of HTML": {
+        "md": "*[a]: \"b\" <c> & d's\n*[&]: e\n\na & a&a",
+        "html": {
+            "usual": "<p><abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr> &amp; <abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr>&amp;<abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr></p>",
+            "breaks": "<p><abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr> &amp; <abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr>&amp;<abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr></p>",
+            "escape": "<p><abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr> &amp; <abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr>&amp;<abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr></p>",
+            "auto_urls off": "<p><abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr> &amp; <abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr>&amp;<abbr title=\"&quot;b&quot; &lt;c&gt; &amp; d&#039;s\">a</abbr></p>",
+            "single_line": "<em>[a]: \"b\" <c> &amp; d's\n</em>[&amp;]: e\n\na &amp; a&amp;a"
+        }
+    },
+    "abbreviation in markup": {
+        "md": "*[a]: b\n\n*a* `a` [a](c \"a\") ![a](d) # a <i a>a</i> http://a.b",
+        "html": {
+            "usual": "<p><em><abbr title=\"b\">a</abbr></em> <code>a</code> <a href=\"c\" title=\"a\"><abbr title=\"b\">a</abbr></a> <img src=\"d\" alt=\"a\" /> # <abbr title=\"b\">a</abbr> <i a><abbr title=\"b\">a</abbr></i> <a href=\"http://a.b\">http://a.b</a></p>",
+            "breaks": "<p><em><abbr title=\"b\">a</abbr></em> <code>a</code> <a href=\"c\" title=\"a\"><abbr title=\"b\">a</abbr></a> <img src=\"d\" alt=\"a\" /> # <abbr title=\"b\">a</abbr> <i a><abbr title=\"b\">a</abbr></i> <a href=\"http://a.b\">http://a.b</a></p>",
+            "escape": "<p><em><abbr title=\"b\">a</abbr></em> <code>a</code> <a href=\"c\" title=\"a\"><abbr title=\"b\">a</abbr></a> <img src=\"d\" alt=\"a\" /> # <abbr title=\"b\">a</abbr> &lt;i <abbr title=\"b\">a</abbr>&gt;<abbr title=\"b\">a</abbr>&lt;/i&gt; <a href=\"http://a.b\">http://a.b</a></p>",
+            "auto_urls off": "<p><em><abbr title=\"b\">a</abbr></em> <code>a</code> <a href=\"c\" title=\"a\"><abbr title=\"b\">a</abbr></a> <img src=\"d\" alt=\"a\" /> # <abbr title=\"b\">a</abbr> <i a><abbr title=\"b\">a</abbr></i> http://<abbr title=\"b\">a</abbr>.b</p>",
+            "single_line": "<em>[a]: b\n\n</em>a* <code>a</code> <a href=\"c\" title=\"a\">a</a> <img src=\"d\" alt=\"a\" /> # a <i a>a</i> <a href=\"http://a.b\">http://a.b</a>"
+        }
+    },
+    "abbreviation in a heading and a table": {
+        "md": "# a\n\n|a|\n|-|\n|a|\n\n*[a]: b",
+        "html": {
+            "usual": "<h1><abbr title=\"b\">a</abbr></h1>\n<table>\n<thead>\n<tr>\n<th><abbr title=\"b\">a</abbr></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><abbr title=\"b\">a</abbr></td>\n</tr>\n</tbody>\n</table>",
+            "breaks": "<h1><abbr title=\"b\">a</abbr></h1>\n<table>\n<thead>\n<tr>\n<th><abbr title=\"b\">a</abbr></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><abbr title=\"b\">a</abbr></td>\n</tr>\n</tbody>\n</table>",
+            "escape": "<h1><abbr title=\"b\">a</abbr></h1>\n<table>\n<thead>\n<tr>\n<th><abbr title=\"b\">a</abbr></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><abbr title=\"b\">a</abbr></td>\n</tr>\n</tbody>\n</table>",
+            "auto_urls off": "<h1><abbr title=\"b\">a</abbr></h1>\n<table>\n<thead>\n<tr>\n<th><abbr title=\"b\">a</abbr></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><abbr title=\"b\">a</abbr></td>\n</tr>\n</tbody>\n</table>",
+            "single_line": "# a\n\n|a|\n|-|\n|a|\n\n*[a]: b"
+        }
+    },
+    "abbreviation, after the text": {
+        "md": "a\n\n> *[a]: b\n\na",
+        "html": {
+            "usual": "<p>a</p>\n<blockquote>\n</blockquote>\n<p><abbr title=\"b\">a</abbr></p>",
+            "breaks": "<p>a</p>\n<blockquote>\n</blockquote>\n<p><abbr title=\"b\">a</abbr></p>",
+            "escape": "<p>a</p>\n<blockquote>\n</blockquote>\n<p><abbr title=\"b\">a</abbr></p>",
+            "auto_urls off": "<p>a</p>\n<blockquote>\n</blockquote>\n<p><abbr title=\"b\">a</abbr></p>",
+            "single_line": "a\n\n&gt; *[a]: b\n\na"
+        }
+    },
+    "abbreviation, a list": {
+        "md": "* a\n*[a]: b\n* a",
+        "html": {
+            "usual": "<ul>\n<li><abbr title=\"b\">a</abbr></li>\n<li><abbr title=\"b\">a</abbr></li>\n</ul>",
+            "breaks": "<ul>\n<li><abbr title=\"b\">a</abbr></li>\n<li><abbr title=\"b\">a</abbr></li>\n</ul>",
+            "escape": "<ul>\n<li><abbr title=\"b\">a</abbr></li>\n<li><abbr title=\"b\">a</abbr></li>\n</ul>",
+            "auto_urls off": "<ul>\n<li><abbr title=\"b\">a</abbr></li>\n<li><abbr title=\"b\">a</abbr></li>\n</ul>",
+            "single_line": "<em> a\n</em>[a]: b\n* a"
+        }
+    },
+    "abbreviation, with a bracket": {
+        "md": "*[a]b]: c\n\na]b a",
+        "html": {
+            "usual": "<p><abbr title=\"c\">a]b</abbr> a</p>",
+            "breaks": "<p><abbr title=\"c\">a]b</abbr> a</p>",
+            "escape": "<p><abbr title=\"c\">a]b</abbr> a</p>",
+            "auto_urls off": "<p><abbr title=\"c\">a]b</abbr> a</p>",
+            "single_line": "*[a]b]: c\n\na]b a"
+        }
+    },
+    "abbreviation over lines": {
+        "md": "*[a b]: c\n\na\nb  \na b",
+        "html": {
+            "usual": "<p>a\nb<br />\n<abbr title=\"c\">a b</abbr></p>",
+            "breaks": "<p>a<br />\nb<br />\n<abbr title=\"c\">a b</abbr></p>",
+            "escape": "<p>a\nb<br />\n<abbr title=\"c\">a b</abbr></p>",
+            "auto_urls off": "<p>a\nb<br />\n<abbr title=\"c\">a b</abbr></p>",
+            "single_line": "*[a b]: c\n\na\nb<br />\na b"
+        }
+    },
+    "footnote": {
+        "md": "a[^1] b[^1] c[^x]\n\n[^1]: d *e*\n[^x]: f",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> c<sup id=\"fnref1:x\"><a href=\"#fn:x\" class=\"footnote-ref\">2</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d <em>e</em>&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:x\">\n<p>f&#160;<a href=\"#fnref1:x\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> c<sup id=\"fnref1:x\"><a href=\"#fn:x\" class=\"footnote-ref\">2</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d <em>e</em>&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:x\">\n<p>f&#160;<a href=\"#fnref1:x\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> c<sup id=\"fnref1:x\"><a href=\"#fn:x\" class=\"footnote-ref\">2</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d <em>e</em>&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:x\">\n<p>f&#160;<a href=\"#fnref1:x\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> c<sup id=\"fnref1:x\"><a href=\"#fn:x\" class=\"footnote-ref\">2</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d <em>e</em>&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:x\">\n<p>f&#160;<a href=\"#fnref1:x\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1] b[^1] c[^x]\n\n[^1]: d <em>e</em>\n[^x]: f"
+        }
+    },
+    "footnote, not defined": {
+        "md": "a[^1] [^]",
+        "html": {
+            "usual": "<p>a[^1] [^]</p>",
+            "breaks": "<p>a[^1] [^]</p>",
+            "escape": "<p>a[^1] [^]</p>",
+            "auto_urls off": "<p>a[^1] [^]</p>",
+            "single_line": "a[^1] [^]"
+        }
+    },
+    "footnote, not used": {
+        "md": "a\n\n[^1]: b",
+        "html": {
+            "usual": "<p>a</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>",
+            "breaks": "<p>a</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>",
+            "escape": "<p>a</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>",
+            "auto_urls off": "<p>a</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>",
+            "single_line": "a\n\n[^1]: b"
+        }
+    },
+    "footnote, only one is used": {
+        "md": "a[^2]\n\n[^1]: b\n[^2]: c",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:2\"><a href=\"#fn:2\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:2\">\n<p>c&#160;<a href=\"#fnref1:2\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:2\"><a href=\"#fn:2\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:2\">\n<p>c&#160;<a href=\"#fnref1:2\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:2\"><a href=\"#fn:2\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:2\">\n<p>c&#160;<a href=\"#fnref1:2\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:2\"><a href=\"#fn:2\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:2\">\n<p>c&#160;<a href=\"#fnref1:2\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^2]\n\n[^1]: b\n[^2]: c"
+        }
+    },
+    "footnote, lines": {
+        "md": "a[^1]\n\n[^1]: b\nc\n  d\n\n    e\n\n    f\n\ng",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<p>g</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b\nc\nd</p>\n<p>e</p>\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<p>g</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b<br />\nc<br />\nd</p>\n<p>e</p>\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<p>g</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b\nc\nd</p>\n<p>e</p>\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<p>g</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b\nc\nd</p>\n<p>e</p>\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n[^1]: b\nc\n  d\n\n    e\n\n    f\n\ng"
+        }
+    },
+    "footnote, blocks": {
+        "md": "a[^1]\n\n[^1]: - b\n    - c\n\n        d\n\n    > e",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n<p>d</p>\n<blockquote>\n<p>e</p>\n</blockquote>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n<p>d</p>\n<blockquote>\n<p>e</p>\n</blockquote>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n<p>d</p>\n<blockquote>\n<p>e</p>\n</blockquote>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n<p>d</p>\n<blockquote>\n<p>e</p>\n</blockquote>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n[^1]: - b\n    - c\n\n        d\n\n    &gt; e"
+        }
+    },
+    "footnote, code at the end": {
+        "md": "a[^1]\n\n[^1]: b\n\n        c",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b</p>\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b</p>\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b</p>\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b</p>\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n[^1]: b\n\n        c"
+        }
+    },
+    "footnote, empty": {
+        "md": "a[^1]\n\n[^1]:\n\n[^2]: ",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n[^1]:\n\n[^2]: "
+        }
+    },
+    "footnote, twice": {
+        "md": "a[^1]\n\n[^1]: b\n\n[^1]: c",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n[^1]: b\n\n[^1]: c"
+        }
+    },
+    "footnote in a footnote": {
+        "md": "a[^1]\n\n[^1]: b[^2]\n[^2]: c[^1]",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b[^2]&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b[^2]&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b[^2]&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b[^2]&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n[^1]: b[^2]\n[^2]: c[^1]"
+        }
+    },
+    "footnote, a link in it": {
+        "md": "a[^1] [b]\n\n[b]: /c\n[^1]: d [b]\n\n    [b]: /e",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <a href=\"/c\">b</a></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d <a href=\"/e\">b</a></p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <a href=\"/c\">b</a></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d <a href=\"/e\">b</a></p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <a href=\"/c\">b</a></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d <a href=\"/e\">b</a></p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <a href=\"/c\">b</a></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d <a href=\"/e\">b</a></p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1] [b]\n\n[b]: /c\n[^1]: d [b]\n\n    [b]: /e"
+        }
+    },
+    "footnote, abbreviations": {
+        "md": "*[a]: b\n\na[^1]\n\n[^1]: a",
+        "html": {
+            "usual": "<p><abbr title=\"b\">a</abbr><sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p><abbr title=\"b\">a</abbr><sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p><abbr title=\"b\">a</abbr><sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p><abbr title=\"b\">a</abbr><sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "*[a]: b\n\na[^1]\n\n[^1]: a"
+        }
+    },
+    "footnote in a link": {
+        "md": "[a[^1]](/b) ![^1] *[^1]*\n\n[^1]: c",
+        "html": {
+            "usual": "<p><a href=\"/b\">a<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></a> !<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <em><sup id=\"fnref3:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></em></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref3:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p><a href=\"/b\">a<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></a> !<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <em><sup id=\"fnref3:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></em></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref3:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p><a href=\"/b\">a<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></a> !<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <em><sup id=\"fnref3:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></em></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref3:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p><a href=\"/b\">a<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></a> !<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <em><sup id=\"fnref3:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></em></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref3:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "<a href=\"/b\">a[^1]</a> ![^1] <em>[^1]</em>\n\n[^1]: c"
+        }
+    },
+    "footnote, odd names": {
+        "md": "a[^a b] b[^\"<&] c[^é]\n\n[^a b]: c\n[^\"<&]: d\n[^é]: e",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:a b\"><a href=\"#fn:a b\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref1:&quot;&lt;&amp;\"><a href=\"#fn:&quot;&lt;&amp;\" class=\"footnote-ref\">2</a></sup> c<sup id=\"fnref1:é\"><a href=\"#fn:é\" class=\"footnote-ref\">3</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:a b\">\n<p>c&#160;<a href=\"#fnref1:a b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:&quot;&lt;&amp;\">\n<p>d&#160;<a href=\"#fnref1:&quot;&lt;&amp;\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:é\">\n<p>e&#160;<a href=\"#fnref1:é\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:a b\"><a href=\"#fn:a b\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref1:&quot;&lt;&amp;\"><a href=\"#fn:&quot;&lt;&amp;\" class=\"footnote-ref\">2</a></sup> c<sup id=\"fnref1:é\"><a href=\"#fn:é\" class=\"footnote-ref\">3</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:a b\">\n<p>c&#160;<a href=\"#fnref1:a b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:&quot;&lt;&amp;\">\n<p>d&#160;<a href=\"#fnref1:&quot;&lt;&amp;\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:é\">\n<p>e&#160;<a href=\"#fnref1:é\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:a b\"><a href=\"#fn:a b\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref1:&quot;&lt;&amp;\"><a href=\"#fn:&quot;&lt;&amp;\" class=\"footnote-ref\">2</a></sup> c<sup id=\"fnref1:é\"><a href=\"#fn:é\" class=\"footnote-ref\">3</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:a b\">\n<p>c&#160;<a href=\"#fnref1:a b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:&quot;&lt;&amp;\">\n<p>d&#160;<a href=\"#fnref1:&quot;&lt;&amp;\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:é\">\n<p>e&#160;<a href=\"#fnref1:é\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:a b\"><a href=\"#fn:a b\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref1:&quot;&lt;&amp;\"><a href=\"#fn:&quot;&lt;&amp;\" class=\"footnote-ref\">2</a></sup> c<sup id=\"fnref1:é\"><a href=\"#fn:é\" class=\"footnote-ref\">3</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:a b\">\n<p>c&#160;<a href=\"#fnref1:a b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:&quot;&lt;&amp;\">\n<p>d&#160;<a href=\"#fnref1:&quot;&lt;&amp;\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:é\">\n<p>e&#160;<a href=\"#fnref1:é\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^a b] b[^\"&lt;&amp;] c[^é]\n\n[^a b]: c\n[^\"&lt;&amp;]: d\n[^é]: e"
+        }
+    },
+    "footnote, brackets": {
+        "md": "a[^]] b[^a]]\n\n[^]]: c\n[^a]: d",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:]\"><a href=\"#fn:]\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref1:a\"><a href=\"#fn:a\" class=\"footnote-ref\">2</a></sup>]</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:]\">\n<p>c&#160;<a href=\"#fnref1:]\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:a\">\n<p>d&#160;<a href=\"#fnref1:a\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:]\"><a href=\"#fn:]\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref1:a\"><a href=\"#fn:a\" class=\"footnote-ref\">2</a></sup>]</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:]\">\n<p>c&#160;<a href=\"#fnref1:]\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:a\">\n<p>d&#160;<a href=\"#fnref1:a\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:]\"><a href=\"#fn:]\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref1:a\"><a href=\"#fn:a\" class=\"footnote-ref\">2</a></sup>]</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:]\">\n<p>c&#160;<a href=\"#fnref1:]\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:a\">\n<p>d&#160;<a href=\"#fnref1:a\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:]\"><a href=\"#fn:]\" class=\"footnote-ref\">1</a></sup> b<sup id=\"fnref1:a\"><a href=\"#fn:a\" class=\"footnote-ref\">2</a></sup>]</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:]\">\n<p>c&#160;<a href=\"#fnref1:]\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:a\">\n<p>d&#160;<a href=\"#fnref1:a\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^]] b[^a]]\n\n[^]]: c\n[^a]: d"
+        }
+    },
+    "footnote in a list": {
+        "md": "- a[^1]\n- [^1]: b\n\n[^1]: c",
+        "html": {
+            "usual": "<ul>\n<li>a<a href=\"c\">^1</a></li>\n<li>\n</li>\n</ul>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>",
+            "breaks": "<ul>\n<li>a<a href=\"c\">^1</a></li>\n<li>\n</li>\n</ul>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>",
+            "escape": "<ul>\n<li>a<a href=\"c\">^1</a></li>\n<li>\n</li>\n</ul>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>",
+            "auto_urls off": "<ul>\n<li>a<a href=\"c\">^1</a></li>\n<li>\n</li>\n</ul>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>",
+            "single_line": "- a[^1]\n- [^1]: b\n\n[^1]: c"
+        }
+    },
+    "footnote in a quote": {
+        "md": "> a[^1]\n>\n> [^1]: b\n\nc[^1]",
+        "html": {
+            "usual": "<blockquote>\n<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n</blockquote>\n<p>c<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<blockquote>\n<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n</blockquote>\n<p>c<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<blockquote>\n<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n</blockquote>\n<p>c<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<blockquote>\n<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n</blockquote>\n<p>c<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "&gt; a[^1]\n&gt;\n&gt; [^1]: b\n\nc[^1]"
+        }
+    },
+    "footnote before its definition in a quote": {
+        "md": "a[^1]\n\n> [^1]: b\n\nc[^1]",
+        "html": {
+            "usual": "<p>a[^1]</p>\n<blockquote>\n</blockquote>\n<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a[^1]</p>\n<blockquote>\n</blockquote>\n<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a[^1]</p>\n<blockquote>\n</blockquote>\n<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a[^1]</p>\n<blockquote>\n</blockquote>\n<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n&gt; [^1]: b\n\nc[^1]"
+        }
+    },
+    "footnote, last is a heading": {
+        "md": "a[^1]\n\n[^1]: # b",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<h1>b</h1>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<h1>b</h1>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<h1>b</h1>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<h1>b</h1>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n[^1]: # b"
+        }
+    },
+    "footnote after a paragraph": {
+        "md": "a[^1]\n[^1]: b",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n[^1]: b"
+        }
+    },
+    "footnotes in order of use": {
+        "md": "[^b] [^a] [^b]\n\n[^a]: 1\n[^b]: 2",
+        "html": {
+            "usual": "<p><sup id=\"fnref1:b\"><a href=\"#fn:b\" class=\"footnote-ref\">1</a></sup> <sup id=\"fnref1:a\"><a href=\"#fn:a\" class=\"footnote-ref\">2</a></sup> <sup id=\"fnref2:b\"><a href=\"#fn:b\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:b\">\n<p>2&#160;<a href=\"#fnref1:b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:a\">\n<p>1&#160;<a href=\"#fnref1:a\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p><sup id=\"fnref1:b\"><a href=\"#fn:b\" class=\"footnote-ref\">1</a></sup> <sup id=\"fnref1:a\"><a href=\"#fn:a\" class=\"footnote-ref\">2</a></sup> <sup id=\"fnref2:b\"><a href=\"#fn:b\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:b\">\n<p>2&#160;<a href=\"#fnref1:b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:a\">\n<p>1&#160;<a href=\"#fnref1:a\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p><sup id=\"fnref1:b\"><a href=\"#fn:b\" class=\"footnote-ref\">1</a></sup> <sup id=\"fnref1:a\"><a href=\"#fn:a\" class=\"footnote-ref\">2</a></sup> <sup id=\"fnref2:b\"><a href=\"#fn:b\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:b\">\n<p>2&#160;<a href=\"#fnref1:b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:a\">\n<p>1&#160;<a href=\"#fnref1:a\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p><sup id=\"fnref1:b\"><a href=\"#fn:b\" class=\"footnote-ref\">1</a></sup> <sup id=\"fnref1:a\"><a href=\"#fn:a\" class=\"footnote-ref\">2</a></sup> <sup id=\"fnref2:b\"><a href=\"#fn:b\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:b\">\n<p>2&#160;<a href=\"#fnref1:b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:b\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:a\">\n<p>1&#160;<a href=\"#fnref1:a\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "[^b] [^a] [^b]\n\n[^a]: 1\n[^b]: 2"
+        }
+    },
+    "definition list": {
+        "md": "a\n: b\n: c\n\nd\n: e",
+        "html": {
+            "usual": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n<dd>c</dd>\n<dt>d</dt>\n<dd>e</dd>\n</dl>",
+            "breaks": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n<dd>c</dd>\n<dt>d</dt>\n<dd>e</dd>\n</dl>",
+            "escape": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n<dd>c</dd>\n<dt>d</dt>\n<dd>e</dd>\n</dl>",
+            "auto_urls off": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n<dd>c</dd>\n<dt>d</dt>\n<dd>e</dd>\n</dl>",
+            "single_line": "a\n: b\n: c\n\nd\n: e"
+        }
+    },
+    "definition list, terms": {
+        "md": "a\nb\n:c\n  d\ne",
+        "html": {
+            "usual": "<dl>\n<dt>a</dt>\n<dt>b</dt>\n<dd>c\nd\ne</dd>\n</dl>",
+            "breaks": "<dl>\n<dt>a</dt>\n<dt>b</dt>\n<dd>c<br />\nd<br />\ne</dd>\n</dl>",
+            "escape": "<dl>\n<dt>a</dt>\n<dt>b</dt>\n<dd>c\nd\ne</dd>\n</dl>",
+            "auto_urls off": "<dl>\n<dt>a</dt>\n<dt>b</dt>\n<dd>c\nd\ne</dd>\n</dl>",
+            "single_line": "a\nb\n:c\n  d\ne"
+        }
+    },
+    "definition list, paragraphs": {
+        "md": "a\n\n: b\n\n: c",
+        "html": {
+            "usual": "<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n</dd>\n<dd>\n<p>c</p>\n</dd>\n</dl>",
+            "breaks": "<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n</dd>\n<dd>\n<p>c</p>\n</dd>\n</dl>",
+            "escape": "<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n</dd>\n<dd>\n<p>c</p>\n</dd>\n</dl>",
+            "auto_urls off": "<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n</dd>\n<dd>\n<p>c</p>\n</dd>\n</dl>",
+            "single_line": "a\n\n: b\n\n: c"
+        }
+    },
+    "definition list, later paragraph": {
+        "md": "a\n: b\n\n    c\n\n        d\ne",
+        "html": {
+            "usual": "<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n<p>c</p>\n<pre><code>d</code></pre>\n<p>e</p>\n</dd>\n</dl>",
+            "breaks": "<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n<p>c</p>\n<pre><code>d</code></pre>\n<p>e</p>\n</dd>\n</dl>",
+            "escape": "<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n<p>c</p>\n<pre><code>d</code></pre>\n<p>e</p>\n</dd>\n</dl>",
+            "auto_urls off": "<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n<p>c</p>\n<pre><code>d</code></pre>\n<p>e</p>\n</dd>\n</dl>",
+            "single_line": "a\n: b\n\n    c\n\n        d\ne"
+        }
+    },
+    "definition list, a list in it": {
+        "md": "a\n\n: - b\n    - c\n\nd",
+        "html": {
+            "usual": "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n</dd>\n</dl>\n<p>d</p>",
+            "breaks": "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n</dd>\n</dl>\n<p>d</p>",
+            "escape": "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n</dd>\n</dl>\n<p>d</p>",
+            "auto_urls off": "<dl>\n<dt>a</dt>\n<dd>\n<ul>\n<li>b</li>\n<li>c</li>\n</ul>\n</dd>\n</dl>\n<p>d</p>",
+            "single_line": "a\n\n: - b\n    - c\n\nd"
+        }
+    },
+    "definition list ends": {
+        "md": "a\n: b\n\nc\n\nd\n: e",
+        "html": {
+            "usual": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n</dl>\n<p>c</p>\n<dl>\n<dt>d</dt>\n<dd>e</dd>\n</dl>",
+            "breaks": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n</dl>\n<p>c</p>\n<dl>\n<dt>d</dt>\n<dd>e</dd>\n</dl>",
+            "escape": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n</dl>\n<p>c</p>\n<dl>\n<dt>d</dt>\n<dd>e</dd>\n</dl>",
+            "auto_urls off": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n</dl>\n<p>c</p>\n<dl>\n<dt>d</dt>\n<dd>e</dd>\n</dl>",
+            "single_line": "a\n: b\n\nc\n\nd\n: e"
+        }
+    },
+    "definition list, no term": {
+        "md": ": a\n\n# b\n: c",
+        "html": {
+            "usual": "<p>: a</p>\n<h1>b</h1>\n<p>: c</p>",
+            "breaks": "<p>: a</p>\n<h1>b</h1>\n<p>: c</p>",
+            "escape": "<p>: a</p>\n<h1>b</h1>\n<p>: c</p>",
+            "auto_urls off": "<p>: a</p>\n<h1>b</h1>\n<p>: c</p>",
+            "single_line": ": a\n\n# b\n: c"
+        }
+    },
+    "definition list or table": {
+        "md": "a|b\n:-|-:\nc|d",
+        "html": {
+            "usual": "<table>\n<thead>\n<tr>\n<th style=\"text-align: left;\">a</th>\n<th style=\"text-align: right;\">b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: left;\">c</td>\n<td style=\"text-align: right;\">d</td>\n</tr>\n</tbody>\n</table>",
+            "breaks": "<table>\n<thead>\n<tr>\n<th style=\"text-align: left;\">a</th>\n<th style=\"text-align: right;\">b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: left;\">c</td>\n<td style=\"text-align: right;\">d</td>\n</tr>\n</tbody>\n</table>",
+            "escape": "<table>\n<thead>\n<tr>\n<th style=\"text-align: left;\">a</th>\n<th style=\"text-align: right;\">b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: left;\">c</td>\n<td style=\"text-align: right;\">d</td>\n</tr>\n</tbody>\n</table>",
+            "auto_urls off": "<table>\n<thead>\n<tr>\n<th style=\"text-align: left;\">a</th>\n<th style=\"text-align: right;\">b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: left;\">c</td>\n<td style=\"text-align: right;\">d</td>\n</tr>\n</tbody>\n</table>",
+            "single_line": "a|b\n:-|-:\nc|d"
+        }
+    },
+    "definition list, one bracket": {
+        "md": "a\n:\nb\n:",
+        "html": {
+            "usual": "<table>\n<thead>\n<tr>\n<th style=\"text-align: center;\">a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: center;\">b</td>\n</tr>\n<tr>\n<td style=\"text-align: center;\">:</td>\n</tr>\n</tbody>\n</table>",
+            "breaks": "<table>\n<thead>\n<tr>\n<th style=\"text-align: center;\">a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: center;\">b</td>\n</tr>\n<tr>\n<td style=\"text-align: center;\">:</td>\n</tr>\n</tbody>\n</table>",
+            "escape": "<table>\n<thead>\n<tr>\n<th style=\"text-align: center;\">a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: center;\">b</td>\n</tr>\n<tr>\n<td style=\"text-align: center;\">:</td>\n</tr>\n</tbody>\n</table>",
+            "auto_urls off": "<table>\n<thead>\n<tr>\n<th style=\"text-align: center;\">a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td style=\"text-align: center;\">b</td>\n</tr>\n<tr>\n<td style=\"text-align: center;\">:</td>\n</tr>\n</tbody>\n</table>",
+            "single_line": "a\n:\nb\n:"
+        }
+    },
+    "definition list, lists after each other": {
+        "md": "a\n: b\n\nc\n: d\n\n<b></dl>\n<dl> </b>",
+        "html": {
+            "usual": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n<dt>c</dt>\n<dd>d</dd>\n</dl>\n<p><b></dl></p>\n<dl> </dl>",
+            "breaks": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n<dt>c</dt>\n<dd>d</dd>\n</dl>\n<p><b></dl></p>\n<dl> </dl>",
+            "escape": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n<dt>c</dt>\n<dd>d</dd>\n</dl>\n<p>&lt;b&gt;&lt;/dl&gt;\n&lt;dl&gt; &lt;/b&gt;</p>",
+            "auto_urls off": "<dl>\n<dt>a</dt>\n<dd>b</dd>\n<dt>c</dt>\n<dd>d</dd>\n</dl>\n<p><b></dl></p>\n<dl> </dl>",
+            "single_line": "a\n: b\n\nc\n: d\n\n<b></dl>\n<dl> </b>"
+        }
+    },
+    "definition list, definitions are lost": {
+        "md": "[a]: /b\n\nc\n\n: [a]\n\n[a]",
+        "html": {
+            "usual": "<dl>\n<dt>c</dt>\n<dd>\n<p>[a]</p>\n</dd>\n</dl>\n<p>[a]</p>",
+            "breaks": "<dl>\n<dt>c</dt>\n<dd>\n<p>[a]</p>\n</dd>\n</dl>\n<p>[a]</p>",
+            "escape": "<dl>\n<dt>c</dt>\n<dd>\n<p>[a]</p>\n</dd>\n</dl>\n<p>[a]</p>",
+            "auto_urls off": "<dl>\n<dt>c</dt>\n<dd>\n<p>[a]</p>\n</dd>\n</dl>\n<p>[a]</p>",
+            "single_line": "[a]: /b\n\nc\n\n: [a]\n\n[a]"
+        }
+    },
+    "definition list in a quote": {
+        "md": "> a\n> : b\n>\n>     c\n\nd",
+        "html": {
+            "usual": "<blockquote>\n<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n<p>c</p>\n</dd>\n</dl>\n</blockquote>\n<p>d</p>",
+            "breaks": "<blockquote>\n<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n<p>c</p>\n</dd>\n</dl>\n</blockquote>\n<p>d</p>",
+            "escape": "<blockquote>\n<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n<p>c</p>\n</dd>\n</dl>\n</blockquote>\n<p>d</p>",
+            "auto_urls off": "<blockquote>\n<dl>\n<dt>a</dt>\n<dd>\n<p>b</p>\n<p>c</p>\n</dd>\n</dl>\n</blockquote>\n<p>d</p>",
+            "single_line": "&gt; a\n&gt; : b\n&gt;\n&gt;     c\n\nd"
+        }
+    },
+    "heading attributes": {
+        "md": "# a {#b .c .d}\n\n## e {.f.g} ##\n\nh {#i}\n=\n\n# j {k}\n\n# {.l}\n\n# m {#n #o}",
+        "html": {
+            "usual": "<h1 id=\"b\" class=\"c d\">a</h1>\n<h2 class=\"f.g\">e</h2>\n<h1 id=\"i\">h</h1>\n<h1>j {k}</h1>\n<h1 class=\"l\"></h1>\n<h1 id=\"o\">m</h1>",
+            "breaks": "<h1 id=\"b\" class=\"c d\">a</h1>\n<h2 class=\"f.g\">e</h2>\n<h1 id=\"i\">h</h1>\n<h1>j {k}</h1>\n<h1 class=\"l\"></h1>\n<h1 id=\"o\">m</h1>",
+            "escape": "<h1 id=\"b\" class=\"c d\">a</h1>\n<h2 class=\"f.g\">e</h2>\n<h1 id=\"i\">h</h1>\n<h1>j {k}</h1>\n<h1 class=\"l\"></h1>\n<h1 id=\"o\">m</h1>",
+            "auto_urls off": "<h1 id=\"b\" class=\"c d\">a</h1>\n<h2 class=\"f.g\">e</h2>\n<h1 id=\"i\">h</h1>\n<h1>j {k}</h1>\n<h1 class=\"l\"></h1>\n<h1 id=\"o\">m</h1>",
+            "single_line": "# a {#b .c .d}\n\n## e {.f.g} ##\n\nh {#i}\n=\n\n# j {k}\n\n# {.l}\n\n# m {#n #o}"
+        }
+    },
+    "heading attributes, not right": {
+        "md": "# a {#b.c x}\n\n# d{.e}\n\n# f {.g} h\n\n# i { .j}\n\n# k {.l }  \n\n# m {.é}",
+        "html": {
+            "usual": "<h1>a {#b.c x}</h1>\n<h1 class=\"e\">d</h1>\n<h1>f {.g} h</h1>\n<h1>i { .j}</h1>\n<h1 class=\"l\">k</h1>\n<h1>m {.é}</h1>",
+            "breaks": "<h1>a {#b.c x}</h1>\n<h1 class=\"e\">d</h1>\n<h1>f {.g} h</h1>\n<h1>i { .j}</h1>\n<h1 class=\"l\">k</h1>\n<h1>m {.é}</h1>",
+            "escape": "<h1>a {#b.c x}</h1>\n<h1 class=\"e\">d</h1>\n<h1>f {.g} h</h1>\n<h1>i { .j}</h1>\n<h1 class=\"l\">k</h1>\n<h1>m {.é}</h1>",
+            "auto_urls off": "<h1>a {#b.c x}</h1>\n<h1 class=\"e\">d</h1>\n<h1>f {.g} h</h1>\n<h1>i { .j}</h1>\n<h1 class=\"l\">k</h1>\n<h1>m {.é}</h1>",
+            "single_line": "# a {#b.c x}\n\n# d{.e}\n\n# f {.g} h\n\n# i { .j}\n\n# k {.l }<br />\n\n# m {.é}"
+        }
+    },
+    "link attributes": {
+        "md": "[a](b){.c #d} [a](b \"c\") {.d} [a](b) {.c e} ![a](b){#c .d}",
+        "html": {
+            "usual": "<p><a href=\"b\" id=\"d\" class=\"c\">a</a> <a href=\"b\" title=\"c\" class=\"d\">a</a> <a href=\"b\">a</a> {.c e} <img src=\"b\" alt=\"a\" id=\"c\" class=\"d\" /></p>",
+            "breaks": "<p><a href=\"b\" id=\"d\" class=\"c\">a</a> <a href=\"b\" title=\"c\" class=\"d\">a</a> <a href=\"b\">a</a> {.c e} <img src=\"b\" alt=\"a\" id=\"c\" class=\"d\" /></p>",
+            "escape": "<p><a href=\"b\" id=\"d\" class=\"c\">a</a> <a href=\"b\" title=\"c\" class=\"d\">a</a> <a href=\"b\">a</a> {.c e} <img src=\"b\" alt=\"a\" id=\"c\" class=\"d\" /></p>",
+            "auto_urls off": "<p><a href=\"b\" id=\"d\" class=\"c\">a</a> <a href=\"b\" title=\"c\" class=\"d\">a</a> <a href=\"b\">a</a> {.c e} <img src=\"b\" alt=\"a\" id=\"c\" class=\"d\" /></p>",
+            "single_line": "<a href=\"b\" id=\"d\" class=\"c\">a</a> <a href=\"b\" title=\"c\" class=\"d\">a</a> <a href=\"b\">a</a> {.c e} <img src=\"b\" alt=\"a\" id=\"c\" class=\"d\" />"
+        }
+    },
+    "link attributes, defined": {
+        "md": "[a]{.b} [a][] {#c} [a] [a]{.d}\n\n[a]: /b \"c\"",
+        "html": {
+            "usual": "<p><a href=\"/b\" title=\"c\" class=\"b\">a</a> <a href=\"/b\" title=\"c\" id=\"c\">a</a> <a href=\"/b\" title=\"c\" class=\"d\">a</a></p>",
+            "breaks": "<p><a href=\"/b\" title=\"c\" class=\"b\">a</a> <a href=\"/b\" title=\"c\" id=\"c\">a</a> <a href=\"/b\" title=\"c\" class=\"d\">a</a></p>",
+            "escape": "<p><a href=\"/b\" title=\"c\" class=\"b\">a</a> <a href=\"/b\" title=\"c\" id=\"c\">a</a> <a href=\"/b\" title=\"c\" class=\"d\">a</a></p>",
+            "auto_urls off": "<p><a href=\"/b\" title=\"c\" class=\"b\">a</a> <a href=\"/b\" title=\"c\" id=\"c\">a</a> <a href=\"/b\" title=\"c\" class=\"d\">a</a></p>",
+            "single_line": "[a]{.b} [a][] {#c} [a] [a]{.d}\n\n[a]: /b \"c\""
+        }
+    },
+    "link attributes, code": {
+        "md": "`a`{.b} *a*{.b} <http://a.b>{.c}",
+        "html": {
+            "usual": "<p><code>a</code>{.b} <em>a</em>{.b} <a href=\"http://a.b\">http://a.b</a>{.c}</p>",
+            "breaks": "<p><code>a</code>{.b} <em>a</em>{.b} <a href=\"http://a.b\">http://a.b</a>{.c}</p>",
+            "escape": "<p><code>a</code>{.b} <em>a</em>{.b} <a href=\"http://a.b\">http://a.b</a>{.c}</p>",
+            "auto_urls off": "<p><code>a</code>{.b} <em>a</em>{.b} <a href=\"http://a.b\">http://a.b</a>{.c}</p>",
+            "single_line": "<code>a</code>{.b} <em>a</em>{.b} <a href=\"http://a.b\">http://a.b</a>{.c}"
+        }
+    },
+    "fence attributes": {
+        "md": "``` {.a #b}\nc\n```\n\n```a {.b}\nc\n```",
+        "html": {
+            "usual": "<pre><code class=\"language-{.a\">c</code></pre>\n<pre><code class=\"language-a\">c</code></pre>",
+            "breaks": "<pre><code class=\"language-{.a\">c</code></pre>\n<pre><code class=\"language-a\">c</code></pre>",
+            "escape": "<pre><code class=\"language-{.a\">c</code></pre>\n<pre><code class=\"language-a\">c</code></pre>",
+            "auto_urls off": "<pre><code class=\"language-{.a\">c</code></pre>\n<pre><code class=\"language-a\">c</code></pre>",
+            "single_line": "<code>{.a #b} c </code>\n\n<code>a {.b} c </code>"
+        }
+    },
+    "html": {
+        "md": "<div>\n*a*\n\n*b*\n</div>\n\n*c*",
+        "html": {
+            "usual": "<div>\n*a*\n\n*b*\n</div>\n<p><em>c</em></p>",
+            "breaks": "<div>\n*a*\n\n*b*\n</div>\n<p><em>c</em></p>",
+            "escape": "<p>&lt;div&gt;\n<em>a</em></p>\n<p><em>b</em>\n&lt;/div&gt;</p>\n<p><em>c</em></p>",
+            "auto_urls off": "<div>\n*a*\n\n*b*\n</div>\n<p><em>c</em></p>",
+            "single_line": "<div>\n<em>a</em>\n\n<em>b</em>\n</div>\n\n<em>c</em>"
+        }
+    },
+    "html, one line": {
+        "md": "<div>*a*</div>\n*b*",
+        "html": {
+            "usual": "<div>*a*</div>\n<p><em>b</em></p>",
+            "breaks": "<div>*a*</div>\n<p><em>b</em></p>",
+            "escape": "<p>&lt;div&gt;<em>a</em>&lt;/div&gt;\n<em>b</em></p>",
+            "auto_urls off": "<div>*a*</div>\n<p><em>b</em></p>",
+            "single_line": "<div><em>a</em></div>\n<em>b</em>"
+        }
+    },
+    "html, in each other": {
+        "md": "<div>\n<div>\na\n</div>\n<p>b</p>\n</div>\nc",
+        "html": {
+            "usual": "<div>\n<div>\na\n</div>\n<p>b</p>\n</div>\n<p>c</p>",
+            "breaks": "<div>\n<div>\na\n</div>\n<p>b</p>\n</div>\n<p>c</p>",
+            "escape": "<p>&lt;div&gt;\n&lt;div&gt;\na\n&lt;/div&gt;\n&lt;p&gt;b&lt;/p&gt;\n&lt;/div&gt;\nc</p>",
+            "auto_urls off": "<div>\n<div>\na\n</div>\n<p>b</p>\n</div>\n<p>c</p>",
+            "single_line": "<div>\n<div>\na\n</div>\n<p>b</p>\n</div>\nc"
+        }
+    },
+    "html, attributes": {
+        "md": "<div a b=c d='e' f=\"g\" id=h>\ni\n</div>",
+        "html": {
+            "usual": "<div a b=\"c\" d=\"e\" f=\"g\" id=\"h\">\ni\n</div>",
+            "breaks": "<div a b=\"c\" d=\"e\" f=\"g\" id=\"h\">\ni\n</div>",
+            "escape": "<p>&lt;div a b=c d='e' f=\"g\" id=h&gt;\ni\n&lt;/div&gt;</p>",
+            "auto_urls off": "<div a b=\"c\" d=\"e\" f=\"g\" id=\"h\">\ni\n</div>",
+            "single_line": "<div a b=c d='e' f=\"g\" id=h>\ni\n</div>"
+        }
+    },
+    "html, values": {
+        "md": "<p title='a \"b\"' lang=\"c's\" class=\"&quot;'\">a</p>",
+        "html": {
+            "usual": "<p title='a \"b\"' lang=\"c's\" class=\"&quot;'\">a</p>",
+            "breaks": "<p title='a \"b\"' lang=\"c's\" class=\"&quot;'\">a</p>",
+            "escape": "<p>&lt;p title='a \"b\"' lang=\"c's\" class=\"&quot;'\"&gt;a&lt;/p&gt;</p>",
+            "auto_urls off": "<p title='a \"b\"' lang=\"c's\" class=\"&quot;'\">a</p>",
+            "single_line": "<p title='a \"b\"' lang=\"c's\" class=\"&quot;'\">a</p>"
+        }
+    },
+    "html, addresses": {
+        "md": "<div><a href=\"/ä b?c=d&e=f#g\" name=\"h i\">j</a><img src=\"k l.png\" alt=\"m\"></div>",
+        "html": {
+            "usual": "<div><a href=\"/%C3%A4%20b?c=d&amp;e=f#g\" name=\"h%20i\">j</a><img src=\"k%20l.png\" alt=\"m\"></div>",
+            "breaks": "<div><a href=\"/%C3%A4%20b?c=d&amp;e=f#g\" name=\"h%20i\">j</a><img src=\"k%20l.png\" alt=\"m\"></div>",
+            "escape": "<p>&lt;div&gt;&lt;a href=\"/ä b?c=d&amp;e=f#g\" name=\"h i\"&gt;j&lt;/a&gt;&lt;img src=\"k l.png\" alt=\"m\"&gt;&lt;/div&gt;</p>",
+            "auto_urls off": "<div><a href=\"/%C3%A4%20b?c=d&amp;e=f#g\" name=\"h%20i\">j</a><img src=\"k%20l.png\" alt=\"m\"></div>",
+            "single_line": "<div><a href=\"/ä b?c=d&e=f#g\" name=\"h i\">j</a><img src=\"k l.png\" alt=\"m\"></div>"
+        }
+    },
+    "html, boolean": {
+        "md": "<div><input type=\"checkbox\" checked disabled=\"disabled\"><option selected>a</option></div>",
+        "html": {
+            "usual": "<div><input type=\"checkbox\" checked disabled><option selected>a</option></div>",
+            "breaks": "<div><input type=\"checkbox\" checked disabled><option selected>a</option></div>",
+            "escape": "<p>&lt;div&gt;&lt;input type=\"checkbox\" checked disabled=\"disabled\"&gt;&lt;option selected&gt;a&lt;/option&gt;&lt;/div&gt;</p>",
+            "auto_urls off": "<div><input type=\"checkbox\" checked disabled><option selected>a</option></div>",
+            "single_line": "<div><input type=\"checkbox\" checked disabled=\"disabled\"><option selected>a</option></div>"
+        }
+    },
+    "html, void": {
+        "md": "<br>\n\n<hr>\na\n\n<img src=\"a\">\n\n<hr />",
+        "html": {
+            "usual": "<p><br></p>\n<hr>\n<p>a</p>\n<img src=\"a\">\n<hr />",
+            "breaks": "<p><br></p>\n<hr>\n<p>a</p>\n<img src=\"a\">\n<hr />",
+            "escape": "<p>&lt;br&gt;</p>\n<p>&lt;hr&gt;\na</p>\n<p>&lt;img src=\"a\"&gt;</p>\n<p>&lt;hr /&gt;</p>",
+            "auto_urls off": "<p><br></p>\n<hr>\n<p>a</p>\n<img src=\"a\">\n<hr />",
+            "single_line": "<br>\n\n<hr>\na\n\n<img src=\"a\">\n\n<hr />"
+        }
+    },
+    "html, text level": {
+        "md": "<span>*a*</span>\n\n<b>a\n\n*b*</b>",
+        "html": {
+            "usual": "<p><span><em>a</em></span></p>\n<p><b>a</p>\n<p><em>b</em></b></p>",
+            "breaks": "<p><span><em>a</em></span></p>\n<p><b>a</p>\n<p><em>b</em></b></p>",
+            "escape": "<p>&lt;span&gt;<em>a</em>&lt;/span&gt;</p>\n<p>&lt;b&gt;a</p>\n<p><em>b</em>&lt;/b&gt;</p>",
+            "auto_urls off": "<p><span><em>a</em></span></p>\n<p><b>a</p>\n<p><em>b</em></b></p>",
+            "single_line": "<span><em>a</em></span>\n\n<b>a\n\n<em>b</em></b>"
+        }
+    },
+    "html, letters": {
+        "md": "<div>é ü € 漢 😀 &eacute; &amp; &lt; &copy; &#8364; &nbsp;</div>",
+        "html": {
+            "usual": "<div>é ü € 漢 😀 é &amp; &lt; © €  </div>",
+            "breaks": "<div>é ü € 漢 😀 é &amp; &lt; © €  </div>",
+            "escape": "<p>&lt;div&gt;é ü € 漢 😀 &eacute; &amp; &lt; &copy; &#8364; &nbsp;&lt;/div&gt;</p>",
+            "auto_urls off": "<div>é ü € 漢 😀 é &amp; &lt; © €  </div>",
+            "single_line": "<div>é ü € 漢 😀 &eacute; &amp; &lt; &copy; &#8364; &nbsp;</div>"
+        }
+    },
+    "html, script": {
+        "md": "<script>\nif (a < b && c) { \"é\" }\n\nd\n</script>\n\n<style>\na > b {}\n</style>",
+        "html": {
+            "usual": "<script>\nif (a < b && c) { \"&eacute;\" }\n\nd\n</script>\n<style>\na > b {}\n</style>",
+            "breaks": "<script>\nif (a < b && c) { \"&eacute;\" }\n\nd\n</script>\n<style>\na > b {}\n</style>",
+            "escape": "<p>&lt;script&gt;\nif (a &lt; b &amp;&amp; c) { \"é\" }</p>\n<p>d\n&lt;/script&gt;</p>\n<p>&lt;style&gt;\na &gt; b {}\n&lt;/style&gt;</p>",
+            "auto_urls off": "<script>\nif (a < b && c) { \"&eacute;\" }\n\nd\n</script>\n<style>\na > b {}\n</style>",
+            "single_line": "<script>\nif (a &lt; b &amp;&amp; c) { \"é\" }\n\nd\n</script>\n\n<style>\na &gt; b {}\n</style>"
+        }
+    },
+    "html, comment": {
+        "md": "<!-- *a*\n\nb -->\n\n<div><!-- é --></div>",
+        "html": {
+            "usual": "<!-- *a*\nb -->\n<div><!-- &eacute; --></div>",
+            "breaks": "<!-- *a*\nb -->\n<div><!-- &eacute; --></div>",
+            "escape": "<p>&lt;!-- <em>a</em></p>\n<p>b --&gt;</p>\n<p>&lt;div&gt;&lt;!-- é --&gt;&lt;/div&gt;</p>",
+            "auto_urls off": "<!-- *a*\nb -->\n<div><!-- &eacute; --></div>",
+            "single_line": "<!-- *a*\n\nb -->\n\n<div><!-- é --></div>"
+        }
+    },
+    "html, list": {
+        "md": "<ul>\n<li>a</li>\n<li>*b*</li>\n</ul>",
+        "html": {
+            "usual": "<ul>\n<li>a</li>\n<li>*b*</li>\n</ul>",
+            "breaks": "<ul>\n<li>a</li>\n<li>*b*</li>\n</ul>",
+            "escape": "<p>&lt;ul&gt;\n&lt;li&gt;a&lt;/li&gt;\n&lt;li&gt;<em>b</em>&lt;/li&gt;\n&lt;/ul&gt;</p>",
+            "auto_urls off": "<ul>\n<li>a</li>\n<li>*b*</li>\n</ul>",
+            "single_line": "<ul>\n<li>a</li>\n<li><em>b</em></li>\n</ul>"
+        }
+    },
+    "html, empty items": {
+        "md": "<div>\n<ul>\n<li></li>\n<li>a</li>\n<li></li>\n</ul>\n</div>",
+        "html": {
+            "usual": "<div>\n<ul>\n<li>\n</li><li>a</li>\n<li>\n</li></ul>\n</div>",
+            "breaks": "<div>\n<ul>\n<li>\n</li><li>a</li>\n<li>\n</li></ul>\n</div>",
+            "escape": "<p>&lt;div&gt;\n&lt;ul&gt;\n&lt;li&gt;&lt;/li&gt;\n&lt;li&gt;a&lt;/li&gt;\n&lt;li&gt;&lt;/li&gt;\n&lt;/ul&gt;\n&lt;/div&gt;</p>",
+            "auto_urls off": "<div>\n<ul>\n<li>\n</li><li>a</li>\n<li>\n</li></ul>\n</div>",
+            "single_line": "<div>\n<ul>\n<li></li>\n<li>a</li>\n<li></li>\n</ul>\n</div>"
+        }
+    },
+    "html, empty items at the top": {
+        "md": "<ul>\n<li></li>\n<li>a</li>\n</ul>",
+        "html": {
+            "usual": "<ul>\n<li></li>\n<li>a</li>\n</ul>",
+            "breaks": "<ul>\n<li></li>\n<li>a</li>\n</ul>",
+            "escape": "<p>&lt;ul&gt;\n&lt;li&gt;&lt;/li&gt;\n&lt;li&gt;a&lt;/li&gt;\n&lt;/ul&gt;</p>",
+            "auto_urls off": "<ul>\n<li></li>\n<li>a</li>\n</ul>",
+            "single_line": "<ul>\n<li></li>\n<li>a</li>\n</ul>"
+        }
+    },
+    "html, table": {
+        "md": "<table>\n<tr><th>a</th></tr>\n<tr><td>b</td><td></td></tr>\n</table>",
+        "html": {
+            "usual": "<table>\n<tr><th>a</th></tr>\n<tr><td>b</td><td></td></tr>\n</table>",
+            "breaks": "<table>\n<tr><th>a</th></tr>\n<tr><td>b</td><td></td></tr>\n</table>",
+            "escape": "<p>&lt;table&gt;\n&lt;tr&gt;&lt;th&gt;a&lt;/th&gt;&lt;/tr&gt;\n&lt;tr&gt;&lt;td&gt;b&lt;/td&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;\n&lt;/table&gt;</p>",
+            "auto_urls off": "<table>\n<tr><th>a</th></tr>\n<tr><td>b</td><td></td></tr>\n</table>",
+            "single_line": "<table>\n<tr><th>a</th></tr>\n<tr><td>b</td><td></td></tr>\n</table>"
+        }
+    },
+    "html, new elements": {
+        "md": "<section>\n<article><header>a</header></article>\n</section>\n\n<my-tag>b</my-tag>",
+        "html": {
+            "usual": "<section>\n<article><header>a</header></article>\n</section>\n<my-tag>b</my-tag>",
+            "breaks": "<section>\n<article><header>a</header></article>\n</section>\n<my-tag>b</my-tag>",
+            "escape": "<p>&lt;section&gt;\n&lt;article&gt;&lt;header&gt;a&lt;/header&gt;&lt;/article&gt;\n&lt;/section&gt;</p>\n<p>&lt;my-tag&gt;b&lt;/my-tag&gt;</p>",
+            "auto_urls off": "<section>\n<article><header>a</header></article>\n</section>\n<my-tag>b</my-tag>",
+            "single_line": "<section>\n<article><header>a</header></article>\n</section>\n\n<my-tag>b</my-tag>"
+        }
+    },
+    "html, large letters": {
+        "md": "<DIV Class=\"A\">\na\n</DIV>",
+        "html": {
+            "usual": "<div class=\"A\">\na\n</div>",
+            "breaks": "<div class=\"A\">\na\n</div>",
+            "escape": "<p>&lt;DIV Class=\"A\"&gt;\na\n&lt;/DIV&gt;</p>",
+            "auto_urls off": "<div class=\"A\">\na\n</div>",
+            "single_line": "<DIV Class=\"A\">\na\n</DIV>"
+        }
+    },
+    "html, pre": {
+        "md": "<pre>\n  a\n\n  b\n</pre>",
+        "html": {
+            "usual": "<pre>\n  a\n\n  b\n</pre>",
+            "breaks": "<pre>\n  a\n\n  b\n</pre>",
+            "escape": "<p>&lt;pre&gt;\na</p>\n<p>b\n&lt;/pre&gt;</p>",
+            "auto_urls off": "<pre>\n  a\n\n  b\n</pre>",
+            "single_line": "<pre>\n  a\n\n  b\n</pre>"
+        }
+    },
+    "html, video": {
+        "md": "<video controls>\n<source src=\"a.mp4\" type=\"video/mp4\">\n</video>",
+        "html": {
+            "usual": "<video controls>\n<source src=\"a.mp4\" type=\"video/mp4\">\n</source></video>",
+            "breaks": "<video controls>\n<source src=\"a.mp4\" type=\"video/mp4\">\n</source></video>",
+            "escape": "<p>&lt;video controls&gt;\n&lt;source src=\"a.mp4\" type=\"video/mp4\"&gt;\n&lt;/video&gt;</p>",
+            "auto_urls off": "<video controls>\n<source src=\"a.mp4\" type=\"video/mp4\">\n</source></video>",
+            "single_line": "<video controls>\n<source src=\"a.mp4\" type=\"video/mp4\">\n</video>"
+        }
+    },
+    "html, iframe": {
+        "md": "<iframe src=\"//a.b/c?d=e&amp;f=g\" allowfullscreen></iframe>",
+        "html": {
+            "usual": "<iframe src=\"//a.b/c?d=e&amp;f=g\" allowfullscreen></iframe>",
+            "breaks": "<iframe src=\"//a.b/c?d=e&amp;f=g\" allowfullscreen></iframe>",
+            "escape": "<p>&lt;iframe src=\"//a.b/c?d=e&amp;f=g\" allowfullscreen&gt;&lt;/iframe&gt;</p>",
+            "auto_urls off": "<iframe src=\"//a.b/c?d=e&amp;f=g\" allowfullscreen></iframe>",
+            "single_line": "<iframe src=\"//a.b/c?d=e&amp;f=g\" allowfullscreen></iframe>"
+        }
+    },
+    "html, after a paragraph": {
+        "md": "a\n<div>\nb\n</div>",
+        "html": {
+            "usual": "<p>a</p>\n<div>\nb\n</div>",
+            "breaks": "<p>a</p>\n<div>\nb\n</div>",
+            "escape": "<p>a\n&lt;div&gt;\nb\n&lt;/div&gt;</p>",
+            "auto_urls off": "<p>a</p>\n<div>\nb\n</div>",
+            "single_line": "a\n<div>\nb\n</div>"
+        }
+    },
+    "html, more after it": {
+        "md": "<div>a</div> b\n\nc",
+        "html": {
+            "usual": "<div>a</div>",
+            "breaks": "<div>a</div>",
+            "escape": "<p>&lt;div&gt;a&lt;/div&gt; b</p>\n<p>c</p>",
+            "auto_urls off": "<div>a</div>",
+            "single_line": "<div>a</div> b\n\nc"
+        }
+    },
+    "html, blank lines": {
+        "md": "<div>\n\n\n\na\n\n\n</div>",
+        "html": {
+            "usual": "<div>\n\na\n\n</div>",
+            "breaks": "<div>\n\na\n\n</div>",
+            "escape": "<p>&lt;div&gt;</p>\n<p>a</p>\n<p>&lt;/div&gt;</p>",
+            "auto_urls off": "<div>\n\na\n\n</div>",
+            "single_line": "<div>\n\n\n\na\n\n\n</div>"
+        }
+    },
+    "markdown in html": {
+        "md": "<div markdown=\"1\">\n# a\n\n*b* [c](d)\n</div>\n\ne",
+        "html": {
+            "usual": "<div>\n<h1>a</h1>\n<p><em>b</em> <a href=\"d\">c</a></p>\n</div>\n<p>e</p>",
+            "breaks": "<div>\n<h1>a</h1>\n<p><em>b</em> <a href=\"d\">c</a></p>\n</div>\n<p>e</p>",
+            "escape": "<p>&lt;div markdown=\"1\"&gt;</p>\n<h1>a</h1>\n<p><em>b</em> <a href=\"d\">c</a>\n&lt;/div&gt;</p>\n<p>e</p>",
+            "auto_urls off": "<div>\n<h1>a</h1>\n<p><em>b</em> <a href=\"d\">c</a></p>\n</div>\n<p>e</p>",
+            "single_line": "<div markdown=\"1\">\n# a\n\n<em>b</em> <a href=\"d\">c</a>\n</div>\n\ne"
+        }
+    },
+    "markdown in html, in each other": {
+        "md": "<div markdown=\"1\">\n<div markdown=\"1\">\n*a*\n</div>\n<div>\n*b*\n</div>\n</div>",
+        "html": {
+            "usual": "<div>\n<div>\n<p><em>a</em></p>\n</div>\n<div>\n*b*\n</div>\n</div>",
+            "breaks": "<div>\n<div>\n<p><em>a</em></p>\n</div>\n<div>\n*b*\n</div>\n</div>",
+            "escape": "<p>&lt;div markdown=\"1\"&gt;\n&lt;div markdown=\"1\"&gt;\n<em>a</em>\n&lt;/div&gt;\n&lt;div&gt;\n<em>b</em>\n&lt;/div&gt;\n&lt;/div&gt;</p>",
+            "auto_urls off": "<div>\n<div>\n<p><em>a</em></p>\n</div>\n<div>\n*b*\n</div>\n</div>",
+            "single_line": "<div markdown=\"1\">\n<div markdown=\"1\">\n<em>a</em>\n</div>\n<div>\n<em>b</em>\n</div>\n</div>"
+        }
+    },
+    "markdown in html, inside of other": {
+        "md": "<div>\n*a*\n<section markdown=\"1\">\n*b*\n</section>\n</div>",
+        "html": {
+            "usual": "<div>\n*a*\n<section>\n<p><em>b</em></p>\n</section>\n</div>",
+            "breaks": "<div>\n*a*\n<section>\n<p><em>b</em></p>\n</section>\n</div>",
+            "escape": "<p>&lt;div&gt;\n<em>a</em>\n&lt;section markdown=\"1\"&gt;\n<em>b</em>\n&lt;/section&gt;\n&lt;/div&gt;</p>",
+            "auto_urls off": "<div>\n*a*\n<section>\n<p><em>b</em></p>\n</section>\n</div>",
+            "single_line": "<div>\n<em>a</em>\n<section markdown=\"1\">\n<em>b</em>\n</section>\n</div>"
+        }
+    },
+    "markdown in html, other values": {
+        "md": "<div markdown=\"0\">\n*a*\n</div>\n\n<div markdown>\n*a*\n</div>\n\n<div markdown=1>*a*</div>",
+        "html": {
+            "usual": "<div markdown=\"0\">\n*a*\n</div>\n<div markdown>\n*a*\n</div>\n<div>\n<p><em>a</em></p>\n</div>",
+            "breaks": "<div markdown=\"0\">\n*a*\n</div>\n<div markdown>\n*a*\n</div>\n<div>\n<p><em>a</em></p>\n</div>",
+            "escape": "<p>&lt;div markdown=\"0\"&gt;\n<em>a</em>\n&lt;/div&gt;</p>\n<p>&lt;div markdown&gt;\n<em>a</em>\n&lt;/div&gt;</p>\n<p>&lt;div markdown=1&gt;<em>a</em>&lt;/div&gt;</p>",
+            "auto_urls off": "<div markdown=\"0\">\n*a*\n</div>\n<div markdown>\n*a*\n</div>\n<div>\n<p><em>a</em></p>\n</div>",
+            "single_line": "<div markdown=\"0\">\n<em>a</em>\n</div>\n\n<div markdown>\n<em>a</em>\n</div>\n\n<div markdown=1><em>a</em></div>"
+        }
+    },
+    "markdown in html, text level": {
+        "md": "<div><span markdown=\"1\">*a*</span></div>",
+        "html": {
+            "usual": "<div><span markdown=\"1\">*a*</span></div>",
+            "breaks": "<div><span markdown=\"1\">*a*</span></div>",
+            "escape": "<p>&lt;div&gt;&lt;span markdown=\"1\"&gt;<em>a</em>&lt;/span&gt;&lt;/div&gt;</p>",
+            "auto_urls off": "<div><span markdown=\"1\">*a*</span></div>",
+            "single_line": "<div><span markdown=\"1\"><em>a</em></span></div>"
+        }
+    },
+    "markdown in html, a footnote": {
+        "md": "a[^1]\n\n<div markdown=\"1\">\nb[^1]\n\n[^1]: c\n</div>\n\n[^1]: d",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">2</a></sup></p>\n<div>\n<p>b<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\n</div>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">2</a></sup></p>\n<div>\n<p>b<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\n</div>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<p>&lt;div markdown=\"1\"&gt;\nb<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">2</a></sup></p>\n<div>\n<p>b<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>c&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\n</div>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>d&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "a[^1]\n\n<div markdown=\"1\">\nb[^1]\n\n[^1]: c\n</div>\n\n[^1]: d"
+        }
+    },
+    "markdown in html, definitions": {
+        "md": "[a]: /b\n\n<div markdown=\"1\">\n[a]\n</div>\n\n[a]",
+        "html": {
+            "usual": "<div>\n<p>[a]</p>\n</div>\n<p>[a]</p>",
+            "breaks": "<div>\n<p>[a]</p>\n</div>\n<p>[a]</p>",
+            "escape": "<p>&lt;div markdown=\"1\"&gt;\n<a href=\"/b\">a</a>\n&lt;/div&gt;</p>\n<p><a href=\"/b\">a</a></p>",
+            "auto_urls off": "<div>\n<p>[a]</p>\n</div>\n<p>[a]</p>",
+            "single_line": "[a]: /b\n\n<div markdown=\"1\">\n[a]\n</div>\n\n[a]"
+        }
+    },
+    "markdown in html, signs": {
+        "md": "<div markdown=\"1\">\na & b &lt;c> \"d\" é\n\n    e < f\n</div>",
+        "html": {
+            "usual": "<div>\n<p>a &amp; b &lt;c&gt; \"d\" é</p>\n<pre><code>e </code></pre>\n</div>",
+            "breaks": "<div>\n<p>a &amp; b &lt;c&gt; \"d\" é</p>\n<pre><code>e </code></pre>\n</div>",
+            "escape": "<p>&lt;div markdown=\"1\"&gt;\na &amp; b &lt;c&gt; \"d\" é</p>\n<pre><code>e &lt; f</code></pre>\n<p>&lt;/div&gt;</p>",
+            "auto_urls off": "<div>\n<p>a &amp; b &lt;c&gt; \"d\" é</p>\n<pre><code>e </code></pre>\n</div>",
+            "single_line": "<div markdown=\"1\">\na &amp; b &lt;c&gt; \"d\" é\n\n    e &lt; f\n</div>"
+        }
+    },
+    "markdown in html, a list": {
+        "md": "- <div markdown=\"1\">\n  *a*\n  </div>\n- b",
+        "html": {
+            "usual": "<ul>\n<li>\n<div>\n<p><em>a</em></p>\n</div>\n</li>\n<li>b</li>\n</ul>",
+            "breaks": "<ul>\n<li>\n<div>\n<p><em>a</em></p>\n</div>\n</li>\n<li>b</li>\n</ul>",
+            "escape": "<ul>\n<li>&lt;div markdown=\"1\"&gt;\n<em>a</em>\n&lt;/div&gt;</li>\n<li>b</li>\n</ul>",
+            "auto_urls off": "<ul>\n<li>\n<div>\n<p><em>a</em></p>\n</div>\n</li>\n<li>b</li>\n</ul>",
+            "single_line": "- <div markdown=\"1\">\n  <em>a</em>\n  </div>\n- b"
+        }
+    },
+    "all of it": {
+        "md": "# a {#a}\n\n*[b]: c\n\nb[^1]\n: d[^1]\n\n[^1]: b\n\n<div markdown=1>b</div>",
+        "html": {
+            "usual": "<h1 id=\"a\">a</h1>\n<dl>\n<dt>b[^1]</dt>\n<dd>d[^1]</dd>\n</dl>\n<div>\n<p>b</p>\n</div>",
+            "breaks": "<h1 id=\"a\">a</h1>\n<dl>\n<dt>b[^1]</dt>\n<dd>d[^1]</dd>\n</dl>\n<div>\n<p>b</p>\n</div>",
+            "escape": "<h1 id=\"a\">a</h1>\n<dl>\n<dt><abbr title=\"c\">b</abbr><sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></dt>\n<dd>d<sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></dd>\n</dl>\n<p>&lt;div markdown=1&gt;<abbr title=\"c\">b</abbr>&lt;/div&gt;</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a> <a href=\"#fnref2:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<h1 id=\"a\">a</h1>\n<dl>\n<dt>b[^1]</dt>\n<dd>d[^1]</dd>\n</dl>\n<div>\n<p>b</p>\n</div>",
+            "single_line": "# a {#a}\n\n*[b]: c\n\nb[^1]\n: d[^1]\n\n[^1]: b\n\n<div markdown=1>b</div>"
+        }
+    },
+    "then a line: link": {
+        "md": "[a]: /b\n\n[a]\u001e[a]",
+        "html": {
+            "usual": "<p><a href=\"/b\">a</a></p>\u001e<p>[a]</p>",
+            "breaks": "<p><a href=\"/b\">a</a></p>\u001e<p>[a]</p>",
+            "escape": "<p><a href=\"/b\">a</a></p>\u001e<p>[a]</p>",
+            "auto_urls off": "<p><a href=\"/b\">a</a></p>\u001e<p>[a]</p>",
+            "single_line": "<p><a href=\"/b\">a</a></p>\u001e<a href=\"/b\">a</a>"
+        }
+    },
+    "then a line: abbreviation": {
+        "md": "*[a]: b\n\na\u001ea",
+        "html": {
+            "usual": "<p><abbr title=\"b\">a</abbr></p>\u001e<p>a</p>",
+            "breaks": "<p><abbr title=\"b\">a</abbr></p>\u001e<p>a</p>",
+            "escape": "<p><abbr title=\"b\">a</abbr></p>\u001e<p>a</p>",
+            "auto_urls off": "<p><abbr title=\"b\">a</abbr></p>\u001e<p>a</p>",
+            "single_line": "<p><abbr title=\"b\">a</abbr></p>\u001e<abbr title=\"b\">a</abbr>"
+        }
+    },
+    "then a line: footnote": {
+        "md": "c[^1]\n\n[^1]: a\u001e[^1]",
+        "html": {
+            "usual": "<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[^1]</p>",
+            "breaks": "<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[^1]</p>",
+            "escape": "<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[^1]</p>",
+            "auto_urls off": "<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[^1]</p>",
+            "single_line": "<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>a&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e[^1]"
+        }
+    },
+    "then a line: footnote that wasn't used": {
+        "md": "c\n\n[^1]: a\u001e[^1] [^1]\u001e[^1]",
+        "html": {
+            "usual": "<p>c</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>\u001e<p>[^1] [^1]</p>\u001e<p>[^1]</p>",
+            "breaks": "<p>c</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>\u001e<p>[^1] [^1]</p>\u001e<p>[^1]</p>",
+            "escape": "<p>c</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>\u001e<p>[^1] [^1]</p>\u001e<p>[^1]</p>",
+            "auto_urls off": "<p>c</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>\u001e<p>[^1] [^1]</p>\u001e<p>[^1]</p>",
+            "single_line": "<p>c</p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n</ol>\n</div>\u001e<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup> <sup id=\"fnref2:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup>\u001e<sup id=\"fnref3:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup>"
+        }
+    },
+    "then texts: footnotes are counted on": {
+        "md": "a[^1]\n\n[^1]: b\u001ec[^1] d[^2]\n\n[^1]: e\n[^2]: f\u001eg[^x]\n\n[^x]: h",
+        "html": {
+            "usual": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">2</a></sup> d<sup id=\"fnref1:2\"><a href=\"#fn:2\" class=\"footnote-ref\">3</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>e&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:2\">\n<p>f&#160;<a href=\"#fnref1:2\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>g<sup id=\"fnref1:x\"><a href=\"#fn:x\" class=\"footnote-ref\">4</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:x\">\n<p>h&#160;<a href=\"#fnref1:x\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "breaks": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">2</a></sup> d<sup id=\"fnref1:2\"><a href=\"#fn:2\" class=\"footnote-ref\">3</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>e&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:2\">\n<p>f&#160;<a href=\"#fnref1:2\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>g<sup id=\"fnref1:x\"><a href=\"#fn:x\" class=\"footnote-ref\">4</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:x\">\n<p>h&#160;<a href=\"#fnref1:x\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "escape": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">2</a></sup> d<sup id=\"fnref1:2\"><a href=\"#fn:2\" class=\"footnote-ref\">3</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>e&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:2\">\n<p>f&#160;<a href=\"#fnref1:2\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>g<sup id=\"fnref1:x\"><a href=\"#fn:x\" class=\"footnote-ref\">4</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:x\">\n<p>h&#160;<a href=\"#fnref1:x\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "auto_urls off": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>c<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">2</a></sup> d<sup id=\"fnref1:2\"><a href=\"#fn:2\" class=\"footnote-ref\">3</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>e&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n<li id=\"fn:2\">\n<p>f&#160;<a href=\"#fnref1:2\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>g<sup id=\"fnref1:x\"><a href=\"#fn:x\" class=\"footnote-ref\">4</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:x\">\n<p>h&#160;<a href=\"#fnref1:x\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>",
+            "single_line": "<p>a<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>b&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001ec[^1] d[^2]\n\n[^1]: e\n[^2]: f\u001eg[^x]\n\n[^x]: h"
+        }
+    },
+    "then a text: its definitions only": {
+        "md": "[a]: /b\n*[c]: d\n\ne[^1]\n\n[^1]: f\u001e[a] c [^1]\u001e[a] c [^1]",
+        "html": {
+            "usual": "<p>e<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[a] c [^1]</p>\u001e<p>[a] c [^1]</p>",
+            "breaks": "<p>e<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[a] c [^1]</p>\u001e<p>[a] c [^1]</p>",
+            "escape": "<p>e<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[a] c [^1]</p>\u001e<p>[a] c [^1]</p>",
+            "auto_urls off": "<p>e<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[a] c [^1]</p>\u001e<p>[a] c [^1]</p>",
+            "single_line": "<p>e<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>f&#160;<a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e[a] c [^1]\u001e[a] c [^1]"
+        }
+    },
+    "then a line: after an empty text": {
+        "md": "[a]: /b\n*[c]: d\u001e\u001e[a] c",
+        "html": {
+            "usual": "\u001e\u001e<p>[a] c</p>",
+            "breaks": "\u001e\u001e<p>[a] c</p>",
+            "escape": "\u001e\u001e<p>[a] c</p>",
+            "auto_urls off": "\u001e\u001e<p>[a] c</p>",
+            "single_line": "\u001e\u001e<a href=\"/b\">a</a> <abbr title=\"d\">c</abbr>"
+        }
+    },
+    "then a line: the last text counts": {
+        "md": "[a]: /b\u001e[a]: /c\u001e[a]",
+        "html": {
+            "usual": "\u001e\u001e<p>[a]</p>",
+            "breaks": "\u001e\u001e<p>[a]</p>",
+            "escape": "\u001e\u001e<p>[a]</p>",
+            "auto_urls off": "\u001e\u001e<p>[a]</p>",
+            "single_line": "\u001e<a href=\"/b\">a</a>: /c\u001e<a href=\"/b\">a</a>"
+        }
+    },
+    "then a line: after a definition list": {
+        "md": "[a]: /b\n\nc\n\n: d\n\n[a]\u001e[a]",
+        "html": {
+            "usual": "<dl>\n<dt>c</dt>\n<dd>\n<p>d</p>\n</dd>\n</dl>\n<p>[a]</p>\u001e<p>[a]</p>",
+            "breaks": "<dl>\n<dt>c</dt>\n<dd>\n<p>d</p>\n</dd>\n</dl>\n<p>[a]</p>\u001e<p>[a]</p>",
+            "escape": "<dl>\n<dt>c</dt>\n<dd>\n<p>d</p>\n</dd>\n</dl>\n<p>[a]</p>\u001e<p>[a]</p>",
+            "auto_urls off": "<dl>\n<dt>c</dt>\n<dd>\n<p>d</p>\n</dd>\n</dl>\n<p>[a]</p>\u001e<p>[a]</p>",
+            "single_line": "<dl>\n<dt>c</dt>\n<dd>\n<p>d</p>\n</dd>\n</dl>\n<p>[a]</p>\u001e[a]"
+        }
+    },
+    "then a line: from html": {
+        "md": "[a]: /b\n\n<div markdown=1>\n[a]: /c\n</div>\u001e[a]",
+        "html": {
+            "usual": "<div>\n\n</div>\u001e<p>[a]</p>",
+            "breaks": "<div>\n\n</div>\u001e<p>[a]</p>",
+            "escape": "<p>&lt;div markdown=1&gt;</p>\n<p>&lt;/div&gt;</p>\u001e<p>[a]</p>",
+            "auto_urls off": "<div>\n\n</div>\u001e<p>[a]</p>",
+            "single_line": "<div>\n\n</div>\u001e<a href=\"/c\">a</a>"
+        }
+    },
+    "then a line: from a footnote": {
+        "md": "[a]: /b\n\n[a][^1]\n\n[^1]: x\n\n    [a]: /c\u001e[a]",
+        "html": {
+            "usual": "<p>[a]<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>x</p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[a]</p>",
+            "breaks": "<p>[a]<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>x</p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[a]</p>",
+            "escape": "<p>[a]<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>x</p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[a]</p>",
+            "auto_urls off": "<p>[a]<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>x</p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<p>[a]</p>",
+            "single_line": "<p>[a]<sup id=\"fnref1:1\"><a href=\"#fn:1\" class=\"footnote-ref\">1</a></sup></p>\n<div class=\"footnotes\">\n<hr />\n<ol>\n<li id=\"fn:1\">\n<p>x</p>\n<p><a href=\"#fnref1:1\" rev=\"footnote\" class=\"footnote-backref\">&#8617;</a></p>\n</li>\n</ol>\n</div>\u001e<a href=\"/c\">a</a>"
+        }
+    },
+    "many escaped marks": {
+        "md": "**C:\\dir\\** \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* ",
+        "html": {
+            "usual": "<p>*<em>C:\\dir*</em> * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * </p>",
+            "breaks": "<p>*<em>C:\\dir*</em> * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * </p>",
+            "escape": "<p>*<em>C:\\dir*</em> * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * </p>",
+            "auto_urls off": "<p>*<em>C:\\dir*</em> * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * </p>",
+            "single_line": "*<em>C:\\dir*</em> * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * "
+        }
+    },
+    "some escaped marks": {
+        "md": "**C:\\dir\\** \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* ",
+        "html": {
+            "usual": "<p><strong>C:\\dir\\</strong> * * * * * * * * * * * * * * * * * * * * </p>",
+            "breaks": "<p><strong>C:\\dir\\</strong> * * * * * * * * * * * * * * * * * * * * </p>",
+            "escape": "<p><strong>C:\\dir\\</strong> * * * * * * * * * * * * * * * * * * * * </p>",
+            "auto_urls off": "<p><strong>C:\\dir\\</strong> * * * * * * * * * * * * * * * * * * * * </p>",
+            "single_line": "<strong>C:\\dir\\</strong> * * * * * * * * * * * * * * * * * * * * "
+        }
+    },
+    "many escaped marks, underscores": {
+        "md": "__C:\\dir\\__ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ \\_ ",
+        "html": {
+            "usual": "<p>_<em>C:\\dir_</em> _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ </p>",
+            "breaks": "<p>_<em>C:\\dir_</em> _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ </p>",
+            "escape": "<p>_<em>C:\\dir_</em> _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ </p>",
+            "auto_urls off": "<p>_<em>C:\\dir_</em> _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ </p>",
+            "single_line": "_<em>C:\\dir_</em> _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ "
+        }
+    },
+    "many escaped marks, then an end": {
+        "md": "**a \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* \\* b**",
+        "html": {
+            "usual": "<p><strong>a * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * b</strong></p>",
+            "breaks": "<p><strong>a * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * b</strong></p>",
+            "escape": "<p><strong>a * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * b</strong></p>",
+            "auto_urls off": "<p><strong>a * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * b</strong></p>",
+            "single_line": "<strong>a * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * b</strong>"
+        }
+    },
+    "row of marks": {
+        "md": "a ****************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************************** b",
+        "html": {
+            "usual": "<p>a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>**</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> b</p>",
+            "breaks": "<p>a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>**</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> b</p>",
+            "escape": "<p>a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>**</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> b</p>",
+            "auto_urls off": "<p>a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>**</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> b</p>",
+            "single_line": "a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>**</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> b"
+        }
+    },
+    "row of marks around": {
+        "md": "a __________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________b__________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________ c",
+        "html": {
+            "usual": "<p>a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong>b<strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> c</p>",
+            "breaks": "<p>a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong>b<strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> c</p>",
+            "escape": "<p>a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong>b<strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> c</p>",
+            "auto_urls off": "<p>a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong>b<strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> c</p>",
+            "single_line": "a <strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong>b<strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong><strong>__</strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong></strong> c"
+        }
+    },
+    "row of tildes and backticks": {
+        "md": "a ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ b `````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````` c",
+        "html": {
+            "usual": "<p>a <del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del> b `````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````` c</p>",
+            "breaks": "<p>a <del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del> b `````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````` c</p>",
+            "escape": "<p>a <del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del> b `````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````` c</p>",
+            "auto_urls off": "<p>a <del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del> b `````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````` c</p>",
+            "single_line": "a <del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del><del>~</del> b `````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````` c"
+        }
+    },
+    "html, comments in values": {
+        "md": "<div>\n<p title=\"<!-- a & b --> c <d> <!-- e\" lang=\"f --> g\">h</p>\n<a href=\"i j<!-- k é --> é <!-- l\">m</a>\n</div>",
+        "html": {
+            "usual": "<div>\n<p title=\"<!-- a & b --> c &lt;d&gt; &lt;!-- e\" lang=\"f --&gt; g\">h</p>\n<a href=\"i%20j<!-- k é -->%20%C3%A9%20&lt;!--%20l\">m</a>\n</div>",
+            "breaks": "<div>\n<p title=\"<!-- a & b --> c &lt;d&gt; &lt;!-- e\" lang=\"f --&gt; g\">h</p>\n<a href=\"i%20j<!-- k é -->%20%C3%A9%20&lt;!--%20l\">m</a>\n</div>",
+            "escape": "<p>&lt;div&gt;\n&lt;p title=\"&lt;!-- a &amp; b --&gt; c &lt;d&gt; &lt;!-- e\" lang=\"f --&gt; g\"&gt;h&lt;/p&gt;\n&lt;a href=\"i j&lt;!-- k é --&gt; é &lt;!-- l\"&gt;m&lt;/a&gt;\n&lt;/div&gt;</p>",
+            "auto_urls off": "<div>\n<p title=\"<!-- a & b --> c &lt;d&gt; &lt;!-- e\" lang=\"f --&gt; g\">h</p>\n<a href=\"i%20j<!-- k é -->%20%C3%A9%20&lt;!--%20l\">m</a>\n</div>",
+            "single_line": "<div>\n<p title=\"<!-- a & b --> c <d> <!-- e\" lang=\"f --> g\">h</p>\n<a href=\"i j<!-- k é --> é <!-- l\">m</a>\n</div>"
+        }
+    },
+    "html, a comment in a value, short": {
+        "md": "<div title=\"<!-->a>\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
+        "html": {
+            "usual": "<div title=\"<!-->a&gt;\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
+            "breaks": "<div title=\"<!-->a&gt;\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
+            "escape": "<p>&lt;div title=\"&lt;!--&gt;a&gt;\"&gt;\n&lt;div&gt;&lt;p title=\"&lt;!---&gt;b\"&gt;c&lt;/p&gt;&lt;/div&gt;\n&lt;/div&gt;</p>",
+            "auto_urls off": "<div title=\"<!-->a&gt;\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
+            "single_line": "<div title=\"<!-->a>\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>"
+        }
+    },
+    "a paragraph with markdown=1": {
+        "md": "<p class=\"x\" markdown=\"1\">text</p>",
+        "html": {
+            "usual": "<p class=\"x\">\n<p>text</p>\n</p>",
+            "breaks": "<p class=\"x\">\n<p>text</p>\n</p>",
+            "escape": "<p>&lt;p class=\"x\" markdown=\"1\"&gt;text&lt;/p&gt;</p>",
+            "auto_urls off": "<p class=\"x\">\n<p>text</p>\n</p>",
+            "single_line": "<p class=\"x\" markdown=\"1\">text</p>"
+        }
+    },
+    "a paragraph with markdown=1, over lines": {
+        "md": "<p class=\"x\" markdown=\"1\">\none\n\n*two*\n</p>\n\nafter",
+        "html": {
+            "usual": "<p class=\"x\">\n<p>one</p>\n<p><em>two</em></p>\n</p>\n<p>after</p>",
+            "breaks": "<p class=\"x\">\n<p>one</p>\n<p><em>two</em></p>\n</p>\n<p>after</p>",
+            "escape": "<p>&lt;p class=\"x\" markdown=\"1\"&gt;\none</p>\n<p><em>two</em>\n&lt;/p&gt;</p>\n<p>after</p>",
+            "auto_urls off": "<p class=\"x\">\n<p>one</p>\n<p><em>two</em></p>\n</p>\n<p>after</p>",
+            "single_line": "<p class=\"x\" markdown=\"1\">\none\n\n<em>two</em>\n</p>\n\nafter"
+        }
+    },
+    "a heading with markdown=1": {
+        "md": "<h2 markdown=\"1\">a *b*</h2>",
+        "html": {
+            "usual": "<h2>\n<p>a <em>b</em></p>\n</h2>",
+            "breaks": "<h2>\n<p>a <em>b</em></p>\n</h2>",
+            "escape": "<p>&lt;h2 markdown=\"1\"&gt;a <em>b</em>&lt;/h2&gt;</p>",
+            "auto_urls off": "<h2>\n<p>a <em>b</em></p>\n</h2>",
+            "single_line": "<h2 markdown=\"1\">a <em>b</em></h2>"
+        }
+    }
+}

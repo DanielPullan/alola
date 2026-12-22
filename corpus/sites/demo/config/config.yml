@@ -1,0 +1,13 @@
+# The sample site of the compatibility check. It names no theme, as each theme
+# gets its own copy of the site. Nor does it say in which order the pages are,
+# as our own theme is shown with two.
+site_title: Island Notes & "Co"
+timezone: UTC
+date_format: "%d %B %Y, %H:%M"
+theme_config:
+    widescreen: true
+    accent: sea
+    links:
+        - { name: Home, page: index }
+        - { name: Guides, page: guides/index }
+motto: Small notes, *large* sea
