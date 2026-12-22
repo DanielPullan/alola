@@ -3,7 +3,7 @@
 Rust rewrite of Pico CMS, compatible with existing Pico 2.x sites.
 
 - Design: `docs/superpowers/specs/2026-12-15-engine-design.md`
-- Current plan: `docs/superpowers/plans/2026-12-15-core-engine.md` (Stage 1)
+- Plans: `docs/superpowers/plans/2026-12-15-core-engine.md` (stage 1), `docs/superpowers/plans/2026-12-22-older-themes-markdown-twig.md` (stage 2, current)
 - Execution: subagent-driven (superpowers:subagent-driven-development)
 
 ## Stages
