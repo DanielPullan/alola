@@ -2,14 +2,18 @@
 //! Someone may be halfway through copying it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
 use crate::content::Page;
 use crate::site::Site;
 use crate::theme::translate::TranslateError;
-use crate::theme::{ThemeEnv, is_name_of};
+use crate::theme::{ThemeEnv, Use, normal_name};
 
 /// The template of a page which names none.
 const INDEX: &str = "index.twig";
+
+/// How long to try out pages.
+const LIMIT: Duration = Duration::from_secs(5);
 
 /// The running theme, which a new site keeps.
 pub(crate) struct Kept<'a> {
@@ -37,7 +41,10 @@ pub(crate) fn choose<'a>(new: &Site, running: &'a Site) -> Option<Kept<'a>> {
     let is_still_there = |fault: &(String, String)| {
         others.contains(fault) || renamed.iter().any(|(old, _)| *old == fault.0)
     };
-    if !own.iter().all(is_still_there) && count(&own) >= count(&others) {
+    if !own.iter().all(is_still_there)
+        && count(&own) >= count(&others)
+        && !breaks_a_page(new, running)
+    {
         return None;
     }
 
@@ -60,6 +67,20 @@ pub(crate) fn choose<'a>(new: &Site, running: &'a Site) -> Option<Kept<'a>> {
         warnings,
         has_unread: new.theme.has_unread,
     })
+}
+
+/// Whether a page works in the running site, and not in the new one. The faults
+/// alone don't tell, as one may be in a part of the theme that nothing shows.
+fn breaks_a_page(new: &Site, running: &Site) -> bool {
+    let start = Instant::now();
+    let pages = new.pages.iter().chain(&new.error_pages);
+    for page in pages.filter(|page| page.error.is_none()) {
+        // With no time to try them all, the running theme is the safe choice.
+        if start.elapsed() > LIMIT || (!new.can_show(&page.id) && running.can_show(&page.id)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// The templates that pages ask for by name, with those pages.
@@ -108,7 +129,7 @@ fn has_newly_broken(
     renamed: &[(&str, &str)],
 ) -> bool {
     let is_used = |name: &str| {
-        let is_it = |other: &String| is_name_of(other, name);
+        let is_it = |other: &String| is_same(other, name);
         name == INDEX
             || pages.keys().any(is_it)
             || new
@@ -128,20 +149,39 @@ fn has_newly_broken(
     })
 }
 
-/// What needs a template which works in the running theme, and is gone now.
+/// The tags for which no file is there.
+fn lost(theme: &ThemeEnv) -> impl Iterator<Item = &Use> {
+    let is_lost =
+        |tag: &&Use| tag.named.is_needed && !tag.named.files.iter().any(|name| theme.has(name));
+    theme.uses.iter().filter(is_lost)
+}
+
+/// Whether two names mean the same template.
+fn is_same(a: &str, b: &str) -> bool {
+    a == b || normal_name(a).is_some_and(|a| normal_name(b) == Some(a))
+}
+
+/// What needs a template which isn't there, and is no old fault. The index and
+/// those of pages only count if they work in the running theme.
 fn newly_missing(new: &Site, running: &Site, pages: &PageTemplates) -> Vec<String> {
     let is_gone = |name: &str| !new.theme.has(name) && running.theme.has_working(name);
     let mut missing = Vec::new();
     if is_gone(INDEX) {
         missing.push(format!("themes/{}: {INDEX} is missing", new.cfg.theme));
     }
-    for tag in new.theme.uses.iter().filter(|tag| tag.named.is_needed) {
-        let files = &tag.named.files;
-        if !files.iter().any(|name| new.theme.has(name)) && files.iter().any(|name| is_gone(name)) {
+    for tag in lost(&new.theme) {
+        // One which the running theme lacks in the same place is no news.
+        let is_old = |name: &String| {
+            let mut old = lost(&running.theme).filter(|old| old.template == tag.template);
+            old.any(|old| old.named.files.iter().any(|old| is_same(old, name)))
+        };
+        if !tag.named.files.iter().all(is_old) {
             missing.push(format!(
-                "{}: the theme has no template \"{}\" (hint: put it back, or take out this tag)",
+                "{}: the theme has no template \"{}\" (hint: the running theme stays in use \
+                 until the file is there or this tag is gone; a restart takes the new theme as it \
+                 is)",
                 tag.place,
-                files.join("\" or \"")
+                tag.named.files.join("\" or \"")
             ));
         }
     }
@@ -168,11 +208,7 @@ fn faults(theme: &ThemeEnv, pages: &PageTemplates) -> BTreeSet<(String, String)>
     let broken = theme
         .broken()
         .map(|(name, _)| (name.to_owned(), "broken".to_owned()));
-    let lost = theme
-        .uses
-        .iter()
-        .filter(|tag| tag.named.is_needed && !tag.named.files.iter().any(|name| theme.has(name)));
-    let lost = lost.map(|tag| (tag.template.clone(), tag.named.files.join("\n")));
+    let lost = lost(theme).map(|tag| (tag.template.clone(), tag.named.files.join("\n")));
     let index = INDEX.to_owned();
     let missing = pages.keys().chain([&index]).filter(|name| !theme.has(name));
     let missing = missing.map(|name| (name.clone(), "missing".to_owned()));

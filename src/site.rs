@@ -327,6 +327,20 @@ impl Site {
         }
     }
 
+    /// Whether the page with this id can be made.
+    pub(crate) fn can_show(&self, id: &str) -> bool {
+        let Some(page) = self.page(id) else {
+            return false;
+        };
+        let shown = Shown {
+            page,
+            at: self.data.find(id),
+            status: 200,
+        };
+        let request = self.request(&PageRequest::default(), &shown);
+        self.show(&shown, &request).is_ok()
+    }
+
     /// The file of a page as messages name it.
     pub(crate) fn file_name(&self, page: &Page) -> String {
         self.data.file_name(&page.id)

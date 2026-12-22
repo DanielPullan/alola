@@ -339,14 +339,9 @@ fn print(out: &mut Output, value: &Value, escapes: bool) -> Result<(), Error> {
     out.write_str(&printed).map_err(Error::from)
 }
 
-/// Whether a tag or page which says `other` means the template `name`.
-pub(crate) fn is_name_of(other: &str, name: &str) -> bool {
-    normal_name(other).is_some_and(|other| other == name)
-}
-
 /// `name` without `.`, `..` and double slashes, as in Twig's loader. `None`
 /// if it leads out of the theme or is too long.
-fn normal_name(name: &str) -> Option<String> {
+pub(crate) fn normal_name(name: &str) -> Option<String> {
     if name.len() > NAME_LIMIT || name.contains('\0') {
         return None;
     }

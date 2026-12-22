@@ -489,6 +489,101 @@ fn a_theme_with_a_missing_template_does_not_replace_a_working_one() {
     }
 }
 
+/// The usual way to copy half a theme.
+#[test]
+fn a_new_include_waits_for_its_file() {
+    let index = "themes/default/index.twig";
+    let site = watched(&[]);
+    site.write(index, "\n{% include 'new.twig' %}");
+    let is_kept = || site.site.load().keeps_theme();
+    wait_until(is_kept, || "the half theme is in use".into());
+    assert_eq!(site.body("/"), "<p>Welcome</p>");
+    site.write("content/index.md", "Edited");
+    site.wait_for("/", "<p>Edited</p>");
+    let warnings = site.site.load().warnings.join("\n");
+    for part in [
+        "index.twig:2: ",
+        "\"new.twig\"",
+        "until the file is there or this tag is gone",
+        "a restart takes the new theme as it is",
+    ] {
+        assert!(warnings.contains(part), "no {part} in {warnings}");
+    }
+    site.write("themes/default/new.twig", "It is here");
+    site.wait_for("/", "It is here");
+}
+
+#[test]
+fn only_a_new_dead_include_holds_a_theme_back() {
+    let index = "themes/default/index.twig";
+    let dead = |name: &str| format!("{{% if false %}}{{% include '{name}' %}}{{% endif %}}");
+    let root = folder(&[(index, &(dead("gone.twig") + "1"))]);
+    let root = root.path();
+    let first = Site::load(root).unwrap();
+    for text in [
+        dead("gone.twig") + "2",
+        // The same file, named in another way.
+        dead("./gone.twig") + "2",
+        "{% include 'gone.twig' ignore missing %}2".into(),
+        "{% include ['gone.twig', 'part.twig'] %}2".into(),
+    ] {
+        write(root, "themes/default/part.twig", "");
+        write(root, index, &text);
+        let site = first.reload().unwrap();
+        assert!(!site.keeps_theme(), "{text}");
+        assert_eq!(get(&site, "/").body, "2", "{text}");
+    }
+    for text in [
+        dead("gone.twig") + &dead("new.twig"),
+        "{% include ['gone.twig', 'new.twig'] %}".into(),
+    ] {
+        write(root, index, &text);
+        let site = first.reload().unwrap();
+        assert!(site.keeps_theme(), "{text}");
+        assert_eq!(get(&site, "/").body, "1", "{text}");
+        let warnings = site.warnings.join("\n");
+        assert!(warnings.contains("new.twig\""), "{warnings}");
+    }
+    // A restart takes it, and from then on it is an old one.
+    write(root, index, &(dead("new.twig") + "3"));
+    let site = Site::load(root).unwrap();
+    write(root, index, &(dead("new.twig") + "4"));
+    let site = site.reload().unwrap();
+    assert_eq!(get(&site, "/").body, "4");
+
+    // In another template it is a new one.
+    write(root, "themes/default/part.twig", &dead("new.twig"));
+    assert!(site.reload().unwrap().keeps_theme());
+}
+
+/// Each theme here has one bad template, but only the old one shows its pages.
+#[test]
+fn half_a_theme_never_replaces_one_whose_pages_work() {
+    let index = "themes/default/index.twig";
+    let unused = "themes/default/unused.twig";
+    let dead = "{% if false %}{% include 'gone.twig' %}{% endif %}{{ content }}";
+    // Only one page shows the difference.
+    let half = "{% if meta.title == 'A' %}{% include 'new.twig' %}{% endif %}{{ content }}";
+    for (old_index, old_unused) in [(dead, ""), ("{{ content }}", "{{ a matches 'x' }}")] {
+        let root = folder(&[
+            (index, old_index),
+            (unused, old_unused),
+            ("content/a.md", "---\nTitle: A\n---\nPage"),
+        ]);
+        let root = root.path();
+        let site = Site::load(root).unwrap();
+        assert_eq!(get(&site, "/a").body, "<p>Page</p>");
+        write(root, index, half);
+        write(root, unused, "");
+        let site = site.reload().unwrap();
+        assert!(site.keeps_theme(), "{old_index} {old_unused}");
+        assert_eq!(get(&site, "/a").body, "<p>Page</p>");
+        write(root, "themes/default/new.twig", "new ");
+        let site = site.reload().unwrap();
+        assert_eq!(get(&site, "/a").body, "new <p>Page</p>");
+    }
+}
+
 #[test]
 fn a_theme_without_an_index_does_not_replace_one_which_has_it() {
     let root = folder(&[("themes/default/other.twig", "")]);
