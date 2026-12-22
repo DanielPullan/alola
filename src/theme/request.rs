@@ -168,8 +168,12 @@ pub(crate) fn meta_value(page: &Page) -> Value {
         let error = error.to_string();
         // Only what follows the path, which visitors needn't know.
         let after = error.split_once(": ").map_or("", |(_, msg)| msg);
-        ("YAML_ParseError".into(), after.into())
+        let name = "YAML_ParseError";
+        let lower = page.lower_names.then(|| name.to_lowercase());
+        let names = [Some(name.to_owned()), lower].into_iter().flatten();
+        names.map(move |name| (name.into(), after.into())).collect()
     });
+    let error: Vec<(Value, Value)> = error.unwrap_or_default();
     let items = page
         .meta
         .iter()

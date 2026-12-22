@@ -481,24 +481,24 @@ fn a_run_with_one_theme_says_so() {
     assert!(table.contains("only the theme t"), "{table}");
 }
 
-/// Pico takes these with its plugin for old themes, and Alola doesn't.
+/// Pico takes this setting, and Alola doesn't.
 #[test]
-fn a_theme_for_an_older_pico_counts_as_a_failure() {
+fn a_theme_that_alola_refuses_counts_as_a_failure() {
     let world = World::new();
-    let old = world.theme("old", TEMPLATE);
+    let strict = world.theme("strict", TEMPLATE);
     write(
         world.root.path(),
-        "themes/old/pico-theme.yml",
-        "api_version: 2",
+        "themes/strict/pico-theme.yml",
+        "api_version: 3\ntwig_config: {strict_variables: true}",
     );
-    let pico = world.recorded("old", &good());
-    let report = world.corpus().run(&[old], &pico).unwrap();
+    let pico = world.recorded("strict", &good());
+    let report = world.corpus().run(&[strict], &pico).unwrap();
     let json = report.json();
     assert_eq!(json["themes"][0]["status"], "translate_error");
     assert_eq!(json["core"]["total"], 1);
-    assert_eq!(json["core"]["refused"][0], "old");
+    assert_eq!(json["core"]["refused"][0], "strict");
     assert!(
-        report.table().contains("Alola can't use: old"),
+        report.table().contains("Alola can't use: strict"),
         "{}",
         report.table()
     );

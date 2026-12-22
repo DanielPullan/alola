@@ -27,7 +27,8 @@ pub struct Page {
     /// The path under the content folder without the extension.
     pub id: String,
     pub url: String,
-    /// Empty if the page gives none.
+    /// Empty if the page gives none. This, `hidden` and `time` are what other
+    /// pages see. `filled` says where the page itself has more.
     pub title: String,
     /// If the page has an error, every known header is here but empty.
     pub meta: Map<String, Value>,
@@ -42,6 +43,11 @@ pub struct Page {
     /// Things that are wrong but don't stop the page, each naming the file
     /// and line.
     pub warnings: Vec<String>,
+    /// Keys of `meta` which are empty in Pico's list of pages, but for the page
+    /// being shown. It is a flaw of Pico's plugin for old themes.
+    pub(crate) filled: Vec<String>,
+    /// Whether names are there in lower case as well.
+    pub(crate) lower_names: bool,
     /// Where the text after the front matter starts in `raw_content`.
     body_start: usize,
 }
@@ -82,6 +88,8 @@ impl Page {
             time: None,
             error: None,
             warnings: Vec::new(),
+            filled: Vec::new(),
+            lower_names: false,
             body_start: 0,
         }
     }
@@ -97,6 +105,7 @@ impl Page {
 
     pub(crate) fn read(file: &PageFile, url: String, opts: &MetaOptions) -> Page {
         let mut page = Page::empty(&file.id, url);
+        page.lower_names = opts.lower_names;
         let parsed = read_text(&file.path).and_then(|raw| {
             page.raw_content = raw;
             parse_page(&page.raw_content, &file.path, opts)
@@ -106,6 +115,7 @@ impl Page {
                 // The body is always the end of the file.
                 page.body_start = page.raw_content.len() - parsed.body.len();
                 page.meta = parsed.meta;
+                page.filled = parsed.filled;
                 page.warnings = parsed.warnings;
             }
             Err(error) => {
@@ -115,20 +125,25 @@ impl Page {
                 page.error = Some(error);
             }
         }
-        page.title = page
-            .meta
-            .get("title")
-            .and_then(php::to_text)
-            .unwrap_or_default();
-        page.hidden = page.meta.get("hidden").is_some_and(is_truthy)
+        let title = page.listed("title").and_then(php::to_text);
+        let hidden = page.listed("hidden").is_some_and(is_truthy)
             || page.id.split('/').any(|name| name.starts_with('_'));
         // As in PHP, a time of 0 counts as none.
-        page.time = page
-            .meta
-            .get("time")
-            .and_then(unix_time)
-            .filter(|&time| time != 0);
+        let time = page.listed("time").and_then(unix_time);
+        page.title = title.unwrap_or_default();
+        page.hidden = hidden;
+        page.time = time.filter(|&time| time != 0);
         page
+    }
+
+    /// What Pico's list of pages has for a header, unless the page itself is
+    /// being shown.
+    fn listed(&self, key: &str) -> Option<&Value> {
+        self.meta.get(key).filter(|_| !self.is_filled(key))
+    }
+
+    pub(crate) fn is_filled(&self, key: &str) -> bool {
+        self.filled.iter().any(|filled| filled == key)
     }
 }
 

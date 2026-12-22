@@ -19,6 +19,7 @@ use crate::left_out;
 use crate::php;
 use crate::static_files::StaticFiles;
 use crate::theme::request::{Request, SiteData, meta_value};
+use crate::theme::version::{ThemeVersion, is_unreadable};
 use crate::theme::{Content, RenderError, ThemeEnv, escape, no_template};
 use crate::theme_choice::{self, Kept};
 
@@ -28,9 +29,6 @@ const HTML: &str = "text/html; charset=utf-8";
 /// Pico's own page for a site without a `404.md`.
 const NOT_FOUND: &str = "---\nTitle: Error 404\nRobots: noindex,nofollow\n---\n\n\
                          # Error 404\n\nWoops. Looks like this page doesn't exist.\n";
-
-/// The version of Pico's themes that this knows.
-const API_VERSION: i64 = 3;
 
 /// A site, ready to answer requests from many threads at once.
 #[derive(Debug)]
@@ -51,6 +49,8 @@ pub struct Site {
     keeps_theme: bool,
     needs_retry: bool,
     data: Arc<SiteData>,
+    /// Only for old themes, which can ask for them.
+    folders: ServerFolders,
     /// The `404` files, which aren't in `pages`.
     pub(crate) error_pages: Vec<Page>,
     not_found: Page,
@@ -93,12 +93,37 @@ pub struct PageResponse {
     pub warnings: Vec<String>,
 }
 
+/// Where the site is on the server, as Pico tells it to old themes.
+#[derive(Debug)]
+struct ServerFolders {
+    base_dir: String,
+    theme_dir: String,
+}
+
+impl ServerFolders {
+    /// The variables of a template which hold these.
+    const NAMES: [&str; 2] = ["base_dir", "theme_dir"];
+
+    fn new(root: &Path, theme: &str) -> ServerFolders {
+        // PHP gives the place without links.
+        let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+        let base_dir = root.display().to_string();
+        let base_dir = base_dir.trim_end_matches('/').to_owned();
+        ServerFolders {
+            theme_dir: format!("{base_dir}/themes/{theme}"),
+            base_dir,
+        }
+    }
+}
+
 /// The page a request leads to.
 struct Shown<'a> {
     page: &'a Page,
     /// Its place in `pages`. An error page has none.
     at: Option<usize>,
     status: u16,
+    /// Whether the visitor asked for the home page, also if there is none.
+    is_front: bool,
 }
 
 impl Site {
@@ -150,6 +175,9 @@ impl Site {
                 let theme = load_theme(root, &cfg.theme)?;
                 warnings.extend(theme.warnings.iter().cloned());
                 warnings.extend(theme.errors.iter().map(ToString::to_string));
+                if source.version.is_old() {
+                    warnings.extend(old_theme_warnings(&cfg, &theme));
+                }
                 (source, theme)
             }
         };
@@ -166,6 +194,7 @@ impl Site {
         let mut opts = settings.meta;
         opts.date_format = cfg.date_format.clone();
         opts.timezone = cfg.timezone.clone();
+        opts.lower_names = theme_source.version.is_before_pico_2();
         let tree = ContentTree::scan(&cfg.content_dir, &cfg.content_ext)?;
         warnings.extend(tree.warnings.iter().cloned());
         let base_url = cfg.base_url.as_deref().unwrap_or("http://localhost/");
@@ -214,6 +243,7 @@ impl Site {
             needs_retry,
             not_found: built_in_page(&opts)?,
             data: Arc::new(data),
+            folders: ServerFolders::new(root, &cfg.theme),
             root: root.to_owned(),
             cfg,
             tree,
@@ -284,6 +314,7 @@ impl Site {
                         page: &self.pages[at],
                         at: Some(at),
                         status: 200,
+                        is_front: file.id == "index",
                     };
                 }
                 None => None,
@@ -296,18 +327,26 @@ impl Site {
             page: page.unwrap_or(&self.not_found),
             at: None,
             status: 404,
+            is_front: self.asked(req).is_index(),
+        }
+    }
+
+    fn resolve(&self, req: &PageRequest) -> Resolution {
+        match self.asked(req) {
+            Asked::Nothing => Resolution::NotFound {
+                error_page: match self.tree.resolve_decoded("404") {
+                    Resolution::NotFound { error_page } => error_page,
+                    Resolution::Page(_) => None,
+                },
+            },
+            Asked::Path(path) => self.tree.resolve(path),
+            Asked::Name(name) => self.tree.resolve_decoded(&name),
         }
     }
 
     /// Pico's `evaluateRequestUrl`. A page named in the query comes first,
     /// as in `/?sub/page`.
-    fn resolve(&self, req: &PageRequest) -> Resolution {
-        let nowhere = || Resolution::NotFound {
-            error_page: match self.tree.resolve_decoded("404") {
-                Resolution::NotFound { error_page } => error_page,
-                Resolution::Page(_) => None,
-            },
-        };
+    fn asked<'a>(&self, req: &'a PageRequest) -> Asked<'a> {
         let query = req.query.as_deref().unwrap_or("");
         let first = match query.split_once('&') {
             // With nothing before the `&`, PHP takes it all. To PHP `0` is
@@ -317,29 +356,25 @@ impl Site {
         };
         if !query.is_empty() && query != "0" && !first.contains('=') {
             let Ok(name) = percent_decode_str(first).decode_utf8() else {
-                return nowhere();
+                return Asked::Nothing;
             };
-            return self.resolve_name(&name);
+            return match name.trim_matches('/') {
+                // To PHP this is no name at all.
+                "0" => Asked::Path("/"),
+                name => Asked::Name(name.to_owned()),
+            };
         }
 
         let path = req.path.split(['?', '#']).next().unwrap_or("");
         let name = path.trim_matches('/');
         if name.is_empty() || name == "index.php" || name == "0" {
-            return self.tree.resolve("/");
+            return Asked::Path("/");
         }
         // Without rewriting, Pico only ever sees requests for `index.php`.
         if self.cfg.rewrite_url == Some(false) {
-            return nowhere();
+            return Asked::Nothing;
         }
-        self.tree.resolve(path)
-    }
-
-    fn resolve_name(&self, name: &str) -> Resolution {
-        match name.trim_matches('/') {
-            // To PHP this is no name at all.
-            "0" => self.tree.resolve("/"),
-            name => self.tree.resolve_decoded(name),
-        }
+        Asked::Path(path)
     }
 
     /// The template a page names, if any. `Some(None)` is one which isn't a
@@ -368,6 +403,7 @@ impl Site {
             page: page?,
             at,
             status: if at.is_some() { 200 } else { 404 },
+            is_front: id == "index",
         })
     }
 
@@ -414,8 +450,8 @@ impl Site {
             })
     }
 
-    /// Pico's `getTwigVariables`, and `is_front_page`, which themes made for
-    /// other versions ask for.
+    /// Pico's `getTwigVariables`, and what its plugin PicoDeprecated adds for
+    /// old themes. Those for Pico 2.1 get `is_front_page` as well.
     fn variables(&self, shown: &Shown, request: &Arc<Request>) -> Result<Value> {
         let html = match shown.at {
             Some(at) => request.content(at),
@@ -423,7 +459,7 @@ impl Site {
         };
         let html = html.map_err(|reason| anyhow!(reason))?;
         let (previous, next) = shown.at.map_or((None, None), |at| self.data.siblings(at));
-        let own = [
+        let mut own = vec![
             (
                 "meta",
                 match shown.at {
@@ -435,15 +471,71 @@ impl Site {
             ("previous_page", request.page(previous)),
             ("current_page", request.page(shown.at)),
             ("next_page", request.page(next)),
-            (
-                "is_front_page",
-                (shown.at.is_some() && shown.page.id == "index").into(),
-            ),
         ];
+        let version = self.theme_source.version;
+        if version.is_old() {
+            own.extend([
+                ("prev_page", request.page(previous)),
+                ("base_dir", self.folders.base_dir.as_str().into()),
+                ("theme_dir", self.folders.theme_dir.as_str().into()),
+            ]);
+        } else {
+            let is_front = shown.at.is_some() && shown.is_front;
+            own.push(("is_front_page", is_front.into()));
+        }
+        if version.is_before_pico_2() {
+            let rewrites = self.cfg.rewrite_url.unwrap_or(true);
+            own.extend([
+                ("rewrite_url", rewrites.into()),
+                ("is_front_page", shown.is_front.into()),
+            ]);
+        }
         Ok(Value::from_pairs(
             request.variables().into_iter().chain(own),
         ))
     }
+}
+
+/// What a request names, before anything is looked up.
+enum Asked<'a> {
+    /// Something which is never there.
+    Nothing,
+    /// Still percent-encoded.
+    Path(&'a str),
+    Name(String),
+}
+
+impl Asked<'_> {
+    fn is_index(&self) -> bool {
+        let name = match self {
+            Asked::Nothing => return false,
+            Asked::Path(path) => path,
+            Asked::Name(name) => name.as_str(),
+        };
+        matches!(name.trim_matches('/'), "" | "index")
+    }
+}
+
+/// What the owner of a site with an old theme should know.
+fn old_theme_warnings(cfg: &Config, theme: &ThemeEnv) -> Vec<String> {
+    let mut warnings = Vec::new();
+    if is_truthy(&cfg.raw["twig_config"]["autoescape"]) {
+        warnings.push(format!(
+            "setting \"twig_config\": autoescape has no effect, as in Pico, because the theme \
+             \"{}\" is for a version before Pico 2.1: its templates print text as it is (hint: they \
+             can use the filter `escape`)",
+            cfg.theme
+        ));
+    }
+    if let Some(template) = theme.reader_of(&ServerFolders::NAMES) {
+        warnings.push(format!(
+            "themes/{}/{template}: this uses {}, which are folders on the server; as in Pico, \
+             visitors can see them if the page prints them",
+            cfg.theme,
+            ServerFolders::NAMES.join(" or ")
+        ));
+    }
+    warnings
 }
 
 /// Without this, the first thing that is missing would be the theme.
@@ -491,6 +583,8 @@ struct ThemeSource {
     dir: PathBuf,
     /// As messages name it.
     file: PathBuf,
+    version: ThemeVersion,
+    /// The rest of the file.
     own: Map<String, Json>,
 }
 
@@ -511,11 +605,24 @@ impl ThemeSource {
         } else {
             Map::new()
         };
-        check_version(name, is_there, own.shift_remove("api_version"))?;
+        let version = own.shift_remove("api_version");
+        if is_unreadable(version.as_ref()) {
+            warnings.push(format!(
+                "{}: api_version isn't a version number, so the theme counts as one for version 0, \
+                 the oldest",
+                file.display()
+            ));
+        }
+        let version = ThemeVersion::read(version.as_ref());
         let dir = dir
             .canonicalize()
             .with_context(|| format!("cannot read {}", dir.display()))?;
-        Ok(ThemeSource { dir, file, own })
+        Ok(ThemeSource {
+            dir,
+            file,
+            version,
+            own,
+        })
     }
 
     /// Pico's `loadTheme`. Puts the result into `cfg.raw` for themes.
@@ -547,7 +654,7 @@ impl ThemeSource {
                 twig.insert(name.clone(), value.clone());
             }
         }
-        let escapes = check_twig_options(&mut twig)?;
+        let escapes = check_twig_options(&mut twig, self.version)?;
         cfg.raw["twig_config"] = twig.into();
 
         let mut meta = MetaOptions::default();
@@ -582,39 +689,19 @@ impl ThemeSource {
     }
 }
 
-/// Fails for a theme which isn't made for this version of Pico's themes. Its
-/// variables had other names, so its pages would have gaps. Pico refuses it as
-/// well, unless it has the plugin PicoDeprecated.
-fn check_version(theme: &str, has_file: bool, version: Option<Json>) -> Result<()> {
-    // What Pico can't read as a whole number is version 0 to it.
-    let version = version.as_ref().filter(|version| !version.is_null());
-    let number = version.map(|version| {
-        let text = php::to_text(version).unwrap_or_default();
-        let is_whole = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-        // One too large to read is large enough.
-        if is_whole {
-            text.parse().unwrap_or(i64::MAX)
-        } else {
-            0
-        }
-    });
-    let found = match number {
-        Some(API_VERSION..) => return Ok(()),
-        Some(number) => format!("it is made for version {number} of Pico's themes"),
-        None if has_file => "its pico-theme.yml has no `api_version`".into(),
-        None => "its file pico-theme.yml is missing".into(),
-    };
-    bail!(
-        "the theme \"{theme}\" can't be used: {found}, and Alola needs version {API_VERSION}. \
-         Update the theme. If it already works with Pico 2.1 without the plugin PicoDeprecated, \
-         its pico-theme.yml needs the line `api_version: {API_VERSION}`"
-    )
-}
-
 /// Refuses options which would change the page in a way that isn't here.
 /// Returns whether templates escape.
-fn check_twig_options(twig: &mut Map<String, Json>) -> Result<bool> {
+///
+/// Those of old themes never do. PicoDeprecated means to let the site's own
+/// setting win, but it reads the settings before it knows the theme, so it never
+/// sees one.
+fn check_twig_options(twig: &mut Map<String, Json>, version: ThemeVersion) -> Result<bool> {
     let escapes = match &twig["autoescape"] {
+        Json::Bool(true) if version.is_old() => {
+            twig["autoescape"] = "html".into();
+            false
+        }
+        _ if version.is_old() => false,
         Json::Bool(false) => false,
         Json::Bool(true) => true,
         Json::String(strategy) if strategy == "html" => true,

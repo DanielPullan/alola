@@ -215,7 +215,7 @@ there, make `twig.json` anew.
   `twig/cases.json` shows that, and no difference in the themes came from it.
 
 **PicoDeprecated** is Pico's plugin for old themes and plugins. It is on, as
-Pico's starter has it. Alola has nothing like it.
+Pico's starter has it. Alola does the same for old themes by itself.
 
 - **For themes with `api_version: 3` it changes nothing** in this check. By its
   source, it only loads the parts for older themes and plugins if there are any.
@@ -224,10 +224,10 @@ Pico's starter has it. Alola has nothing like it.
 - **Themes with a lower `api_version`, or none**, work in Pico with it. For version
   2 it turns escaping off for the theme and gives it `prev_page`, `base_dir` and
   `theme_dir`. For version 1 it also takes `.html` templates and gives
-  `rewrite_url` and `is_front_page`. Alola refuses such themes. They are
-  `translate_error`, so they are in the total and count as failures. Pico 2.1.4 also
-  shows themes for Pico 0.x, with `.html` templates. The table
-  lists them by name.
+  `rewrite_url` and `is_front_page`, and names in front matter in lower case. Alola
+  does all of this but for the `.html` templates. When `report.json` was made it
+  still refused such themes, so there they are `translate_error` and count as
+  failures. The table lists them by name.
 
 To leave it out:
 

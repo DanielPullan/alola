@@ -232,6 +232,15 @@ impl ThemeEnv {
             .set_formatter(move |out, _, value| print(out, value, escapes));
     }
 
+    /// The first template, by name, which reads one of these variables.
+    pub(crate) fn reader_of(&self, variables: &[&str]) -> Option<&str> {
+        let templates = self.env.templates().filter(|(_, template)| {
+            let read = template.undeclared_variables(false);
+            variables.iter().any(|name| read.contains(*name))
+        });
+        templates.map(|(name, _)| name).min()
+    }
+
     /// Whether the theme has this template.
     pub fn has(&self, template: &str) -> bool {
         normal_name(template).is_some_and(|name| self.env.get_template(&name).is_ok())

@@ -15,45 +15,6 @@ fn load_error(files: &[(&str, &str)]) -> String {
     }
 }
 
-#[test]
-fn themes_for_older_versions_are_refused() {
-    for (yaml, version) in [
-        ("api_version: 2", "version 2"),
-        ("api_version: '1'", "version 1"),
-        ("api_version: '+3'", "version 0"),
-        ("api_version: x", "version 0"),
-        ("api_version: 2.5", "version 0"),
-        ("api_version: [3]", "version 0"),
-        ("api_version: ~", "no `api_version`"),
-        ("a: 1", "no `api_version`"),
-        ("", "no `api_version`"),
-    ] {
-        let error = load_error(&[("themes/default/pico-theme.yml", yaml)]);
-        for part in ["\"default\"", version, "needs version 3"] {
-            assert!(error.contains(part), "{yaml}: no {part} in {error}");
-        }
-    }
-    for yaml in ["api_version: 3", "api_version: '3'", "api_version: 4"] {
-        assert_eq!(
-            load_error(&[("themes/default/pico-theme.yml", yaml)]),
-            "it loaded",
-            "{yaml}"
-        );
-    }
-
-    let root = folder(&[]);
-    std::fs::remove_file(root.path().join("themes/default/pico-theme.yml")).unwrap();
-    let error = format!("{:#}", Site::load(root.path()).unwrap_err());
-    for part in [
-        "\"default\"",
-        "pico-theme.yml",
-        "is missing",
-        "api_version: 3",
-    ] {
-        assert!(error.contains(part), "no {part} in {error}");
-    }
-}
-
 #[cfg(unix)]
 #[test]
 fn settings_may_not_be_links_to_outside() {

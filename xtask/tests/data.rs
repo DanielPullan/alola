@@ -470,7 +470,8 @@ fn a_page_that_pico_can_not_make_hides_no_broken_theme() {
 #[test]
 fn a_theme_that_alola_can_not_use_has_no_page_that_is_the_same() {
     let world = World::new();
-    for bad in [("pico-theme.yml", "api_version: 2"), ("index.twig", "{{ a")] {
+    let strict = "api_version: 3\ntwig_config: {strict_variables: true}";
+    for bad in [("pico-theme.yml", strict), ("index.twig", "{{ a")] {
         let report = world.run("default", &[], &[bad]);
         let json = report.json();
         let theme = &json["themes"][0];

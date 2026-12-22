@@ -16,6 +16,7 @@ use super::twig_api::value::{
     php, text, text_key, truth, whole,
 };
 use super::twig_api::{Args, Helper, filter, form_query, function};
+use crate::config::is_truthy;
 use crate::content::{
     MISSING_CELLS, MarkdownOptions, encoded_url, missing_cells, render_markdown_with,
 };
@@ -176,27 +177,35 @@ impl PageObject {
         let site = &self.request.site;
         let page = &site.pages[self.at];
         let meta = |key: &str| null_if_missing(item(&site.metas[self.at], &key.into()));
+        let is_shown = self.request.current == Some(self.at);
         Some(match key {
             "id" => page.id.as_str().into(),
             "url" => {
                 note(URL_BYTES + page.id.len());
                 self.request.page_url(&page.id).into()
             }
-            "title" | "description" | "author" | "time" | "date" | "date_formatted" => meta(key),
-            "hidden" => page.hidden.into(),
+            "title" | "description" | "author" | "time" | "date" | "date_formatted" => {
+                if !is_shown && page.is_filled(key) {
+                    "".into()
+                } else {
+                    meta(key)
+                }
+            }
+            "hidden" => {
+                let own = || page.meta.get(key).is_some_and(is_truthy);
+                (page.hidden || is_shown && own()).into()
+            }
             "raw_content" => site.raw_contents[self.at]
                 .get_or_init(|| page.raw_content.as_str().into())
                 .clone(),
             "meta" => site.metas[self.at].clone(),
             // Pico only has it for the page being shown, and for those which
             // the `content` filter was used on.
-            "content" if self.request.current == Some(self.at) => {
-                match self.request.content(self.at) {
-                    Ok(html) => html.into(),
-                    // Using this value stops the page with the reason.
-                    Err(reason) => fail(reason).into(),
-                }
-            }
+            "content" if is_shown => match self.request.content(self.at) {
+                Ok(html) => html.into(),
+                // Using this value stops the page with the reason.
+                Err(reason) => fail(reason).into(),
+            },
             "content" => self.request.contents[self.at].get()?.into(),
             "previous_page" => self.request.page(site.siblings(self.at).0),
             "next_page" => self.request.page(site.siblings(self.at).1),

@@ -1,6 +1,7 @@
 //! The settings block at the top of a page, read as Pico 2.1.4's
 //! `parseFileMeta` and `prepareFileContent` do.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use jiff::tz::TimeZone;
@@ -24,6 +25,9 @@ pub struct ParsedPage {
     pub meta: Map<String, Value>,
     /// The page without its front matter.
     pub body: String,
+    /// Keys of registered headers which only have a value because of
+    /// `MetaOptions::lower_names`.
+    pub filled: Vec<String>,
     /// Things that are wrong but don't stop the page, each naming the file
     /// and line.
     pub warnings: Vec<String>,
@@ -38,6 +42,9 @@ pub struct MetaOptions {
     pub date_format: String,
     /// The zone for dates that name none.
     pub timezone: String,
+    /// Whether every name is there in lower case as well, as themes made for
+    /// Pico 1.0 and before need it.
+    pub lower_names: bool,
 }
 
 impl Default for MetaOptions {
@@ -57,6 +64,7 @@ impl Default for MetaOptions {
             headers: headers.map(|(name, key)| (name.into(), key.into())).into(),
             date_format: "%D %T".into(),
             timezone: "UTC".into(),
+            lower_names: false,
         }
     }
 }
@@ -96,6 +104,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
     })?;
     let (block, body) = split(raw);
     let mut warnings = Vec::new();
+    let mut filled = Vec::new();
     let meta = match block {
         // As in Pico, a page with no block has every key, all empty.
         None => opts
@@ -119,25 +128,52 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
                     file.display()
                 ));
             }
+            if opts.lower_names {
+                for (name, key) in lower_names(&mut meta, &opts.headers) {
+                    if ["hidden", "time"].contains(&&*key) && is_truthy(&meta[&key]) {
+                        let line = line_of(block, |other| other == name);
+                        warnings.push(moves_page(file, line, &name, &key));
+                    }
+                    filled.push(key);
+                }
+            }
             meta
         }
     };
     Ok(ParsedPage {
         meta,
         body: body.into(),
+        filled,
         warnings,
     })
 }
 
 /// The line of the file which gives the page's date, or 1 if none is found.
 fn date_line(block: &str, headers: &[(String, String)]) -> usize {
-    let gives_date = |line: &str| {
-        let name = line.split_once(':').map_or("", |(name, _)| name);
-        let name = name.trim_end().trim_matches(['"', '\'']);
+    line_of(block, |name| {
         name == "date" || headers.iter().any(|(n, key)| key == "date" && n == name)
+    })
+}
+
+/// The first line of the file which gives a value to such a name, or 1.
+fn line_of(block: &str, is_it: impl Fn(&str) -> bool) -> usize {
+    let gives_value = |line: &str| {
+        let name = line.split_once(':').map_or("", |(name, _)| name);
+        is_it(name.trim_end().trim_matches(['"', '\'']))
     };
     // The block starts on the second line of the file.
-    block.lines().position(gives_date).map_or(1, |at| at + 2)
+    block.lines().position(gives_value).map_or(1, |at| at + 2)
+}
+
+/// The warning for a header that Pico only finds in the page being shown. It
+/// then sorts the pages with it, so their order depends on the request.
+fn moves_page(file: &Path, line: usize, name: &str, key: &str) -> String {
+    format!(
+        "{}:{line}: with this theme \"{name}\" only counts while the page itself is shown. Pico may \
+         then also give the page another place among the others, and Alola doesn't (hint: write \
+         \"{key}\", which always counts)",
+        file.display()
+    )
 }
 
 /// The YAML between the delimiters, if any, and the text after them.
@@ -226,6 +262,49 @@ fn rename_headers(meta: &mut Map<String, Value>, headers: &[(String, String)]) {
             meta.insert(key.clone(), "".into());
         }
     }
+}
+
+/// Gives every name in lower case as well, as `lowerFileMeta` in Pico's plugin
+/// PicoDeprecated does. A name which is a registered header in other letters
+/// gives its value to that header. What already has a value keeps it.
+///
+/// Returns the names that gave a value to a header, with the key of the header.
+fn lower_names(
+    meta: &mut Map<String, Value>,
+    headers: &[(String, String)],
+) -> Vec<(String, String)> {
+    let is_empty = |value: &Value| value.as_str() == Some("");
+    let keys: HashSet<&str> = headers.iter().map(|(_, key)| key.as_str()).collect();
+    // Of two headers which only differ in this, the last one counts.
+    let lowered: HashMap<String, &str> = headers
+        .iter()
+        .map(|(name, key)| (name.to_ascii_lowercase(), key.as_str()))
+        .collect();
+    let others: Vec<String> = meta
+        .keys()
+        .filter(|name| !keys.contains(name.as_str()))
+        .cloned()
+        .collect();
+    let mut filled = Vec::new();
+    for name in others {
+        // As in PHP, only the letters A to Z change.
+        let lower = name.to_ascii_lowercase();
+        let (target, is_free) = match lowered.get(&lower) {
+            Some(key) => ((*key).to_owned(), meta.get(*key).is_some_and(is_empty)),
+            None => {
+                let there = meta.get(&lower);
+                let is_free = there.is_none_or(|value| value.is_null() || is_empty(value));
+                (lower.clone(), is_free && lower != name)
+            }
+        };
+        if is_free && let Some(value) = meta.get(&name).cloned() {
+            if lowered.contains_key(&lower) {
+                filled.push((name, target.clone()));
+            }
+            meta.insert(target, value);
+        }
+    }
+    filled
 }
 
 /// Fills `date`, `time` and `date_formatted` from whichever the page gives.
