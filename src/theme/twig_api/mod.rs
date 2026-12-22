@@ -168,7 +168,8 @@ impl Helper {
         let first = usize::from(self.kind != NameKind::Function);
         let work = args.iter().map(|arg| match arg.as_str() {
             Some(text) => text.len() / 64,
-            None if self.is_quick || pico_api::is_opaque(arg) => 0,
+            None if self.is_quick => 0,
+            None if pico_api::is_opaque(arg) => 20,
             None => arg.len().unwrap_or_default(),
         });
         charge(state, work.sum())?;

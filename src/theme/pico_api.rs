@@ -1,6 +1,7 @@
 //! What Pico gives to themes: its pages, filters and functions.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use minijinja::value::{Enumerator, Object, ObjectRepr, Value};
@@ -23,6 +24,9 @@ pub(crate) const PICO_VERSION: &str = "2.1.4";
 /// The variable which holds the [`Request`]. Themes can't use such names.
 pub(crate) const REQUEST: &str = "twig_request";
 
+/// The least that `markdown` counts for.
+const MARKDOWN_WORK: usize = 60;
+
 const PAGES_PARAMS: &[&str] = &["start", "depth", "depthOffset", "offset"];
 const PARAM_PARAMS: &[&str] = &["name", "filter", "options", "flags"];
 
@@ -30,17 +34,20 @@ pub(crate) const HELPERS: &[Helper] = &[
     filter("content", &[], content),
     filter("link", &["queryData", "dropIndex"], link),
     filter("markdown", &["meta", "singleLine"], markdown),
-    filter("url", &[], |_, args| {
+    filter("url", &[], |state, args| {
         let url = text(args.get(0))?;
+        charge(state, 20)?;
         Ok(request()?.fill_url(&url)?.into())
     }),
     function("pages", PAGES_PARAMS, |state, args| {
         pages(state, &request()?, args)
     }),
-    function("url_param", PARAM_PARAMS, |_, args| {
+    function("url_param", PARAM_PARAMS, |state, args| {
         let request = request()?;
         let name = text(args.get(0))?;
-        filter_var::param(request.query.get(&*name).and_then(Option::as_deref), args)
+        let value = request.query.get(&*name).and_then(Option::as_deref);
+        charge(state, value.map_or(0, str::len) / 8)?;
+        filter_var::param(value, args)
     }),
     // Alola takes no forms, so there never is such a parameter.
     function("form_param", PARAM_PARAMS, |_, args| {
@@ -84,14 +91,15 @@ pub(crate) fn request() -> Result<Arc<Request>, Error> {
 #[derive(Debug)]
 pub(super) struct Pages {
     pub(super) request: Arc<Request>,
-    /// The places of these pages. `None` for the whole site.
-    pub(super) some: Option<Vec<usize>>,
+    /// The places of these pages, also in their order. `None` for the whole
+    /// site.
+    pub(super) some: Option<(HashSet<usize>, Vec<usize>)>,
 }
 
 impl Pages {
     fn places(&self) -> Vec<usize> {
         match &self.some {
-            Some(places) => places.clone(),
+            Some((_, places)) => places.clone(),
             None => (0..self.request.site.pages.len()).collect(),
         }
     }
@@ -105,7 +113,10 @@ impl Object for Pages {
             None if key.is_integer() => site.find(&key.to_string()),
             None => None,
         }?;
-        let is_here = self.some.as_ref().is_none_or(|some| some.contains(&at));
+        let is_here = self
+            .some
+            .as_ref()
+            .is_none_or(|(some, _)| some.contains(&at));
         is_here.then(|| self.request.page(Some(at)))
     }
 
@@ -118,7 +129,7 @@ impl Object for Pages {
 
     fn enumerator_len(self: &Arc<Self>) -> Option<usize> {
         Some(match &self.some {
-            Some(places) => places.len(),
+            Some((_, places)) => places.len(),
             None => self.request.site.pages.len(),
         })
     }
@@ -172,7 +183,11 @@ impl PageObject {
             // Pico only has it for the page being shown, and for those which
             // the `content` filter was used on.
             "content" if self.request.current == Some(self.at) => {
-                self.request.content(self.at).ok()?.into()
+                match self.request.content(self.at) {
+                    Ok(html) => html.into(),
+                    // Using this value stops the page with the reason.
+                    Err(reason) => fail(reason).into(),
+                }
             }
             "content" => self.request.contents[self.at].get()?.into(),
             "previous_page" => self.request.page(site.siblings(self.at).0),
@@ -337,6 +352,26 @@ pub(crate) fn is_same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Makes HTML of `body` with `run`, and counts the work.
+fn count_work<T: AsRef<str>>(
+    state: &State,
+    request: &Request,
+    body: &str,
+    meta: &Map<String, Json>,
+    run: impl FnOnce() -> Result<T, Error>,
+) -> Result<T, Error> {
+    // Each name is looked for in the whole text.
+    let names = request.names_in(body, meta);
+    let work = |length: usize| length / 4 + names.saturating_mul(1 + length / 64);
+    charge(state, MARKDOWN_WORK + work(body.len()))?;
+    let html = run()?;
+    // Values can make the text much longer.
+    if html.as_ref().len() > body.len() {
+        charge(state, work(html.as_ref().len() - body.len()))?;
+    }
+    Ok(html)
+}
+
 /// Pico's `content` filter: the HTML of the page with this id.
 fn content(state: &State, args: &Args) -> Result<Value, Error> {
     let request = request()?;
@@ -344,14 +379,22 @@ fn content(state: &State, args: &Args) -> Result<Value, Error> {
     let Some(at) = request.site.find(&text(&id)?) else {
         return Ok(Value::from(()));
     };
-    charge(state, request.site.pages[at].raw_content.len() / 8)?;
-    let html = request.content(at).map_err(fail)?;
+    let run = || request.content(at).map_err(fail);
+    let html = match request.contents[at].get() {
+        Some(html) => html.clone(),
+        None => {
+            let page = &request.site.pages[at];
+            count_work(state, &request, &page.raw_content, &page.meta, run)?
+        }
+    };
+    charge(state, html.len() / 64)?;
     Ok(html.into())
 }
 
 /// Pico's `getPageUrl`.
 fn link(state: &State, args: &Args) -> Result<Value, Error> {
     let request = request()?;
+    charge(state, 5)?;
     let page = args.get(0);
     let query = match args.not_null(1) {
         None => String::new(),
@@ -391,7 +434,6 @@ fn link(state: &State, args: &Args) -> Result<Value, Error> {
 fn markdown(state: &State, args: &Args) -> Result<Value, Error> {
     let request = request()?;
     let body = text(args.get(0))?;
-    charge(state, body.len() / 8)?;
     let mut meta = Map::new();
     if let Some(given) = args.given(1) {
         if !is_array(given) {
@@ -407,22 +449,22 @@ fn markdown(state: &State, args: &Args) -> Result<Value, Error> {
             meta.insert(text(&name)?.into_owned(), value);
         }
     }
-    // Each name is looked for in the whole text.
-    if body.contains("%meta.") {
-        charge(state, meta.len().saturating_mul(1 + body.len() / 64))?;
-    }
     let options = MarkdownOptions {
         single_line: truth(args.get(2)),
         ..request.site.markdown.clone()
     };
-    let body = request.fill(&body, &meta, "the `markdown` filter");
-    Ok(render_markdown_with(&body, &options).into())
+    let html = count_work(state, &request, &body, &meta, || {
+        let body = request.fill(&body, &meta, "the `markdown` filter");
+        Ok(render_markdown_with(&body, &options))
+    })?;
+    Ok(html.into())
 }
 
 /// Pico's `pagesFunction`.
 fn pages(state: &State, request: &Arc<Request>, args: &Args) -> Result<Value, Error> {
     let site = &request.site;
     let start = text(args.get(0))?;
+    charge(state, 10 + start.len() / 8)?;
     let mut start: &str = &start;
     if base_name(start) == "index" {
         start = folder_name(start);
@@ -465,9 +507,9 @@ fn pages(state: &State, request: &Arc<Request>, args: &Args) -> Result<Value, Er
             site.tree.find(folder, &id)
         }
     };
-    let found: Vec<usize> = node.map_or(Vec::new(), |node| {
+    let (found, visited) = node.map_or_else(Default::default, |node| {
         site.tree.pages_from(node, depth, depth_offset)
     });
-    charge(state, found.len())?;
+    charge(state, visited)?;
     Ok(request.pages(Some(found)))
 }

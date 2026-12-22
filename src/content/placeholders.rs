@@ -95,9 +95,15 @@ impl Substitution {
         if !self.text.contains(prefix) {
             return;
         }
+        let mut name = prefix.to_owned();
         for (key, value) in values {
-            if let Some(value) = php::to_text(value) {
-                self.replace(&format!("{prefix}{key}%"), &value);
+            name.truncate(prefix.len());
+            name.push_str(key);
+            name.push('%');
+            if memmem::find(self.text.as_bytes(), name.as_bytes()).is_some()
+                && let Some(value) = php::to_text(value)
+            {
+                self.replace(&name, &value);
             }
         }
     }

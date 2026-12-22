@@ -3,6 +3,7 @@
 mod support;
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use alola::site::{PageRequest, Site};
@@ -510,22 +511,6 @@ fn errors_name_the_line_of_the_theme() {
 }
 
 #[test]
-fn all_errors_of_a_theme_are_given() {
-    let root = folder(&[
-        (
-            "themes/default/a.twig",
-            "\n{% if a matches 'b' %}{% endif %}",
-        ),
-        ("themes/default/b.twig", "{% for a in b %}"),
-    ]);
-    let error = format!("{:#}", Site::load(root.path()).unwrap_err());
-    assert!(
-        error.contains("a.twig:2:") && error.contains("b.twig:1:"),
-        "{error}"
-    );
-}
-
-#[test]
 fn twig_settings() {
     let load = |theme: &str, config: &str| {
         let root = folder(&[
@@ -575,12 +560,7 @@ fn twig_settings() {
         assert!(error.contains(part), "{error}");
     }
     let warns = |theme: &str, config: &str| load(theme, config).unwrap().warnings.join("\n");
-    assert!(
-        warns("api_version: 3", "twig_config: {strict_variables: true}")
-            .contains("strict_variables")
-    );
     assert!(warns("api_version: 3", "twig_config: {foo: 1}").contains("\"foo\""));
-    assert!(warns("a: 1", "").contains("PicoDeprecated"));
 }
 
 #[test]
@@ -609,6 +589,10 @@ fn headers_of_the_theme() {
 
 /// Renders one hostile template from a thread with a small stack.
 fn hostile(files: &[(&str, &str)]) -> String {
+    hostile_at(small_site(), files)
+}
+
+fn hostile_at(site: &'static Site, files: &[(&str, &str)]) -> String {
     let files: Vec<(String, String)> = files
         .iter()
         .map(|(a, b)| (a.to_string(), b.to_string()))
@@ -620,7 +604,7 @@ fn hostile(files: &[(&str, &str)]) -> String {
                 .iter()
                 .map(|(a, b)| (a.as_str(), b.as_str()))
                 .collect();
-            render_at(small_site(), "/", &files, true)
+            render_at(site, "/", &files, true)
         })
         .unwrap()
         .join()
@@ -632,7 +616,7 @@ fn hostile_templates_end_with_an_error() {
     let deep = "nested";
     let work = "too much work";
     let long = "over the limit";
-    for (source, part) in [
+    let rows = [
         ("{% include 'a' %}", deep),
         ("{% include 'a' only %}", "nested"),
         (
@@ -733,9 +717,34 @@ fn hostile_templates_end_with_an_error() {
             "{% for i in 1..99999 %}{{ pages()|length }}{{ pages|sort_by('id')|length }}{% endfor %}",
             "",
         ),
-    ] {
+    ];
+    let loops = |code: &str| {
+        format!(
+            "{{% for i in 1..99999 %}}{{% for j in 1..999 %}}{{% if ({code}) is null %}}{{% endif %}}{{% endfor %}}{{% endfor %}}"
+        )
+    };
+    let slow = [
+        "'%config.'|markdown",
+        "'%config.setting1%'|markdown",
+        "'a'|markdown",
+        "'a'|markdown(singleLine=true)",
+        "pages('', 0, 1000)|length",
+        "pages('', n, 1000)|length",
+        "'%base_url%/a'|url",
+        "'d1/p1'|content|length",
+        "0|date('cccccccccccccccccccccccccccc')",
+        "(1..99999)[99998]",
+    ]
+    .map(loops);
+    let small = rows.iter().map(|(a, b)| (small_site(), *a, *b));
+    let big = slow
+        .iter()
+        .map(|source| (big_site(), source.as_str(), work));
+    for (site, source, part) in small.chain(big) {
+        // Not a part of the time.
+        big_site();
         let start = Instant::now();
-        let got = hostile(&[("a", source)]);
+        let got = hostile_at(site, &[("a", source)]);
         let place = got.starts_with("a:");
         let is_error = place && got.contains(part);
         assert!(
@@ -743,7 +752,7 @@ fn hostile_templates_end_with_an_error() {
             "{source}\n{}",
             &got[..got.len().min(300)]
         );
-        let limit = if cfg!(debug_assertions) { 120 } else { 20 };
+        let limit = if cfg!(debug_assertions) { 120 } else { 15 };
         assert!(
             start.elapsed().as_secs() < limit,
             "{source}: {:?}",
@@ -759,6 +768,86 @@ fn hostile_templates_end_with_an_error() {
     assert!(got.contains("nested"), "{got}");
     let got = hostile(&[("a", "{% extends 'b' %}"), ("b", "{% extends 'a' %}")]);
     assert!(got.starts_with(['a', 'b']) && got.contains(':'), "{got}");
+}
+
+/// A site with many settings and pages.
+fn big_site() -> &'static Site {
+    static SITE: OnceLock<Site> = OnceLock::new();
+    SITE.get_or_init(|| {
+        let config: String = (0..10_000)
+            .map(|i| format!("setting{i}: value{i}\n"))
+            .collect();
+        assert!(config.len() > 189 * 1024);
+        let mut files = vec![("config/config.yml".to_owned(), config)];
+        for i in 0..1000 {
+            files.push((format!("content/d{}/p{i}.md", i % 30), "Text".to_owned()));
+        }
+        let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (&**a, &**b)).collect();
+        site(&files)
+    })
+}
+
+/// Calls which take long count for more than one step. The number is one of
+/// calls which must be too many. Without their charge, each of these loops
+/// ends without an error.
+#[test]
+fn slow_calls_count_for_more() {
+    let text = "{% set t = (1..30000)|join('é<') %}";
+    let mut wrong = Vec::new();
+    for (site, calls, setup, code) in [
+        (big_site(), 600, "", "'%config.'|markdown"),
+        (big_site(), 99_999, "", "pages('', 0, 1000)|length"),
+        (big_site(), 5200, "", "pages('', n, 1000)|length"),
+        (small_site(), 99_999, "", "'a'|markdown"),
+        (small_site(), 99_999, "", "'a'|markdown(singleLine=true)"),
+        (small_site(), 200, text, "t|markdown|length"),
+        (small_site(), 200, text, "pages(t)|length"),
+        (
+            small_site(),
+            5000,
+            "{% set f = (1..2000)|join('c') %}",
+            "0|date(f)|length",
+        ),
+    ] {
+        let source = format!(
+            "{setup}{{% for i in 1..{calls} %}}{{% if ({code}) is null %}}{{% endif %}}{{% endfor %}}"
+        );
+        let start = Instant::now();
+        let got = hostile_at(site, &[("a", &source)]);
+        println!("{:?} {code}", start.elapsed());
+        if !got.contains("too much work") {
+            wrong.push(format!("{calls} times {code}: {got}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What costs one step must not go through a whole list.
+#[test]
+fn quick_steps_are_quick() {
+    for (setup, calls, code) in [
+        // A map with the names that a macro has is not written out each time.
+        (
+            "{% set m = {arguments: (1..99999)|merge([1]), caller: 1, x: 1} %}",
+            9000,
+            "m is iterable",
+        ),
+        ("{% set r = 1..99999 %}", 30_000, "r[99998] == 99999"),
+        ("{% set r = 1..99999 %}", 1, "r == r"),
+    ] {
+        let start = Instant::now();
+        let loops =
+            format!("{{% for i in 1..{calls} %}}{{% if {code} %}}{{% endif %}}{{% endfor %}}");
+        let got = hostile(&[("a", &format!("{setup}{loops}{{{{ {code} }}}}"))]);
+        assert_eq!(got, "1", "{code}");
+        let limit = if cfg!(debug_assertions) { 60 } else { 5 };
+        println!("{:?} {code}", start.elapsed());
+        assert!(
+            start.elapsed().as_secs() < limit,
+            "{code}: {:?}",
+            start.elapsed()
+        );
+    }
 }
 
 /// Ordinary themes stay well inside the limits.

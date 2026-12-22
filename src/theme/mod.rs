@@ -8,5 +8,5 @@ pub(crate) mod request;
 pub mod translate;
 mod twig_api;
 
-pub use env::ThemeEnv;
+pub use env::{RenderError, ThemeEnv};
 pub(crate) use twig_api::value::{Content, escape};

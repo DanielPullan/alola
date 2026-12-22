@@ -266,6 +266,18 @@ impl Request {
         })
     }
 
+    /// How many names are looked for in `body` to replace placeholders. Values
+    /// can hold placeholders for settings too.
+    pub(super) fn names_in(&self, body: &str, meta: &Map<String, Json>) -> usize {
+        let has_meta = body.contains("%meta.");
+        let settings = if has_meta || body.contains("%config.") || body.contains("%site_title%") {
+            self.site.config_items.len()
+        } else {
+            0
+        };
+        settings + if has_meta { meta.len() } else { 0 }
+    }
+
     /// Replaces placeholders. `name` says where, for the warnings.
     pub(crate) fn fill(&self, body: &str, meta: &Map<String, Json>, name: &str) -> String {
         // Working out the settings takes time, and few pages use them.
@@ -368,7 +380,7 @@ impl Request {
     pub(super) fn pages(self: &Arc<Self>, some: Option<Vec<usize>>) -> Value {
         Value::from_object(Pages {
             request: self.clone(),
-            some,
+            some: some.map(|places| (places.iter().copied().collect(), places)),
         })
     }
 

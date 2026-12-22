@@ -45,6 +45,7 @@ fn date(state: &State, args: &Args) -> Result<Value, Error> {
         }
     };
     let format = args.not_null(1).map_or(Ok(FORMAT.into()), text)?;
+    charge(state, format.len() / 2)?;
     date::php_format(&format, time, &zone)
         .map(Value::from)
         .map_err(fail)

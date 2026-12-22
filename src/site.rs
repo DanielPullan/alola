@@ -9,13 +9,13 @@ use minijinja::value::Value;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value as Json};
 
-use crate::config::{Config, is_truthy, read_yaml_map};
+use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
 use crate::content::{
     ContentError, ContentTree, MetaOptions, Page, PageFile, Resolution, build_pages, parse_page,
 };
 use crate::php;
 use crate::theme::request::{Request, SiteData, meta_value};
-use crate::theme::{Content, ThemeEnv, escape};
+use crate::theme::{Content, RenderError, ThemeEnv, escape};
 
 /// What a page is always sent as.
 const HTML: &str = "text/html; charset=utf-8";
@@ -63,6 +63,9 @@ pub struct PageResponse {
     pub status: u16,
     pub content_type: &'static str,
     pub body: String,
+    /// Why there is no page, as plain text for the log. Only if the status is
+    /// 500 or 503.
+    pub error: Option<String>,
     /// Things that are wrong but didn't stop the page, for the log.
     pub warnings: Vec<String>,
 }
@@ -93,6 +96,7 @@ impl Site {
             )
         })?;
         warnings.extend(theme.warnings.iter().cloned());
+        warnings.extend(theme.errors.iter().map(ToString::to_string));
 
         // What Pico works out for itself.
         for (name, value) in [
@@ -140,18 +144,27 @@ impl Site {
     }
 
     /// Makes the page a visitor asked for. It never fails: a page which
-    /// can't be made gives an error page with the status 500.
+    /// can't be made gives an error page with the status 500. The status 503
+    /// means that the server is too busy, and nothing is wrong with the site.
     pub fn handle(&self, req: &PageRequest) -> PageResponse {
         let shown = self.find(req);
         let request = self.request(req, &shown);
-        let (status, body) = match self.show(&shown, &request) {
-            Ok(body) => (shown.status, body),
-            Err(e) => (500, error_page(&format!("{e:#}"))),
+        let (status, body, error) = match self.show(&shown, &request) {
+            Ok(body) => (shown.status, body, None),
+            Err(e) => {
+                let status = match e.downcast_ref() {
+                    Some(RenderError::Busy(_)) => 503,
+                    _ => 500,
+                };
+                let reason = format!("{e:#}");
+                (status, error_page(status, &reason), Some(reason))
+            }
         };
         PageResponse {
             status,
             content_type: HTML,
             body,
+            error,
             warnings: request.take_warnings(),
         }
     }
@@ -205,11 +218,12 @@ impl Site {
         };
         let query = req.query.as_deref().unwrap_or("");
         let first = match query.split_once('&') {
-            // With nothing before the `&`, PHP takes it all.
-            Some(("", _)) | None => query,
+            // With nothing before the `&`, PHP takes it all. To PHP `0` is
+            // nothing.
+            Some(("" | "0", _)) | None => query,
             Some((first, _)) => first,
         };
-        if !first.is_empty() && first != "0" && query != "0" && !first.contains('=') {
+        if !query.is_empty() && query != "0" && !first.contains('=') {
             let Ok(name) = percent_decode_str(first).decode_utf8() else {
                 return nowhere();
             };
@@ -254,7 +268,10 @@ impl Site {
         let context = self.variables(shown, request)?;
         self.theme
             .render(&template, context)
-            .map_err(|e| anyhow!("themes/{}/{e}", self.cfg.theme))
+            .map_err(|e| match e.downcast_ref() {
+                Some(RenderError::Template(msg)) => anyhow!("themes/{}/{msg}", self.cfg.theme),
+                _ => e,
+            })
     }
 
     /// Pico's `getTwigVariables`, and `is_front_page`, which themes made for
@@ -298,24 +315,14 @@ impl ThemeSettings {
     /// Pico's `loadTheme`. Puts the result into `cfg.raw` for themes.
     fn load(dir: &Path, cfg: &mut Config, warnings: &mut Vec<String>) -> Result<ThemeSettings> {
         let file = dir.join("pico-theme.yml");
-        let mut theme = if file.is_file() {
+        let is_there = file.is_file() || file.is_symlink();
+        let mut theme = if is_there {
+            refuse_link_out(&file, dir)?;
             read_yaml_map(&file, warnings)?
         } else {
             Map::new()
         };
-
-        let version = theme.shift_remove("api_version");
-        let version = version
-            .as_ref()
-            .and_then(php::to_text)
-            .and_then(|v| v.parse::<i64>().ok());
-        if version.is_none_or(|version| version < API_VERSION) {
-            warnings.push(format!(
-                "{}: the theme is not made for version {API_VERSION} of Pico's themes; Pico \
-                 itself would need the plugin PicoDeprecated for it",
-                file.display()
-            ));
-        }
+        check_version(&cfg.theme, is_there, theme.shift_remove("api_version"))?;
 
         let own_twig = theme.shift_remove("twig_config");
         let mut twig = Map::from_iter([
@@ -343,7 +350,7 @@ impl ThemeSettings {
                 twig.insert(name.clone(), value.clone());
             }
         }
-        let escapes = check_twig_options(&mut twig, warnings)?;
+        let escapes = check_twig_options(&mut twig)?;
         cfg.raw["twig_config"] = twig.into();
 
         let mut meta = MetaOptions::default();
@@ -361,9 +368,13 @@ impl ThemeSettings {
             }
         }
 
-        // The site's own settings win.
+        // The site's own settings win. A list has the keys 0, 1 and so on.
         let mut merged = match cfg.raw["theme_config"].take() {
             Json::Object(site) => site,
+            Json::Array(site) => (0..)
+                .zip(site)
+                .map(|(at, value): (usize, Json)| (at.to_string(), value))
+                .collect(),
             _ => Map::new(),
         };
         for (name, value) in theme {
@@ -374,9 +385,38 @@ impl ThemeSettings {
     }
 }
 
+/// Fails for a theme which isn't made for this version of Pico's themes. Its
+/// variables had other names, so its pages would have gaps. Pico refuses it as
+/// well, unless it has the plugin PicoDeprecated.
+fn check_version(theme: &str, has_file: bool, version: Option<Json>) -> Result<()> {
+    // What Pico can't read as a whole number is version 0 to it.
+    let version = version.as_ref().filter(|version| !version.is_null());
+    let number = version.map(|version| {
+        let text = php::to_text(version).unwrap_or_default();
+        let is_whole = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+        // One too large to read is large enough.
+        if is_whole {
+            text.parse().unwrap_or(i64::MAX)
+        } else {
+            0
+        }
+    });
+    let found = match number {
+        Some(API_VERSION..) => return Ok(()),
+        Some(number) => format!("it is made for version {number} of Pico's themes"),
+        None if has_file => "its pico-theme.yml has no `api_version`".into(),
+        None => "its file pico-theme.yml is missing".into(),
+    };
+    bail!(
+        "the theme \"{theme}\" can't be used: {found}, and Alola needs version {API_VERSION}. \
+         Update the theme. If it already works with Pico 2.1 without the plugin PicoDeprecated, \
+         its pico-theme.yml needs the line `api_version: {API_VERSION}`"
+    )
+}
+
 /// Refuses options which would change the page in a way that isn't here.
 /// Returns whether templates escape.
-fn check_twig_options(twig: &mut Map<String, Json>, warnings: &mut Vec<String>) -> Result<bool> {
+fn check_twig_options(twig: &mut Map<String, Json>) -> Result<bool> {
     let escapes = match &twig["autoescape"] {
         Json::Bool(false) => false,
         Json::Bool(true) => true,
@@ -389,10 +429,9 @@ fn check_twig_options(twig: &mut Map<String, Json>, warnings: &mut Vec<String>) 
         twig["autoescape"] = "html".into();
     }
     if is_truthy(&twig["strict_variables"]) {
-        warnings.push(
-            "twig_config: strict_variables is not supported, so missing variables are empty \
-             instead of an error"
-                .into(),
+        bail!(
+            "twig_config: strict_variables is not supported, as a missing variable is always \
+             empty here; set it to false"
         );
     }
     let is_utf8 = twig["charset"]
@@ -505,12 +544,69 @@ fn built_in_page(opts: &MetaOptions) -> Result<Page> {
 }
 
 /// A plain page which says what is wrong.
-fn error_page(msg: &str) -> String {
+fn error_page(status: u16, msg: &str) -> String {
     // It only fails for a very long text, which an error isn't.
     let escaped = escape(msg).unwrap_or_default();
     format!(
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"utf-8\">\n    \
-         <title>Error 500</title>\n</head>\n<body>\n    <h1>Error 500</h1>\n    \
+         <title>Error {status}</title>\n</head>\n<body>\n    <h1>Error {status}</h1>\n    \
          <p>This page can't be shown.</p>\n    <pre>{escaped}</pre>\n</body>\n</html>\n"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    fn folder() -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        let theme = root.path().join("themes/default");
+        fs::create_dir_all(&theme).unwrap();
+        fs::create_dir(root.path().join("content")).unwrap();
+        fs::write(theme.join("index.twig"), "{{ content }}").unwrap();
+        fs::write(theme.join("pico-theme.yml"), "api_version: 3").unwrap();
+        fs::write(root.path().join("content/index.md"), "a").unwrap();
+        fs::write(root.path().join("content/latin.md"), b"a\n\xe9").unwrap();
+        root
+    }
+
+    #[test]
+    fn a_server_which_is_too_busy_says_so() {
+        let mut site = Site::load(folder().path()).unwrap();
+        site.theme.stack = 1 << 60;
+        let page = site.handle(&PageRequest {
+            path: "/".into(),
+            ..Default::default()
+        });
+        let error = page.error.unwrap();
+        assert_eq!(page.status, 503, "{error}");
+        assert!(error.starts_with("the server is too busy"), "{error}");
+        assert!(page.body.contains("Error 503") && !page.body.contains("theme"));
+    }
+
+    /// `Site::show` stops before it gets this far.
+    #[test]
+    fn the_current_page_does_not_hide_its_error() {
+        let site = Site::load(folder().path()).unwrap();
+        let at = site.data.find("latin").unwrap();
+        let request = Request::new(site.data.clone(), "http://x/".into(), "", Some(at));
+        let request = Arc::new(request);
+        for source in [
+            "{{ current_page.content }}",
+            "{{ current_page.content is defined ? 1 }}",
+            "{% for v in current_page %}{% endfor %}",
+        ] {
+            let theme = ThemeEnv::from_sources(&[("a", source)], true).unwrap();
+            let own = [("current_page", request.page(Some(at)))];
+            let all = request.variables().into_iter().chain(own);
+            let result = theme.render("a", Value::from_pairs(all));
+            let error = result.map_or_else(|e| e.to_string(), |body| format!("gave {body:?}"));
+            assert_eq!(
+                error, "a:1: content/latin.md:2: the text is not valid UTF-8",
+                "{source}"
+            );
+        }
+    }
 }

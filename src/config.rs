@@ -75,7 +75,7 @@ impl Config {
         let mut warnings = Vec::new();
 
         // As in Pico, the first file to set a key wins. Maps are not merged.
-        for file in config_files(&site_root.join("config"))? {
+        for file in config_files(site_root)? {
             for (key, value) in read_yaml_map(&file, &mut warnings)? {
                 if raw.contains_key(&key) {
                     continue;
@@ -150,24 +150,47 @@ impl Config {
 }
 
 /// `config.yml` first, then the other `*.yml` files in alphabetical order.
-fn config_files(dir: &Path) -> Result<Vec<PathBuf>> {
+fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
+    let dir = &site_root.join("config");
     let cannot_read = || format!("cannot read {}", dir.display());
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == ErrorKind::NotFound && !dir.is_symlink() => return Ok(Vec::new()),
         Err(e) => return Err(e).with_context(cannot_read),
     };
+    refuse_link_out(dir, site_root)?;
     let mut files = Vec::new();
     for entry in entries {
         let path = entry.with_context(cannot_read)?.path();
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         // Pico's glob skips hidden files.
-        if name.ends_with(".yml") && !name.starts_with('.') && path.is_file() {
-            files.push(path);
+        if name.ends_with(".yml") && !name.starts_with('.') {
+            refuse_link_out(&path, dir)?;
+            if path.is_file() {
+                files.push(path);
+            }
         }
     }
     files.sort_by_key(|path| (!path.ends_with("config.yml"), path.clone()));
     Ok(files)
+}
+
+/// Whether `path` is a link to a place outside the folder `dir`. It fails if
+/// there is nothing at `path`.
+pub(crate) fn leads_out(path: &Path, dir: &Path) -> std::io::Result<bool> {
+    Ok(!path.canonicalize()?.starts_with(dir.canonicalize()?))
+}
+
+/// Settings reach the pages, so they may only come from the site itself.
+pub(crate) fn refuse_link_out(path: &Path, dir: &Path) -> Result<()> {
+    if leads_out(path, dir).with_context(|| format!("cannot read {}", path.display()))? {
+        bail!(
+            "{}: this is a link to outside {}, which is not allowed; put the file itself there",
+            path.display(),
+            dir.display()
+        );
+    }
+    Ok(())
 }
 
 pub(crate) fn read_yaml_map(file: &Path, warnings: &mut Vec<String>) -> Result<Map<String, Value>> {

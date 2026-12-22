@@ -101,17 +101,20 @@ impl PageTree {
     }
 
     /// The pages from `node` down to `depth`, without those nearer than
-    /// `depth_offset`. No depth means all.
+    /// `depth_offset`. No depth means all. Also how many nodes it went
+    /// through.
     pub(crate) fn pages_from(
         &self,
         node: usize,
         depth: Option<i64>,
         depth_offset: i64,
-    ) -> Vec<usize> {
+    ) -> (Vec<usize>, usize) {
+        let mut visited = 0;
         let mut found = Vec::new();
         // The next ones are at the end. No recursion, as folders can be deep.
         let mut open = vec![(node, 0)];
         while let Some((node, level)) = open.pop() {
+            visited += 1;
             if level >= depth_offset {
                 found.extend(self.nodes[node].page);
             }
@@ -120,7 +123,7 @@ impl PageTree {
                 open.extend(children.iter().rev().map(|&child| (child, level + 1)));
             }
         }
-        found
+        (found, visited)
     }
 }
 
@@ -179,10 +182,10 @@ mod tests {
     fn folders_without_an_index_have_a_node() {
         let tree = PageTree::new(["a/b/c", "index", "z", "a/b/d/index"].into_iter());
         let root = tree.find("", "/").unwrap();
-        assert_eq!(tree.pages_from(root, None, 0), [1, 0, 3, 2]);
-        assert_eq!(tree.pages_from(root, Some(1), 1), [2]);
+        assert_eq!(tree.pages_from(root, None, 0), (vec![1, 0, 3, 2], 6));
+        assert_eq!(tree.pages_from(root, Some(1), 1), (vec![2], 3));
         let folder = tree.find("/", "a").unwrap();
         assert_eq!(tree.node(folder).page, None);
-        assert_eq!(tree.pages_from(folder, Some(2), 2), [0, 3]);
+        assert_eq!(tree.pages_from(folder, Some(2), 2), (vec![0, 3], 4));
     }
 }

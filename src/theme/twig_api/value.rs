@@ -94,6 +94,26 @@ pub(crate) fn php(value: &Value) -> Php<'_> {
     }
 }
 
+/// Whether `value` prints as something which starts with `start`. It doesn't
+/// print more than it needs, as a value can be very long.
+fn prints_as(value: &Value, start: &str) -> bool {
+    struct Start<'a>(&'a str);
+    impl std::fmt::Write for Start<'_> {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            let length = text.len().min(self.0.len());
+            // An error ends the printing.
+            if length == 0 && !text.is_empty() || !self.0.starts_with(&text[..length]) {
+                return Err(std::fmt::Error);
+            }
+            self.0 = &self.0[length..];
+            Ok(())
+        }
+    }
+    let mut wanted = Start(start);
+    let _ = std::fmt::write(&mut wanted, format_args!("{value}"));
+    wanted.0.is_empty()
+}
+
 /// minijinja's macros look like maps with three keys, and have no public type.
 fn is_macro(value: &Value) -> bool {
     value.downcast_object_ref::<Assoc>().is_none()
@@ -101,7 +121,7 @@ fn is_macro(value: &Value) -> bool {
         && value.len() == Some(3)
         && value.get_attr("arguments").is_ok_and(|v| !v.is_undefined())
         && value.get_attr("caller").is_ok_and(|v| !v.is_undefined())
-        && value.to_string().starts_with("<macro ")
+        && prints_as(value, "<macro ")
 }
 
 pub(crate) fn is_array(value: &Value) -> bool {
@@ -295,10 +315,6 @@ pub(crate) fn check_depth(state: &State, value: &Value) -> Result<(), Error> {
                 .items
                 .iter()
                 .try_for_each(|(_, item)| check(state, item, depth + 1));
-        }
-        // The items of a range are numbers.
-        if value.kind() == ValueKind::Iterable {
-            return Ok(());
         }
         charge(state, value.len().unwrap_or_default())?;
         if let Some(list) = value.downcast_object_ref::<Vec<Value>>() {

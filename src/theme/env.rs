@@ -2,11 +2,11 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use minijinja::value::Value;
 use minijinja::{AutoEscape, Environment, Error, ErrorKind, Output, State, UndefinedBehavior};
 
@@ -14,6 +14,7 @@ use super::pico_api;
 use super::translate::{NameKind, TranslateError, required_names, syntax, translate};
 use super::twig_api::value::{Php, escape, fail, is_array, item, php, text, truth, values};
 use super::twig_api::{self, Args, Helper, function};
+use crate::config::leads_out;
 
 /// How much work one page may take. One is about one step of a template, or
 /// 64 bytes of text. Large sites need far less than this.
@@ -37,12 +38,36 @@ const FOLDER_LIMIT: usize = 32;
 
 const INCLUDE: Helper = function("twig_include", &["", "", ""], twig_include);
 
+/// The function which stands in for a bad template. Themes can't use such
+/// names.
+const BROKEN: &str = "twig_broken";
+
 /// The templates of one theme.
 pub struct ThemeEnv {
     env: Environment<'static>,
     /// Things that are wrong but don't stop the theme.
     pub warnings: Vec<String>,
+    /// What is wrong with each template that can't be used. Only pages which
+    /// need one of them fail.
+    pub errors: Vec<TranslateError>,
+    pub(crate) stack: usize,
 }
+
+/// Why a page can't be made.
+#[derive(Debug, thiserror::Error)]
+pub enum RenderError {
+    /// It has nothing to do with the theme, and may work a moment later.
+    #[error("the server is too busy to make this page, as it can't start a thread: {0}")]
+    Busy(#[source] std::io::Error),
+    /// Starts with the file and the line in the theme.
+    #[error("{0}")]
+    Template(String),
+    #[error("{0}")]
+    Other(String),
+}
+
+/// A template's name, the file as errors name it, and what is in it.
+type Source<'a> = (&'a str, String, Result<&'a str, TranslateError>);
 
 impl std::fmt::Debug for ThemeEnv {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -50,16 +75,21 @@ impl std::fmt::Debug for ThemeEnv {
         f.debug_struct("ThemeEnv")
             .field("templates", &names)
             .field("warnings", &self.warnings)
+            .field("errors", &self.errors)
             .finish()
     }
 }
 
 impl ThemeEnv {
-    /// Loads every `.twig` file under `theme_dir`, with escaping on.
+    /// Loads every `.twig` file under `theme_dir`, with escaping on. It is
+    /// strict: one bad template is an error, and all of them are given.
     pub fn load(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
-        ThemeEnv::load_with(theme_dir, true)
+        ThemeEnv::load_with(theme_dir, true)?.strict()
     }
 
+    /// Loads a theme which may have bad templates. They are in `errors`. It
+    /// only fails if the folder can't be read or has no templates.
+    ///
     /// `escapes` is false for a site with `autoescape: false`.
     pub fn load_with(theme_dir: &Path, escapes: bool) -> Result<ThemeEnv, Vec<TranslateError>> {
         let mut files = Files::default();
@@ -68,67 +98,80 @@ impl ThemeEnv {
             Ok(_) => files.fail(theme_dir, "the theme is not a folder"),
             Err(e) => files.fail(theme_dir, format!("cannot read the theme folder: {e}")),
         }
-        let sources = files
-            .found
-            .iter()
-            .map(|(name, (path, source))| (name.as_str(), path.display().to_string(), &**source));
-        let built = ThemeEnv::build(sources, escapes);
-        match built {
-            Ok(mut theme) if files.errors.is_empty() => {
-                theme.warnings = files.warnings;
-                Ok(theme)
-            }
-            Ok(_) => Err(files.errors),
-            Err(errors) => {
-                files.errors.extend(errors);
-                Err(files.errors)
-            }
+        if files.errors.is_empty() && files.found.is_empty() {
+            files.fail(theme_dir, "the theme has no templates");
+        }
+        if !files.errors.is_empty() {
+            return Err(files.errors);
+        }
+        let sources = files.found.iter().map(|(name, (path, source))| {
+            let source = source.as_deref().map_err(Clone::clone);
+            (name.as_str(), path.clone(), source)
+        });
+        let mut theme = ThemeEnv::build(sources, escapes);
+        theme.warnings = files.warnings;
+        Ok(theme)
+    }
+
+    fn strict(self) -> Result<ThemeEnv, Vec<TranslateError>> {
+        if self.errors.is_empty() {
+            Ok(self)
+        } else {
+            Err(self.errors)
         }
     }
 
-    /// Makes a theme of templates given by name and Twig source.
+    /// Makes a theme of templates given by name and Twig source. As strict as
+    /// `load`.
     pub fn from_sources(
         sources: &[(&str, &str)],
         escapes: bool,
     ) -> Result<ThemeEnv, Vec<TranslateError>> {
         let sources = sources
             .iter()
-            .map(|(name, source)| (*name, (*name).to_owned(), *source));
-        ThemeEnv::build(sources, escapes)
+            .map(|(name, source)| (*name, (*name).to_owned(), Ok(*source)));
+        ThemeEnv::build(sources, escapes).strict()
     }
 
-    /// Each source has the template's name, and the file as errors name it.
-    fn build<'a>(
-        sources: impl Iterator<Item = (&'a str, String, &'a str)>,
-        escapes: bool,
-    ) -> Result<ThemeEnv, Vec<TranslateError>> {
+    fn build<'a>(sources: impl Iterator<Item = Source<'a>>, escapes: bool) -> ThemeEnv {
         let mut env = environment(escapes);
         let mut errors = Vec::new();
+        let mut broken = HashMap::new();
         for (name, file, source) in sources {
-            let translated = match translate(source, &file) {
-                Ok(translated) => translated,
-                Err(error) => {
-                    errors.push(error);
-                    continue;
-                }
-            };
-            if let Err(error) = env.add_template_owned(name.to_owned(), translated) {
-                errors.push(TranslateError {
+            let translated = source.and_then(|source| translate(source, &file));
+            let added = translated.and_then(|translated| {
+                let added = env.add_template_owned(name.to_owned(), translated);
+                added.map_err(|error| TranslateError {
                     file,
                     line: error.line().unwrap_or(1),
                     col: 1,
                     msg: error.detail().unwrap_or("syntax error").to_owned(),
                     hint: "check that every tag on this line is right and closed".into(),
-                });
+                })
+            });
+            if let Err(error) = added {
+                broken.insert(
+                    name.to_owned(),
+                    format!("{} (hint: {})", error.msg, error.hint),
+                );
+                // A template which fails on the same line, however it is used.
+                let lines = "\n".repeat(error.line.saturating_sub(1));
+                let stand_in = format!("{lines}{{{{ {BROKEN}() }}}}");
+                let added = env.add_template_owned(name.to_owned(), stand_in);
+                debug_assert!(added.is_ok());
+                errors.push(error);
             }
         }
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-        Ok(ThemeEnv {
+        env.add_function(BROKEN, move |state: &State| -> Result<Value, Error> {
+            let reason = broken.get(state.name()).cloned();
+            Err(fail(reason.unwrap_or_default()))
+        });
+        ThemeEnv {
             env,
             warnings: Vec::new(),
-        })
+            errors,
+            stack: STACK,
+        }
     }
 
     /// Whether the theme has this template.
@@ -139,23 +182,24 @@ impl ThemeEnv {
     /// Renders a template by its name, such as `index.twig`. The helpers need
     /// the variables of `Site::context`.
     ///
-    /// Errors start with the file and the line in the theme.
+    /// The error is a [`RenderError`].
     pub fn render(&self, template: &str, ctx: Value) -> Result<String> {
         let name = normal_name(template).unwrap_or_default();
         // On its own stack, so that a deep template can't use up the caller's.
         std::thread::scope(|scope| {
-            std::thread::Builder::new()
-                .stack_size(STACK)
+            let thread = std::thread::Builder::new()
+                .stack_size(self.stack)
                 .spawn_scoped(scope, move || {
                     pico_api::enter(&ctx);
-                    let template = self
-                        .env
-                        .get_template(&name)
-                        .map_err(|_| anyhow!("the theme has no template \"{template}\""))?;
-                    template.render(ctx).map_err(|e| anyhow!(describe(&e)))
-                })?
-                .join()
-                .unwrap_or_else(|_| Err(anyhow!("the template engine failed on \"{template}\"")))
+                    let template = self.env.get_template(&name).map_err(|_| {
+                        RenderError::Other(format!("the theme has no template \"{template}\""))
+                    })?;
+                    template.render(ctx).map_err(|e| describe(&e))
+                })
+                .map_err(RenderError::Busy)?;
+            let failed =
+                |_| RenderError::Other(format!("the template engine failed on \"{template}\""));
+            Ok(thread.join().map_err(failed)??)
         })
     }
 
@@ -249,7 +293,7 @@ fn normal_name(name: &str) -> Option<String> {
 
 /// The file, line and reason of an error. minijinja wraps errors in included
 /// files, so the innermost is the one to show.
-fn describe(error: &Error) -> String {
+fn describe(error: &Error) -> RenderError {
     let mut place = error;
     let mut next = std::error::Error::source(error);
     while let Some(inner) = next.and_then(|inner| inner.downcast_ref::<Error>()) {
@@ -270,9 +314,9 @@ fn describe(error: &Error) -> String {
         (kind, None) => kind.to_string(),
     };
     match (place.name(), place.line()) {
-        (Some(name), Some(line)) => format!("{name}:{line}: {msg}"),
-        (Some(name), None) => format!("{name}: {msg}"),
-        _ => msg,
+        (Some(name), Some(line)) => RenderError::Template(format!("{name}:{line}: {msg}")),
+        (Some(name), None) => RenderError::Template(format!("{name}: {msg}")),
+        _ => RenderError::Other(msg),
     }
 }
 
@@ -349,20 +393,25 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
 #[derive(Default)]
 struct Files {
     /// By name, with the file and what is in it.
-    found: BTreeMap<String, (PathBuf, String)>,
+    found: BTreeMap<String, (String, Result<String, TranslateError>)>,
     warnings: Vec<String>,
+    /// Why the theme can't be used at all.
     errors: Vec<TranslateError>,
+}
+
+fn unreadable(file: &Path, line: usize, msg: impl Into<String>) -> TranslateError {
+    TranslateError {
+        file: file.display().to_string(),
+        line,
+        col: 1,
+        msg: msg.into(),
+        hint: "check the file and who may read it".into(),
+    }
 }
 
 impl Files {
     fn fail(&mut self, file: &Path, msg: impl Into<String>) {
-        self.errors.push(TranslateError {
-            file: file.display().to_string(),
-            line: 1,
-            col: 1,
-            msg: msg.into(),
-            hint: "check the file and who may read it".into(),
-        });
+        self.errors.push(unreadable(file, 1, msg));
     }
 
     /// `root` is the real path of the theme. `prefix` goes before the names.
@@ -404,20 +453,17 @@ impl Files {
                 continue;
             }
             if kind.is_symlink() {
-                match fs::canonicalize(&path) {
-                    Ok(target) if target.starts_with(root) && target.is_file() => {}
+                match leads_out(&path, root) {
+                    Ok(false) if path.is_file() => {}
                     _ => {
                         self.warn(&path, "left out, as it is a link to outside the theme");
                         continue;
                     }
                 }
             }
-            match read_template(&path) {
-                Ok(source) => {
-                    self.found.insert(name, (path, source));
-                }
-                Err(msg) => self.fail(&path, msg),
-            }
+            let source = read_template(&path);
+            self.found
+                .insert(name, (path.display().to_string(), source));
         }
     }
 
@@ -426,15 +472,35 @@ impl Files {
     }
 }
 
-fn read_template(path: &Path) -> Result<String, String> {
-    let cannot_read = |e: std::io::Error| format!("cannot read the file: {e}");
+fn read_template(path: &Path) -> Result<String, TranslateError> {
+    let fail = |msg: String| unreadable(path, 1, msg);
+    let cannot_read = |e: std::io::Error| fail(format!("cannot read the file: {e}"));
     let meta = fs::metadata(path).map_err(cannot_read)?;
     if !meta.is_file() {
-        return Err("it is not a file".into());
+        return Err(fail("it is not a file".into()));
     }
     if meta.len() > SIZE_LIMIT {
-        return Err(format!("larger than {} MiB", SIZE_LIMIT / 1024 / 1024));
+        let mib = SIZE_LIMIT / 1024 / 1024;
+        return Err(fail(format!("larger than {mib} MiB")));
     }
     let bytes = fs::read(path).map_err(cannot_read)?;
-    String::from_utf8(bytes).map_err(|_| "the text is not valid UTF-8".into())
+    String::from_utf8(bytes).map_err(|e| {
+        let good = &e.as_bytes()[..e.utf8_error().valid_up_to()];
+        let line = good.iter().filter(|&&b| b == b'\n').count() + 1;
+        unreadable(path, line, "the text is not valid UTF-8")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thread_which_cannot_start_is_not_the_fault_of_the_theme() {
+        let mut theme = ThemeEnv::from_sources(&[("a", "x")], true).unwrap();
+        theme.stack = 1 << 60;
+        let error = theme.render("a", Value::from(())).unwrap_err();
+        assert!(matches!(error.downcast_ref(), Some(RenderError::Busy(_))));
+        assert!(!error.to_string().contains("theme"), "{error}");
+    }
 }
