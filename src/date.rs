@@ -16,6 +16,7 @@
 //! that two will do with slashes or between a day and a month's name.
 
 use jiff::SignedDuration;
+use jiff::ZonedDateTime;
 use jiff::civil;
 use jiff::fmt::strtime::{BrokenDownTime, Config, PosixCustom};
 use jiff::tz::{Offset, TimeZone};
@@ -82,11 +83,72 @@ pub(crate) fn uses_names(format: &str) -> bool {
     false
 }
 
+/// A time zone, and how PHP writes its name.
+#[derive(Debug, Clone)]
+pub(crate) struct Zone {
+    zone: TimeZone,
+    name: ZoneName,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ZoneName {
+    /// Such as `Europe/London`.
+    Place(String),
+    /// Such as `EST`.
+    Short(String),
+    /// Such as `+02:00`.
+    Offset,
+}
+
+impl Zone {
+    /// The zone PHP's `new DateTimeZone` gives for `name`.
+    pub(crate) fn new(name: &str) -> Option<Zone> {
+        let lower = name.to_ascii_lowercase();
+        if lower != "utc"
+            && let Some(zone) = Zone::suffix(&lower)
+        {
+            return Some(zone);
+        }
+        let zone = time_zone(name)?;
+        let name = zone.iana_name().unwrap_or("UTC").to_owned();
+        Some(Zone {
+            zone,
+            name: ZoneName::Place(name),
+        })
+    }
+
+    /// The zone of `@…` and of plain timestamps.
+    pub(crate) fn of_timestamps() -> Zone {
+        Zone {
+            zone: TimeZone::UTC,
+            name: ZoneName::Offset,
+        }
+    }
+
+    /// A zone written after a time, in lower case.
+    fn suffix(text: &str) -> Option<Zone> {
+        let zone = zone_suffix(text)?;
+        let name = if text.contains('/') {
+            ZoneName::Place(zone.iana_name()?.to_owned())
+        } else if text.starts_with(['+', '-']) {
+            ZoneName::Offset
+        } else {
+            ZoneName::Short(text.to_ascii_uppercase())
+        };
+        Some(Zone { zone, name })
+    }
+}
+
 /// The Unix time `text` names. `zone` applies if the text has none.
 pub(crate) fn parse(text: &str, zone: &TimeZone) -> Option<i64> {
+    parse_zoned(text, zone).map(|(time, _)| time)
+}
+
+/// The Unix time `text` names, and its own zone if it gives one.
+pub(crate) fn parse_zoned(text: &str, zone: &TimeZone) -> Option<(i64, Option<Zone>)> {
     let text = text.trim().to_ascii_lowercase();
     if let Some(seconds) = text.strip_prefix('@') {
-        return seconds.parse().ok();
+        return Some((seconds.parse().ok()?, Some(Zone::of_timestamps())));
     }
     let mut at = Cursor(&text);
     let (year, month, day) = date(&mut at)?;
@@ -101,9 +163,145 @@ pub(crate) fn parse(text: &str, zone: &TimeZone) -> Option<i64> {
             i64::from(day - 1) * 86_400 + seconds,
         ))
         .ok()?;
-    let zone = own_zone.unwrap_or_else(|| zone.clone());
-    let zoned = local.to_zoned_datetime(zone).ok()?;
-    Some(zoned.timestamp().as_second())
+    let zone = own_zone.as_ref().map_or(zone, |own| &own.zone);
+    let zoned = local.to_zoned_datetime(zone.clone()).ok()?;
+    Some((zoned.timestamp().as_second(), own_zone))
+}
+
+/// PHP's `date`.
+pub(crate) fn php_format(format: &str, time: i64, zone: &Zone) -> Result<String, String> {
+    let zoned = jiff::Timestamp::from_second(time)
+        .map_err(|_| "the date is too far off".to_string())?
+        .to_zoned_datetime(zone.zone.clone());
+    let mut out = String::new();
+    let mut letters = format.chars();
+    while let Some(letter) = letters.next() {
+        if letter == '\\' {
+            out.extend(letters.next());
+        } else {
+            php_letter(&mut out, letter, &zoned, zone)?;
+        }
+        if out.len() > 64 * 1024 {
+            return Err("the format is too long".into());
+        }
+    }
+    Ok(out)
+}
+
+fn php_letter(
+    out: &mut String,
+    letter: char,
+    at: &ZonedDateTime,
+    zone: &Zone,
+) -> Result<(), String> {
+    use std::fmt::Write;
+    let name = |code: &str| {
+        BrokenDownTime::from(at)
+            .to_string(code)
+            .map_err(|e| e.to_string())
+    };
+    let hour = at.hour();
+    let hour12 = (hour + 11) % 12 + 1;
+    let week = at.date().iso_week_date();
+    let offset = at.offset().seconds();
+    let plus_or_minus = |colon: &str| {
+        let sign = if offset < 0 { '-' } else { '+' };
+        let minutes = offset.abs() / 60;
+        format!("{sign}{:02}{colon}{:02}", minutes / 60, minutes % 60)
+    };
+    let mut nested = |format: &str| -> Result<(), String> {
+        for letter in format.chars() {
+            php_letter(out, letter, at, zone)?;
+        }
+        Ok(())
+    };
+    match letter {
+        'c' => {
+            nested("Y-m-d")?;
+            out.push('T');
+            for letter in "H:i:sP".chars() {
+                php_letter(out, letter, at, zone)?;
+            }
+            return Ok(());
+        }
+        'r' => return nested("D, d M Y H:i:s O"),
+        'u' | 'v' => {
+            return Err(format!(
+                "the date letter \"{letter}\" is not supported, as fractions of a second are not kept"
+            ));
+        }
+        _ => {}
+    }
+    let written = match letter {
+        'd' => write!(out, "{:02}", at.day()),
+        'D' => write!(out, "{}", name("%a")?),
+        'j' => write!(out, "{}", at.day()),
+        'l' => write!(out, "{}", name("%A")?),
+        'N' => write!(out, "{}", at.weekday().to_monday_one_offset()),
+        'S' => out.write_str(match at.day() {
+            1 | 21 | 31 => "st",
+            2 | 22 => "nd",
+            3 | 23 => "rd",
+            _ => "th",
+        }),
+        'w' => write!(out, "{}", at.weekday().to_sunday_zero_offset()),
+        'z' => write!(out, "{}", at.day_of_year() - 1),
+        'W' => write!(out, "{:02}", week.week()),
+        'o' => write!(out, "{}", week.year()),
+        'F' => write!(out, "{}", name("%B")?),
+        'M' => write!(out, "{}", name("%b")?),
+        'm' => write!(out, "{:02}", at.month()),
+        'n' => write!(out, "{}", at.month()),
+        't' => write!(out, "{}", at.days_in_month()),
+        'L' => write!(out, "{}", u8::from(at.in_leap_year())),
+        'Y' if at.year() < 0 => write!(out, "-{:04}", at.year().unsigned_abs()),
+        'Y' => write!(out, "{:04}", at.year()),
+        'y' => write!(out, "{:02}", at.year().rem_euclid(100)),
+        'a' => out.write_str(if hour < 12 { "am" } else { "pm" }),
+        'A' => out.write_str(if hour < 12 { "AM" } else { "PM" }),
+        // Swatch time, a thousand to the day in UTC+1.
+        'B' => {
+            let seconds = (at.timestamp().as_second() + 3600).rem_euclid(86_400);
+            write!(out, "{:03}", seconds * 10 / 864)
+        }
+        'g' => write!(out, "{hour12}"),
+        'G' => write!(out, "{hour}"),
+        'h' => write!(out, "{hour12:02}"),
+        'H' => write!(out, "{hour:02}"),
+        'i' => write!(out, "{:02}", at.minute()),
+        's' => write!(out, "{:02}", at.second()),
+        'I' => {
+            let summer = match &zone.name {
+                ZoneName::Short(name) => {
+                    ["WEST", "BST", "CEST", "EEST", "EDT", "CDT", "MDT", "PDT"]
+                        .contains(&name.as_str())
+                }
+                _ => at.time_zone().to_offset_info(at.timestamp()).dst().is_dst(),
+            };
+            write!(out, "{}", u8::from(summer))
+        }
+        'O' => out.write_str(&plus_or_minus("")),
+        'p' if offset == 0 => out.write_str("Z"),
+        'P' | 'p' => out.write_str(&plus_or_minus(":")),
+        'e' => match &zone.name {
+            ZoneName::Place(name) | ZoneName::Short(name) => out.write_str(name),
+            ZoneName::Offset => out.write_str(&plus_or_minus(":")),
+        },
+        'T' => match &zone.name {
+            ZoneName::Place(_) => write!(out, "{}", name("%Z")?),
+            ZoneName::Short(name) => out.write_str(name),
+            // Versions of PHP differ here.
+            ZoneName::Offset => {
+                return Err(
+                    "the date letter \"T\" needs a zone with a name, not only an offset; use \"P\""
+                        .into(),
+                );
+            }
+        },
+        'U' => write!(out, "{}", at.timestamp().as_second()),
+        other => out.write_char(other),
+    };
+    written.map_err(|e| e.to_string())
 }
 
 /// Whether unquoted `text` is a timestamp to Pico's YAML parser:
@@ -309,7 +507,7 @@ fn year(at: &mut Cursor) -> Option<i16> {
 }
 
 /// The seconds after midnight and the zone, if the rest of the text is valid.
-fn time_and_zone(at: &mut Cursor) -> Option<(i64, Option<TimeZone>)> {
+fn time_and_zone(at: &mut Cursor) -> Option<(i64, Option<Zone>)> {
     if at.0.is_empty() {
         return Some((0, None));
     }
@@ -352,7 +550,7 @@ fn time_and_zone(at: &mut Cursor) -> Option<(i64, Option<TimeZone>)> {
     if at.0.is_empty() {
         return Some((seconds, None));
     }
-    Some((seconds, Some(zone_suffix(at.0)?)))
+    Some((seconds, Some(Zone::suffix(at.0)?)))
 }
 
 /// The zone written after a time.

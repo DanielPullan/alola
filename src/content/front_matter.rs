@@ -136,7 +136,7 @@ fn date_line(block: &str, headers: &[(String, String)]) -> usize {
 /// This is Pico's regular expression. A block opens with `---` or `/*` on the
 /// first line and closes with the matching line. A closing line straight after
 /// the opening one only counts if there is no later one.
-fn split(raw: &str) -> (Option<&str>, &str) {
+pub(super) fn split(raw: &str) -> (Option<&str>, &str) {
     /// A line without its ending and any blanks before it.
     fn delimiter(line: &str) -> &str {
         let line = match line.strip_suffix('\n') {

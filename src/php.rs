@@ -25,7 +25,15 @@ fn number_text(number: &Number) -> String {
 
 /// PHP prints floats with up to 14 digits, and with an exponent when they are
 /// very large or small.
-fn float_text(number: f64) -> String {
+pub(crate) fn float_text(number: f64) -> String {
+    if !number.is_finite() {
+        let text = if number.is_nan() { "NAN" } else { "INF" };
+        return if number < 0.0 {
+            format!("-{text}")
+        } else {
+            text.into()
+        };
+    }
     let rounded = format!("{number:.13e}");
     let Some((digits, exponent)) = rounded.split_once('e') else {
         return rounded;
@@ -83,7 +91,11 @@ impl SortKey<'_> {
                 None => SortKey::float(n.as_f64().unwrap_or_default()),
             },
             Value::String(s) if s.is_empty() => SortKey::Empty,
-            Value::String(s) => numeric(s).unwrap_or(SortKey::Text(s.as_bytes())),
+            Value::String(s) => match numeric(s) {
+                Some(Num::Int(whole)) => SortKey::whole(whole),
+                Some(Num::Float(number)) => SortKey::float(number),
+                None => SortKey::Text(s.as_bytes()),
+            },
             Value::Array(list) => SortKey::Items(list.len()),
             Value::Object(map) => SortKey::Items(map.len()),
         }
@@ -98,16 +110,32 @@ impl SortKey<'_> {
     }
 }
 
+/// A PHP number. Whole numbers too large for an `int` are floats.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Num {
+    Int(i64),
+    Float(f64),
+}
+
+impl Num {
+    pub(crate) fn float(self) -> f64 {
+        match self {
+            Num::Int(whole) => whole as f64,
+            Num::Float(number) => number,
+        }
+    }
+}
+
 /// Reads text which PHP counts as a number, such as `" 1.5e3 "`.
-fn numeric(text: &str) -> Option<SortKey<'static>> {
+pub(crate) fn numeric(text: &str) -> Option<Num> {
     let text = text.trim_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
     // Rust would also read `inf` and `nan`.
     let looks_right = |b: u8| b.is_ascii_digit() || b"+-.eE".contains(&b);
     if !text.bytes().all(looks_right) {
         return None;
     }
-    let whole = text.parse().ok().map(SortKey::whole);
-    whole.or_else(|| text.parse().ok().map(SortKey::float))
+    let whole = text.parse().ok().map(Num::Int);
+    whole.or_else(|| text.parse().ok().map(Num::Float))
 }
 
 #[cfg(test)]

@@ -1,311 +1,14 @@
-//! Renders translated templates, with small stand-ins for the helpers. The
-//! wanted output is what Twig 1.44 gives, worked out from its source.
+//! Renders translated templates in the real environment. The wanted output is
+//! what Twig 1.44 gives, worked out from its source.
 
-use std::collections::BTreeMap;
+mod support;
 
-use alola::theme::translate::{NameKind, required_names, syntax, translate};
-use minijinja::value::{Kwargs, Rest, Value, ValueKind};
-use minijinja::{AutoEscape, Environment, Error, ErrorKind, State, UndefinedBehavior, context};
-
-fn text(v: &Value) -> String {
-    match v.kind() {
-        ValueKind::Undefined | ValueKind::None => String::new(),
-        ValueKind::Bool => if v.is_true() { "1" } else { "" }.into(),
-        ValueKind::Number => f64::try_from(v.clone())
-            .map(|n| n.to_string())
-            .unwrap_or_default(),
-        _ => v.to_string(),
-    }
-}
-
-fn number(v: &Value) -> f64 {
-    match v.kind() {
-        ValueKind::String => v.as_str().and_then(|s| s.parse().ok()).unwrap_or(0.0),
-        ValueKind::Bool => f64::from(u8::from(v.is_true())),
-        _ => f64::try_from(v.clone()).unwrap_or(0.0),
-    }
-}
-
-fn whole(n: f64) -> Value {
-    match n.fract() == 0.0 {
-        true => Value::from(n as i64),
-        false => Value::from(n),
-    }
-}
-
-fn items(v: &Value) -> Vec<(Value, Value)> {
-    let iter = v.try_iter().into_iter().flatten();
-    match v.kind() {
-        ValueKind::Map => iter
-            .map(|k| (k.clone(), v.get_item(&k).unwrap_or_default()))
-            .collect(),
-        ValueKind::Seq | ValueKind::Iterable => {
-            iter.enumerate().map(|(i, v)| (Value::from(i), v)).collect()
-        }
-        _ => Vec::new(),
-    }
-}
-
-fn values(v: Value) -> Vec<Value> {
-    items(&v).into_iter().map(|i| i.1).collect()
-}
-
-/// PHP's truth. Captured text is an object to PHP, so there `0` is true.
-fn truth(v: &Value) -> bool {
-    match v.kind() {
-        ValueKind::Undefined | ValueKind::None => false,
-        ValueKind::Bool => v.is_true(),
-        ValueKind::Number => number(v) != 0.0,
-        ValueKind::String => !text(v).is_empty() && (v.is_safe() || text(v) != "0"),
-        _ => v.len() != Some(0),
-    }
-}
-
-/// PHP's `==`.
-fn equal(a: &Value, b: &Value) -> bool {
-    use ValueKind::{Bool, None, Number, String, Undefined};
-    match (a.kind(), b.kind()) {
-        (None | Undefined, String) | (String, None | Undefined) => text(a) == text(b),
-        (Bool | None | Undefined, _) | (_, Bool | None | Undefined) => truth(a) == truth(b),
-        (Number, String) | (String, Number) => {
-            let as_number = |v: &Value| text(v).trim().parse::<f64>().ok();
-            match (as_number(a), as_number(b)) {
-                (Some(a), Some(b)) => a == b,
-                _ => text(a) == text(b),
-            }
-        }
-        _ => a == b,
-    }
-}
-
-/// Captured text where a number is wanted.
-fn refuse_safe(values: &[&Value]) -> Result<(), Error> {
-    let is_object = |v: &&Value| v.is_safe() && !text(v).is_empty();
-    if values.iter().any(is_object) {
-        let msg = "captured text is not a number; write `(a ~ '')`";
-        return Err(Error::new(ErrorKind::InvalidOperation, msg));
-    }
-    Ok(())
-}
-
-fn escape(v: &Value) -> String {
-    let mut out = String::new();
-    for c in text(v).chars() {
-        match c {
-            '&' => out += "&amp;",
-            '<' => out += "&lt;",
-            '>' => out += "&gt;",
-            '"' => out += "&quot;",
-            '\'' => out += "&#039;",
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
-fn stand_ins(env: &mut Environment) {
-    for (kind, name) in required_names() {
-        let missing = move |_: Rest<Value>| -> Result<Value, Error> {
-            Err(Error::new(ErrorKind::InvalidOperation, "no stand-in"))
-        };
-        match kind {
-            NameKind::Filter => env.add_filter(name, missing),
-            NameKind::Function => env.add_function(name, missing),
-            NameKind::Test => env.add_test(name, |_: Rest<Value>| false),
-            NameKind::Method => {}
-        }
-    }
-    env.add_filter("safe", |v: Value| Value::from_safe_string(text(&v)));
-    env.add_filter("escape", |v: Value| escape(&v));
-    env.add_filter("twig_escape", |v: Value| match v.is_safe() {
-        true => v,
-        false => Value::from_safe_string(escape(&v)),
-    });
-    env.add_filter("upper", |v: Value| text(&v).to_uppercase());
-    env.add_filter("lower", |v: Value| text(&v).to_lowercase());
-    env.add_filter("striptags", |v: Value| {
-        let mut inside = false;
-        let mut keep = |c: char| {
-            let kept = !inside && c != '<';
-            inside = c == '<' || (inside && c != '>');
-            kept
-        };
-        text(&v).chars().filter(|c| keep(*c)).collect::<String>()
-    });
-    env.add_filter("nl2br", |v: Value| text(&v).replace('\n', "<br />\n"));
-    env.add_filter("spaceless", |v: Value| {
-        text(&v).replace("> <", "><").replace(">\n<", "><")
-    });
-    env.add_filter("markdown", |v: Value, _: Kwargs| {
-        format!("<p>{}</p>", text(&v))
-    });
-    env.add_filter("content", |v: Value| format!("<i>{}</i>", text(&v)));
-    env.add_filter("url", |v: Value| text(&v).replace("%base_url%", "http://x"));
-    env.add_filter("link", |v: Value| match text(&v).as_str() {
-        "" => "/".into(),
-        "index" if !v.is_safe() => "/".into(),
-        page => format!("/?{page}"),
-    });
-    env.add_filter("length", |v: Value| v.len().unwrap_or(text(&v).len()));
-    env.add_filter("default", |v: Value, or: Option<Value>| {
-        match text(&v).is_empty() || v.len() == Some(0) {
-            true => or.unwrap_or_else(|| "".into()),
-            false => v,
-        }
-    });
-    env.add_filter("join", |v: Value, glue: Option<String>| {
-        let parts = match v.kind() {
-            ValueKind::Undefined | ValueKind::None => Vec::new(),
-            ValueKind::Seq | ValueKind::Iterable | ValueKind::Map => values(v),
-            _ => {
-                refuse_safe(&[&v])?;
-                vec![v]
-            }
-        };
-        let parts: Vec<_> = parts.iter().map(text).collect();
-        Ok::<_, Error>(parts.join(&glue.unwrap_or_default()))
-    });
-    env.add_filter("bitwise_and", |a: i64, b: i64| a & b);
-    env.add_function("twig_concat", |parts: Rest<Value>| {
-        parts.iter().map(text).collect::<String>()
-    });
-    env.add_function("twig_math", |a: Value, op: &str, b: Value| {
-        refuse_safe(&[&a, &b])?;
-        let (a, b) = (number(&a), number(&b));
-        Ok::<_, Error>(whole(match op {
-            "+" => a + b,
-            "-" => a - b,
-            "*" => a * b,
-            "/" => a / b,
-            "//" => (a / b).floor(),
-            "%" => a % b,
-            _ => a.powf(b),
-        }))
-    });
-    env.add_function("twig_compare", |a: Value, op: &str, b: Value| {
-        if a.is_number() || b.is_number() {
-            refuse_safe(&[&a, &b])?;
-        }
-        Ok::<_, Error>(match op {
-            "==" => equal(&a, &b),
-            "!=" => !equal(&a, &b),
-            "<" => number(&a) < number(&b),
-            ">" => number(&a) > number(&b),
-            "<=" => number(&a) <= number(&b),
-            _ => number(&a) >= number(&b),
-        })
-    });
-    env.add_function("twig_in", |a: Value, b: Value| match b.as_str() {
-        Some(b) => b.contains(&text(&a)),
-        None => values(b).iter().any(|b| equal(&a, b)),
-    });
-    env.add_function("twig_range", |a: i64, b: i64| -> Vec<i64> {
-        match a <= b {
-            true => (a..=b).take(99).collect(),
-            false => (b..=a).rev().take(99).collect(),
-        }
-    });
-    env.add_function("twig_true", |v: Value| truth(&v));
-    env.add_function("twig_values", values);
-    env.add_function("twig_items", |v: Value| -> Vec<Value> {
-        let pairs = items(&v).into_iter();
-        pairs.map(|(k, v)| Value::from(vec![k, v])).collect()
-    });
-    env.add_function("twig_get", |v: Value, key: Value| {
-        v.get_item(&key).unwrap_or_default()
-    });
-    env.add_function("twig_key", |v: Value| v);
-    env.add_function("twig_value", |v: Value| match v.is_undefined() {
-        true => Value::from(()),
-        false => v,
-    });
-    env.add_function(
-        "twig_include",
-        |state: &State, name: &str, vars: Value, ignore: bool| match state.env().get_template(name)
-        {
-            Err(_) if ignore => Ok(Value::from("")),
-            template => template?.render(vars).map(Value::from_safe_string),
-        },
-    );
-    env.add_function("pages", || vec!["p1", "p2"]);
-    env.add_test("none", |v: Value| v.is_undefined() || v.is_none());
-    env.add_test("empty", |v: Value| {
-        text(&v).is_empty() || v.len() == Some(0)
-    });
-    fn rest(v: &Value, by: &Value) -> Result<i64, Error> {
-        refuse_safe(&[v, by])?;
-        Ok(number(v) as i64 % number(by) as i64)
-    }
-    env.add_test("odd", |v: Value| rest(&v, &2.into()).map(|r| r != 0));
-    env.add_test("even", |v: Value| rest(&v, &2.into()).map(|r| r == 0));
-    env.add_test("divisible_by", |v: Value, by: Value| {
-        rest(&v, &by).map(|r| r == 0)
-    });
-    env.add_test("same_as", |a: Value, b: Value| {
-        // An empty capture is plain text to PHP.
-        let is_object = |v: &Value| v.is_safe() && !text(v).is_empty();
-        a.kind() == b.kind() && is_object(&a) == is_object(&b) && a == b
-    });
-    env.set_unknown_method_callback(|_, value, name, args| {
-        let other = args.first().and_then(|v| v.as_str());
-        match (name, value.as_str(), other) {
-            ("startswith", Some(a), Some(b)) => Ok(a.starts_with(b).into()),
-            ("endswith", Some(a), Some(b)) => Ok(a.ends_with(b).into()),
-            ("startswith" | "endswith", _, _) => Ok(false.into()),
-            _ => Err(ErrorKind::UnknownMethod.into()),
-        }
-    });
-}
-
-/// `escapes` is false for a site which has `autoescape: false`.
-fn environment(files: &[(&str, &str)], escapes: bool) -> Environment<'static> {
-    let mut env = Environment::new();
-    env.set_syntax(syntax());
-    env.set_undefined_behavior(UndefinedBehavior::Chainable);
-    // Always on. Otherwise what `set` and macros give isn't marked as safe.
-    env.set_auto_escape_callback(|_| AutoEscape::Html);
-    // minijinja's own also escapes `/`, and prints `None`.
-    env.set_formatter(move |out, _, value| {
-        let escaped = match value.is_safe() || !escapes {
-            true => text(value),
-            false => escape(value),
-        };
-        out.write_str(&escaped).map_err(Error::from)
-    });
-    stand_ins(&mut env);
-    for (name, source) in files {
-        let source = translate(source, name).unwrap_or_else(|e| panic!("{source}\n{e}"));
-        env.add_template_owned(name.to_string(), source.clone())
-            .unwrap_or_else(|e| panic!("{source}\n{e:#}"));
-    }
-    env
-}
-
-fn variables() -> Value {
-    context! {
-        t => true,
-        f => false,
-        nothing => Value::from(()),
-        two => 2.0,
-        word => "word",
-        html => "<b>",
-        lines => "a\n<",
-        zero => 0,
-        text0 => "0",
-        list => ["a", "b", "c"],
-        map => BTreeMap::from([("k1", "v1"), ("k2", "v2")]),
-        deep => context! { a => context! { b => "c" } },
-        o => "context",
-    }
-}
+use alola::theme::ThemeEnv;
+use alola::theme::translate::translate;
+use support::{render_at, small_site};
 
 fn render(files: &[(&str, &str)], escapes: bool) -> String {
-    let env = environment(files, escapes);
-    let template = env.get_template(files[0].0).unwrap();
-    match template.render(variables()) {
-        Ok(out) => out,
-        Err(e) => format!("{e:#}"),
-    }
+    render_at(small_site(), "/", files, escapes)
 }
 
 /// One file, and what Twig prints.
@@ -553,7 +256,7 @@ const PRINTS: &[(&str, &str)] = &[
     // Null and other odd values.
     (
         "{{ missing|link }} {{ 'index'|link }} {{ 'a'|link }}{{ missing|join(',') }}{{ 'a'|join(',') }}{{ []|default('d') }}{{ 0|default('d') }}{{ missing|upper }}",
-        "/ / /?aad0",
+        "http://x/ http://x/ http://x/aad0",
     ),
     (
         "{{ -3 is odd ? 1 }}{{ -3 is even ? 2 }}{{ missing is even ? 3 }}",
@@ -1134,13 +837,6 @@ fn any_input() {
     let mut seeds: Vec<&str> = PRINTS.iter().map(|p| p.0).chain([theme]).collect();
     seeds.extend(FILES.iter().flat_map(|f| f.0).map(|f| f.1));
     let mut dice = Dice(0x5eed_a101a);
-    let env = environment(
-        &[
-            ("inc", "[{{ o }}]"),
-            ("f", "{% macro n() %}n{% endmacro %}"),
-        ],
-        true,
-    );
     let (mut translated, mut rendered) = (0, 0);
     let mut unknown = Vec::new();
     for round in 0..rounds {
@@ -1174,20 +870,22 @@ fn any_input() {
         let line_ends = |text: &str| text.matches('\n').count();
         let normal = source.replace("\r\n", "\n").replace('\r', "\n");
         assert_eq!(line_ends(&normal), line_ends(&out), "{source:?}\n{out:?}");
-        let template = match env.template_from_named_str("t.twig", &out) {
-            Ok(template) => template,
+        let files = [
+            ("t.twig", source.as_str()),
+            ("inc", "[{{ o }}]"),
+            ("f", "{% macro n() %}n{% endmacro %}"),
+        ];
+        match ThemeEnv::from_sources(&files, true) {
+            Ok(_) => {}
             // A `for` with no end is left for minijinja to refuse.
-            Err(e) if e.to_string().contains("unexpected end of input") => continue,
-            Err(e) => panic!("{source}\n--- gave\n{out}\n--- and\n{e:#}"),
-        };
-        match template.render(variables()) {
-            Ok(_) => rendered += 1,
-            Err(e) => {
-                let kind = e.kind();
-                if matches!(kind, ErrorKind::UnknownFilter | ErrorKind::UnknownTest) {
-                    unknown.push(format!("{source}\n{out}\n{e}"));
-                }
-            }
+            Err(e) if e[0].msg.contains("unexpected end of input") => continue,
+            Err(e) => panic!("{source}\n--- gave\n{out}\n--- and\n{}", e[0]),
+        }
+        let result = render(&files, true);
+        assert!(!result.contains("engine failed"), "{source}\n{out}");
+        match result.contains("unknown filter") || result.contains("unknown test") {
+            true => unknown.push(format!("{source}\n{out}\n{result}")),
+            false => rendered += 1,
         }
     }
     println!("{rounds} inputs, {translated} translated, {rendered} rendered");

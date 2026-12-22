@@ -8,13 +8,13 @@ use std::path::Path;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Map, Value};
 
-use super::front_matter::unix_time;
-use super::{ContentError, ContentTree, MetaOptions, PageFile, parse_page};
+use super::front_matter::{split, unix_time};
+use super::{ContentError, ContentTree, MetaOptions, PageFile, ParsedPage, parse_page};
 use crate::config::{Config, is_truthy};
 use crate::php;
 
 /// What PHP's `rawurlencode` encodes.
-const URL_ENCODED: &AsciiSet = &NON_ALPHANUMERIC
+pub(crate) const URL_ENCODED: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'_')
     .remove(b'.')
@@ -51,9 +51,19 @@ impl Page {
         &self.raw_content[self.body_start..]
     }
 
-    fn read(file: &PageFile, url: String, opts: &MetaOptions) -> Page {
-        let mut page = Page {
-            id: file.id.clone(),
+    /// The text after the front matter, also if that can't be read. Pico shows
+    /// it in other pages. `None` if the file itself can't be read.
+    pub(crate) fn text(&self) -> Option<&str> {
+        match self.error {
+            Some(ContentError::Read { .. } | ContentError::NotUtf8 { .. }) => None,
+            Some(_) => Some(split(&self.raw_content).1),
+            None => Some(self.body()),
+        }
+    }
+
+    fn empty(id: &str, url: String) -> Page {
+        Page {
+            id: id.to_owned(),
             url,
             title: String::new(),
             meta: Map::new(),
@@ -63,7 +73,20 @@ impl Page {
             error: None,
             warnings: Vec::new(),
             body_start: 0,
-        };
+        }
+    }
+
+    /// A page which isn't a file. `parsed` is what `raw` holds.
+    pub(crate) fn from_parts(id: &str, raw: &str, parsed: ParsedPage) -> Page {
+        let mut page = Page::empty(id, String::new());
+        page.raw_content = raw.to_owned();
+        page.body_start = raw.len() - parsed.body.len();
+        page.meta = parsed.meta;
+        page
+    }
+
+    pub(crate) fn read(file: &PageFile, url: String, opts: &MetaOptions) -> Page {
+        let mut page = Page::empty(&file.id, url);
         let parsed = read_text(&file.path).and_then(|raw| {
             page.raw_content = raw;
             parse_page(&page.raw_content, &file.path, opts)
@@ -148,6 +171,11 @@ pub fn page_url(id: &str, base_url: &str, rewrite: bool) -> String {
     if id.is_empty() || id == "0" {
         return base_url.to_owned();
     }
+    encoded_url(id, base_url, rewrite)
+}
+
+/// The URL for `id` just as it is.
+pub(crate) fn encoded_url(id: &str, base_url: &str, rewrite: bool) -> String {
     if !rewrite {
         return format!("{base_url}?{}", utf8_percent_encode(id, URL_ENCODED));
     }

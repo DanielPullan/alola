@@ -12,7 +12,7 @@ comrak = { version = "1.4.0", default-features = false, features = ["attributes"
 # The time zone data is built in, so it does not depend on the server.
 jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tz-fat", "tzdb-bundle-always"] }
 memchr = "2.8.4"
-minijinja = { version = "3", default-features = false, features = ["builtins", "debug", "macros", "multi_template", "std_collections", "preserve_order"] }
+minijinja = { version = "3", default-features = false, features = ["builtins", "debug", "macros", "multi_template", "std_collections", "preserve_order", "fuel"] }
 percent-encoding = "2.3.2"
 saphyr-parser = "0.4.1"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }

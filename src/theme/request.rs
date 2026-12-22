@@ -1,0 +1,385 @@
+//! What the helpers need to know about the site and the request.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+
+use minijinja::Error;
+use minijinja::value::Value;
+use serde_json::{Map, Value as Json};
+
+use super::filter_var;
+use super::page_tree::PageTree;
+use super::pico_api::{PICO_VERSION, PageObject, Pages, REQUEST, RequestObject};
+use super::twig_api::value::{array, check_length, from_json, text_key};
+use crate::config::{Config, is_truthy};
+use crate::content::{
+    MarkdownOptions, Page, PlaceholderCtx, page_url, render_markdown_with, substitute,
+};
+use crate::php::to_text;
+
+/// Where a folder is on the web.
+#[derive(Debug)]
+enum Place {
+    Fixed(String),
+    /// Under the base URL.
+    Under(String),
+}
+
+impl Place {
+    /// `setting` is one of Pico's `…_url` settings.
+    fn new(setting: &Json, folder: String) -> Place {
+        let url = match to_text(setting) {
+            Some(url) if is_truthy(setting) => url,
+            _ => return Place::Under(folder),
+        };
+        let scheme = url.split_once("://").map_or("", |(scheme, _)| scheme);
+        let has_scheme = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+        let url = format!("{}/", url.trim_end_matches('/'));
+        if url.starts_with('/') || has_scheme {
+            Place::Fixed(url)
+        } else {
+            Place::Under(url)
+        }
+    }
+
+    fn url(&self, base_url: &str) -> String {
+        match self {
+            Place::Fixed(url) => url.clone(),
+            Place::Under(folder) => format!("{base_url}{folder}"),
+        }
+    }
+}
+
+/// What the helpers need to know about a site. It is the same for every
+/// request.
+#[derive(Debug)]
+pub(crate) struct SiteData {
+    pub(crate) pages: Arc<Vec<Page>>,
+    /// The front matter of each page as a template value.
+    pub(super) metas: Vec<Value>,
+    /// The whole text of each page, once a theme has asked for it.
+    pub(super) raw_contents: Vec<OnceLock<Value>>,
+    by_id: HashMap<String, usize>,
+    /// The page before and after each page.
+    siblings: Vec<(Option<usize>, Option<usize>)>,
+    pub(super) tree: PageTree,
+    config: Json,
+    config_items: Vec<(Value, Value)>,
+    pub(super) markdown: MarkdownOptions,
+    /// The content folder as it is named in messages, with a `/`.
+    content_name: String,
+    content_dir: PathBuf,
+    content_ext: String,
+    site_title: String,
+    theme: String,
+    timezone: String,
+    plugins: Place,
+    themes: Place,
+    assets: Place,
+    pub(super) rewrite: bool,
+}
+
+impl SiteData {
+    pub(crate) fn new(
+        cfg: &Config,
+        pages: Arc<Vec<Page>>,
+        content_name: String,
+        assets_folder: String,
+    ) -> SiteData {
+        let config_items = match &cfg.raw {
+            Json::Object(map) => map
+                .iter()
+                .map(|(name, value)| (text_key(name), from_json(value)))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let place = |name: &str, folder| Place::new(&cfg.raw[name], folder);
+        SiteData {
+            metas: pages.iter().map(meta_value).collect(),
+            raw_contents: pages.iter().map(|_| OnceLock::new()).collect(),
+            by_id: pages
+                .iter()
+                .enumerate()
+                .map(|(at, page)| (page.id.clone(), at))
+                .collect(),
+            siblings: siblings(&pages, &cfg.raw),
+            tree: PageTree::new(pages.iter().map(|page| page.id.as_str())),
+            config: cfg.raw.clone(),
+            config_items,
+            markdown: MarkdownOptions::from_config(cfg),
+            content_name,
+            content_dir: cfg.content_dir.clone(),
+            content_ext: cfg.content_ext.clone(),
+            site_title: cfg.site_title.clone(),
+            theme: cfg.theme.clone(),
+            timezone: cfg.timezone.clone(),
+            plugins: place("plugins_url", "plugins/".into()),
+            themes: place("themes_url", "themes/".into()),
+            assets: place("assets_url", assets_folder),
+            rewrite: cfg.rewrite_url.unwrap_or(true),
+            pages,
+        }
+    }
+
+    pub(crate) fn find(&self, id: &str) -> Option<usize> {
+        self.by_id.get(id).copied()
+    }
+
+    pub(crate) fn meta(&self, at: usize) -> Value {
+        self.metas[at].clone()
+    }
+
+    pub(crate) fn siblings(&self, at: usize) -> (Option<usize>, Option<usize>) {
+        self.siblings[at]
+    }
+
+    /// The file of a page as messages name it.
+    pub(crate) fn file_name(&self, id: &str) -> String {
+        format!("{}{id}{}", self.content_name, self.content_ext)
+    }
+
+    /// Why a page is broken, without the path to the site.
+    pub(crate) fn error_text(&self, page: &Page) -> Option<String> {
+        let error = page.error.as_ref()?.to_string();
+        let file = self
+            .content_dir
+            .join(format!("{}{}", page.id, self.content_ext));
+        Some(match error.strip_prefix(&*file.display().to_string()) {
+            Some(rest) => format!("{}{rest}", self.file_name(&page.id)),
+            None => error,
+        })
+    }
+}
+
+/// Front matter as Pico gives it to themes.
+pub(crate) fn meta_value(page: &Page) -> Value {
+    let error = page.error.as_ref().map(|error| {
+        let error = error.to_string();
+        // Only what follows the path, which visitors needn't know.
+        let after = error.split_once(": ").map_or("", |(_, msg)| msg);
+        ("YAML_ParseError".into(), after.into())
+    });
+    let items = page
+        .meta
+        .iter()
+        .map(|(name, value)| (text_key(name), from_json(value)));
+    array(items.chain(error).collect())
+}
+
+/// Hidden pages have no neighbours. Pico looks at `order_by` and `order`
+/// here, which aren't its own settings `pages_order_by` and `pages_order`.
+fn siblings(pages: &[Page], config: &Json) -> Vec<(Option<usize>, Option<usize>)> {
+    let mut siblings = vec![(None, None); pages.len()];
+    let mut before: Option<usize> = None;
+    for (at, _) in pages.iter().enumerate().filter(|(_, page)| !page.hidden) {
+        if let Some(before) = before {
+            siblings[at].0 = Some(before);
+            siblings[before].1 = Some(at);
+        }
+        before = Some(at);
+    }
+    if config["order_by"] == "date" && config["order"] == "desc" {
+        for (before, after) in &mut siblings {
+            std::mem::swap(before, after);
+        }
+    }
+    siblings
+}
+
+/// What the helpers need to know about one request.
+#[derive(Debug)]
+pub(crate) struct Request {
+    pub(crate) site: Arc<SiteData>,
+    /// Ends with `/`, like the other three.
+    pub(super) base_url: String,
+    plugins_url: String,
+    themes_url: String,
+    assets_url: String,
+    theme_url: String,
+    /// The settings with this request's URLs. Only few pages need them.
+    config: OnceLock<Json>,
+    /// Parameters of the URL. Lists have no value here.
+    pub(super) query: HashMap<String, Option<String>>,
+    /// The page being shown.
+    pub(super) current: Option<usize>,
+    /// The HTML of each page that was asked for.
+    pub(super) contents: Vec<OnceLock<Arc<str>>>,
+    warnings: Mutex<Vec<String>>,
+}
+
+impl Request {
+    pub(crate) fn new(
+        site: Arc<SiteData>,
+        base_url: String,
+        query: &str,
+        current: Option<usize>,
+    ) -> Request {
+        let themes_url = site.themes.url(&base_url);
+        Request {
+            plugins_url: site.plugins.url(&base_url),
+            assets_url: site.assets.url(&base_url),
+            theme_url: format!("{themes_url}{}", site.theme),
+            themes_url,
+            config: OnceLock::new(),
+            query: filter_var::parse_query(query),
+            current,
+            contents: site.pages.iter().map(|_| OnceLock::new()).collect(),
+            warnings: Mutex::default(),
+            base_url,
+            site,
+        }
+    }
+
+    pub(crate) fn timezone(&self) -> &str {
+        &self.site.timezone
+    }
+
+    fn warnings(&self) -> MutexGuard<'_, Vec<String>> {
+        self.warnings.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn take_warnings(&self) -> Vec<String> {
+        std::mem::take(&mut self.warnings())
+    }
+
+    /// The settings which Pico works out for each request.
+    fn worked_out(&self) -> [(&'static str, &str); 4] {
+        [
+            ("base_url", &self.base_url),
+            ("plugins_url", &self.plugins_url),
+            ("themes_url", &self.themes_url),
+            ("assets_url", &self.assets_url),
+        ]
+    }
+
+    fn config_json(&self) -> &Json {
+        self.config.get_or_init(|| {
+            let mut config = self.site.config.clone();
+            for (name, url) in self.worked_out() {
+                config[name] = url.into();
+            }
+            config
+        })
+    }
+
+    /// Replaces placeholders. `name` says where, for the warnings.
+    pub(crate) fn fill(&self, body: &str, meta: &Map<String, Json>, name: &str) -> String {
+        // Working out the settings takes time, and few pages use them.
+        let config = if body.contains('%') {
+            self.config_json()
+        } else {
+            &Json::Null
+        };
+        let (text, warning) = substitute(
+            body,
+            &PlaceholderCtx {
+                base_url: &self.base_url,
+                rewrite: self.site.rewrite,
+                plugins_url: &self.plugins_url,
+                themes_url: &self.themes_url,
+                theme_url: &self.theme_url,
+                assets_url: &self.assets_url,
+                site_title: &self.site.site_title,
+                meta,
+                config,
+                version: PICO_VERSION,
+            },
+        );
+        if let Some(warning) = warning {
+            self.warnings().push(format!("{name}: {warning}"));
+        }
+        text
+    }
+
+    /// The HTML of a page of the site.
+    pub(crate) fn content(&self, at: usize) -> Result<Arc<str>, String> {
+        let page = &self.site.pages[at];
+        if let Some(html) = self.contents[at].get() {
+            return Ok(html.clone());
+        }
+        let Some(body) = page.text() else {
+            return Err(self.site.error_text(page).unwrap_or_default());
+        };
+        let html = self.html(body, page);
+        Ok(self.contents[at].get_or_init(|| html).clone())
+    }
+
+    /// The HTML for `body`, a text of `page`.
+    pub(crate) fn html(&self, body: &str, page: &Page) -> Arc<str> {
+        let text = self.fill(body, &page.meta, &self.site.file_name(&page.id));
+        render_markdown_with(&text, &self.site.markdown).into()
+    }
+
+    pub(super) fn page_url(&self, id: &str) -> String {
+        page_url(id, &self.base_url, self.site.rewrite)
+    }
+
+    /// Pico's `substituteUrl`.
+    pub(super) fn fill_url(&self, url: &str) -> Result<String, Error> {
+        let trim = |url: &str| url.trim_end_matches('/').to_owned();
+        let query = if self.site.rewrite { "" } else { "?" };
+        let mut url = url.to_owned();
+        for (name, value) in [
+            ("%base_url%?", format!("{}{query}", self.base_url)),
+            ("%base_url%", trim(&self.base_url)),
+            ("%plugins_url%", trim(&self.plugins_url)),
+            ("%themes_url%", trim(&self.themes_url)),
+            ("%assets_url%", trim(&self.assets_url)),
+            ("%theme_url%", self.theme_url.clone()),
+        ] {
+            let count = url.matches(name).count();
+            if count > 0 {
+                check_length(url.len() + count * value.len())?;
+                url = url.replace(name, &value);
+            }
+        }
+        Ok(url)
+    }
+
+    /// Pico's variables that don't depend on the page.
+    pub(crate) fn variables(self: &Arc<Self>) -> Vec<(&'static str, Value)> {
+        let urls = self.worked_out();
+        let config = self.site.config_items.iter().map(|(name, value)| {
+            let url = urls
+                .iter()
+                .find(|(known, _)| name.as_str() == Some(known))
+                .map(|(_, url)| Value::from(*url));
+            (name.clone(), url.unwrap_or_else(|| value.clone()))
+        });
+        let trim = |url: &str| Value::from(url.trim_end_matches('/'));
+        vec![
+            ("config", array(config.collect())),
+            ("base_url", trim(&self.base_url)),
+            ("plugins_url", trim(&self.plugins_url)),
+            ("themes_url", trim(&self.themes_url)),
+            ("assets_url", trim(&self.assets_url)),
+            ("theme_url", self.theme_url.as_str().into()),
+            ("site_title", from_json(&self.site.config["site_title"])),
+            ("pages", self.pages(None)),
+            ("version", PICO_VERSION.into()),
+            (REQUEST, Value::from_object(RequestObject(self.clone()))),
+        ]
+    }
+
+    pub(super) fn pages(self: &Arc<Self>, some: Option<Vec<usize>>) -> Value {
+        Value::from_object(Pages {
+            request: self.clone(),
+            some,
+        })
+    }
+
+    /// A page as a template value, or null.
+    pub(crate) fn page(self: &Arc<Self>, at: Option<usize>) -> Value {
+        match at {
+            Some(at) => Value::from_object(PageObject {
+                request: self.clone(),
+                at,
+            }),
+            None => Value::from(()),
+        }
+    }
+}

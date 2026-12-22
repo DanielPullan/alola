@@ -10,5 +10,6 @@ mod tree;
 pub use front_matter::{ContentError, MetaOptions, ParsedPage, parse_page};
 pub use markdown::{MarkdownOptions, render_markdown, render_markdown_with};
 pub use page::{Page, build_pages, page_url};
+pub(crate) use page::{URL_ENCODED, encoded_url};
 pub use placeholders::{PlaceholderCtx, substitute};
 pub use tree::{ContentTree, PageFile, Resolution, safe_url_segments};
