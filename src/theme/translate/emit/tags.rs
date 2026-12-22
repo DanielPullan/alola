@@ -400,10 +400,18 @@ impl Emitter {
                     return Err(p.unexpected("a filter"));
                 };
                 let rule = filter_rule(name, filter.at)?;
-                if rule.name == "default" && chain.is_empty() && tag_name == "filter" {
-                    // The text would keep its safe mark, which Twig's lacks.
-                    let hint = "use `{% set text %}…{% endset %}`, then `{{ text|default(…) }}`";
-                    return Err(Fail::new(filter.at, "a `default` filter tag", hint));
+                // These treat captured text in their own way, but Twig has plain
+                // text here.
+                let is_special = matches!(
+                    rule.name,
+                    "abs" | "default" | "join" | "link" | "number_format" | "round"
+                );
+                if is_special && chain.is_empty() && tag_name == "filter" {
+                    let msg = format!("a `filter` tag which starts with `{name}`");
+                    let hint = format!(
+                        "use `{{% set text %}}…{{% endset %}}`, then `{{{{ (text ~ '')|{name} }}}}`"
+                    );
+                    return Err(Fail::new(filter.at, msg, hint));
                 }
                 if rule.name != "raw" {
                     if rule.name == "nl2br" && !safe {

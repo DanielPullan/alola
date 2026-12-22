@@ -477,6 +477,10 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
     ("{% from _self import include %}", 1, 22, "also a function"),
     ("{% filter default('x') %}{% endfilter %}", 1, 11, "set"),
     ("{% filter raw|default %}{% endfilter %}", 1, 15, "set"),
+    ("{% filter join(',', '&') %}{% endfilter %}", 1, 11, "set"),
+    ("{% filter join %}{% endfilter %}", 1, 11, "set"),
+    ("{% filter raw|link %}{% endfilter %}", 1, 15, "set"),
+    ("{% filter number_format %}{% endfilter %}", 1, 11, "set"),
     // Mistakes in Twig, too.
     ("{{ a", 1, 1, "}}"),
     ("{{ 'a }}", 1, 4, "never closed"),

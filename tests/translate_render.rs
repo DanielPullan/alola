@@ -50,11 +50,42 @@ fn values(v: Value) -> Vec<Value> {
     items(&v).into_iter().map(|i| i.1).collect()
 }
 
-fn equal(a: &Value, b: &Value) -> bool {
-    match a.kind() == b.kind() {
-        true => a == b,
-        false => text(a) == text(b),
+/// PHP's truth. Captured text is an object to PHP, so there `0` is true.
+fn truth(v: &Value) -> bool {
+    match v.kind() {
+        ValueKind::Undefined | ValueKind::None => false,
+        ValueKind::Bool => v.is_true(),
+        ValueKind::Number => number(v) != 0.0,
+        ValueKind::String => !text(v).is_empty() && (v.is_safe() || text(v) != "0"),
+        _ => v.len() != Some(0),
     }
+}
+
+/// PHP's `==`.
+fn equal(a: &Value, b: &Value) -> bool {
+    use ValueKind::{Bool, None, Number, String, Undefined};
+    match (a.kind(), b.kind()) {
+        (None | Undefined, String) | (String, None | Undefined) => text(a) == text(b),
+        (Bool | None | Undefined, _) | (_, Bool | None | Undefined) => truth(a) == truth(b),
+        (Number, String) | (String, Number) => {
+            let as_number = |v: &Value| text(v).trim().parse::<f64>().ok();
+            match (as_number(a), as_number(b)) {
+                (Some(a), Some(b)) => a == b,
+                _ => text(a) == text(b),
+            }
+        }
+        _ => a == b,
+    }
+}
+
+/// Captured text where a number is wanted.
+fn refuse_safe(values: &[&Value]) -> Result<(), Error> {
+    let is_object = |v: &&Value| v.is_safe() && !text(v).is_empty();
+    if values.iter().any(is_object) {
+        let msg = "captured text is not a number; write `(a ~ '')`";
+        return Err(Error::new(ErrorKind::InvalidOperation, msg));
+    }
+    Ok(())
 }
 
 fn escape(v: &Value) -> String {
@@ -110,25 +141,38 @@ fn stand_ins(env: &mut Environment) {
     });
     env.add_filter("content", |v: Value| format!("<i>{}</i>", text(&v)));
     env.add_filter("url", |v: Value| text(&v).replace("%base_url%", "http://x"));
-    env.add_filter("link", |v: Value| format!("/?{}", text(&v)));
+    env.add_filter("link", |v: Value| match text(&v).as_str() {
+        "" => "/".into(),
+        "index" if !v.is_safe() => "/".into(),
+        page => format!("/?{page}"),
+    });
     env.add_filter("length", |v: Value| v.len().unwrap_or(text(&v).len()));
     env.add_filter("default", |v: Value, or: Option<Value>| {
-        match text(&v).is_empty() {
+        match text(&v).is_empty() || v.len() == Some(0) {
             true => or.unwrap_or_else(|| "".into()),
             false => v,
         }
     });
     env.add_filter("join", |v: Value, glue: Option<String>| {
-        let parts: Vec<_> = values(v).iter().map(text).collect();
-        parts.join(&glue.unwrap_or_default())
+        let parts = match v.kind() {
+            ValueKind::Undefined | ValueKind::None => Vec::new(),
+            ValueKind::Seq | ValueKind::Iterable | ValueKind::Map => values(v),
+            _ => {
+                refuse_safe(&[&v])?;
+                vec![v]
+            }
+        };
+        let parts: Vec<_> = parts.iter().map(text).collect();
+        Ok::<_, Error>(parts.join(&glue.unwrap_or_default()))
     });
     env.add_filter("bitwise_and", |a: i64, b: i64| a & b);
     env.add_function("twig_concat", |parts: Rest<Value>| {
         parts.iter().map(text).collect::<String>()
     });
     env.add_function("twig_math", |a: Value, op: &str, b: Value| {
+        refuse_safe(&[&a, &b])?;
         let (a, b) = (number(&a), number(&b));
-        whole(match op {
+        Ok::<_, Error>(whole(match op {
             "+" => a + b,
             "-" => a - b,
             "*" => a * b,
@@ -136,15 +180,20 @@ fn stand_ins(env: &mut Environment) {
             "//" => (a / b).floor(),
             "%" => a % b,
             _ => a.powf(b),
-        })
+        }))
     });
-    env.add_function("twig_compare", |a: Value, op: &str, b: Value| match op {
-        "==" => equal(&a, &b),
-        "!=" => !equal(&a, &b),
-        "<" => number(&a) < number(&b),
-        ">" => number(&a) > number(&b),
-        "<=" => number(&a) <= number(&b),
-        _ => number(&a) >= number(&b),
+    env.add_function("twig_compare", |a: Value, op: &str, b: Value| {
+        if a.is_number() || b.is_number() {
+            refuse_safe(&[&a, &b])?;
+        }
+        Ok::<_, Error>(match op {
+            "==" => equal(&a, &b),
+            "!=" => !equal(&a, &b),
+            "<" => number(&a) < number(&b),
+            ">" => number(&a) > number(&b),
+            "<=" => number(&a) <= number(&b),
+            _ => number(&a) >= number(&b),
+        })
     });
     env.add_function("twig_in", |a: Value, b: Value| match b.as_str() {
         Some(b) => b.contains(&text(&a)),
@@ -156,14 +205,7 @@ fn stand_ins(env: &mut Environment) {
             false => (b..=a).rev().take(99).collect(),
         }
     });
-    env.add_function("twig_true", |v: Value| match v.kind() {
-        ValueKind::Undefined | ValueKind::None => false,
-        ValueKind::Bool => v.is_true(),
-        ValueKind::Number => number(&v) != 0.0,
-        // Captured text is an object to PHP, so there `0` is true.
-        ValueKind::String => !text(&v).is_empty() && (v.is_safe() || text(&v) != "0"),
-        _ => v.len() != Some(0),
-    });
+    env.add_function("twig_true", |v: Value| truth(&v));
     env.add_function("twig_values", values);
     env.add_function("twig_items", |v: Value| -> Vec<Value> {
         let pairs = items(&v).into_iter();
@@ -190,11 +232,19 @@ fn stand_ins(env: &mut Environment) {
     env.add_test("empty", |v: Value| {
         text(&v).is_empty() || v.len() == Some(0)
     });
-    env.add_test("odd", |v: i64| v % 2 != 0);
-    env.add_test("even", |v: i64| v % 2 == 0);
-    env.add_test("divisible_by", |v: i64, by: i64| v % by == 0);
+    fn rest(v: &Value, by: &Value) -> Result<i64, Error> {
+        refuse_safe(&[v, by])?;
+        Ok(number(v) as i64 % number(by) as i64)
+    }
+    env.add_test("odd", |v: Value| rest(&v, &2.into()).map(|r| r != 0));
+    env.add_test("even", |v: Value| rest(&v, &2.into()).map(|r| r == 0));
+    env.add_test("divisible_by", |v: Value, by: Value| {
+        rest(&v, &by).map(|r| r == 0)
+    });
     env.add_test("same_as", |a: Value, b: Value| {
-        a.kind() == b.kind() && a == b
+        // An empty capture is plain text to PHP.
+        let is_object = |v: &Value| v.is_safe() && !text(v).is_empty();
+        a.kind() == b.kind() && is_object(&a) == is_object(&b) && a == b
     });
     env.set_unknown_method_callback(|_, value, name, args| {
         let other = args.first().and_then(|v| v.as_str());
@@ -487,6 +537,28 @@ const PRINTS: &[(&str, &str)] = &[
         "{% set a %}<b>{% endset %}{{ a|default('x') }}{{ a|upper }}{{ ''|default('<i>') }}",
         "<b>&lt;B&gt;&lt;i&gt;",
     ),
+    // Such an object is no number, but the hint's `~ ''` makes it text.
+    (
+        "{% set a %}5{% endset %}{{ (a ~ '') > 3 ? 'T' }}{{ (a ~ '') + 1 }}{{ -(a ~ '') }}{{ (a ~ '') is odd ? 'O' }}{{ (a ~ '') is divisible by(5) ? 'D' }}",
+        "T6-5OD",
+    ),
+    (
+        "{% set a %}5{% endset %}{{ a == '5' ? 1 }}{{ a == true ? 2 }}{{ a is same as('5') ? 3 }}{{ a is same as(a ~ '') ? 4 }}",
+        "12",
+    ),
+    (
+        "{% set a %}{% endset %}{{ a is same as('') ? 1 }}{{ a == false ? 2 }}{{ a|default('d') }}",
+        "12d",
+    ),
+    // Null and other odd values.
+    (
+        "{{ missing|link }} {{ 'index'|link }} {{ 'a'|link }}{{ missing|join(',') }}{{ 'a'|join(',') }}{{ []|default('d') }}{{ 0|default('d') }}{{ missing|upper }}",
+        "/ / /?aad0",
+    ),
+    (
+        "{{ -3 is odd ? 1 }}{{ -3 is even ? 2 }}{{ missing is even ? 3 }}",
+        "13",
+    ),
     // But a block's text is only text.
     (
         "{% block a %}0{% endblock %}{{ block('a') ? 'a' : 'b' }}{% block b %}x{% endblock %}{{ block('b') ? 'c' }}",
@@ -593,6 +665,25 @@ fn prints() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// PHP would take captured text as 1, or stop. Here it always stops.
+#[test]
+fn captured_text_is_not_a_number() {
+    for code in [
+        "a > 3",
+        "3 == a",
+        "a + 1",
+        "-a",
+        "a is odd",
+        "a is even",
+        "a is divisible by(5)",
+        "a|join(',')",
+    ] {
+        let source = format!("{{% set a %}}5{{% endset %}}{{{{ {code} }}}}");
+        let out = render(&[("a.twig", &source)], true);
+        assert!(out.contains("write `(a ~ '')`"), "{source} gave {out}");
+    }
 }
 
 /// One file, and what Twig prints for a site which has `autoescape: false`.
