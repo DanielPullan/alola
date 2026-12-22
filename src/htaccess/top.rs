@@ -630,6 +630,13 @@ fn closed_index(lines: &[String]) -> Vec<String> {
         let is_end = |line: &String| line.to_lowercase().starts_with("</files");
         let end = rest.iter().position(is_end).map_or(rest.len(), |at| at + 1);
         let mut probe = rest[..end].to_vec();
+        let says_who = |line: &String| {
+            let (name, _) = parts(line);
+            ["require", "allow", "deny", "order"].contains(&&*name)
+        };
+        let says_who = probe.iter().any(says_who);
+        let is_about_php = is_about_php(line);
+        probe.retain(|line| !(is_about_php && is_php_handler(line)));
         let closes = Rules::new(&probe).only_files().file("index.php") != Access::Open;
         // The same names with nothing but a refusal.
         probe.truncate(1);
@@ -637,12 +644,36 @@ fn closed_index(lines: &[String]) -> Vec<String> {
         if Rules::new(&probe).only_files().file("index.php") == Access::Open {
             continue;
         }
-        found.clear();
+        // One about something else leaves it as it was.
+        if closes || says_who {
+            found.clear();
+        }
         if closes {
             found.push(line.clone());
         }
     }
     found
+}
+
+/// Whether a block for some files leaves pictures and pages alone.
+fn is_about_php(block: &str) -> bool {
+    let probe = [block.to_owned(), "Require all denied".to_owned()];
+    let rules = Rules::new(&probe);
+    ["a.jpg", "a.html", "a.css", "a"]
+        .iter()
+        .all(|name| rules.file(name) == Access::Open)
+}
+
+/// Whether a line only says which PHP runs the programs.
+fn is_php_handler(line: &str) -> bool {
+    let (name, rest) = parts(line);
+    let rest = rest.to_lowercase();
+    let is_usual = rest.starts_with("application/x-")
+        || rest.starts_with("x-httpd-")
+        || rest.starts_with("php")
+        || rest.starts_with("proxy:") && rest.contains("fcgi://");
+    // One that ends like this is a program itself.
+    name == "sethandler" && is_usual && rest.contains("php") && !rest.ends_with(".php")
 }
 
 /// Whether a status leads somewhere else. Others are for errors.

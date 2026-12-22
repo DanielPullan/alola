@@ -1350,6 +1350,18 @@ fn the_usual_rules_at_the_top_leave_the_files() {
          RewriteRule \\.(jpe?g|png)$ - [F,NC]",
         "Redirect / https://site.example/",
         "SSLRequireSSL\nErrorDocument 404 /404\nHeader set X-Frame-Options DENY",
+        // The version of PHP, as hosts and their panels write it.
+        "<FilesMatch \\.php$>\nSetHandler \"proxy:unix:/run/php/php8.2-fpm.sock|fcgi://localhost\"\n\
+         </FilesMatch>",
+        "<Files *.php>\nSetHandler php82-fcgi\n</Files>",
+        "<IfModule mod_proxy_fcgi.c>\n<FilesMatch \"\\.(?:php|phtml)$\">\n\
+         SetHandler proxy:unix:/run/php-fpm/www.sock|fcgi://php-fpm\n</FilesMatch>\n</IfModule>",
+        "<FilesMatch \"\\.(php4|php5|php3|php2|php|phtml)$\">\n\
+         SetHandler application/x-httpd-alt-php81___lsphp\n</FilesMatch>",
+        "<IfModule mime_module>\n\
+         AddHandler application/x-httpd-ea-php81 .php .php8 .phtml\n</IfModule>",
+        "<FilesMatch \"\\.php$\">\nAddHandler application/x-httpd-ea-php81 .php .php8 .phtml\n\
+         </FilesMatch>",
     ];
     for old in old {
         for own in own {
@@ -2429,6 +2441,19 @@ fn harmless_lines_with_something_odd_in_them_are_not_clear() {
         "AddHandler my-door .jpg",
         "SetOutputFilter PHP",
         "DirectoryIndex login.php index.php",
+        // PHP for more than its own files, and a handler that may be a door.
+        "SetHandler application/x-httpd-php",
+        "<FilesMatch \".\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+        "<FilesMatch \"\\.php$\">\nSetHandler my-door\n</FilesMatch>",
+        "<FilesMatch \"\\.php$\">\nSetHandler /login.php\n</FilesMatch>",
+        "<FilesMatch \"\\.php$\">\nSetHandler proxy:http://php.example.org/\n</FilesMatch>",
+        // The line about PHP opens nothing.
+        "<FilesMatch \"\\.php$\">\nSetHandler application/x-httpd-php\nRequire valid-user\n\
+         </FilesMatch>",
+        "<Files index.php>\nRequire valid-user\n</Files>\n\
+         <FilesMatch \"\\.php$\">\nSetHandler application/x-httpd-php\n</FilesMatch>",
+        "<Files index.php>\nRequire valid-user\n</Files>\n\
+         <FilesMatch \"\\.php$\">\nHeader set X-Robots-Tag none\n</FilesMatch>",
     ] {
         let export = with_top_rules(&format!("{PICO_RULES}\n{rule}\n"));
         assert_eq!(own_files(&export), ["members/linked.jpg"], "{rule}");
@@ -2503,7 +2528,9 @@ fn pages_that_the_top_htaccess_closes_stay_at_home() {
             );
             let notes = export.notes("left-out");
             assert!(
-                notes.contains("the site's .htaccess closes it, but its title may show"),
+                notes.contains(
+                    "the site's .htaccess closes it, but its title may show"
+                ),
                 "{notes}"
             );
         }
