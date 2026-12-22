@@ -5,7 +5,8 @@
 //! page is made from both folders, and has to be the same.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::fs;
+use std::ffi::OsStr;
+use std::fs::{self, File, FileType};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -13,16 +14,17 @@ use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
 
 use super::folder::{self, OutFolder, Written};
+use super::links::{Links, Place};
 use super::names::Names;
-use super::own_files::{Left, entries, is_litter};
+use super::own_files::{entries, is_litter};
 use super::report::Report;
-use super::{address, plan};
+use super::{address, html, plan, without_root};
 use crate::config::{Config, config_files};
 use crate::left_out::{self, OLD_PLUGIN, listed};
 use crate::private_names::{FolderKind, folded, folder_kind, is_private_file};
 use crate::real_path::real_path;
 use crate::site::{Site, check_folder};
-use crate::static_files::open_file;
+use crate::static_files::{identity, open_file};
 
 /// What came of it.
 #[derive(Debug)]
@@ -30,6 +32,10 @@ pub struct Converted {
     pub pages: usize,
     /// Those that aren't pages.
     pub files: usize,
+    /// How many pages can be made neither from the site nor from the copy.
+    pub failed: usize,
+    /// How many couldn't be compared, as they are never twice the same.
+    pub unsteady: usize,
     /// What the owner should know, the most important first.
     pub notes: Vec<String>,
 }
@@ -67,9 +73,8 @@ const KNOWN: [(&str, &str); 11] = [
     ("PicoRobots", "it makes robots.txt and sitemap.xml"),
 ];
 
-/// Files of Pico's program and of Composer in the site's own folder. Folders
-/// too.
-const PROGRAM: [&str; 13] = [
+/// What belongs to Pico and Composer in the site's own folder.
+const PROGRAM: [&str; 11] = [
     ".build",
     ".phpcs.xml",
     ".phpdoc.xml",
@@ -78,11 +83,9 @@ const PROGRAM: [&str; 13] = [
     "composer.json",
     "composer.lock",
     "composer.phar",
-    "config.php",
     "index.php",
     "index.php.dist",
     "plugins",
-    "vendor",
 ];
 
 /// Pico's own texts, and how they start. The site can have others with these
@@ -104,6 +107,17 @@ const VERSION_CONTROL: [&str; 9] = [
     ".hg",
     ".hgignore",
     ".svn",
+];
+
+/// What people and programs add to the name of a file for a copy.
+const BACKUP: [&str; 14] = [
+    "backup", "bak", "bkp", "copy", "disabled", "dist", "new", "old", "orig", "original", "sav",
+    "save", "swp", "tmp",
+];
+
+/// Files that can have PHP code in them only to show it, by their endings.
+const NO_CODE: [&str; 9] = [
+    "js", "json", "map", "md", "mjs", "pdf", "twig", "yaml", "yml",
 ];
 
 const ABOUT_OLD_PLUGIN: &str = "\
@@ -130,18 +144,7 @@ pub fn convert(root: &Path, out: &Path) -> Result<Converted> {
     if places.content.is_outside {
         folder::check(&places.content.path, out)?;
     }
-    let mut copier = Copier {
-        pages: page_files(&site, &places),
-        site: &site,
-        places,
-        out: OutFolder::new(out, None)?,
-        links: Vec::new(),
-        private: Left::default(),
-        php: Left::default(),
-        odd: Left::default(),
-        program: Left::default(),
-        files: 0,
-    };
+    let mut copier = Copier::new(&site, places, OutFolder::new(out, None)?);
     let made = copier.copy_and_check(now);
     if made.is_err() {
         copier.out.undo();
@@ -249,6 +252,14 @@ fn page_files(site: &Site, places: &Places) -> HashSet<PathBuf> {
     files.map(|file| place(&file.id)).collect()
 }
 
+/// Whose something is that stays behind.
+enum Owner {
+    /// Pico's, or that of a program that goes with it.
+    Program,
+    /// It may be the site's.
+    Maybe,
+}
+
 /// A folder to copy.
 struct Folder {
     path: PathBuf,
@@ -260,23 +271,91 @@ struct Folder {
     private: Option<String>,
 }
 
+/// Names of files and folders, each with what follows it in a note. Those of
+/// folders end with `/`.
+#[derive(Default)]
+struct List(BTreeMap<String, &'static str>);
+
+impl List {
+    fn add(&mut self, name: &str) {
+        self.0.insert(name.to_owned(), "");
+    }
+
+    /// Whether this names the file, or a folder that it is in.
+    fn has(&self, file: &str) -> bool {
+        let mut names = self.0.keys();
+        names.any(|name| name == file || name.ends_with('/') && file.starts_with(&**name))
+    }
+
+    /// All names, as the owner has no other list of them.
+    fn note(&self, about: &str) -> Option<String> {
+        let names: Vec<String> = self
+            .0
+            .iter()
+            .map(|(name, why)| format!("{name}{why}"))
+            .collect();
+        (!names.is_empty()).then(|| format!("{about}: {}", names.join(", ")))
+    }
+}
+
 struct Copier<'a> {
     site: &'a Site,
     places: Places,
     pages: HashSet<PathBuf>,
+    /// The folders on the way to what goes along in any case.
+    needed: HashSet<PathBuf>,
     out: OutFolder,
     /// Each with its path in the copy.
     links: Vec<(String, PathBuf)>,
+    /// The rights of each folder, by its path in the copy.
+    #[cfg(unix)]
+    modes: Vec<(String, u32)>,
     /// What goes along although it looks private.
-    private: Left,
-    php: Left,
+    private: List,
+    /// What goes along with PHP code in it.
+    code: List,
+    php: List,
     /// Links and other things that can't be copied.
-    odd: Left,
-    program: Left,
+    odd: List,
+    program: List,
+    /// What is left out and can be the owner's.
+    unused: List,
     files: usize,
 }
 
-impl Copier<'_> {
+impl<'a> Copier<'a> {
+    fn new(
+        site: &'a Site,
+        places: Places,
+        #[cfg_attr(not(unix), allow(unused_mut))] mut out: OutFolder,
+    ) -> Copier<'a> {
+        #[cfg(unix)]
+        {
+            out.is_closed = true;
+        }
+        let pages = page_files(site, &places);
+        let assets = places.assets.iter().map(|assets| &assets.path);
+        let kept = pages.iter().chain([&places.content.path]).chain(assets);
+        let above = kept.flat_map(|path| path.ancestors().skip(1));
+        Copier {
+            needed: above.map(Path::to_owned).collect(),
+            pages,
+            site,
+            places,
+            out,
+            links: Vec::new(),
+            #[cfg(unix)]
+            modes: Vec::new(),
+            private: List::default(),
+            code: List::default(),
+            php: List::default(),
+            odd: List::default(),
+            program: List::default(),
+            unused: List::default(),
+            files: 0,
+        }
+    }
+
     fn copy_and_check(&mut self, now: Timestamp) -> Result<Converted> {
         self.copy()?;
         let mut changed = Vec::new();
@@ -300,45 +379,121 @@ impl Copier<'_> {
             ));
         }
         let copy = load(self.out.place(), now).context("the copy can't be used")?;
-        let unsteady = compare(self.site, &copy)?;
-
-        let mut notes = plugin_notes(self.site);
-        for (left, about) in [
-            (
-                &self.php,
-                "PHP files aren't in the copy, and what they do is lost",
-            ),
-            (
-                &self.private,
-                "these look private, and are in the copy too. The copy is for you, and not for a \
-                 web host",
-            ),
-            (&self.odd, "these can't be copied"),
-        ] {
-            let texts = left.texts(&BTreeSet::new());
-            if !texts.is_empty() {
-                notes.push(format!("{about}: {}", texts.join("; ")));
-            }
-        }
-        if !unsteady.is_empty() {
-            notes.push(format!(
-                "these pages show something else each time, so they couldn't be compared: {}",
-                listed(&unsteady)
-            ));
-        }
-        notes.extend(changed);
-        let program = self.program.texts(&BTreeSet::new());
-        if !program.is_empty() {
-            notes.push(format!(
-                "left out, as Alola has no use for it: {}",
-                program.join("; ")
-            ));
-        }
+        let compared = compare(self.site, &copy)?;
+        #[cfg(unix)]
+        self.set_modes()?;
+        let notes = self.notes(changed, &compared);
         Ok(Converted {
             pages: self.pages.len(),
             files: self.files,
+            failed: compared.failed.len(),
+            unsteady: compared.unsteady.len(),
             notes,
         })
+    }
+
+    fn notes(&self, changed: Vec<String>, compared: &Compared) -> Vec<String> {
+        let mut notes = plugin_notes(self.site);
+        notes.extend(
+            self.php
+                .note("PHP files aren't in the copy, and what they do is lost"),
+        );
+        let mut failed: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (page, reason) in &compared.failed {
+            failed.entry(reason).or_default().push(page);
+        }
+        for (reason, pages) in &failed {
+            notes.push(format!(
+                "these can't be made, neither from the site nor from the copy: {}. The reason is: \
+                 {reason}",
+                pages.join(", ")
+            ));
+        }
+        notes.extend(self.private.note(
+            "these look private, and are in the copy too. The copy is for you, and not for a web \
+             host",
+        ));
+        notes.extend(self.linked(compared));
+        notes.extend(self.code.note(
+            "these files are in the copy, but have PHP code in them, which Alola doesn't run",
+        ));
+        notes.extend(self.odd.note("these can't be copied"));
+        if !compared.unsteady.is_empty() {
+            notes.push(format!(
+                "these pages show something else each time, so they couldn't be compared: {}",
+                compared.unsteady.join(", ")
+            ));
+        }
+        notes.extend(changed);
+        if let Some(reason) = &compared.no_files {
+            notes.push(format!(
+                "`alola build` can't use the site, and the copy neither: {reason}"
+            ));
+        }
+        for warning in self.site.warnings.iter().chain(&compared.warnings) {
+            let warning = without_root(warning, &self.site.root);
+            let is_said = failed.keys().any(|reason| warning.contains(reason))
+                || self
+                    .odd
+                    .0
+                    .keys()
+                    .any(|name| warning.starts_with(&format!("{name}: ")));
+            if !is_said && !notes.contains(&warning) {
+                notes.push(warning);
+            }
+        }
+        notes.extend(
+            self.unused
+                .note("left out, as Alola doesn't use it, but it may be yours"),
+        );
+        notes.extend(
+            self.program
+                .note("left out, as it belongs to Pico, its plugins, Composer or Git"),
+        );
+        notes
+    }
+
+    /// What is left out although pages link to it.
+    fn linked(&self, compared: &Compared) -> Option<String> {
+        let all = [&self.php, &self.odd, &self.program, &self.unused];
+        let linked: Vec<String> = compared
+            .links
+            .iter()
+            .filter(|(name, _)| {
+                all.iter().any(|list| list.has(name))
+                    && self.site.root.join(name).symlink_metadata().is_ok()
+            })
+            .map(|(name, pages)| format!("{name} (linked from {})", listed(pages)))
+            .collect();
+        (!linked.is_empty()).then(|| {
+            format!(
+                "pages link to these, but they aren't in the copy (hint: if visitors need a file, \
+                 put it in assets/, and change the link): {}",
+                linked.join(", ")
+            )
+        })
+    }
+
+    /// Gives the folders the rights that they have in the site. Until now, only
+    /// the owner could look into them.
+    #[cfg(unix)]
+    fn set_modes(&self) -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        for (name, mode) in &self.modes {
+            let path = self.out.place().join(name);
+            let Ok(meta) = path.symlink_metadata() else {
+                continue;
+            };
+            let mode = match &**name {
+                // It may have been there before, closed to others.
+                "" => mode & meta.permissions().mode(),
+                _ => *mode,
+            };
+            let mode = fs::Permissions::from_mode(mode & 0o777 | 0o700);
+            fs::set_permissions(&path, mode)
+                .with_context(|| format!("cannot write {}", path.display()))?;
+        }
+        Ok(())
     }
 
     fn copy(&mut self) -> Result<()> {
@@ -357,15 +512,16 @@ impl Copier<'_> {
                 private: None,
             });
         }
-        // The folders on the way to what goes along in any case.
-        let assets = self.places.assets.iter().map(|assets| &assets.path);
-        let kept = self.pages.iter().chain([&content.path]).chain(assets);
-        let needed: HashSet<PathBuf> = kept
-            .flat_map(|path| path.ancestors().skip(1))
-            .map(Path::to_owned)
-            .collect();
         while let Some(folder) = folders.pop() {
-            self.copy_folder(&folder, &needed, &mut folders)?;
+            self.copy_folder(&folder, &mut folders)?;
+        }
+        // They may have had nothing to copy, but the settings need them.
+        for place in [Some(&self.places.content), self.places.assets.as_ref()] {
+            if let Some(place) = place
+                && !place.name.is_empty()
+            {
+                self.out.make_folder(&place.name)?;
+            }
         }
         for (name, path) in std::mem::take(&mut self.links) {
             self.copy_link(&name, &path)?;
@@ -373,73 +529,26 @@ impl Copier<'_> {
         Ok(())
     }
 
-    fn copy_folder(
-        &mut self,
-        folder: &Folder,
-        needed: &HashSet<PathBuf>,
-        folders: &mut Vec<Folder>,
-    ) -> Result<()> {
+    fn copy_folder(&mut self, folder: &Folder, folders: &mut Vec<Folder>) -> Result<()> {
         let cannot_read = || format!("cannot read {}", folder.path.display());
+        check_place(&folder.path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let meta = folder.path.metadata().with_context(cannot_read)?;
+            self.modes
+                .push((folder.name.clone(), meta.permissions().mode()));
+        }
+        let entries = entries(&folder.path).with_context(cannot_read)?;
+        // It could have become a link in the meantime.
+        check_place(&folder.path)?;
         let mut is_empty = true;
-        for entry in entries(&folder.path).with_context(cannot_read)? {
-            let path = entry.path();
+        for entry in entries {
             let name = entry.file_name();
-            let is_plain = name.to_str().is_some();
-            let name = name.to_string_lossy().into_owned();
-            if is_litter(&name) {
-                continue;
-            }
-            let full = match &*folder.name {
-                "" => name.clone(),
-                above => format!("{above}/{name}"),
-            };
             let kind = entry.file_type().with_context(cannot_read)?;
-            let shown = match kind.is_dir() {
-                true => format!("{full}/"),
-                false => full.clone(),
-            };
-            let is_page = self.pages.contains(&path);
-            let is_version_control = VERSION_CONTROL.contains(&&*name);
-            is_empty &= is_version_control;
-            let is_kept = is_page || self.places.has(&path);
-            let is_left =
-                !is_kept && (folder.is_left || is_version_control || self.is_program(&path, &full));
-            if is_left && !folder.is_left {
-                self.program.add(&shown);
-            }
-            if is_left && !(kind.is_dir() && needed.contains(&path)) {
-                continue;
-            }
-            if !is_plain {
-                self.odd.add_for(&shown, ", whose name isn't valid UTF-8");
-            } else if kind.is_dir() {
-                let is_private = self.is_beside_pages(&path)
-                    && full != "config"
-                    && folder_kind(&name) == FolderKind::Private;
-                let private = folder.private.clone();
-                folders.push(Folder {
-                    path,
-                    name: full,
-                    is_left,
-                    private: private.or(is_private.then_some(shown)),
-                });
-            } else if !is_page && is_php(&name) {
-                self.php.add(&full);
-            } else if kind.is_symlink() {
-                self.links.push((full, path));
-            } else if kind.is_file() {
-                self.copy_file(&full, &path)?;
-                if !is_page {
-                    self.files += 1;
-                    if let Some(private) = &folder.private {
-                        self.private.add(private);
-                    } else if self.looks_private(&full, &name) {
-                        self.private.add(&full);
-                    }
-                }
-            } else {
-                self.odd.add_for(&full, ", which is no ordinary file");
-            }
+            let text = name.to_string_lossy();
+            is_empty &= is_litter(&text) || VERSION_CONTROL.contains(&&*text);
+            self.copy_entry(folder, &name, kind, folders)?;
         }
         if is_empty && !folder.is_left && !folder.name.is_empty() {
             self.out.make_folder(&folder.name)?;
@@ -447,13 +556,123 @@ impl Copier<'_> {
         Ok(())
     }
 
-    /// Whether this belongs to Pico's program. `name` is its path in the site.
-    fn is_program(&self, path: &Path, name: &str) -> bool {
+    fn copy_entry(
+        &mut self,
+        folder: &Folder,
+        name: &OsStr,
+        kind: FileType,
+        folders: &mut Vec<Folder>,
+    ) -> Result<()> {
+        let path = folder.path.join(name);
+        let is_plain = name.to_str().is_some();
+        let name = name.to_string_lossy().into_owned();
+        let is_page = self.pages.contains(&path);
+        if is_litter(&name) && !is_page {
+            return Ok(());
+        }
+        let full = match &*folder.name {
+            "" => name.clone(),
+            above => format!("{above}/{name}"),
+        };
+        let shown = match kind.is_dir() {
+            true => format!("{full}/"),
+            false => full.clone(),
+        };
+        let mut is_left = false;
+        if !is_page && !self.places.has(&path) {
+            let owner = match VERSION_CONTROL.contains(&&*name) {
+                true => Some(Owner::Program),
+                false => self.owner(&path, &full),
+            };
+            is_left = folder.is_left || owner.is_some();
+            // What is in a folder that is left out has been named with it.
+            match owner.filter(|_| !folder.is_left) {
+                Some(Owner::Program) => self.program.add(&shown),
+                Some(Owner::Maybe) => self.unused.add(&shown),
+                None => {}
+            }
+            if is_left && full == "vendor" {
+                self.look_in_vendor(&path);
+            }
+        }
+        if is_left && !(kind.is_dir() && self.needed.contains(&path)) {
+            return Ok(());
+        }
+        if !is_plain {
+            self.odd.0.insert(shown, ", whose name isn't valid UTF-8");
+        } else if kind.is_dir() {
+            let is_private = self.is_beside_pages(&path)
+                && full != "config"
+                && folder_kind(&name) == FolderKind::Private;
+            let private = folder.private.clone();
+            folders.push(Folder {
+                path,
+                name: full,
+                is_left,
+                private: private.or(is_private.then_some(shown)),
+            });
+        } else if !is_page && is_php(&name) {
+            self.php.add(&full);
+        } else if kind.is_symlink() {
+            self.links.push((full, path));
+        } else if kind.is_file() {
+            let has_code = self.copy_file(&full, &path)?;
+            if !is_page {
+                self.files += 1;
+                let ending = name.rsplit_once('.').map(|(_, ending)| ending);
+                let ending = ending.unwrap_or("").to_lowercase();
+                if has_code && !NO_CODE.contains(&&*ending) {
+                    self.code.add(&full);
+                }
+                if let Some(private) = &folder.private {
+                    self.private.add(private);
+                } else if self.looks_private(&full, &name) {
+                    self.private.add(&full);
+                }
+            }
+        } else {
+            self.odd.0.insert(full, ", which is no ordinary file");
+        }
+        Ok(())
+    }
+
+    /// Names what isn't Composer's in `vendor/`.
+    fn look_in_vendor(&mut self, vendor: &Path) {
+        let packages = fs::read(vendor.join("composer/installed.json")).unwrap_or_default();
+        let packages = String::from_utf8_lossy(&packages).replace("\\/", "/");
+        for entry in entries(vendor).unwrap_or_default() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_composers = match path.is_dir() {
+                true => {
+                    ["bin", "composer"].contains(&&*name)
+                        || packages.contains(&format!("\"{name}/"))
+                        || self.needed.contains(&path)
+                        || self.places.has(&path)
+                }
+                false => is_php(&name) || self.pages.contains(&path),
+            };
+            if !is_composers && !is_litter(&name) && !VERSION_CONTROL.contains(&&*name) {
+                let end = if path.is_dir() { "/" } else { "" };
+                self.unused.add(&format!("vendor/{name}{end}"));
+            }
+        }
+    }
+
+    /// Whose this is, if it stays behind. `name` is its path in the site.
+    fn owner(&self, path: &Path, name: &str) -> Option<Owner> {
         if let Some(name) = name.strip_prefix("config/") {
             // Alola reads no other files there.
-            return !name.contains('/')
+            let is_left = !name.contains('/')
                 && name != ".htaccess"
                 && (!name.ends_with(".yml") || name.starts_with('.') || path.is_dir());
+            return is_left.then_some(match name {
+                "config.yml.template" => Owner::Program,
+                _ => Owner::Maybe,
+            });
+        }
+        if name == "config.php" {
+            return Some(Owner::Maybe);
         }
         // Only the file's own start counts, and a link could lead anywhere.
         let starts_with = |start: &str| {
@@ -462,12 +681,14 @@ impl Copier<'_> {
             let text = String::from_utf8_lossy(&text).replace('\r', "");
             read.is_ok() && text.trim_start().starts_with(start)
         };
-        PROGRAM.contains(&name)
+        let is_program = PROGRAM.contains(&name)
+            || name == "vendor"
             || name == "lib" && path.join("Pico.php").is_file()
             || name == "content-sample" && self.site.root.join("content").exists()
             || TEXTS
                 .iter()
-                .any(|(own, start)| name == *own && starts_with(start))
+                .any(|(own, start)| name == *own && starts_with(start));
+        is_program.then_some(Owner::Program)
     }
 
     /// Whether a folder is not one of those with the pages or the themes, where
@@ -485,34 +706,52 @@ impl Copier<'_> {
         !is_known && is_private_file(name.strip_suffix(".md").unwrap_or(&name))
     }
 
-    fn copy_file(&mut self, name: &str, path: &Path) -> Result<()> {
+    /// Copies a file, and tells whether there is PHP code in it.
+    fn copy_file(&mut self, name: &str, path: &Path) -> Result<bool> {
         let cannot_read = || format!("cannot read {}", path.display());
-        let mut file = open_file(path).with_context(cannot_read)?;
+        let cannot_write = || format!("cannot write {name}");
+        let file = open_file(path).with_context(cannot_read)?;
         let meta = file.metadata().with_context(cannot_read)?;
-        if !meta.is_file() {
-            bail!("{} has just changed, so try again", path.display());
+        // Now that it is open, it has to be the one that is in this place.
+        check_place(path)?;
+        let there = path.symlink_metadata().with_context(cannot_read)?;
+        if !meta.is_file() || identity(&there) != identity(&meta) {
+            bail!(has_changed(path));
         }
+        let mut file = Watched {
+            from: file,
+            last: Vec::new(),
+            is_text: true,
+            has_code: false,
+        };
         if let Written::Taken = self.out.write(name, &mut file)? {
             bail!(
                 "{name} can't be copied, as this system takes its name for that of another file \
                  (hint: rename one of them)"
             );
         }
+        let made = self.out.place().join(name);
+        if let Ok(time) = meta.modified() {
+            let made = File::options().write(true).open(&made);
+            made.and_then(|made| made.set_modified(time))
+                .with_context(cannot_write)?;
+        }
         // Who may read a key stays the same. The owner can go on writing.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = fs::Permissions::from_mode(meta.permissions().mode() & 0o777 | 0o600);
-            fs::set_permissions(self.out.place().join(name), mode)
-                .with_context(|| format!("cannot write {name}"))?;
+            fs::set_permissions(&made, mode).with_context(cannot_write)?;
         }
-        Ok(())
+        Ok(file.is_text && file.has_code)
     }
 
     /// Makes a link again if it leads to something in the copy.
     fn copy_link(&mut self, name: &str, path: &Path) -> Result<()> {
         let Ok(target) = real_path(path) else {
-            self.odd.add_for(name, ", a link that leads nowhere");
+            self.odd
+                .0
+                .insert(name.to_owned(), ", a link that leads nowhere");
             return Ok(());
         };
         let content = &self.places.content;
@@ -524,7 +763,7 @@ impl Copier<'_> {
                 .map(Path::to_owned),
         };
         let why = match inside {
-            None => ", a link to outside the site",
+            None => ", a link to outside the site (hint: put the file or folder itself there)",
             Some(inside) if !self.out.place().join(&inside).exists() => {
                 ", a link to something that isn't in the copy"
             }
@@ -543,21 +782,74 @@ impl Copier<'_> {
             #[cfg(not(unix))]
             Some(_) => ", a link",
         };
-        self.odd.add_for(name, why);
+        self.odd.0.insert(name.to_owned(), why);
         Ok(())
     }
 }
 
-/// Whether a file is PHP by its name, or a copy of such a file.
+fn has_changed(path: &Path) -> String {
+    format!(
+        "{} has just changed (hint: try again when nothing else changes the site)",
+        path.display()
+    )
+}
+
+/// Refuses a place if a link leads somewhere else on the way to it. The folders
+/// had none when they were found, but somebody can put one there at any time.
+fn check_place(path: &Path) -> Result<()> {
+    if real_path(path).ok().as_deref() != Some(path) {
+        bail!(has_changed(path));
+    }
+    Ok(())
+}
+
+/// Looks for PHP code in a file while it is read.
+struct Watched {
+    from: File,
+    /// The end of what was read before, in lower case, as code can start in it.
+    last: Vec<u8>,
+    is_text: bool,
+    has_code: bool,
+}
+
+impl Read for Watched {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        let length = self.from.read(into)?;
+        if self.is_text && !self.has_code {
+            let new = &into[..length];
+            self.is_text = !new.contains(&0);
+            self.last.extend(new.iter().map(u8::to_ascii_lowercase));
+            self.has_code = [&b"<?php"[..], b"<?="]
+                .iter()
+                .any(|code| memchr::memmem::find(&self.last, code).is_some());
+            let keep = self.last.len().saturating_sub("<?php".len() - 1);
+            self.last.drain(..keep);
+        }
+        Ok(length)
+    }
+}
+
+/// Whether a file is PHP by its name, or a copy of such a file. The last ending
+/// counts, so `guide.php8.pdf` isn't.
 fn is_php(name: &str) -> bool {
     let name = name.to_lowercase();
-    name.split('.').skip(1).any(|part| {
-        let word = part.split(|c: char| !c.is_ascii_alphanumeric()).next();
+    if name == ".user.ini" {
+        return true;
+    }
+    for ending in name.split('.').skip(1).collect::<Vec<_>>().iter().rev() {
+        let word = ending.split(|c: char| !c.is_ascii_alphanumeric()).next();
         let word = word.unwrap_or("");
-        let rest = word.strip_prefix("php");
-        ["phtml", "phar"].contains(&word)
-            || rest.is_some_and(|rest| rest == "s" || rest.bytes().all(|b| b.is_ascii_digit()))
-    })
+        let is_number = |text: &str| text.bytes().all(|b| b.is_ascii_digit());
+        if ["phtml", "phar", "phps"].contains(&word)
+            || word.strip_prefix("php").is_some_and(is_number)
+        {
+            return true;
+        }
+        if !BACKUP.contains(&word) && !is_number(word) {
+            return false;
+        }
+    }
+    false
 }
 
 /// The plugins that the site loses, each with what is known of it.
@@ -645,24 +937,54 @@ fn set_folder(copy: &Path, setting: &str, place: &Named) -> Result<Option<String
     )
 }
 
-/// What visitors can get: each page and file with what becomes of it.
-fn offered(site: &Site) -> BTreeMap<String, String> {
-    let mut report = Report::default();
-    let mut names = Names::default();
-    let pages = plan::pages(site, &mut names, &mut report);
-    let files = plan::files(site, &mut names, &mut report);
-    let pages = pages.into_iter().map(|page| (page.file, "page".to_owned()));
-    let skipped = report.skipped.into_iter();
-    let skipped = skipped.map(|page| (page.what, page.why.to_owned()));
-    // An error is about all files, and `alola build` says it again.
-    let files = files.map(|files| files.all).unwrap_or_default().into_iter();
-    let files = files.map(|(name, file)| (name, format!("{:?}", file.fate)));
-    pages.chain(skipped).chain(files).collect()
+/// What visitors can get: each page and file with what becomes of it. The error
+/// is about all files.
+struct Offered {
+    names: BTreeMap<String, String>,
+    files: HashSet<String>,
+    error: Option<String>,
 }
 
-/// Makes all pages from both folders. A difference is an error. Returns the
-/// pages that are never twice the same.
-fn compare(site: &Site, copy: &Site) -> Result<Vec<String>> {
+impl Offered {
+    fn of(site: &Site) -> Offered {
+        let mut report = Report::default();
+        let mut names = Names::default();
+        let pages = plan::pages(site, &mut names, &mut report);
+        let (files, error) = match plan::files(site, &mut names, &mut report) {
+            Ok(files) => (files.all, None),
+            Err(error) => (BTreeMap::new(), Some(format!("{error:#}"))),
+        };
+        let pages = pages.into_iter().map(|page| (page.file, "page".to_owned()));
+        let skipped = report.skipped.into_iter();
+        let skipped = skipped.map(|page| (page.what, page.why.to_owned()));
+        let fates = files.iter();
+        let fates = fates.map(|(name, file)| (name.clone(), format!("{:?}", file.fate)));
+        Offered {
+            names: pages.chain(skipped).chain(fates).collect(),
+            files: files.keys().cloned().collect(),
+            error,
+        }
+    }
+}
+
+/// What making all pages from both folders showed, if they are the same.
+#[derive(Default)]
+struct Compared {
+    /// The pages that neither folder can make, each with the reason.
+    failed: Vec<(String, String)>,
+    /// The pages that are never twice the same.
+    unsteady: Vec<String>,
+    warnings: BTreeSet<String>,
+    /// What pages link to and visitors can't get, with the pages.
+    links: BTreeMap<String, Vec<String>>,
+    /// Why no file of the site can go into an export.
+    no_files: Option<String>,
+}
+
+type Page = Result<String, String>;
+
+/// Makes all pages from both folders. A difference is an error.
+fn compare(site: &Site, copy: &Site) -> Result<Compared> {
     let ids = |site: &Site| -> Vec<String> {
         let pages = site.pages.iter().chain(&site.error_pages);
         pages.map(|page| page.id.clone()).collect()
@@ -678,92 +1000,319 @@ fn compare(site: &Site, copy: &Site) -> Result<Vec<String>> {
         };
         bail!("the copy isn't the same as the site, as {what}");
     }
-    let (offers, copied) = (offered(site), offered(copy));
-    let names: BTreeSet<&String> = offers.keys().chain(copied.keys()).collect();
+    let alike = Alike::new(site, copy);
+    let (offers, copied) = (Offered::of(site), Offered::of(copy));
+    let reason = |error: &Option<String>| error.as_ref().map(|text| alike.text(text, true));
+    if reason(&offers.error) != reason(&copied.error) {
+        let error = copied.error.or(offers.error).unwrap_or_default();
+        bail!(
+            "the copy isn't the same as the site, as only one of them can give its files to \
+             visitors: {error}"
+        );
+    }
+    let names: BTreeSet<&String> = offers.names.keys().chain(copied.names.keys()).collect();
     if let Some(name) = names
         .into_iter()
-        .find(|name| offers.get(*name) != copied.get(*name))
+        .find(|name| offers.names.get(*name) != copied.names.get(*name))
     {
-        bail!("the copy isn't the same as the site, as visitors wouldn't get {name} as before");
+        bail!("the copy isn't the same as the site, as what visitors get at {name} would change");
     }
-    let mut unsteady = Vec::new();
+    let mut found = Compared {
+        no_files: offers.error.map(|error| without_root(&error, &site.root)),
+        ..Compared::default()
+    };
+    let optional = HashSet::new();
+    let links = Links::new(site, &offers.files, &optional, address::HOSTS[0], None);
     for id in before.iter().map(Some).chain([None]) {
+        let id = id.map(String::as_str);
         let name = id.map_or("the page for what isn't there".into(), |id| {
             site.id_file_name(id)
         });
-        let make = |site: &Site| {
-            let made = site.make(id.map(String::as_str)).map(|made| made.body);
-            made.map(|made| made.map(|body| without_places(site, body)))
+        let make = |site: &Site| -> Page {
+            let made = site.make(id).map(|made| made.body);
+            made.unwrap_or_else(|| Err("there is no such page".into()))
         };
-        let is_same = |a: &Option<Result<String, String>>, b: &_| match (a, b) {
-            // The reason can name a folder.
-            (Some(Err(_)), Some(Err(_))) => true,
-            (a, b) => a == b,
+        let first = match site.make(id) {
+            Some(made) => {
+                found.warnings.extend(made.warnings);
+                made.body
+            }
+            None => continue,
         };
-        let (first, other) = (make(site), make(copy));
-        if is_same(&first, &other) {
-            continue;
-        }
-        let mut is_steady = true;
-        let mut is_found = false;
-        for _ in 0..TRIES {
-            let again = make(site);
-            is_steady &= is_same(&first, &again);
-            is_found = is_same(&again, &make(copy));
-            if is_found {
-                break;
+        if let Ok(body) = &first {
+            let seen = html::write(&links, Place::new(id), body).1;
+            for link in seen.missing.into_iter().chain(seen.scripts) {
+                found.links.entry(link).or_default().push(name.clone());
             }
         }
-        if is_found {
+        let other = make(copy);
+        let mut is_same = alike.is_same(&first, &other);
+        let mut is_steady = true;
+        let mut makes = (first.is_ok(), first.is_err());
+        // The last reason why the copy can't, and whether it ever can.
+        let mut fails = (other.as_ref().err().cloned(), other.is_ok());
+        for _ in 0..TRIES {
+            if is_same {
+                break;
+            }
+            let (again, other) = (make(site), make(copy));
+            is_steady &= alike.is_same(&first, &again);
+            is_same = alike.is_same(&again, &other);
+            makes = (makes.0 || again.is_ok(), makes.1 || again.is_err());
+            fails.1 |= other.is_ok();
+            fails.0 = other.err().or(fails.0);
+        }
+        if is_same {
+            if let Err(reason) = first {
+                let reason = without_root(&reason, &site.root);
+                found.failed.push((name, reason));
+            }
             continue;
         }
-        if !is_steady {
-            unsteady.push(name);
+        // However random the page is, the site can make it, and the copy can't.
+        let is_lost = makes.0 && !fails.1 || !makes.1 && fails.0.is_some();
+        if !is_steady && !is_lost {
+            found.unsteady.push(name);
             continue;
         }
-        let text = |made: Option<Result<String, String>>| match made {
-            Some(Ok(body)) => body,
-            Some(Err(reason)) => format!("error: {reason}"),
-            None => String::new(),
+        let what = match fails.0 {
+            Some(reason) if is_lost => format!("The copy can't make it: {reason}"),
+            _ => alike.first_difference(&first, &other),
         };
-        bail!(
-            "{name}: this page would not be the same in the copy, so there is none. {}",
-            first_difference(&text(first), &text(other))
-        );
+        bail!("{name}: this page would not be the same in the copy, so there is none. {what}");
     }
-    Ok(unsteady)
+    Ok(found)
 }
 
-/// A theme can print the folders of the site.
-fn without_places(site: &Site, body: String) -> String {
-    let setting = |name: &str| site.cfg.raw[name].as_str().unwrap_or("").to_owned();
-    let root = site.root.display().to_string();
-    let places = [setting("content_dir"), setting("assets_dir"), root];
-    let mut body = body;
-    for (at, place) in places.iter().enumerate() {
-        if !place.is_empty() {
-            body = body.replace(place, &format!("<place {at}>"));
+/// Tells whether two texts are the same but for the places of the two folders,
+/// which themes can print, and which a page can have as its own text.
+struct Alike {
+    /// The longest first, as one can be a part of another.
+    places: Vec<(String, String)>,
+    /// How reasons name the folder with the pages, if the copy has another one.
+    content: Option<[String; 2]>,
+}
+
+impl Alike {
+    fn new(site: &Site, copy: &Site) -> Alike {
+        let mut places = Vec::new();
+        for site in [site, copy] {
+            let setting = |name: &str| site.cfg.raw[name].as_str().unwrap_or("").to_owned();
+            let root = site.root.display().to_string();
+            let own = [setting("content_dir"), setting("assets_dir"), root];
+            for (at, place) in own.into_iter().enumerate() {
+                let sign = format!("<place {at}>");
+                // As in JSON.
+                places.push((place.replace('/', "\\/"), sign.clone()));
+                places.push((place, sign));
+            }
+        }
+        places.retain(|(place, _)| !place.is_empty());
+        places.sort_by_key(|(place, _)| std::cmp::Reverse(place.len()));
+        let content = [site, copy].map(|site| {
+            let name = site.id_file_name("");
+            let folder = name.strip_suffix(&site.cfg.content_ext);
+            folder.unwrap_or(&name).to_owned()
+        });
+        Alike {
+            places,
+            content: (content[0] != content[1]).then_some(content),
         }
     }
-    body
-}
 
-fn first_difference(before: &str, after: &str) -> String {
-    let (mut before, mut after) = (before.lines(), after.lines());
-    let mut number = 0;
-    loop {
-        number += 1;
-        let (old, new) = (before.next(), after.next());
-        if old != new || old.is_none() {
-            let short = |line: Option<&str>| -> String {
-                let line = line.unwrap_or("").trim();
-                line.chars().take(200).collect()
+    fn text(&self, text: &str, is_reason: bool) -> String {
+        let mut text = text.to_owned();
+        for (place, sign) in &self.places {
+            text = text.replace(place, sign);
+        }
+        if is_reason {
+            for folder in self.content.iter().flatten() {
+                text = text.replace(folder, "<place 0>");
+            }
+        }
+        text
+    }
+
+    fn is_same(&self, a: &Page, b: &Page) -> bool {
+        match (a, b) {
+            (Ok(a), Ok(b)) => a == b || self.text(a, false) == self.text(b, false),
+            (Err(a), Err(b)) => a == b || self.text(a, true) == self.text(b, true),
+            _ => false,
+        }
+    }
+
+    /// Shows the first line that differs, as it is on the page.
+    fn first_difference(&self, before: &Page, after: &Page) -> String {
+        let (is_reason, before, after) = match (before, after) {
+            (Ok(before), Ok(after)) => (false, before, after),
+            (Err(before), Err(after)) => (true, before, after),
+            (_, Err(reason)) => return format!("The copy can't make it: {reason}"),
+            (Err(reason), _) => return format!("The site can't make it: {reason}"),
+        };
+        let (olds, news) = (self.text(before, is_reason), self.text(after, is_reason));
+        let (mut olds, mut news) = (olds.lines(), news.lines());
+        let mut at = 0;
+        // The places have no line ends, so the lines are the same ones.
+        let same = loop {
+            let (old, new) = (olds.next(), news.next());
+            if old != new || old.is_none() {
+                let (old, new) = (old.unwrap_or(""), new.unwrap_or(""));
+                break old
+                    .chars()
+                    .zip(new.chars())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+            }
+            at += 1;
+        };
+        let short = |text: &str| -> String {
+            let line = text.lines().nth(at).unwrap_or("");
+            // Some of what comes before helps to find the place.
+            let start = if line.chars().count() > 200 {
+                same.saturating_sub(40)
+            } else {
+                0
             };
-            return format!(
-                "Line {number} was `{}`, and would be `{}`",
-                short(old),
-                short(new)
-            );
+            line.chars()
+                .skip(start)
+                .take(200)
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        };
+        format!(
+            "Line {} was `{}`, and would be `{}`",
+            at + 1,
+            short(before),
+            short(after)
+        )
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::ffi::OsStrExt;
+
+    use super::*;
+
+    fn folder(files: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["content/index.md", "themes/default/index.twig"]
+            .iter()
+            .chain(files)
+        {
+            let path = dir.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "x").unwrap();
         }
+        dir
+    }
+
+    fn read(dir: &tempfile::TempDir) -> Site {
+        load(&real_path(dir.path()).unwrap(), Timestamp::UNIX_EPOCH).unwrap()
+    }
+
+    /// Copies one folder of the site after `change` was done to the site.
+    fn copied(name: &str, change: impl FnOnce(&Path, &mut Copier)) -> (String, List) {
+        let (dir, out) = (folder(&["aaa/a.txt"]), tempfile::tempdir().unwrap());
+        let site = read(&dir);
+        let places = Places::of(&site).unwrap();
+        let mut copier = Copier::new(&site, places, OutFolder::new(out.path(), None).unwrap());
+        change(&site.root, &mut copier);
+        let folder = Folder {
+            path: site.root.join(name),
+            name: name.to_owned(),
+            is_left: false,
+            private: None,
+        };
+        let made = copier.copy_folder(&folder, &mut Vec::new());
+        let error = made.map_or_else(|e| format!("{e:#}"), |()| String::new());
+        (error, copier.odd)
+    }
+
+    #[test]
+    fn a_folder_that_becomes_a_link_is_not_followed() {
+        let other = folder(&["a.txt"]);
+        let (error, _) = copied("aaa", |root, _| {
+            fs::rename(root.join("aaa"), root.join("bbb")).unwrap();
+            std::os::unix::fs::symlink(other.path(), root.join("aaa")).unwrap();
+        });
+        assert!(error.contains("aaa has just changed"), "{error}");
+        let (error, _) = copied("aaa", |_, _| {});
+        assert_eq!(error, "");
+    }
+
+    /// The folder was read before, and then changed.
+    #[test]
+    fn a_file_behind_a_new_link_is_not_copied() {
+        let (dir, other) = (folder(&[]), folder(&["a.txt"]));
+        let out = tempfile::tempdir().unwrap();
+        let site = read(&dir);
+        let places = Places::of(&site).unwrap();
+        let mut copier = Copier::new(&site, places, OutFolder::new(out.path(), None).unwrap());
+        std::os::unix::fs::symlink(other.path(), site.root.join("aaa")).unwrap();
+        let made = copier.copy_file("aaa/a.txt", &site.root.join("aaa/a.txt"));
+        let error = made.unwrap_err().to_string();
+        assert!(error.contains("a.txt has just changed"), "{error}");
+        assert!(!out.path().join("aaa").exists());
+    }
+
+    #[test]
+    fn nobody_else_can_look_in_while_it_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, out) = (folder(&[]), tempfile::tempdir().unwrap());
+        let site = read(&dir);
+        let places = Places::of(&site).unwrap();
+        let mut copier = Copier::new(&site, places, OutFolder::new(out.path(), None).unwrap());
+        copier.out.write("a/b.txt", &mut &b"x"[..]).unwrap();
+        for (name, wanted) in [("a", 0o700), ("a/b.txt", 0o600)] {
+            let meta = out.path().join(name).metadata().unwrap();
+            assert_eq!(meta.permissions().mode() & 0o777, wanted, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_is_taken_is_an_error() {
+        let (error, _) = copied("aaa", |_, copier| {
+            copier.out.write("aaa/a.txt", &mut &b"x"[..]).unwrap();
+        });
+        assert!(error.starts_with("aaa/a.txt can't be copied"), "{error}");
+    }
+
+    /// Only some systems can have such a file, so this one is made up.
+    #[test]
+    fn a_name_that_is_not_utf8_is_named() {
+        let (_, odd) = copied("aaa", |root, copier| {
+            let kind = root.join("aaa/a.txt").metadata().unwrap().file_type();
+            let top = Folder {
+                path: root.to_owned(),
+                name: String::new(),
+                is_left: false,
+                private: None,
+            };
+            let name = OsStr::from_bytes(b"caf\xe9.txt");
+            copier
+                .copy_entry(&top, name, kind, &mut Vec::new())
+                .unwrap();
+        });
+        let note = odd.note("odd").unwrap();
+        assert_eq!(note, "odd: caf\u{fffd}.txt, whose name isn't valid UTF-8");
+    }
+
+    #[test]
+    fn copies_with_other_pages_are_refused() {
+        let site = read(&folder(&["content/a.md"]));
+        for (files, wanted) in [
+            (&[][..], "the page a is missing"),
+            (&["content/a.md", "content/b.md"], "it has the page b"),
+        ] {
+            let error = compare(&site, &read(&folder(files))).err().unwrap();
+            assert!(error.to_string().contains(wanted), "{error}");
+        }
+        let dir = folder(&["content/a.md"]);
+        fs::create_dir(dir.path().join("config")).unwrap();
+        fs::write(dir.path().join("config/config.yml"), "pages_order: desc").unwrap();
+        let error = compare(&site, &read(&dir)).err().unwrap();
+        assert!(error.to_string().contains("in another order"), "{error}");
     }
 }

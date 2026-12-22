@@ -122,8 +122,15 @@ it is there. No setting of Pico has this effect, and a new one would show up amo
 
 **The check.** Alola reads both folders as if at the same moment, and compares the pages, what becomes of each file for visitors,
 and the HTML of every page. One difference is an error, and the copy is taken away again. If a page isn't twice the same from the
-site itself, as it shows something random, it can't be compared, and a note names it. A page that can't be made from the site
-needn't be made from the copy.
+site itself, as it shows something random, it can't be compared, and a note names it. If only the site can make a page, that is an
+error, random or not. If neither can, the reasons have to be the same, and a note gives them.
+
+**PHP.** The last ending of a name says whether a file is PHP, without endings of copies such as `.bak`. Other text files are
+searched for PHP code. They go along, as visitors may get them, and a note names them.
+
+**While it runs.** The place of each folder and file is checked when it is read, so a folder that becomes a link in the meantime
+stops the copy. Until everything is there and checked, only the owner can look into the new folders. Then files and folders have
+the rights that they have in the site, and the owner can always write.
 
 ## How it is checked against real Pico
 

@@ -91,7 +91,10 @@ const PLAIN: &[(&str, &str)] = &[
     (".htaccess", "RewriteRule ^members(/|$) - [F]\n"),
     ("assets/Bücher/ä b.png", "x"),
     ("config/config.yml", "site_title: One\n"),
-    ("config/more.yml", "site_title: Two\nmine: 3\n"),
+    (
+        "config/more.yml",
+        "site_title: Two\ntheme_config: {mine: 3}\n",
+    ),
     ("content/über uns.md", "Über"),
     ("content/members.md", "Closed"),
     ("content/_hidden.md", "Hidden"),
@@ -102,7 +105,7 @@ const PLAIN: &[(&str, &str)] = &[
     ("robots.txt", "x"),
     (
         "themes/default/index.twig",
-        "{{ site_title }} {{ config.mine }} {{ content }}{% for p in pages %} {{ p.id }}{% endfor %}",
+        "{{ site_title }} {{ config.theme_config.mine }} {{ content }}{% for p in pages %} {{ p.id }}{% endfor %}",
     ),
     ("themes/default/pico-theme.yml", "api_version: 3\n"),
     ("themes/other/index.twig", "{{ content }}"),
@@ -130,6 +133,10 @@ const PICO: &[(&str, &str)] = &[
     ("lib/Pico.php", "<?php"),
     ("plugins/DummyPlugin.php", "<?php"),
     ("vendor/autoload.php", "<?php"),
+    (
+        "vendor/composer/installed.json",
+        "[{\"name\": \"twig/twig\"}]",
+    ),
     ("vendor/twig/twig/README.md", "x"),
 ];
 
@@ -197,8 +204,8 @@ fn lost_plugins_are_named_first() {
     assert!(notes[0].contains("PicoAuth") && notes[0].contains("sign in"));
     assert!(notes[1].ends_with(": Mine"), "{notes:?}");
     assert!(notes[2].contains("switched off") && notes[2].ends_with(": Off"));
-    assert!(notes[3].contains("contact.php; themes/default/functions.php"));
-    assert!(notes[4].ends_with(": plugins/"), "{notes:?}");
+    assert!(notes[3].contains("contact.php, themes/default/functions.php"));
+    assert!(notes[5].ends_with(": plugins/"), "{notes:?}");
 }
 
 #[test]
@@ -274,8 +281,8 @@ fn pages_that_change_all_the_time_can_be_copied() {
             "{% for i in 1..9 %}{{ random(100000) }}{% endfor %}",
         ),
     ]);
-    assert_eq!(copy.made.notes.len(), 1, "{:?}", copy.made.notes);
-    assert!(copy.notes().ends_with("compared: content/dice.md"));
+    assert_eq!(copy.made.unsteady, 1, "{:?}", copy.made.notes);
+    assert!(copy.made.notes[0].ends_with("compared: content/dice.md"));
 }
 
 #[test]
@@ -443,7 +450,7 @@ fn private_looking_files_go_along_and_are_named() {
     assert_eq!(copy.made.notes.len(), 1);
     let note = &copy.made.notes[0];
     assert!(
-        note.ends_with(": .env; backup/; content/list.sql"),
+        note.ends_with(": .env, backup/, content/list.sql"),
         "{note}"
     );
 }
@@ -500,4 +507,386 @@ fn the_command_says_what_it_did() {
     );
     // The second time, it isn't empty.
     assert_eq!(run().status.code(), Some(1));
+}
+
+/// Runs the command, and gives what it wrote to stdout and stderr.
+fn command(site: &Path) -> (String, String) {
+    let place = tempfile::tempdir().unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_alola"));
+    command.arg("convert").arg("--root").arg(site);
+    command.arg("--out").arg(place.path().join("copy"));
+    let output = command.output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (text(output.stdout), text(output.stderr))
+}
+
+fn mode(path: &Path) -> u32 {
+    path.metadata().unwrap().permissions().mode() & 0o777
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// It never looks the same twice, but the site can make it.
+#[test]
+fn a_page_that_only_the_site_can_make_is_an_error_also_if_it_is_random() {
+    let site = folder(&[
+        (
+            "themes/default/index.twig",
+            "{{ random(100000000) }}{% include 'part.php' %}",
+        ),
+        ("themes/default/part.php", "part"),
+    ]);
+    let error = error(&site);
+    assert!(error.starts_with("content/index.md: "), "{error}");
+    assert!(error.contains("part.php"), "{error}");
+}
+
+#[test]
+fn pages_that_fail_in_both_are_named_with_their_reason() {
+    let site = folder(&[
+        ("content/a.md", "---\nTemplate: none\n---\n"),
+        ("content/b.md", "---\nTemplate: bad\n---\n"),
+        ("content/c.md", "---\nTemplate: bad\n---\n"),
+        ("themes/default/bad.twig", "{{ nofunc() }}"),
+        ("themes/default/index.twig", "fine"),
+    ]);
+    let (said, notes) = command(site.path());
+    let line = |part: &str| notes.lines().find(|line| line.contains(part)).unwrap();
+    assert!(
+        line("nofunc").contains("content/b.md, content/c.md"),
+        "{notes}"
+    );
+    assert!(line("none.twig").contains("content/a.md"), "{notes}");
+    assert!(
+        !notes.contains(&site.path().display().to_string()),
+        "{notes}"
+    );
+    assert!(said.contains("3 pages can't be made"), "{said}");
+    assert!(!said.contains("The pages are the same"), "{said}");
+}
+
+#[test]
+fn a_page_that_fails_for_another_reason_is_an_error() {
+    let site = folder(&[
+        ("themes/default/index.twig", "{% include 'part.php' %}"),
+        ("themes/default/part.php", "{{ nofunc() }}"),
+    ]);
+    let error = error(&site);
+    assert!(error.contains("nofunc"), "{error}");
+}
+
+/// The reason has the name of the folder, which is another one in the copy.
+#[test]
+fn a_page_outside_can_fail_in_both() {
+    let place = folder(&[
+        ("site/config/config.yml", "content_dir: ../pages"),
+        ("site/themes/default/index.twig", "{{ content }}"),
+        ("pages/index.md", "Mine"),
+        ("pages/bad.md", "---\na: [\n---\n"),
+    ]);
+    let out = tempfile::tempdir().unwrap();
+    let made = convert(&place.path().join("site"), out.path()).unwrap();
+    assert!(made.notes.join("\n").contains("bad.md"), "{:?}", made.notes);
+}
+
+#[test]
+fn the_warnings_of_the_site_are_said() {
+    let copy = Copy::of(&[("config/config.yml", "mine: 3")]);
+    assert!(
+        copy.notes()
+            .contains("config/config.yml: unknown setting \"mine\"")
+    );
+    let warned = copy
+        .notes()
+        .contains(&copy.site.path().display().to_string());
+    assert!(!warned, "{}", copy.notes());
+}
+
+#[test]
+fn a_site_can_have_its_own_path_as_text() {
+    let site = folder(&[(
+        "themes/default/index.twig",
+        "{{ config.mine }} {{ config.content_dir }} {{ config|json_encode }} {{ content }}",
+    )]);
+    let path = site.path().canonicalize().unwrap().display().to_string();
+    write(
+        site.path(),
+        "config/config.yml",
+        &format!("mine: {path}/content/x"),
+    );
+    write(
+        site.path(),
+        "content/index.md",
+        &format!("It is in {path}, in {path}/content/."),
+    );
+    assert_eq!(Copy::from(site).made.unsteady, 0);
+}
+
+#[test]
+fn a_difference_is_shown_as_it_is() {
+    let site = folder(&[
+        (
+            "themes/default/index.twig",
+            "a\n{{ config.content_dir }}{% include 'part.php' ignore missing %}",
+        ),
+        ("themes/default/part.php", "part"),
+    ]);
+    let path = site.path().canonicalize().unwrap().join("content");
+    let error = error(&site);
+    assert!(
+        error.contains(&format!("Line 2 was `{}/part`", path.display())),
+        "{error}"
+    );
+}
+
+#[test]
+fn php_is_told_by_the_last_ending_and_by_what_is_in_a_file() {
+    let code = "text\n<?php echo 1;";
+    let long = "x".repeat(70_000) + "<?= 1 ?>";
+    let copy = Copy::of(&[
+        ("a.inc", code),
+        ("assets/guide.php8.pdf", code),
+        ("content/how.md", "```\n<?php\n```\n"),
+        ("content/index.php.png", "x"),
+        ("long.html", &long),
+        ("notes.md", code),
+        ("script", code),
+        ("themes/default/contact.php.twig", "x"),
+        ("x.html", "<?PHP echo 1;"),
+        ("xml.xml", "<?xml version='1.0'?>"),
+        // These stay behind.
+        (".user.ini", "x"),
+        ("b.php", "x"),
+        ("b.php.bak", "x"),
+        ("b.php.old.2", "x"),
+        ("b.php5~", "x"),
+        ("b.phtml", "x"),
+        ("b.PHP_old", "x"),
+    ]);
+    let wanted = [
+        "a.inc",
+        "assets/guide.php8.pdf",
+        "content/how.md",
+        "content/index.php.png",
+        "long.html",
+        "notes.md",
+        "script",
+        "themes/default/contact.php.twig",
+        "x.html",
+        "xml.xml",
+    ];
+    assert_eq!(copy.files(), wanted);
+    let notes = &copy.made.notes;
+    let note = |part: &str| notes.iter().find(|note| note.contains(part)).unwrap();
+    assert!(
+        note("PHP code").ends_with(": a.inc, long.html, script, x.html"),
+        "{notes:?}"
+    );
+    let left = ": .user.ini, b.PHP_old, b.php, b.php.bak, b.php.old.2, b.php5~, b.phtml";
+    assert!(note("aren't in the copy").ends_with(left), "{notes:?}");
+}
+
+#[test]
+fn a_folder_of_the_settings_is_made_whatever_is_in_it() {
+    let other = tempfile::tempdir().unwrap();
+    for is_link in [false, true] {
+        let site = folder(&[]);
+        let files = site.path().join("files");
+        fs::create_dir(&files).unwrap();
+        if is_link {
+            symlink(other.path(), files.join("out")).unwrap();
+        } else {
+            fs::write(files.join("index.php"), "<?php").unwrap();
+        }
+        let config = format!("assets_dir: {}", files.display());
+        write(site.path(), "config/config.yml", &config);
+        assert_eq!(Copy::from(site).files(), ["config/config.yml", "files/"]);
+    }
+}
+
+#[test]
+fn folders_and_files_keep_their_rights_and_times() {
+    let site = folder(&[
+        ("private/k.txt", "x"),
+        ("shut/a.txt", "x"),
+        ("open/a.txt", "x"),
+    ]);
+    let at = |name: &str| site.path().join(name);
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    let file = fs::File::options()
+        .write(true)
+        .open(at("private/k.txt"))
+        .unwrap();
+    file.set_modified(time).unwrap();
+    set_mode(&at("private/k.txt"), 0o444);
+    set_mode(&at("private"), 0o700);
+    set_mode(&at("shut"), 0o500);
+    set_mode(&at("open"), 0o775);
+    set_mode(site.path(), 0o750);
+    let place = tempfile::tempdir().unwrap();
+    let out = place.path().join("copy");
+    convert(site.path(), &out).unwrap();
+    for (name, wanted) in [
+        ("", 0o750),
+        ("private", 0o700),
+        ("private/k.txt", 0o644),
+        ("shut", 0o700),
+        ("open", 0o775),
+    ] {
+        assert_eq!(mode(&out.join(name)), wanted, "{name}");
+    }
+    let meta = out.join("private/k.txt").metadata().unwrap();
+    assert_eq!(meta.modified().unwrap(), time);
+    set_mode(&at("shut"), 0o700);
+
+    // A folder that is there already isn't opened.
+    let mine = place.path().join("mine");
+    fs::create_dir(&mine).unwrap();
+    set_mode(&mine, 0o700);
+    convert(site.path(), &mine).unwrap();
+    assert_eq!(mode(&mine), 0o700);
+}
+
+/// The rule closes the picture only while the PHP file is there.
+#[test]
+fn a_file_that_visitors_would_newly_get_is_an_error() {
+    let site = folder(&[
+        (
+            ".htaccess",
+            "RewriteEngine on\nRewriteCond %{REQUEST_FILENAME}.php -f\nRewriteRule ^assets/ - [F]\n",
+        ),
+        ("assets/a.png", "x"),
+        ("assets/a.png.php", "<?php"),
+    ]);
+    let error = error(&site);
+    assert!(
+        error.contains("visitors") && error.contains("assets/a.png"),
+        "{error}"
+    );
+}
+
+/// One of two texts each time. A single second look would often not find the
+/// same.
+#[test]
+fn a_page_with_few_random_texts_is_compared() {
+    let names: Vec<String> = (0..30).map(|n| format!("content/p{n}.md")).collect();
+    let mut files: Vec<(&str, &str)> = names.iter().map(|name| (&**name, "x")).collect();
+    files.push(("themes/default/index.twig", "{{ random(1) }}"));
+    assert_eq!(Copy::of(&files).made.notes, Vec::<String>::new());
+}
+
+#[test]
+fn a_bad_place_for_the_copy_or_the_pages_is_named() {
+    let place = folder(&[
+        ("site/config/config.yml", "content_dir: ../pages"),
+        ("site/themes/default/index.twig", "{{ content }}"),
+        ("pages/index.md", "Mine"),
+    ]);
+    let site = place.path().join("site");
+    let inside = place.path().join("pages/copy");
+    let error = format!("{:#}", convert(&site, &inside).unwrap_err());
+    assert!(error.contains("pages/copy is in the site's"), "{error}");
+    assert!(!inside.exists());
+
+    write(&site, "config/config.yml", "content_dir: ..");
+    let out = tempfile::tempdir().unwrap();
+    let error = format!("{:#}", convert(&site, out.path()).unwrap_err());
+    assert!(error.contains("has the whole site in it"), "{error}");
+}
+
+#[test]
+fn what_is_no_ordinary_file_is_named() {
+    let site = folder(&[]);
+    let _socket = std::os::unix::net::UnixListener::bind(site.path().join("s")).unwrap();
+    let copy = Copy::from(site);
+    assert_eq!(copy.files(), Vec::<String>::new());
+    assert!(copy.notes().contains("s, which is no ordinary file"));
+}
+
+#[test]
+fn what_may_be_the_owners_is_told_from_the_program() {
+    let copy = Copy::of(&[
+        ("config/config.yml", "x: 1"),
+        ("config/config.yml.template", "x"),
+        ("config/notes.txt", "x"),
+        (
+            "content/index.md",
+            "<img src=\"/vendor/mine/a.png\"> <a href=\"/contact.php\">C</a>",
+        ),
+        ("contact.php", "<?php"),
+        ("vendor/autoload.php", "<?php"),
+        ("vendor/bootstrap.css", "x"),
+        (
+            "vendor/composer/installed.json",
+            r#"[{"name": "twig\/twig"}]"#,
+        ),
+        ("vendor/mine/a.png", "x"),
+        ("vendor/twig/twig/a", "x"),
+    ]);
+    let notes = &copy.made.notes;
+    let note = |part: &str| notes.iter().find(|note| note.contains(part)).unwrap();
+    let mine = ": config/notes.txt, vendor/bootstrap.css, vendor/mine/";
+    assert!(note("may be yours").ends_with(mine), "{notes:?}");
+    let program = ": config/config.yml.template, vendor/";
+    assert!(note("belongs to").ends_with(program), "{notes:?}");
+    let linked = note("link to");
+    for part in [
+        "contact.php (linked from content/index.md)",
+        "vendor/mine/a.png (linked from content/index.md)",
+    ] {
+        assert!(linked.contains(part), "{linked}");
+    }
+}
+
+#[test]
+fn every_name_is_said() {
+    let names: Vec<String> = (10..40).map(|n| format!("assets/key{n}.pem")).collect();
+    let files: Vec<(&str, &str)> = names.iter().map(|name| (&**name, "x")).collect();
+    let notes = Copy::of(&files).notes();
+    for name in names {
+        assert!(notes.contains(&name), "no {name} in {notes}");
+    }
+}
+
+#[test]
+fn a_linked_folder_in_the_content_gets_a_hint_once() {
+    let other = tempfile::tempdir().unwrap();
+    let site = folder(&[]);
+    symlink(other.path(), site.path().join("content/far")).unwrap();
+    let notes = Copy::from(site).notes();
+    assert!(
+        notes.contains("put the file or folder itself there"),
+        "{notes}"
+    );
+    assert_eq!(notes.matches("content/far").count(), 1, "{notes}");
+}
+
+/// `alola build` then makes no export, and the copy is no better.
+#[test]
+fn a_theme_that_is_closed_is_said() {
+    let copy = Copy::of(&[
+        ("themes/default/.htaccess", "Deny from all"),
+        ("themes/default/a.css", "x"),
+    ]);
+    assert!(
+        copy.notes().contains("none of the theme's files"),
+        "{}",
+        copy.notes()
+    );
+}
+
+#[test]
+fn a_whole_path_in_braces_is_refused() {
+    let site = folder(&[]);
+    let content = site.path().join("content").display().to_string();
+    write(
+        site.path(),
+        "config/config.yml",
+        &format!("{{content_dir: '{content}'}}"),
+    );
+    let error = error(&site);
+    assert!(error.contains("on a line of its own"), "{error}");
 }

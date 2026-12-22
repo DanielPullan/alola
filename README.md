@@ -89,10 +89,13 @@ The web page runs this same program, and gives the same files.
 From then on, change your pages, settings and theme in the new folder, and use `alola serve` and `alola build` with it.
 
 - **It has all that is yours**: pages, settings, themes, `assets/`, `.htaccess` files and other files of the site. If a setting
-  names a folder for the pages outside the site, that is copied too, and the setting is changed in the copy.
+  names a folder for the pages outside the site, that is copied too, and the setting is changed in the copy. The same goes for a whole path, such as `/srv/site/content`. This needs
+  the setting on a line of its own: with one in braces, as in `{content_dir: /srv/site/content}`, you get an error.
 - **It has nothing of Pico's program and no PHP.** `plugins/`, `vendor/`, Composer's files, Pico's own texts and the folders of
-  Git stay behind. Alola prints what was left out, and which plugins you lose.
+  Git stay behind. Alola prints what was left out, and which plugins you lose. A file with another ending that has PHP code in
+  it, such as `form.html`, goes along, and Alola names it.
 - **It is checked.** Alola makes each page from both folders. If one isn't the same, you get an error with its name and no copy.
+  Pages that can't be made from either are named, with the reason.
 - **Links on the disk that lead out of the site aren't followed.** Alola names them.
 - **Don't put the copy on a web host.** It can have private files, and Alola names those that look so. `alola build` makes the
   files for a host.

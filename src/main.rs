@@ -122,9 +122,23 @@ fn convert(root: &Path, out: &Path) -> anyhow::Result<()> {
         1 => format!("1 {what}"),
         _ => format!("{count} {what}s"),
     };
+    let mut result = String::new();
+    if made.failed > 0 {
+        result += &format!(
+            " {} can't be made, neither from the site nor from the copy.",
+            count(made.failed, "page")
+        );
+    }
+    if made.unsteady > 0 {
+        result += &format!(" {} couldn't be compared.", count(made.unsteady, "page"));
+    }
+    let same = match result.is_empty() {
+        true => "The pages",
+        false => "All others",
+    };
     println!(
-        "Copied the site to {}: {} and {}. The pages are the same as before, and \
-         need neither Pico nor PHP",
+        "Copied the site to {}: {} and {}.{result} {same} are the same as before, and need neither \
+         Pico nor PHP",
         out.display(),
         count(made.pages, "page"),
         count(made.files, "other file")
