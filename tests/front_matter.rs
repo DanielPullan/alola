@@ -707,6 +707,7 @@ fn numbers_as_symfony_reads_them() {
         ("Null", Value::Null),
         ("'010'", json!("010")),
         ("!!str 010", json!("010")),
+        ("!str 010", json!("010")),
         ("!!float 5", json!(5)),
     ] {
         let meta = parse(&format!("---\nx: {text}\n---\n")).meta;
@@ -790,4 +791,91 @@ fn many_brackets_in_text_or_short_lists_load() {
 fn only_one_document() {
     let e = error("/*\na: 1\n---\nb: 2\n*/\n");
     assert!(e.starts_with("a.md:3:"), "{e}");
+}
+
+/// Each of these holds lines that look like keys but are part of a value.
+#[test]
+fn text_inside_values_is_never_quoted() {
+    let values = [
+        "\"We open late.\n  Hours: Monday: 9 to 5\n  and so on.\"",
+        "'x\n  a: @b\n  - @c'",
+        "\"a\\\": b\n  c: d: e\"",
+        "\"x # y\n  a: b: c\"",
+        "|\n    text\n    Hours: Monday: 9",
+        ">\n    text\n    - @x",
+        "&x |\n    a: @b",
+        "!!str \"a\n  b: c: d\"",
+        "[\n    \"a: @b\",\n    'c\n    d: e: f'\n  ]",
+        "{\n    a: \"b\n    c: @d\" }",
+        "text\n    - @x",
+        "- a\n    - @x",
+        "- \"a\n  - @b\"",
+        "- - \"a\n    - @b\"",
+        "- ? \"a\n    b: @c\"",
+        "- - ?",
+    ];
+    let mut tried = 0;
+    for value in values {
+        for start in [
+            "v: ",
+            "v:\n  ",
+            "v: &a\n  ",
+            "v: # c\n  ",
+            "- ",
+            "-\n  ",
+            "- &a\n  ",
+            "",
+        ] {
+            let yaml = format!("{start}{value}\n");
+            let Ok(plain) = parse_with(&format!("---\n{yaml}---\n"), &MetaOptions::default())
+            else {
+                continue;
+            };
+            // Another item or key which makes the quoting pass run.
+            let (first, last) = if start.starts_with('-') {
+                ("- @y\n", "- @z\n")
+            } else {
+                ("y: a: b\n", "z: a: b\n")
+            };
+            for (raw, moved) in [(format!("{yaml}{last}"), 0), (format!("{first}{yaml}"), 1)] {
+                let Ok(forced) = parse_with(&format!("---\n{raw}---\n"), &MetaOptions::default())
+                else {
+                    continue;
+                };
+                tried += 1;
+                let key = if start.starts_with('-') {
+                    moved.to_string()
+                } else {
+                    "v".into()
+                };
+                let old = if start.starts_with('-') { "0" } else { "v" };
+                assert_eq!(forced.meta.get(&key), plain.meta.get(old), "{raw}");
+            }
+        }
+    }
+    assert!(tried > 60, "{tried}");
+    // An empty key.
+    let meta = parse("---\n: k: v\n---\n").meta;
+    assert_eq!(meta[""], json!({"k": "v"}));
+    let e = error("---\n: k: v\nz: a: b\n---\n");
+    assert!(e.starts_with("a.md:3:"), "{e}");
+}
+
+#[test]
+fn broken_brackets_are_not_read_as_values() {
+    for yaml in [
+        "{\n  \"a\": \"b\",\n  \"title\": @x,\n}",
+        "{\n  width: %50,\n}",
+        "l:\n  [\n  a: @x,\n  ]",
+        "l: [\n  a: @x,\n]",
+    ] {
+        error(&format!("---\n{yaml}\n---\n"));
+    }
+}
+
+#[test]
+fn nested_anchors_are_counted_once_each() {
+    let open: String = (0..100).map(|n| format!("&a{n} [")).collect();
+    let raw = format!("---\na: {open}1{}\nb: *a99\n---\n", "]".repeat(100));
+    assert_eq!(parse(&raw).meta["b"], json!([1]));
 }

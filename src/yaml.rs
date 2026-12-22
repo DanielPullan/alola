@@ -15,7 +15,8 @@ use crate::date;
 /// How deep lists and maps may go, aliases included.
 const DEPTH_LIMIT: usize = 128;
 /// The most a text may grow to once its aliases are copied out: the bytes of
-/// its keys and values, and `NODE` more for each.
+/// its keys and values, and `NODE` more for each. What is kept for later
+/// aliases counts too.
 const SIZE_LIMIT: usize = 4 * 1024 * 1024;
 const NODE: usize = 8;
 /// The longest `%TAG` line, in bytes. The parser copies it onto every tag.
@@ -119,8 +120,10 @@ struct Loader {
     root: Option<Value>,
     /// Finished values that have an anchor, by the parser's number for it.
     anchors: HashMap<usize, Node>,
-    /// The size of everything so far, copies included.
+    /// The size of the text so far, with its aliases copied out.
     size: usize,
+    /// The size of the copies in `anchors`.
+    kept: usize,
     warnings: Vec<Fault>,
 }
 
@@ -131,7 +134,7 @@ impl Loader {
                 let value = self.scalar(&text, style, tag.as_deref());
                 let size = NODE + value.as_str().map_or(0, str::len);
                 let depth = 0;
-                self.grow(size)?;
+                self.size += size;
                 self.finish(Node { value, size, depth }, anchor)
             }
             Event::SequenceStart(anchor, _) => self.start(Value::Array(Vec::new()), anchor),
@@ -153,9 +156,9 @@ impl Loader {
                 if self.open.len() + node.depth > DEPTH_LIMIT {
                     return Err(TOO_DEEP.into());
                 }
-                let size = node.size;
-                self.grow(size)?;
-                let node = self.anchors[&anchor].clone();
+                self.size += node.size;
+                check_size(self.size + self.kept)?;
+                let node = node.clone();
                 self.finish(node, 0)
             }
             Event::DocumentStart(_) if self.root.is_some() => {
@@ -163,15 +166,6 @@ impl Loader {
             }
             _ => Ok(()),
         }
-    }
-
-    /// Counts `size` more, before anything of that size is made.
-    fn grow(&mut self, size: usize) -> Result<(), String> {
-        self.size += size;
-        if self.size > SIZE_LIMIT {
-            return Err("too large once its aliases are copied out".into());
-        }
-        Ok(())
     }
 
     fn start(&mut self, value: Value, anchor: usize) -> Result<(), String> {
@@ -189,13 +183,15 @@ impl Loader {
             key: None,
             merged: false,
         });
-        self.grow(NODE)
+        self.size += NODE;
+        Ok(())
     }
 
     /// Puts a finished value where it belongs.
     fn finish(&mut self, node: Node, anchor: usize) -> Result<(), String> {
         if anchor > 0 {
-            self.grow(node.size)?;
+            self.kept += node.size;
+            check_size(self.size + self.kept)?;
             self.anchors.insert(anchor, node.clone());
         }
         let Some(parent) = self.open.last_mut() else {
@@ -238,7 +234,8 @@ impl Loader {
                     (_, value) => value.unwrap_or_else(|| text.into()),
                 }
             }
-            // Symfony knows no other tags, so `!Hello World` is text.
+            Some(tag) if tag.handle == "!" && tag.suffix == "str" => text.into(),
+            // Symfony keeps any other tag in the text, as in `!Hello World`.
             Some(tag) if plain && tag.handle == "!" => {
                 format!("!{} {text}", tag.suffix).trim_end().into()
             }
@@ -256,6 +253,14 @@ impl Loader {
             _ => plain_value(text).unwrap_or_else(|| text.into()),
         }
     }
+}
+
+/// To be asked before anything is copied.
+fn check_size(size: usize) -> Result<(), String> {
+    if size > SIZE_LIMIT {
+        return Err("too large once its aliases are copied out".into());
+    }
+    Ok(())
 }
 
 /// Adds what `<<` names to `map`. Keys that are already there win.
@@ -353,6 +358,9 @@ fn float(number: f64) -> Value {
 
 /// Quotes each value that Pico takes as it stands and real YAML does not.
 /// Quotes are only added within lines, so line numbers stay true.
+///
+/// This must not touch a line inside another value. So it stops at the first
+/// line it can't be sure of and leaves the rest as it is.
 fn quote_values(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + text.len() / 8);
     let mut lines = text.split_inclusive('\n').peekable();
@@ -360,57 +368,113 @@ fn quote_values(text: &str) -> String {
     let mut value_indent = None;
     while let Some(whole) = lines.next() {
         let line = whole.trim_end_matches('\n');
-        let indent = indent_of(line);
-        if is_blank(line) || value_indent.is_some_and(|limit| indent > limit) {
+        if is_blank(line) || value_indent.is_some_and(|limit| indent_of(line) > limit) {
             out.push_str(whole);
             continue;
         }
-
-        let mut rest = &line[indent..];
-        while let Some(inner) = rest.strip_prefix("- ") {
-            rest = inner.trim_start_matches(' ');
-        }
-        let is_item = rest.len() < line.len() - indent;
-        let column = line.len() - rest.len();
-        let (value, in_map, limit) = match after_key(rest) {
-            Some(value) => (value, true, column),
-            None if is_item => (rest, false, indent),
-            None => ("", false, indent),
+        let Some(entry) = Entry::read(line) else {
+            out.push_str(whole);
+            break;
         };
-        // What an anchor names may start on the next line.
-        let value = match value.strip_prefix('&') {
-            Some(anchored) => {
-                let name = anchored.find(' ').unwrap_or(anchored.len());
-                anchored[name..].trim_start_matches(' ')
-            }
-            None => value,
-        };
-        let start = line.len() - value.len();
-        let value = before_comment(value);
-        value_indent = (!value.is_empty()).then_some(limit);
+        let value = before_comment(&line[entry.start..]);
+        value_indent = (!value.is_empty()).then_some(entry.limit);
 
         // Blank lines and comments before the next value don't carry this on.
         let mut held = String::new();
         while let Some(blank) = lines.next_if(|next| is_blank(next)) {
             held.push_str(blank);
         }
-        let carries_on = lines.peek().is_some_and(|next| indent_of(next) > limit);
-        if needs_quotes(value, in_map) && !carries_on {
-            out.push_str(&line[..start]);
+        let carries_on = lines
+            .peek()
+            .is_some_and(|next| indent_of(next) > entry.limit);
+        if !entry.tagged && needs_quotes(value, entry.in_map) && !carries_on {
+            out.push_str(&line[..entry.start]);
             out.push('\'');
             out.push_str(&value.replace('\'', "''"));
             out.push('\'');
-            out.push_str(&whole[start + value.len()..]);
+            out.push_str(&whole[entry.start + value.len()..]);
         } else {
             out.push_str(whole);
         }
         out.push_str(&held);
     }
+    out.extend(lines);
     out
 }
 
+/// A line that holds a key or a list item.
+struct Entry {
+    /// Where the value starts. It may be empty, and be on the next line.
+    start: usize,
+    /// Whether the value has a key on this line.
+    in_map: bool,
+    tagged: bool,
+    /// Lines indented further than this belong to the value.
+    limit: usize,
+}
+
+impl Entry {
+    /// Reads a line that is not inside a value. `None` means it is something
+    /// else, or that a quote or bracket on it stays open.
+    fn read(line: &str) -> Option<Entry> {
+        let indent = indent_of(line);
+        let mut rest = &line[indent..];
+        while let Some(inner) = rest.strip_prefix("- ") {
+            rest = inner.trim_start_matches(' ');
+        }
+        if rest == "-" {
+            rest = "";
+        }
+        let is_item = rest.len() < line.len() - indent;
+        let is_marker = line.trim_end() == "---";
+        if rest.starts_with(['\t', '\u{feff}'])
+            || rest.starts_with("-\t")
+            || (line.starts_with("---") && !is_marker)
+        {
+            return None;
+        }
+        let (mut value, in_map, limit) = match after_key(rest) {
+            Some(value) => (value, true, line.len() - rest.len()),
+            None if is_item => (rest, false, indent),
+            None if is_marker => ("", false, indent),
+            None => return None,
+        };
+
+        // What an anchor or a tag belongs to may start on the next line.
+        let mut tagged = false;
+        while value.starts_with(['&', '!']) {
+            tagged |= value.starts_with('!');
+            let name = value.find([' ', '\t']).unwrap_or(value.len());
+            if value[..name].contains(['[', ']', '{', '}', ',']) {
+                return None;
+            }
+            value = value[name..].trim_start_matches([' ', '\t']);
+        }
+
+        let is_sure = match value.chars().next() {
+            Some('"' | '\'' | '[' | '{') => is_whole(value),
+            Some('*') => !before_comment(value).contains([' ', '\t']),
+            Some('-' | '?') if !in_map => !starts_entry(value),
+            _ => true,
+        };
+        is_sure.then_some(Entry {
+            start: line.len() - value.len(),
+            in_map,
+            tagged,
+            limit,
+        })
+    }
+}
+
+/// Whether every quote and bracket in `value` is closed. What an alias names
+/// is not known here, so aliases are read as text.
+fn is_whole(value: &str) -> bool {
+    let value = value.replace('*', "x");
+    Parser::new_from_str(&value).all(|event| event.is_ok())
+}
+
 fn is_blank(line: &str) -> bool {
-    let line = line.trim();
+    let line = line.trim_matches([' ', '\t', '\n']);
     line.is_empty() || line.starts_with('#')
 }
 
@@ -432,11 +496,14 @@ fn before_comment(text: &str) -> &str {
 fn after_key(line: &str) -> Option<&str> {
     let ends_key = |rest: &str| rest.is_empty() || rest.starts_with([' ', '\t']);
     let colon = match line.chars().next()? {
-        '[' | '{' => return None,
+        // None of these starts a plain key.
+        c if ":[]{},&*!|>?%@`".contains(c) => return None,
         quote @ ('"' | '\'') => {
             let close = line[1..].find(quote)? + 2;
             let rest = line[close..].trim_start_matches([' ', '\t']);
-            rest.starts_with(':').then(|| line.len() - rest.len())?
+            // A `\` may mean that the quote found is not the last.
+            let is_key = rest.starts_with(':') && !line[..close].contains('\\');
+            is_key.then(|| line.len() - rest.len())?
         }
         _ => before_comment(line)
             .match_indices(':')
@@ -447,19 +514,26 @@ fn after_key(line: &str) -> Option<&str> {
     ends_key(rest).then(|| rest.trim_start_matches([' ', '\t']))
 }
 
-/// Whether Pico takes unquoted `value` as text where real YAML may not.
+/// Whether `value` starts with `- ` or `? `.
+fn starts_entry(value: &str) -> bool {
+    value.starts_with(['-', '?']) && matches!(value.as_bytes().get(1), None | Some(b' ' | b'\t'))
+}
+
+/// Whether Pico takes unquoted `value` as text where real YAML gives an error.
 fn needs_quotes(value: &str, in_map: bool) -> bool {
+    let has_colon = value.contains(": ") || value.ends_with(':');
+    if has_colon && !in_map {
+        // `- @k: v` is a map to Pico, not text.
+        return false;
+    }
     match value.chars().next() {
         // These mean something to Pico too.
-        None | Some('"' | '\'' | '[' | '{' | '&' | '*' | '!') => false,
+        None | Some('"' | '\'' | '[' | '{' | '*') => false,
         Some('@' | '`' | '%' | ',' | ']' | '}') => true,
         // `|` or `>` alone, with its modifiers, starts a block of text.
         Some('|' | '>') => !value[1..]
             .trim_start_matches(|c: char| c == '+' || c == '-' || c.is_ascii_digit())
             .is_empty(),
-        Some(first) => {
-            (matches!(first, '-' | '?') && matches!(value.as_bytes().get(1), None | Some(b' ')))
-                || (in_map && (value.contains(": ") || value.ends_with(':')))
-        }
+        Some(_) => in_map && (has_colon || starts_entry(value)),
     }
 }
