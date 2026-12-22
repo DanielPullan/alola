@@ -1,7 +1,8 @@
 //! Dates as Pico handles them: PHP's `strtotime`, `date` and `strftime`.
 //!
 //! `strtotime` reads far more than this. These forms are accepted, each with
-//! an optional weekday in front, which is ignored:
+//! an optional weekday in front. It has to be the right one, as PHP goes on to
+//! the next such day:
 //!
 //! - `2020-01-02`, `2020/1/2`, `20200102`
 //! - `01/02/2020` (month first), `02-01-2020` and `02.01.2020` (day first)
@@ -151,17 +152,22 @@ pub(crate) fn parse_zoned(text: &str, zone: &TimeZone) -> Option<(i64, Option<Zo
         return Some((seconds.parse().ok()?, Some(Zone::of_timestamps())));
     }
     let mut at = Cursor(&text);
+    let weekday = weekday(&mut at);
     let (year, month, day) = date(&mut at)?;
     let (seconds, own_zone) = time_and_zone(&mut at)?;
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
     // A day past the end of the month runs into the next one, as in PHP.
-    let local = civil::DateTime::new(year, month as i8, 1, 0, 0, 0, 0)
+    let midnight = civil::DateTime::new(year, month as i8, 1, 0, 0, 0, 0)
         .ok()?
-        .checked_add(SignedDuration::from_secs(
-            i64::from(day - 1) * 86_400 + seconds,
-        ))
+        .checked_add(SignedDuration::from_hours(i64::from(day - 1) * 24))
+        .ok()?;
+    if weekday.is_some_and(|day| day != midnight.weekday()) {
+        return None;
+    }
+    let local = midnight
+        .checked_add(SignedDuration::from_secs(seconds))
         .ok()?;
     let zone = own_zone.as_ref().map_or(zone, |own| &own.zone);
     let zoned = local.to_zoned_datetime(zone.clone()).ok()?;
@@ -225,6 +231,8 @@ fn php_letter(
             return Ok(());
         }
         'r' => return nested("D, d M Y H:i:s O"),
+        // Swatch time.
+        'B' => return Err("the date letter \"B\" is not supported".into()),
         'u' | 'v' => {
             return Err(format!(
                 "the date letter \"{letter}\" is not supported, as fractions of a second are not kept"
@@ -259,11 +267,6 @@ fn php_letter(
         'y' => write!(out, "{:02}", at.year().rem_euclid(100)),
         'a' => out.write_str(if hour < 12 { "am" } else { "pm" }),
         'A' => out.write_str(if hour < 12 { "AM" } else { "PM" }),
-        // Swatch time, a thousand to the day in UTC+1.
-        'B' => {
-            let seconds = (at.timestamp().as_second() + 3600).rem_euclid(86_400);
-            write!(out, "{:03}", seconds * 10 / 864)
-        }
         'g' => write!(out, "{hour12}"),
         'G' => write!(out, "{hour}"),
         'h' => write!(out, "{hour12:02}"),
@@ -418,8 +421,8 @@ fn day_suffix(at: &mut Cursor) {
     }
 }
 
-/// Year, month and day, not yet checked for range.
-fn date(at: &mut Cursor) -> Option<(i16, i16, i16)> {
+/// The weekday in front of a date, if there is one.
+fn weekday(at: &mut Cursor) -> Option<civil::Weekday> {
     const WEEKDAYS: [&str; 7] = [
         "monday",
         "tuesday",
@@ -429,12 +432,17 @@ fn date(at: &mut Cursor) -> Option<(i16, i16, i16)> {
         "saturday",
         "sunday",
     ];
-    let mut word = at.word();
-    if name_index(word, &WEEKDAYS).is_some() {
-        at.eat(',');
-        at.blanks();
-        word = at.word();
-    }
+    let mut after = Cursor(at.0);
+    let index = name_index(after.word(), &WEEKDAYS)?;
+    after.eat(',');
+    after.blanks();
+    *at = after;
+    civil::Weekday::from_monday_zero_offset(index as i8).ok()
+}
+
+/// Year, month and day, not yet checked for range.
+fn date(at: &mut Cursor) -> Option<(i16, i16, i16)> {
+    let word = at.word();
     if !word.is_empty() {
         // Month first: `January 2, 2020` or `January 2020`.
         let month = month_number(word)?;

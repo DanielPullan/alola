@@ -7,13 +7,13 @@ use std::collections::HashMap;
 
 use minijinja::Error;
 use minijinja::value::Value;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use percent_encoding::percent_decode_str;
 
 use super::twig_api::value::{
     Php, fail, is_array, item, not_a_number, number, php, text, truth, values, whole,
 };
 use super::twig_api::{Args, strip_tags};
-use crate::php::numeric;
+use crate::php::{Num, numeric};
 
 /// The most parameters read from a URL, as in PHP.
 const PARAMS_LIMIT: usize = 1000;
@@ -63,13 +63,9 @@ enum Filter {
     Bool,
     Float,
     Stripped,
-    Encoded,
     SpecialChars,
-    FullSpecialChars,
     Raw,
     NumberInt,
-    NumberFloat,
-    AddSlashes,
     /// A real filter which is not here.
     Unsupported,
 }
@@ -80,22 +76,22 @@ const FILTERS: &[(i64, &[&str], Filter)] = &[
     (257, &["int"], Filter::Int),
     (258, &["bool", "boolean"], Filter::Bool),
     (259, &["float"], Filter::Float),
+    (513, &["string", "stripped"], Filter::Stripped),
+    (515, &["special_chars"], Filter::SpecialChars),
+    (516, &["unsafe_raw"], Filter::Raw),
+    (519, &["number_int"], Filter::NumberInt),
     (272, &["validate_regexp"], Filter::Unsupported),
-    (277, &["validate_domain"], Filter::Unsupported),
     (273, &["validate_url"], Filter::Unsupported),
     (274, &["validate_email"], Filter::Unsupported),
     (275, &["validate_ip"], Filter::Unsupported),
     (276, &["validate_mac"], Filter::Unsupported),
-    (513, &["string", "stripped"], Filter::Stripped),
-    (514, &["encoded"], Filter::Encoded),
-    (515, &["special_chars"], Filter::SpecialChars),
-    (516, &["unsafe_raw"], Filter::Raw),
+    (277, &["validate_domain"], Filter::Unsupported),
+    (514, &["encoded"], Filter::Unsupported),
     (517, &["email"], Filter::Unsupported),
     (518, &["url"], Filter::Unsupported),
-    (519, &["number_int"], Filter::NumberInt),
-    (520, &["number_float"], Filter::NumberFloat),
-    (522, &["full_special_chars"], Filter::FullSpecialChars),
-    (523, &["add_slashes"], Filter::AddSlashes),
+    (520, &["number_float"], Filter::Unsupported),
+    (522, &["full_special_chars"], Filter::Unsupported),
+    (523, &["add_slashes"], Filter::Unsupported),
 ];
 
 /// `FILTER_NULL_ON_FAILURE`.
@@ -103,6 +99,9 @@ const NULL_ON_FAILURE: i64 = 0x800_0000;
 
 /// Pico's `urlParamFunction` and `filterVariable`. The arguments are name,
 /// filter, options and flags.
+///
+/// All of them are checked before the value. So what isn't supported fails for
+/// the author of the theme, and not only once a visitor sends the parameter.
 pub(crate) fn param(value: Option<&str>, args: &Args) -> Result<Value, Error> {
     let filter = args.get(1);
     let filter = match php(filter) {
@@ -114,10 +113,6 @@ pub(crate) fn param(value: Option<&str>, args: &Args) -> Result<Value, Error> {
             FILTERS.iter().find(|(id, _, _)| *id == wanted)
         }
     };
-    let Some(&(_, names, filter)) = filter else {
-        return Ok(false.into());
-    };
-
     let options = args.not_null(2);
     let default = match options {
         Some(options) if is_array(options) => {
@@ -125,8 +120,11 @@ pub(crate) fn param(value: Option<&str>, args: &Args) -> Result<Value, Error> {
         }
         other => other.cloned(),
     };
-    let Some(value) = value else {
-        return Ok(default.unwrap_or_else(|| ().into()));
+    let Some(&(_, names, filter)) = filter else {
+        return Ok(match value {
+            Some(_) => false.into(),
+            None => default.unwrap_or_else(|| ().into()),
+        });
     };
     if filter == Filter::Unsupported {
         return Err(fail(format!(
@@ -134,65 +132,42 @@ pub(crate) fn param(value: Option<&str>, args: &Args) -> Result<Value, Error> {
             names[0]
         )));
     }
-
-    let mut null_on_failure = false;
-    let flags = match args.not_null(3) {
-        Some(flags) if is_array(flags) => values(flags),
-        Some(flag) => vec![flag.clone()],
-        None => Vec::new(),
-    };
-    for flag in flags {
-        let name = text(&flag)?;
-        match numeric(&name) {
-            Some(_) if whole(&name.as_ref().into())? == 0 => {}
-            Some(_) if whole(&name.as_ref().into())? == NULL_ON_FAILURE => null_on_failure = true,
-            None if filter == Filter::Bool && name.eq_ignore_ascii_case("null_on_failure") => {
-                null_on_failure = true;
-            }
-            None if name.eq_ignore_ascii_case("none") => {}
-            _ => {
-                return Err(fail(format!(
-                    "the flag \"{name}\" of `url_param` and `form_param` is not supported yet"
-                )));
-            }
+    let null_on_failure = is_null_on_failure(filter, args.not_null(3))?;
+    let limit = |name: &str| -> Result<Option<Num>, Error> {
+        let limit = options.map(|options| item(options, &name.into()));
+        match limit.filter(|limit| !limit.is_undefined()) {
+            Some(limit) if filter == Filter::Int => Ok(Some(Num::Int(whole(&limit)?))),
+            Some(limit) if filter == Filter::Float => number(&limit).map(Some),
+            _ => Ok(None),
         }
-    }
+    };
+    let (min, max) = (limit("min_range")?, limit("max_range")?);
 
-    let limits = options.filter(|options| is_array(options));
-    let limit = |name: &str| {
-        let limit = limits.map(|options| item(options, &name.into()));
-        limit.filter(|limit| !limit.is_undefined())
+    let Some(value) = value else {
+        return Ok(default.unwrap_or_else(|| ().into()));
+    };
+    let is_within = |number: Num| {
+        let is_at_most = |a: Num, b: Num| match (a, b) {
+            (Num::Int(a), Num::Int(b)) => a <= b,
+            (a, b) => a.float() <= b.float(),
+        };
+        min.is_none_or(|min| is_at_most(min, number))
+            && max.is_none_or(|max| is_at_most(number, max))
     };
     let trimmed = value.trim_matches([' ', '\t', '\n', '\r', '\u{b}']);
     let valid: Option<Value> = match filter {
-        Filter::Int => match read_int(trimmed) {
-            Some(n)
-                if limit("min_range")
-                    .map_or(Ok(true), |min| whole(&min).map(|min| n >= min))?
-                    && limit("max_range")
-                        .map_or(Ok(true), |max| whole(&max).map(|max| n <= max))? =>
-            {
-                Some(n.into())
-            }
-            _ => None,
-        },
-        Filter::Float => match read_float(trimmed) {
-            Some(n)
-                if limit("min_range")
-                    .map_or(Ok(true), |min| number(&min).map(|min| n >= min.float()))?
-                    && limit("max_range")
-                        .map_or(Ok(true), |max| number(&max).map(|max| n <= max.float()))? =>
-            {
-                Some(n.into())
-            }
-            _ => None,
-        },
+        Filter::Int => read_int(trimmed)
+            .filter(|n| is_within(Num::Int(*n)))
+            .map(Value::from),
+        Filter::Float => read_float(trimmed)
+            .filter(|n| is_within(Num::Float(*n)))
+            .map(Value::from),
         Filter::Bool => match trimmed.to_ascii_lowercase().as_str() {
             "1" | "true" | "on" | "yes" => Some(true.into()),
             "0" | "false" | "off" | "no" | "" => Some(false.into()),
             _ => None,
         },
-        _ => return Ok(sanitise(value, filter)?.into()),
+        _ => return Ok(sanitise(value, filter).into()),
     };
     let result = match (valid, null_on_failure) {
         (Some(value), _) => value,
@@ -211,6 +186,34 @@ pub(crate) fn param(value: Option<&str>, args: &Args) -> Result<Value, Error> {
     })
 }
 
+/// Reads the flags. This is the only one there is, and only for `bool` if it
+/// is given by its name.
+fn is_null_on_failure(filter: Filter, flags: Option<&Value>) -> Result<bool, Error> {
+    let flags = match flags {
+        Some(flags) if is_array(flags) => values(flags),
+        Some(flag) => vec![flag.clone()],
+        None => Vec::new(),
+    };
+    let mut null_on_failure = false;
+    for flag in flags {
+        let name = text(&flag)?;
+        match numeric(&name) {
+            Some(_) if whole(&name.as_ref().into())? == 0 => {}
+            Some(_) if whole(&name.as_ref().into())? == NULL_ON_FAILURE => null_on_failure = true,
+            None if filter == Filter::Bool && name.eq_ignore_ascii_case("null_on_failure") => {
+                null_on_failure = true;
+            }
+            None if name.eq_ignore_ascii_case("none") => {}
+            _ => {
+                return Err(fail(format!(
+                    "the flag \"{name}\" of `url_param` and `form_param` is not supported yet"
+                )));
+            }
+        }
+    }
+    Ok(null_on_failure)
+}
+
 fn read_int(text: &str) -> Option<i64> {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let is_plain = digits.bytes().all(|b| b.is_ascii_digit());
@@ -226,8 +229,8 @@ fn read_float(text: &str) -> Option<f64> {
     (number.is_finite() && (number != 0.0 || is_zero)).then_some(number)
 }
 
-fn sanitise(value: &str, filter: Filter) -> Result<String, Error> {
-    const ENCODED: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_');
+/// It can't fail, as visitors choose the value.
+fn sanitise(value: &str, filter: Filter) -> String {
     let numbered = |wanted: fn(char) -> bool| -> String {
         let mut out = String::new();
         for c in value.chars() {
@@ -239,29 +242,13 @@ fn sanitise(value: &str, filter: Filter) -> Result<String, Error> {
         }
         out
     };
-    let keep = |wanted: fn(char) -> bool| value.chars().filter(|c| wanted(*c)).collect();
-    Ok(match filter {
-        Filter::Stripped => strip_tags(&numbered(|c| c == '"' || c == '\''), true)?,
-        Filter::Encoded => utf8_percent_encode(value, ENCODED).to_string(),
+    match filter {
+        Filter::Stripped => strip_tags(&numbered(|c| c == '"' || c == '\''), true),
         Filter::SpecialChars => numbered(|c| "'\"<>&".contains(c) || c < ' '),
-        Filter::FullSpecialChars => {
-            // How PHP treats these isn't sure enough to copy.
-            if !value.is_ascii() || value.contains('&') {
-                return Err(fail(
-                    "the filter \"full_special_chars\" is not supported for text with `&` or \
-                     accents; use \"unsafe_raw\", as Twig escapes it anyway",
-                ));
-            }
-            super::twig_api::value::escape(value)?
+        Filter::NumberInt => {
+            let is_kept = |c: &char| c.is_ascii_digit() || ['+', '-'].contains(c);
+            value.chars().filter(is_kept).collect()
         }
-        Filter::NumberInt | Filter::NumberFloat => {
-            keep(|c| c.is_ascii_digit() || c == '+' || c == '-')
-        }
-        Filter::AddSlashes => value
-            .replace('\\', "\\\\")
-            .replace('\'', "\\'")
-            .replace('"', "\\\"")
-            .replace('\0', "\\0"),
         _ => value.to_owned(),
-    })
+    }
 }

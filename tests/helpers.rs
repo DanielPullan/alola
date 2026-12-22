@@ -176,16 +176,10 @@ fn captured_text_as_a_number_is_an_error() {
         "[1]|batch(s)|length",
         "max(s, 1)",
         "min(1, s)",
-        "s in [1]",
         "1 in [s]",
         "url_param('a', s)",
     ] {
         let got = render(&format!("{SAFE}{{{{ {code} }}}}"));
-        // In a list, text in `in` counts as its text.
-        if code == "s in [1]" {
-            assert_eq!(got, "", "{code}");
-            continue;
-        }
         assert!(got.contains("write `(a ~ '')`"), "{code} gave {got}");
     }
 }
@@ -265,6 +259,11 @@ fn being_in() {
             "{% set s %}b{% endset %}{{ s in 'abc' ? 1 }}{{ s in ['b'] ? 2 }}{{ 'b' in s ? 3 }}{{ s in [t] ? 4 }}",
             "1234",
         ),
+        // In a list, safe text counts as its text.
+        (
+            "{% set s %}5{% endset %}{{ s in [1] ? 1 }}{{ s in [5] ? 2 }}",
+            "2",
+        ),
         (
             "{{ current_page in pages ? 1 }}{{ pages['2020'] in [current_page] ? 2 }}",
             "1",
@@ -289,7 +288,12 @@ fn ranges() {
         ),
         ("{{ range(n, 2)|join }}", "012"),
         ("{{ range(0, 9, 0)|join }}", "!can't be 0"),
-        ("{{ range(1, 2, 5)|join }}", "!larger than the range"),
+        (
+            "{{ range(1, 2, 5)|join }}",
+            "!the step of `range` is larger than the range; use a smaller step, or write `[1]` for only the first value",
+        ),
+        ("{{ range(0.5, 1, 3)|join }}", "!or write `[0.5]`"),
+        ("{{ range('a', 'c', 9)|join }}", "!or write `['a']`"),
         ("{{ range(0, 99999999999)|length }}", "!over the limit"),
         ("{{ range(1, 'a')|length }}", "!not a number"),
         ("{% for i in n..2 %}{{ i }}{% endfor %}", "012"),
@@ -362,6 +366,10 @@ fn letters() {
         (
             "{{ 'a<b>b</b>c<!-- > x -->d<br/>e'|striptags }}|{{ '1 < 2 > 1'|striptags }}|{{ '<a title=\">\">x</a'|striptags }}|{{ 'a <b'|striptags }}",
             "abcde|1 &lt; 2 &gt; 1|x|a ",
+        ),
+        (
+            "{{ 'a<?php echo \"?>\"; ?>b'|striptags }}|{{ 'a<? f(1) ?>b<? c'|striptags }}|{{ 'a<?= ( ?>b'|striptags }}|{{ 'a<?xml v=\"1\"?>b'|striptags }}",
+            "ab|ab|a|ab",
         ),
         (
             "{{ ' x '|trim }}|{{ 'xxaxx'|trim('x') }}|{{ 'abcXcba'|trim('a..c') }}|{{ ' x '|trim(side='left') }}|{{ ' x '|trim(n, 'right') }}|{{ '..a..'|trim('.') }}",
@@ -463,6 +471,26 @@ fn lists_and_maps() {
             "123{\"1\":1,\"0\":3}Bab9 10 1e1",
         ),
         ("{% set s %}b{% endset %}{{ [s, 'a']|sort|join }}", "ab"),
+        // '10' < '1a' and '1a' < '2', but '2' < '10'.
+        ("{{ ['10', '1a', '2']|sort|join }}", "!no single order"),
+        ("{{ [10, '1a', 2]|sort|join }}", "!no single order"),
+        ("{{ ['2', '10', '1a', 'z']|sort|join }}", "!no single order"),
+        ("{{ ['a', t, 1]|sort|length }}", "!no single order"),
+        ("{{ [{a: 1}, {b: 1}]|sort|length }}", "!no single order"),
+        // These are mixed and do have one.
+        (
+            "{{ ['abc', 10, 'b', 9, '1']|sort|join(' ') }}",
+            "1 9 10 abc b",
+        ),
+        (
+            "{{ [t, n, f, '', 5]|sort|json_encode|raw }}",
+            "{\"1\":null,\"2\":false,\"3\":\"\",\"0\":true,\"4\":5}",
+        ),
+        (
+            "{{ [[2], [1, 1], [1]]|sort|json_encode|raw }}",
+            "{\"2\":[1],\"0\":[2],\"1\":[1,1]}",
+        ),
+        ("{{ (1..2500)|merge(['x', 'y'])|sort|last }}", "y"),
         (
             "{{ n|default('a') }}{{ ''|default('b') }}{{ []|default('c') }}{{ f|default('d') }}{{ 0|default('e') }}{{ '0'|default('g') }}[{{ n|default }}]",
             "abcd00[]",
@@ -490,6 +518,11 @@ fn mapping_and_sorting_by_a_key() {
         ("{{ rows|sort_by('r', 'up') }}", "!only knows the fallbacks"),
         ("{{ rows|sort_by('r', n) }}", "!only knows the fallbacks"),
         ("{{ [{r: 2, n: 'a'}, {n: 'b'}, {r: 3, n: 'c'}]|sort_by('r', 'keep')|map('n')|join }}", "abc"),
+        ("{{ [{n: 'a'}, {r: 3, n: 'b'}, {n: 'c'}, {n: 'd'}]|sort_by('r', 'keep')|map('n')|join }}", "abcd"),
+        // A before N, N before C, and C before A.
+        ("{{ [{n: 'A', r: 3}, {n: 'N'}, {n: 'C', r: 1}, {n: 'D', r: 0}]|sort_by('r', 'keep')|length }}", "!use the fallback \"bottom\", \"top\" or \"remove\""),
+        ("{{ [{n: 'A', r: 3}, {n: 'N'}, {n: 'C', r: 1}, {n: 'D', r: 0}]|sort_by('r')|map('n')|join }}", "DCAN"),
+        ("{{ [{r: '10'}, {r: '1a'}, {r: '2'}]|sort_by('r')|length }}", "!no single order"),
     ]
     .iter()
     .map(|(source, wanted)| (format!("{ROWS}{source}"), *wanted))
@@ -588,8 +621,8 @@ fn dates() {
             "03 Mon 3 Monday 1 rd 1 33 06 February 02 Feb 2 29 1 2020 2020 20",
         ),
         (
-            "{{ '2020-02-03 14:05:06'|date('a A B g G h H i s I O P p e T U') }}",
-            "pm PM 628 2 14 02 14 05 06 0 +0000 +00:00 Z UTC UTC 1580738706",
+            "{{ '2020-02-03 14:05:06'|date('a A g G h H i s I O P p e T U') }}",
+            "pm PM 2 14 02 14 05 06 0 +0000 +00:00 Z UTC UTC 1580738706",
         ),
         (
             "{{ '2020-02-03'|date('c') }} {{ '2020-02-03'|date('r') }}",
@@ -619,6 +652,18 @@ fn dates() {
         ("{{ 0|date('Y', 'Mars') }}", "!unknown timezone"),
         ("{{ 0|date('Y', '') }}", "!unknown timezone"),
         ("{{ 0|date('u') }}", "!not supported"),
+        (
+            "{{ 0|date('Y B') }}",
+            "!the date letter \"B\" is not supported",
+        ),
+        ("{{ 0|date('\\\\B') }}", "B"),
+        // PHP goes on to the next such day.
+        (
+            "{{ 'Mon, 3 Feb 2020'|date('Y-m-d') }} {{ 'Saturday 1 February 2020'|date('d') }}",
+            "2020-02-03 01",
+        ),
+        ("{{ 'Tue, 3 Feb 2020'|date }}", "!can't read the date"),
+        ("{{ 'Sunday 2020-02-03'|date }}", "!can't read the date"),
         ("{{ 0|date('T', '+01:00') }}", "!needs a zone with a name"),
     ]);
 }
@@ -770,7 +815,8 @@ fn pages_as_a_function() {
 
 #[test]
 fn url_parameters() {
-    let query = "/?a=5&b=x%20y&c[]=1&d.e=<b>&neg=-0&oct=010&f=1.5&yes=ON&big=99999999999999999999&nul=&q=%22a%22%26&no=no&s=%20%207%20";
+    let query = "/?a=5&b=x%20y&c[]=1&d.e=<b>&neg=-0&oct=010&f=1.5&yes=ON&big=99999999999999999999&nul=&q=%22a%22%26&no=no&s=%20%207%20\
+        &p1=a%3C?php%20f(1)%20%3E%20b?%3Ec&p2=a%3C?%20b&p3=a%3C?f(?%3Eb&p4=a%3C?xml%20x?%3Eb";
     let mut wrong = Vec::new();
     for (code, wanted) in [
         ("url_param('a')|json_encode", "false"),
@@ -783,6 +829,8 @@ fn url_parameters() {
         ("url_param('b', 'int')|json_encode", "false"),
         ("url_param('b', 'int', 9)|json_encode", "9"),
         ("url_param('b', 'int', {default: 'd'})|json_encode", "\"d\""),
+        ("url_param('none')|json_encode", "null"),
+        ("url_param('none', 'nonsense', 4)|json_encode", "4"),
         ("url_param('none', 'int')|json_encode", "null"),
         ("url_param('none', 'int', 3)|json_encode", "3"),
         (
@@ -818,12 +866,37 @@ fn url_parameters() {
         ("url_param('d_e', 'string')|json_encode", "\"\""),
         ("url_param('q', 'string')|raw", "&#34;a&#34;&"),
         ("url_param('q', 'special_chars')|raw", "&#34;a&#34;&#38;"),
-        ("url_param('d_e', 'full_special_chars')|raw", "&lt;b&gt;"),
-        ("url_param('b', 'encoded')", "x%20y"),
-        ("url_param('q', 'add_slashes')|raw", "\\\"a\\\"&"),
-        ("url_param('f', 'number_float')", "15"),
         ("url_param('neg', 'number_int')", "-0"),
-        ("url_param('q', 'full_special_chars')", "!not supported"),
+        (
+            "url_param('d_e', 'full_special_chars')",
+            "!not supported yet",
+        ),
+        ("url_param('b', 'encoded')", "!not supported yet"),
+        ("url_param('q', 'add_slashes')", "!not supported yet"),
+        ("url_param('f', 'number_float')", "!not supported yet"),
+        // Also if the visitor sends no such parameter.
+        ("url_param('none', 'email')", "!not supported yet"),
+        ("url_param('none', 522, 'x')", "!not supported yet"),
+        (
+            "url_param('none', 'int', 5, 'allow_hex')",
+            "!not supported yet",
+        ),
+        ("url_param('none', 'int', 5, 4096)", "!not supported yet"),
+        (
+            "url_param('none', 'int', {min_range: 'x'})",
+            "!not a number",
+        ),
+        ("url_param('b', 'int', {max_range: 'x'})", "!not a number"),
+        (
+            "url_param('none', 'float', {min_range: 'x'})",
+            "!not a number",
+        ),
+        ("form_param('none', 'email')", "!not supported yet"),
+        // PHP code goes, up to its end.
+        ("url_param('p1', 'string')", "ac"),
+        ("url_param('p2', 'string')", "a"),
+        ("url_param('p3', 'string')", "a"),
+        ("url_param('p4', 'string')", "ab"),
         ("url_param('a', 'validate_email')", "!not supported yet"),
         ("url_param('a', 'email')", "!not supported yet"),
         (
@@ -832,7 +905,7 @@ fn url_parameters() {
         ),
         ("form_param('a', 'int', 8)|json_encode", "8"),
         ("form_param('a', 'int')|json_encode", "null"),
-        ("form_param('a')|json_encode", "false"),
+        ("form_param('a')|json_encode", "null"),
         ("url_param('none', 'int', s)", "<i>"),
     ] {
         let source = format!("{{% set s %}}<i>{{% endset %}}{{{{ {code} }}}}");

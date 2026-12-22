@@ -53,7 +53,12 @@ pub(crate) fn float_text(number: f64) -> String {
     format!("{digits}{zero}E{exponent:+}")
 }
 
-/// Orders two values much as PHP's `<` does.
+/// Orders two values much as PHP's `<` does, to put pages in order.
+///
+/// `compare` in `theme/twig_api/compare.rs` is PHP's own `<=>`, for what themes
+/// compare. The two differ on purpose: a site must load whatever its pages
+/// say, so here there always is an order, while a theme gets PHP's answer or
+/// an error.
 ///
 /// PHP's own answers can go in a circle (`2 < 10`, `10 < "1a"`, `"1a" < "2"`),
 /// which is no use for sorting. So values are first put in groups, in this

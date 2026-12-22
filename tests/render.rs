@@ -644,7 +644,7 @@ fn hostile_templates_end_with_an_error() {
             deep,
         ),
         ("{% block b %}{{ block('b') }}{% endblock %}", deep),
-        ("{% for a in 1..9999999 %}{% endfor %}", "range"),
+        ("{% for a in 1..9999999 %}{% endfor %}", long),
         (
             "{% for a in 1..99999 %}{% for b in 1..99999 %}{% endfor %}{% endfor %}",
             work,

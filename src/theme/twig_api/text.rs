@@ -52,7 +52,7 @@ pub(super) const HELPERS: &[Helper] = &[
     filter("spaceless", &[], spaceless),
     filter("split", &["delimiter", "limit"], split),
     filter("striptags", &[], |_, args| {
-        Ok(strip_tags(&text(args.get(0))?, false)?.into())
+        Ok(strip_tags(&text(args.get(0))?, false).into())
     }),
     filter("trim", &["characterMask", "side"], trim),
 ];
@@ -219,8 +219,9 @@ fn split(_: &State, args: &Args) -> Result<Value, Error> {
 
 /// PHP's `strip_tags`. With `spaces`, `< b>` is a tag too.
 ///
-/// It follows PHP's own rules, so a `<` with no end takes the rest along.
-pub(crate) fn strip_tags(text: &str, spaces: bool) -> Result<String, Error> {
+/// It follows PHP's own rules, so a `<` with no end takes the rest along. So
+/// does `<?` without a `?>` which is outside of quotes and brackets.
+pub(crate) fn strip_tags(text: &str, spaces: bool) -> String {
     #[derive(PartialEq)]
     enum In {
         Text,
@@ -228,6 +229,8 @@ pub(crate) fn strip_tags(text: &str, spaces: bool) -> Result<String, Error> {
         /// `<!` and what isn't a comment.
         Declaration,
         Comment,
+        /// PHP code, from `<?`.
+        Code,
     }
     let bytes = text.as_bytes();
     let before = |at: usize, by: usize| at.checked_sub(by).map(|at| bytes[at]);
@@ -237,6 +240,9 @@ pub(crate) fn strip_tags(text: &str, spaces: bool) -> Result<String, Error> {
     // Tags inside a tag, and the quote which is open in one.
     let mut depth = 0_usize;
     let mut quote = None;
+    // Brackets which are open in PHP code, and the last quote or bracket.
+    let mut brackets = 0_i64;
+    let mut last = '\0';
     for (at, c) in text.char_indices() {
         if c == '\0' {
             continue;
@@ -254,8 +260,12 @@ pub(crate) fn strip_tags(text: &str, spaces: bool) -> Result<String, Error> {
                 '"' | '\'' if quote == Some(c) => quote = None,
                 '"' | '\'' if quote.is_none() => quote = Some(c),
                 '!' if before(at, 1) == Some(b'<') => place = In::Declaration,
-                '?' if before(at, 1) == Some(b'<') && !bytes[at..].starts_with(b"?xml") => {
-                    return Err(fail("tags can't be stripped from text with PHP code in it"));
+                '?' if before(at, 1) == Some(b'<') => {
+                    let name = bytes.get(at + 1..at + 4).unwrap_or_default();
+                    if !name.eq_ignore_ascii_case(b"xml") {
+                        brackets = 0;
+                        place = In::Code;
+                    }
                 }
                 _ => {}
             },
@@ -272,6 +282,33 @@ pub(crate) fn strip_tags(text: &str, spaces: bool) -> Result<String, Error> {
                 }
                 _ => {}
             },
+            In::Code => match c {
+                '(' if !['"', '\''].contains(&last) => {
+                    last = c;
+                    brackets += 1;
+                }
+                ')' if !['"', '\''].contains(&last) => {
+                    last = c;
+                    brackets -= 1;
+                }
+                '>' if depth > 0 => depth -= 1,
+                '>' if quote.is_none()
+                    && brackets == 0
+                    && last != '"'
+                    && before(at, 1) == Some(b'?') =>
+                {
+                    place = In::Text;
+                }
+                '"' | '\'' if before(at, 1) != Some(b'\\') => {
+                    last = if last == c { '\0' } else { c };
+                    if quote == Some(c) {
+                        quote = None;
+                    } else if quote.is_none() {
+                        quote = Some(c);
+                    }
+                }
+                _ => {}
+            },
             In::Comment => {
                 if c == '>' && before(at, 1) == Some(b'-') && before(at, 2) == Some(b'-') {
                     place = In::Text;
@@ -280,7 +317,7 @@ pub(crate) fn strip_tags(text: &str, spaces: bool) -> Result<String, Error> {
             }
         }
     }
-    Ok(out)
+    out
 }
 
 /// The characters of a mask, in which `a..z` is a range.

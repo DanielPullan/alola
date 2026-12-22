@@ -14,6 +14,7 @@ use crate::php::{Num, float_text, numeric};
 use crate::theme::pico_api;
 
 pub(super) const HELPERS: &[Helper] = &[
+    function("range", &["", ""], loop_range),
     function("twig_compare", &["", "", ""], twig_compare).quick(),
     function("twig_in", &["", ""], twig_in),
     function("twig_max", &[], twig_max),
@@ -43,6 +44,10 @@ pub(super) enum Want {
 
 /// PHP's `<=>`. `None` if neither is less and they aren't equal, as for maps
 /// with other keys.
+///
+/// Its answers can go in a circle. `compare` in `php.rs`, which puts pages in
+/// order, never does, and so differs from PHP. A site has to load whatever its
+/// pages say, but what a theme compares must come out as in PHP or be an error.
 pub(super) fn compare(
     state: &State,
     a: &Value,
@@ -267,27 +272,45 @@ fn identical(state: &State, a: &Value, b: &Value) -> Result<bool, Error> {
     })
 }
 
-type Entry<T> = (T, (Value, Value));
+/// An item to sort. PHP keeps the order of items which are equal.
+struct Entry {
+    /// Its place before.
+    at: usize,
+    /// What it is sorted by, if it has that.
+    by: Option<Value>,
+    item: (Value, Value),
+}
 
-/// Sorts by the first part of each item. Items which are equal keep their
-/// order.
-///
+/// Whether `a` comes before or after `b`. `None` if PHP can't tell.
+fn order(state: &State, a: &Entry, b: &Entry, fallback: &str) -> Result<Option<Ordering>, Error> {
+    charge(state, 1)?;
+    let by_value = match (&a.by, &b.by) {
+        (Some(a), Some(b)) => match compare(state, a, b, Want::Order)? {
+            Some(order) => order,
+            None => return Ok(None),
+        },
+        (a, b) => match fallback {
+            "top" => a.is_some().cmp(&b.is_some()),
+            "bottom" => a.is_none().cmp(&b.is_none()),
+            _ => Ordering::Equal,
+        },
+    };
+    Ok(Some(by_value.then(a.at.cmp(&b.at))))
+}
+
 /// PHP's comparisons can go in a circle, and Rust's own sort may panic then.
-/// This one always ends. It is PHP's order whenever there is only one.
-fn merge_sort<T>(
-    items: Vec<Entry<T>>,
-    is_after: &mut dyn FnMut(&T, &T) -> Result<bool, Error>,
-) -> Result<Vec<Entry<T>>, Error> {
+/// This one always ends.
+fn merge_sort(state: &State, items: Vec<Entry>, fallback: &str) -> Result<Vec<Entry>, Error> {
     if items.len() < 2 {
         return Ok(items);
     }
     let mut left = items;
     let right = left.split_off(left.len() / 2);
     let mut sorted = Vec::with_capacity(left.len() + right.len());
-    let mut left = merge_sort(left, is_after)?.into_iter().peekable();
-    let mut right = merge_sort(right, is_after)?.into_iter().peekable();
+    let mut left = merge_sort(state, left, fallback)?.into_iter().peekable();
+    let mut right = merge_sort(state, right, fallback)?.into_iter().peekable();
     while let (Some(a), Some(b)) = (left.peek(), right.peek()) {
-        let next = if is_after(&a.0, &b.0)? {
+        let next = if order(state, a, b, fallback)? == Some(Ordering::Greater) {
             right.next()
         } else {
             left.next()
@@ -299,16 +322,102 @@ fn merge_sort<T>(
     Ok(sorted)
 }
 
+/// Values which PHP always puts in the same order among themselves.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    /// Items without a value.
+    Missing,
+    /// Numbers, also as text, which are exact as floats.
+    Number,
+    /// Text which isn't a number.
+    Word,
+}
+
+fn kind(entry: &Entry) -> Option<Kind> {
+    let Some(by) = &entry.by else {
+        return Some(Kind::Missing);
+    };
+    let number = match php(by) {
+        Php::Int(n) => Num::Int(n),
+        Php::Float(n) => Num::Float(n),
+        Php::Text(text) => match numeric(text) {
+            Some(number) => number,
+            None => return Some(Kind::Word),
+        },
+        _ => return None,
+    };
+    (number.float().abs() < 9e15).then_some(Kind::Number)
+}
+
+/// Whether every item comes before all those after it. Then this is the only
+/// order there is, and PHP gives it too, whatever way it sorts.
+fn is_only_order(state: &State, sorted: &[Entry], fallback: &str) -> Result<bool, Error> {
+    let is_before = |a: usize, b: usize| -> Result<bool, Error> {
+        let order = order(state, &sorted[a], &sorted[b], fallback)?;
+        Ok(order == Some(Ordering::Less))
+    };
+    let kinds: Option<Vec<Kind>> = sorted.iter().map(kind).collect();
+    let Some(kinds) = kinds else {
+        for b in 0..sorted.len() {
+            for a in 0..b {
+                if !is_before(a, b)? {
+                    return Ok(false);
+                }
+            }
+        }
+        return Ok(true);
+    };
+    if kinds.iter().all(|kind| *kind == kinds[0]) {
+        return Ok(true);
+    }
+    // Numbers and words are compared as text, and items without a value by
+    // their place. So if an item and the nearest of each kind on both sides are
+    // right, then so are all. This keeps the check quick for large sites.
+    let count = sorted.len();
+    for is_backwards in [false, true] {
+        let mut nearest = [None; 3];
+        for at in 0..count {
+            let at = if is_backwards { count - 1 - at } else { at };
+            for other in nearest.into_iter().flatten() {
+                let (a, b) = if is_backwards {
+                    (at, other)
+                } else {
+                    (other, at)
+                };
+                if !is_before(a, b)? {
+                    return Ok(false);
+                }
+            }
+            nearest[kinds[at] as usize] = Some(at);
+        }
+    }
+    Ok(true)
+}
+
+fn sorted(state: &State, items: Vec<Entry>, fallback: &str) -> Result<Value, Error> {
+    let sorted = merge_sort(state, items, fallback)?;
+    if !is_only_order(state, &sorted, fallback)? {
+        return Err(fail(
+            if fallback == "keep" && sorted.iter().any(|entry| entry.by.is_none()) {
+                "the items without a value can't keep their places, as there is no single order \
+                 then; use the fallback \"bottom\", \"top\" or \"remove\""
+            } else {
+                "there is no single order for these values, as PHP compares numbers, text and \
+                 other values in different ways; sort by values which are all numbers or all text"
+            },
+        ));
+    }
+    Ok(array(sorted.into_iter().map(|entry| entry.item).collect()))
+}
+
 fn sort(state: &State, args: &Args) -> Result<Value, Error> {
-    let items = args.array(0, "sort")?;
-    let items = items
-        .into_iter()
-        .map(|(key, value)| (plain(&value), (key, value)))
-        .collect();
-    let sorted = merge_sort(items, &mut |a, b| {
-        Ok(compare(state, a, b, Want::Order)? == Some(Ordering::Greater))
-    })?;
-    Ok(array(sorted.into_iter().map(|(_, item)| item).collect()))
+    let items = args.array(0, "sort")?.into_iter().enumerate();
+    let items = items.map(|(at, item)| Entry {
+        at,
+        by: Some(plain(&item.1)),
+        item,
+    });
+    sorted(state, items.collect(), "bottom")
 }
 
 fn sort_by(state: &State, args: &Args) -> Result<Value, Error> {
@@ -326,32 +435,16 @@ fn sort_by(state: &State, args: &Args) -> Result<Value, Error> {
              \"remove\"",
         ));
     }
-    let mut keyed = Vec::with_capacity(items.len());
-    for (at, (key, value)) in items.into_iter().enumerate() {
-        let by = key_of(state, &value, args.get(1))?.map(|by| plain(&by));
-        keyed.push(((at, by), (key, value)));
+    let mut entries = Vec::with_capacity(items.len());
+    for (at, item) in items.into_iter().enumerate() {
+        let by = key_of(state, &item.1, args.get(1))?.map(|by| plain(&by));
+        entries.push(Entry { at, by, item });
     }
     // PHP only removes items while it compares them, so never the only one.
-    if fallback == "remove" && keyed.len() > 1 {
-        keyed.retain(|((_, by), _)| by.is_some());
+    if fallback == "remove" && entries.len() > 1 {
+        entries.retain(|entry| entry.by.is_some());
     }
-    let sorted = merge_sort(keyed, &mut |(at_a, a), (at_b, b)| {
-        let order = match (a, b) {
-            (Some(a), Some(b)) => match compare(state, a, b, Want::Order)? {
-                Some(Ordering::Equal) => None,
-                // PHP takes what it can't compare as less.
-                order => Some(order == Some(Ordering::Greater)),
-            },
-            (None, None) => None,
-            (a, _) => match fallback.as_str() {
-                "top" => Some(a.is_some()),
-                "bottom" => Some(a.is_none()),
-                _ => None,
-            },
-        };
-        Ok(order.unwrap_or(at_a > at_b))
-    })?;
-    Ok(array(sorted.into_iter().map(|(_, item)| item).collect()))
+    sorted(state, entries, &fallback)
 }
 
 /// Pico's `getKeyOfVar`: goes down by one key or a list of them. `None` if
@@ -379,6 +472,16 @@ pub(super) fn key_of(state: &State, value: &Value, path: &Value) -> Result<Optio
     Ok(Some(value))
 }
 
+/// What `1..9` in a loop is translated to. The last number isn't in it. Unlike
+/// minijinja's own, it gives a list, where looking up an item takes no time.
+fn loop_range(state: &State, args: &Args) -> Result<Value, Error> {
+    let (from, to) = (whole(args.get(0))?, whole(args.get(1))?);
+    check_count(usize::try_from(from.abs_diff(to)).unwrap_or(usize::MAX))?;
+    let numbers: Vec<Value> = (from..to).map(Value::from).collect();
+    charge(state, numbers.len())?;
+    Ok(list(numbers))
+}
+
 /// PHP's `range`.
 pub(super) fn twig_range(state: &State, args: &Args) -> Result<Value, Error> {
     let (low, high) = (args.get(0), args.get(1));
@@ -387,7 +490,18 @@ pub(super) fn twig_range(state: &State, args: &Args) -> Result<Value, Error> {
         None => Num::Int(1),
     };
     let zero = || fail("the step of `range` can't be 0");
-    let too_far = || fail("the step of `range` is larger than the range");
+    let first = match php(low) {
+        Php::Text(low) if numeric(low).is_none() => {
+            format!("'{}'", low.chars().take(1).collect::<String>())
+        }
+        _ => text(low)?.into_owned(),
+    };
+    let too_far = || {
+        fail(format!(
+            "the step of `range` is larger than the range; use a smaller step, or write \
+             `[{first}]` for only the first value"
+        ))
+    };
 
     if let (Php::Text(a), Php::Text(b)) = (php(low), php(high))
         && let (Some(&first), Some(&last)) = (a.as_bytes().first(), b.as_bytes().first())
@@ -469,4 +583,62 @@ fn whole_range(
             }
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The quick check of the order finds what comparing every pair finds.
+    #[test]
+    fn the_quick_check_is_right() {
+        let env = minijinja::Environment::new();
+        let state = env.empty_state();
+        let pool: Vec<Option<Value>> = vec![
+            None,
+            Some(2.into()),
+            Some(10.into()),
+            Some((-3).into()),
+            Some(2.5.into()),
+            Some("2".into()),
+            Some("10".into()),
+            Some(" 9".into()),
+            Some("1e1".into()),
+            Some("1a".into()),
+            Some("9z".into()),
+            Some("".into()),
+            Some("b".into()),
+            Some("-".into()),
+        ];
+        let mut seed = 1_u64;
+        let mut roll = |count: usize| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % count
+        };
+        let (mut with, mut without) = (0, 0);
+        for round in 0..20_000 {
+            let fallback = ["keep", "top", "bottom"][round % 3];
+            let count = 2 + roll(5);
+            let entries = (0..count).map(|at| Entry {
+                at,
+                by: pool[roll(pool.len())].clone(),
+                item: (at.into(), at.into()),
+            });
+            let sorted = merge_sort(&state, entries.collect(), fallback).unwrap();
+            let is_right = (0..count).all(|b| {
+                (0..b).all(|a| {
+                    let order = order(&state, &sorted[a], &sorted[b], fallback).unwrap();
+                    order == Some(Ordering::Less)
+                })
+            });
+            assert!(sorted.iter().all(|entry| kind(entry).is_some()));
+            let quick = is_only_order(&state, &sorted, fallback).unwrap();
+            let by: Vec<_> = sorted.iter().map(|entry| (entry.at, &entry.by)).collect();
+            assert_eq!(quick, is_right, "{fallback} {by:?}");
+            if is_right { with += 1 } else { without += 1 }
+        }
+        assert!(with > 1000 && without > 1000, "{with} {without}");
+    }
 }
