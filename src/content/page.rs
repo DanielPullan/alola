@@ -2,13 +2,14 @@
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::fs;
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Map, Value};
 
-use super::front_matter::{split, unix_time};
+use super::front_matter::{PAGE_LIMIT, split, unix_time};
 use super::{ContentError, ContentTree, MetaOptions, PageFile, ParsedPage, parse_page};
 use crate::config::{Config, is_truthy};
 use crate::php;
@@ -55,7 +56,11 @@ impl Page {
     /// it in other pages. `None` if the file itself can't be read.
     pub(crate) fn text(&self) -> Option<&str> {
         match self.error {
-            Some(ContentError::Read { .. } | ContentError::NotUtf8 { .. }) => None,
+            Some(
+                ContentError::Read { .. }
+                | ContentError::TooLarge { .. }
+                | ContentError::NotUtf8 { .. },
+            ) => None,
             Some(_) => Some(split(&self.raw_content).1),
             None => Some(self.body()),
         }
@@ -123,10 +128,26 @@ impl Page {
 }
 
 fn read_text(path: &Path) -> Result<String, ContentError> {
-    let bytes = fs::read(path).map_err(|source| ContentError::Read {
+    let cannot_read = |source| ContentError::Read {
         file: path.into(),
         source,
-    })?;
+    };
+    let too_large = |size| ContentError::TooLarge {
+        file: path.into(),
+        size,
+    };
+    let file = File::open(path).map_err(cannot_read)?;
+    let size = file.metadata().map_err(cannot_read)?.len();
+    if size > PAGE_LIMIT {
+        return Err(too_large(size));
+    }
+    // The file may be growing, so the limit counts here as well.
+    let mut bytes = Vec::with_capacity(size as usize);
+    let read = file.take(PAGE_LIMIT + 1).read_to_end(&mut bytes);
+    read.map_err(cannot_read)?;
+    if bytes.len() as u64 > PAGE_LIMIT {
+        return Err(too_large(bytes.len() as u64));
+    }
     String::from_utf8(bytes).map_err(|e| {
         let good = &e.as_bytes()[..e.utf8_error().valid_up_to()];
         ContentError::NotUtf8 {

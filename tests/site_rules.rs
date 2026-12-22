@@ -360,3 +360,60 @@ fn no_visitor_can_break_a_working_page() {
         }
     }
 }
+
+/// Makes the file `name` this many bytes long, without writing them.
+fn stretch(root: &std::path::Path, name: &str, length: u64) {
+    let file = std::fs::File::options()
+        .write(true)
+        .open(root.join(name))
+        .unwrap();
+    file.set_len(length).unwrap();
+}
+
+#[test]
+fn a_page_file_over_4_mib_is_an_error_on_that_page() {
+    const LIMIT: u64 = 4 * 1024 * 1024;
+    let root = folder(&[
+        (
+            "themes/default/index.twig",
+            "{{ content }}{% for p in pages %}[{{ p.id }}]{% endfor %}",
+        ),
+        ("themes/default/other.twig", "{{ 'big'|content }}"),
+        ("content/other.md", "---\nTemplate: other\n---\n"),
+        ("content/big.md", "a"),
+        ("content/huge.md", "a"),
+        ("content/full.md", "a"),
+        ("content/sub/404.md", "a"),
+    ]);
+    stretch(root.path(), "content/big.md", LIMIT + 1);
+    // Reading this one would use up the memory.
+    stretch(root.path(), "content/huge.md", 200 << 30);
+    stretch(root.path(), "content/sub/404.md", LIMIT + 1);
+    stretch(root.path(), "content/full.md", LIMIT);
+    let site = Site::load(root.path()).unwrap_or_else(|e| panic!("{e:#}"));
+
+    let home = get(&site, "/");
+    assert_eq!(home.status, 200);
+    let all = "[index][big][full][huge][other]";
+    assert_eq!(home.body, format!("<p>Welcome</p>{all}"));
+    let full = site.pages.iter().find(|page| page.id == "full").unwrap();
+    assert!(full.error.is_none(), "{:?}", full.error);
+
+    for (url, file, size) in [
+        ("/big", "content/big.md", "4194305"),
+        ("/huge", "content/huge.md", "214748364800"),
+        ("/sub/none", "content/sub/404.md", "4194305"),
+        // The `content` filter.
+        ("/other", "content/big.md", "4194305"),
+    ] {
+        let page = get(&site, url);
+        let error = page.error.unwrap_or_default();
+        assert_eq!(page.status, 500, "{url}: {error}");
+        for part in [file, size, "4 MiB"] {
+            assert!(error.contains(part), "{url}: no {part} in {error}");
+        }
+        assert!(page.body.contains("4 MiB"), "{url}");
+        let warned = |w: &String| w.contains(file) && w.contains(size);
+        assert!(site.warnings.iter().any(warned), "{:?}", site.warnings);
+    }
+}

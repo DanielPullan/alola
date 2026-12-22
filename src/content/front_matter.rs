@@ -13,6 +13,10 @@ use crate::yaml;
 /// The largest block read, in bytes.
 const BLOCK_LIMIT: usize = 64 * 1024;
 
+/// The largest page file read, in bytes. Making the HTML of a page can take
+/// hundreds of times as much memory.
+pub(super) const PAGE_LIMIT: u64 = 4 * 1024 * 1024;
+
 /// A page split into what it says about itself and its text.
 #[derive(Debug, PartialEq)]
 pub struct ParsedPage {
@@ -75,6 +79,11 @@ pub enum ContentError {
         file: PathBuf,
         source: std::io::Error,
     },
+    #[error(
+        "{file}: the file is too large: it has {size} bytes, and the limit is {} MiB",
+        PAGE_LIMIT / 1024 / 1024
+    )]
+    TooLarge { file: PathBuf, size: u64 },
     #[error("{file}:{line}: the text is not valid UTF-8")]
     NotUtf8 { file: PathBuf, line: usize },
 }
