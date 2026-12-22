@@ -127,6 +127,11 @@ with `http://`:
 - [CONTRIBUTING.md](CONTRIBUTING.md) is for those who want to change something.
 - [SECURITY.md](SECURITY.md) says how to report a security problem.
 
+## Sea charts
+
+[charts](charts/README.md) holds two moving sea charts, made in the style of the web page: they are for looking at and aren't
+part of the program. The map data in them has licences of its own, which are named there.
+
 ## Licence
 
 Alola has the [MIT licence](LICENSE). It also contains code by others, and parts of it are ports of other programs, such

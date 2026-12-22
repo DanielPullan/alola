@@ -1,0 +1,7 @@
+/data/
+/out/
+/venv/
+/shots/
+/alone/
+/profile-*/
+__pycache__/

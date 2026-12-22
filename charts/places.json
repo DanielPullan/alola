@@ -1,0 +1,50 @@
+{
+  "dorset": {
+    "title": "Dorset",
+    "box": [322000, 33000, 415000, 100000],
+    "views": [
+      {"shape": 0.46, "x": 370500, "y": 67200, "width": 30000},
+      {"shape": 1.78, "x": 370600, "y": 77300, "width": 80000},
+      {"shape": 3.5, "x": 368500, "y": 80300, "width": 92000}
+    ],
+    "names": [
+      ["Poole Harbour", "water", {"by eye": [399300, 88900]}],
+      ["Brownsea Island", "land", {"data": "Brownsea Island", "type": "Island", "on": "land"}],
+      ["Sandbanks", "land", {"data": "Sandbanks", "type": "Suburban Area"}],
+      ["Lulworth Cove", "cove", {"data": "Lulworth Cove", "type": "Bay"}],
+      ["Isle of Portland", "land", {"data": "Isle of Portland", "type": "Island"}],
+      ["Weymouth", "land", {"data": "Weymouth", "type": "Town"}],
+      ["Lyme Bay", "sea", {"data": "Lyme Bay", "type": "Bay"}],
+      ["Chesil Beach", "land", {"data": "Chesil Beach", "type": "Beach", "turn": 38, "on": "water"}],
+      ["Portland Harbour", "water", {"by eye": [368700, 76400]}],
+      ["Old Harry Rocks", "land", {"data": "Old Harry", "type": "Other Coastal Landform"}],
+      ["Durdle Door", "land", {"data": "Durdle Door", "type": "Other Coastal Landform"}],
+      ["Lyme Regis", "land", {"data": "Lyme Regis", "type": "Town"}],
+      ["Swanage", "land", {"data": "Swanage", "type": "Town"}],
+      ["Weymouth Bay", "water", {"data": "Weymouth Bay", "type": "Bay"}],
+      ["Portland Bill", "land", {"data": "Portland Bill", "type": "Coastal Headland"}],
+      ["The Fleet", "water", {"data": "East Fleet", "type": "Tidal Water", "turn": 38, "on": "land"}],
+      ["St Alban’s Head", "land", {"data": "St Alban's Head", "type": "Coastal Headland"}],
+      ["Kimmeridge Bay", "cove", {"data": "Kimmeridge Bay", "type": "Bay"}],
+      ["Golden Cap", "land", {"data": "Golden Cap", "type": "Hill Or Mountain"}],
+      ["Studland Bay", "water", {"data": "Studland Bay", "type": "Bay"}],
+      ["West Bay", "land", {"data": "West Bay", "type": "Suburban Area"}]
+    ],
+    "ferries": {
+      "note": "The ferries are those of a normal season. Poole to Cherbourg ran until October 2026.",
+      "show": {
+        "poole-cherbourg": {"first": 12, "rest": 50},
+        "poole-guernsey-st-malo": {"first": 150, "rest": 200},
+        "poole-jersey": {"first": 330, "rest": 260},
+        "sandbanks-chain": {"first": 5, "rest": 14},
+        "poole-brownsea": {"first": 25, "rest": 40},
+        "poole-swanage": {"first": 60, "rest": 90}
+      }
+    },
+    "rescues": {
+      "note": "Lifeboats are the RNLI’s and rescue helicopters HM Coastguard’s. The rescues shown are made up.",
+      "stations": {"Lyme Regis": "DT7 3JJ", "Weymouth": "DT4 8TX", "Swanage": "BH19 2AY", "Poole": "BH15 1HA"},
+      "helicopter": {"from": [456000, 101000], "east of": 367700}
+    }
+  }
+}

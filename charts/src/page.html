@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<link rel="icon" href="data:,">
+<title>{{TITLE}}</title>
+<style>
+{{STYLE}}</style>
+</head>
+<body>
+<canvas id="sea" role="img" aria-label="{{TITLE}} as a sea chart, with small boats"></canvas>
+<svg id="names" aria-hidden="true"></svg>
+<div id="boats" aria-hidden="true"></div>
+<aside id="about" hidden>
+<p>Coast, water and hills: Contains OS data © Crown copyright and database right 2026. OS OpenMap – Local, OS Terrain 50 and OS Open Names, under the Open Government Licence v3.0.</p>
+<p>Depths: EMODnet Digital Bathymetry (DTM 2024), EMODnet Bathymetry Consortium, doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1. This data product was created by EMODnet and is owned by the EU and licensed under the Creative Commons Attribution 4.0 International (CC BY 4.0) license. Metres below the lowest tide, rounded; shapes simplified.</p>
+{{FERRIES}}<p><b>A picture, not a chart: do not use it for navigation.</b> The small boats and all times are made up.</p>
+<p>N names of places · H a rescue · F full screen · Space <span id="anchor">drop anchor</span> · I these words</p>
+</aside>
+<script type="application/json" id="chart">{{CHART}}</script>
+<script>
+{{SCRIPT}}</script>
+</body>
+</html>
