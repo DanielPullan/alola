@@ -331,6 +331,9 @@ fn work_is_counted_by_what_is_read() {
         "t|round",
         "('0.' ~ t)|number_format",
         "(10.0 ** 300)|number_format(100)",
+        "range(0.0, 9999, 0.1)|join|length",
+        "('é'|replace({'é': t}))|json_encode|length",
+        "url_param('q', 'bool', 1, l)",
         "t + 1",
         "range(t, t)|length",
         "[1][t]",
@@ -443,6 +446,69 @@ fn work_is_counted_by_what_is_read() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// One call which reads much more than its arguments are long.
+#[test]
+fn single_calls_are_counted_in_full() {
+    let double = |name: &str, start: &str, times: usize| {
+        format!(
+            "{{% set {name} = '{start}' %}}{{% for i in 1..{times} %}}\
+             {{% set {name} = {name} ~ {name} %}}{{% endfor %}}"
+        )
+    };
+    let trim = double("t", "a", 18) + &double("m", "b", 16) + "{{ t|trim(m ~ 'a')|length }}";
+    let start = Instant::now();
+    assert_eq!(hostile(&[("a", &trim)]), "0");
+    let took = start.elapsed().as_secs_f64();
+    assert!(took < 2.0, "{took}");
+
+    let table = "{% set h = '|a' %}{% set l = '|-' %}\
+                 {% for i in 1..11 %}{% set h = h ~ h %}{% set l = l ~ l %}{% endfor %}\
+                 {% set r = '|b|\n' %}{% for i in 1..12 %}{% set r = r ~ r %}{% endfor %}\
+                 {{ (h ~ '|\n' ~ l ~ '|\n' ~ r)|markdown|length }}";
+    let got = hostile(&[("a", table)]);
+    assert!(
+        got.starts_with("a:2: the `markdown` filter: ") && got.contains("missing cells"),
+        "{got}"
+    );
+}
+
+/// The same goes for a page's own text, which no template asks for.
+#[test]
+fn a_page_with_too_wide_a_table_is_an_error() {
+    let table = "|a".repeat(2000) + "|\n" + &"|-".repeat(2000) + "|\n" + &"|b|\n".repeat(4000);
+    let row = |cell: &str| format!("|{cell}").repeat(20) + "|\n";
+    let large = row("a") + &row("-") + &row("b").repeat(5000);
+    let site = site(&[
+        ("content/wide.md", &table),
+        ("content/large.md", &large),
+        ("content/404.md", &table),
+        ("themes/default/index.twig", "{{ content }}"),
+        (
+            "themes/default/filter.twig",
+            "{% if url_param('id', 'string') %}{{ url_param('id', 'string')|content }}{% endif %}",
+        ),
+        ("content/other.md", "---\nTemplate: filter\n---\n"),
+    ]);
+    for (url, file) in [
+        ("/wide", "content/wide.md"),
+        ("/nowhere", "content/404.md"),
+        ("/other?id=wide", "content/wide.md"),
+    ] {
+        let page = get(&site, url);
+        let error = page.error.unwrap_or_default();
+        assert_eq!(page.status, 500, "{url}");
+        assert!(
+            error.contains(&format!("{file}: ")) && error.contains("missing cells"),
+            "{url}: {error}"
+        );
+    }
+    for url in ["/large", "/other?id=large"] {
+        let page = get(&site, url);
+        assert_eq!(page.status, 200, "{url}: {:?}", page.error);
+        assert_eq!(page.body.matches("<td>").count(), 100_000);
+    }
+}
+
 /// The last resort, if something takes longer than it counts for.
 #[test]
 fn a_page_which_takes_too_long_is_stopped() {
@@ -494,6 +560,22 @@ fn large_blogs_work() {
     ));
     let text = "Some *text* with a [link](%base_url%?a), and `code`.\n\n".repeat(220);
     assert!(text.len() > 12 * 1024 - 1024);
+    // Many more pages which are full of links.
+    let links = "Some *text* with a [link](%base_url%?a), and `code`.\n\n".repeat(190);
+    let mut many: Vec<(String, String)> = (0..2000)
+        .map(|i| (format!("content/p{i}.md"), links.clone()))
+        .collect();
+    many.push((
+        "themes/default/index.twig".to_owned(),
+        "{% for page in pages %}<article>{{ page.id|content }}</article>{% endfor %}".to_owned(),
+    ));
+    let many: Vec<(&str, &str)> = many.iter().map(|(a, b)| (&**a, &**b)).collect();
+    let start = Instant::now();
+    let page = get(&site(&many), "/");
+    assert_eq!(page.status, 200, "{:?}", page.error);
+    assert_eq!(page.body.matches("<article>").count(), 2001);
+    println!("{:?} 2,000 pages of links, with loading", start.elapsed());
+
     for i in 0..1000 {
         let (month, day) = (i % 12 + 1, i % 28 + 1);
         let page = format!(

@@ -1,6 +1,6 @@
 //! What Pico gives to themes: its pages, filters and functions.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -16,7 +16,9 @@ use super::twig_api::value::{
     php, text, text_key, truth, whole,
 };
 use super::twig_api::{Args, Helper, filter, form_query, function};
-use crate::content::{MarkdownOptions, encoded_url, render_markdown_with};
+use crate::content::{
+    MISSING_CELLS, MarkdownOptions, encoded_url, missing_cells, render_markdown_with,
+};
 
 /// The version of Pico whose behaviour this follows.
 pub(crate) const PICO_VERSION: &str = "2.1.4";
@@ -358,11 +360,11 @@ pub(crate) fn is_same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// What making HTML of `text` counts for, measured with the slowest texts found. Signs
-/// and new lines take the most time. Each line also takes longer if lists and
-/// quotes are nested deep.
+/// What making HTML of `text` counts for, measured with the slowest texts
+/// found. Signs which can mean something and new lines take the most time. Each
+/// line also takes longer if lists and quotes are nested deep.
 fn markdown_work(text: &str) -> usize {
-    let mut work = MARKDOWN_WORK + text.len() / 4;
+    let mut work = MARKDOWN_WORK + text.len() / 16;
     let (mut lines, mut deepest) = (1, 0);
     for line in text.split(['\n', '\r']) {
         let start = line.bytes();
@@ -373,17 +375,20 @@ fn markdown_work(text: &str) -> usize {
     for byte in text.bytes() {
         work += match byte {
             b'*' | b'~' => 4,
+            b'%' | b')' | b',' | b';' | b'=' | b'?' | b'@' | b'{' | b'}' | b'/' => 0,
             _ if byte.is_ascii_punctuation() => 2,
             _ => 0,
         };
     }
-    work + lines * (4 + deepest.min(4096) / 400)
+    // The cells which are added count before they are there.
+    let cells = missing_cells(text).min(MISSING_CELLS);
+    work + 4 * cells + lines * (4 + deepest.min(400) / 50)
 }
 
 /// Replaces the placeholders in `body` and makes HTML of it. All of it counts
-/// before it is done.
+/// before it is done, with `count`.
 fn html_of(
-    state: &State,
+    count: impl Fn(usize) -> Result<(), Error>,
     request: &Request,
     body: &str,
     meta: &Map<String, Json>,
@@ -394,13 +399,29 @@ fn html_of(
     // much longer.
     let names = request.names_in(body, meta);
     let work = |length: usize| names.saturating_mul(1 + length / 64);
-    charge(state, body.len() / 64 + work(body.len()))?;
+    count(body.len() / 64 + work(body.len()))?;
     let filled = request.fill(body, meta, name);
     let longer = filled.len().saturating_sub(body.len());
-    charge(state, work(longer) + markdown_work(&filled))?;
-    let html = render_markdown_with(&filled, options);
-    charge(state, html.len().saturating_sub(filled.len()) / 4)?;
+    count(work(longer) + markdown_work(&filled))?;
+    let html = render_markdown_with(&filled, options)
+        .map_err(|reason| fail(format!("{name}: {reason}")))?;
+    count(html.len().saturating_sub(filled.len()) / 8)?;
     Ok(html)
+}
+
+/// What the `content` filter may use before it counts towards the page's limit.
+/// It makes the HTML of each page only once, so no loop can repeat this work.
+const CONTENT_WORK: usize = 15_000_000;
+
+thread_local! {
+    /// How much of `CONTENT_WORK` is left. Each render has its own thread.
+    static CONTENT_LEFT: Cell<usize> = const { Cell::new(CONTENT_WORK) };
+}
+
+fn count_content(state: &State, work: usize) -> Result<(), Error> {
+    let left = CONTENT_LEFT.get();
+    CONTENT_LEFT.set(left.saturating_sub(work));
+    charge(state, work.saturating_sub(left))
 }
 
 /// Pico's `content` filter: the HTML of the page with this id.
@@ -418,7 +439,8 @@ fn content(state: &State, args: &Args) -> Result<Value, Error> {
         (None, None) => request.content(at).map_err(fail)?,
         (None, Some(body)) => {
             let name = site.file_name(&page.id);
-            let html = html_of(state, &request, body, &page.meta, &name, &site.markdown)?;
+            let count = |work| count_content(state, work);
+            let html = html_of(count, &request, body, &page.meta, &name, &site.markdown)?;
             request.keep_content(at, html.into())
         }
     };
@@ -493,7 +515,7 @@ fn markdown(state: &State, args: &Args) -> Result<Value, Error> {
         ..request.site.markdown.clone()
     };
     let html = html_of(
-        state,
+        |work| charge(state, work),
         &request,
         &body,
         &meta,

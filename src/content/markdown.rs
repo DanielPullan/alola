@@ -73,16 +73,60 @@ impl MarkdownOptions {
 }
 
 /// Renders a page's text with Pico's default settings.
-pub fn render_markdown(md: &str) -> String {
+pub fn render_markdown(md: &str) -> Result<String, String> {
     render_markdown_with(md, &MarkdownOptions::default())
 }
 
-/// Renders Markdown. The result has no line end after it.
-pub fn render_markdown_with(md: &str, options: &MarkdownOptions) -> String {
+/// The most cells that short rows may leave out in all the tables of a text.
+/// Each is made, and takes about 250 bytes until the page is done.
+pub(crate) const MISSING_CELLS: usize = 500_000;
+
+/// How many cells rows leave out, at most a few more than there are. comrak
+/// adds them all, however short the text is.
+///
+/// It goes by the lines alone, so it may take other text for a table, but
+/// never the other way round.
+pub(crate) fn missing_cells(md: &str) -> usize {
+    let mut missing: usize = 0;
+    // The columns of the widest table which can be open here.
+    let mut columns = 0;
+    let lines = md
+        .split('\n')
+        .flat_map(|line| line.strip_suffix('\r').unwrap_or(line).split('\r'));
+    for line in lines {
+        if line.bytes().all(|b| b == b' ' || b == b'\t') {
+            columns = 0;
+            continue;
+        }
+        if columns > 0 {
+            let bytes = line.as_bytes();
+            let is_pipe = |at: &usize| bytes[*at] == b'|' && (*at == 0 || bytes[at - 1] != b'\\');
+            let pipes = (0..bytes.len()).filter(is_pipe).count();
+            // A row may start and end with one.
+            missing = missing.saturating_add(columns - pipes.saturating_sub(1).clamp(1, columns));
+        }
+        // The line below the header, such as `|---|:-:|`. A quote or a list
+        // may come before it.
+        let is_part = |c: char| "|:- \t\u{b}\u{c}".contains(c);
+        let cells = line[line.trim_end_matches(is_part).len()..].split('|');
+        columns = columns.max(cells.filter(|cell| cell.contains('-')).count());
+    }
+    missing
+}
+
+/// Renders Markdown. The result has no line end after it. Fails if its tables
+/// would take far too much memory.
+pub fn render_markdown_with(md: &str, options: &MarkdownOptions) -> Result<String, String> {
     // A page without front matter may still have its byte order mark.
     let md = md.strip_prefix('\u{feff}').unwrap_or(md);
     if options.single_line {
-        return render_line(md, options);
+        return Ok(render_line(md, options));
+    }
+    if missing_cells(md) > MISSING_CELLS {
+        return Err(format!(
+            "the rows of the tables have more than {MISSING_CELLS} missing cells; make the \
+             tables narrower, or fill in the rows"
+        ));
     }
     let arena = Arena::new();
     let comrak_options = options.for_comrak();
@@ -93,7 +137,7 @@ pub fn render_markdown_with(md: &str, options: &MarkdownOptions) -> String {
         }
     }
     let html = to_html(root, &comrak_options);
-    html.trim_matches('\n').to_owned()
+    Ok(html.trim_matches('\n').to_owned())
 }
 
 fn to_html(root: Node<'_>, options: &Options) -> String {
@@ -229,4 +273,50 @@ fn split_attributes(text: &str) -> Option<(&str, Attributes)> {
         }
     }
     Some((before, attributes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Random text with tables in it never gets more added cells than
+    /// `missing_cells` finds.
+    #[test]
+    fn missing_cells_finds_every_table() {
+        let mut seed = 7_u64;
+        let mut roll = |count: usize| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % count
+        };
+        let starts = [
+            "", "", "", "> ", "- ", "  ", "1. ", "[^é]: ", ": ", "    ", "\t", "é",
+        ];
+        let ends = ["\n", "\n", "\r\n", "\r", "  \n", "\u{b}\n", "\n\n", " \n"];
+        let mut tables = 0;
+        for _ in 0..20_000 {
+            let mut text = String::from("[^é]\n\n");
+            for _ in 0..8 {
+                let start = starts[roll(starts.len())];
+                let columns = 8 + roll(2);
+                let line = match roll(8) {
+                    0 | 1 => "|a".repeat(columns) + "|",
+                    2 => "a|".repeat(columns - 1) + "a",
+                    3 => "|-".repeat(columns) + "|",
+                    4 => ":-:|".repeat(columns - 1) + "-",
+                    5 => "| --- ".repeat(columns),
+                    6 => "x\\|y|\\\\|z".into(),
+                    _ => "b".into(),
+                };
+                text += &format!("{start}{line}{}", ends[roll(ends.len())]);
+            }
+            let html = render_markdown(&text).unwrap();
+            // The cells of `|a|` and the like aren't empty.
+            let added = html.matches("<td></td>").count();
+            tables += usize::from(added > 0);
+            assert!(added <= missing_cells(&text), "{added} {text:?}");
+        }
+        assert!(tables > 200, "{tables}");
+    }
 }

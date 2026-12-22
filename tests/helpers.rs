@@ -946,3 +946,18 @@ fn helpers_work_everywhere() {
         "[<p><em>Hi</em> Page</p>http://x/sub/page3]<http://x/b><http://x/b>http://x/a"
     );
 }
+
+/// A mask is looked up as one set, also where its parts overlap.
+#[test]
+fn trim_with_long_and_overlapping_masks() {
+    check(&[
+        ("[{{ 'abcxcba'|trim('a..cb..b') }}]", "[x]"),
+        ("[{{ 'zaxaz'|trim('x..za') }}]", "[]"),
+        ("[{{ 'éaxaé'|trim('aé') }}]", "[x]"),
+        ("[{{ 'a.xa.'|trim('a.') }}]", "[x]"),
+        ("[{{ 'cxc'|trim('c..a') }}]", "[x]"),
+        ("[{{ 'bxb'|trim('c..a') }}]", "[bxb]"),
+        ("[{{ '  x '|trim('') }}]", "[  x ]"),
+        ("[{{ 'dbxbd'|trim('d..fa..b') }}]", "[x]"),
+    ]);
+}

@@ -50,7 +50,7 @@ const NAME_LIMIT: usize = 4096;
 const NAME_BYTES: usize = 20 * 64;
 
 const INCLUDE: Helper = function("twig_include", &["", "", ""], twig_include);
-const NAMES: Helper = function("twig_names", &[""], twig_names);
+const NAMES: Helper = function("twig_names", &["", ""], twig_names);
 
 /// The function which stands in for a bad template. Themes can't use such
 /// names.
@@ -359,17 +359,29 @@ fn start_of(name: &str) -> String {
     name.chars().take(100).collect()
 }
 
-/// The names `include` has to try, which count here.
+/// Whether an `include` with no names at all is an error.
+fn check_names(names: &[Value], ignore: &Value) -> Result<(), Error> {
+    if names.is_empty() && !truth(ignore) {
+        return Err(fail(
+            "`include` got an empty list, so there is no file to show; name one, or add `ignore \
+             missing`",
+        ));
+    }
+    Ok(())
+}
+
+/// The names `include` has to try, which count here. The second argument is
+/// whether it has `ignore missing`.
 fn twig_names(_: &State, args: &Args) -> Result<Value, Error> {
     let names = args.get(0);
     if !is_array(names) {
         return Ok(names.clone());
     }
     let names = values(names);
+    check_names(&names, args.get(1))?;
     note(names.len() * NAME_BYTES);
     Ok(list(names))
 }
-
 /// Renders a file, or the first there is of a list, with only `vars`.
 fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
     let (names, vars) = (args.get(0), args.get(1));
@@ -378,6 +390,7 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
     } else {
         vec![names.clone()]
     };
+    check_names(&names, args.get(2))?;
     let mut found = None;
     let mut wanted = Vec::new();
     for name in names {

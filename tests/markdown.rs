@@ -1,12 +1,16 @@
 use std::time::{Duration, Instant};
 
 use alola::config::Config;
-use alola::content::{MarkdownOptions, render_markdown, render_markdown_with};
+use alola::content::{self, MarkdownOptions, render_markdown_with};
+
+fn render_markdown(md: &str) -> String {
+    content::render_markdown(md).unwrap()
+}
 
 fn with(md: &str, change: impl Fn(&mut MarkdownOptions)) -> String {
     let mut options = MarkdownOptions::default();
     change(&mut options);
-    render_markdown_with(md, &options)
+    render_markdown_with(md, &options).unwrap()
 }
 
 fn line(md: &str) -> String {
@@ -280,4 +284,53 @@ fn long_lines_are_safe_and_quick() {
     ] {
         renders_within(name, md, Duration::from_secs(5));
     }
+}
+
+/// Short rows get all the cells of the table, which can be far more than the
+/// text has.
+#[test]
+fn a_table_with_too_many_missing_cells_is_an_error() {
+    let table = |columns: usize, rows: usize, end: &str| {
+        format!(
+            "{}|{end}{}|{end}{}",
+            "|a".repeat(columns),
+            "|-".repeat(columns),
+            format!("|b|{end}").repeat(rows)
+        )
+    };
+    let quoted = |text: &str, start: &str| {
+        let lines = text.lines().map(|line| format!("{start}{line}\n"));
+        lines.collect::<String>()
+    };
+    let wide = table(2000, 4000, "\n");
+    for text in [
+        wide.clone(),
+        table(2000, 4000, "\r\n"),
+        table(2000, 4000, "\r"),
+        quoted(&wide, "> "),
+        format!("- x\n\n{}", quoted(&wide, "  ")),
+        wide.replace("|b|", "b"),
+        wide.replace("|b|", "\\|\\|\\|\\|b"),
+        // Many tables, each of which is small enough.
+        (table(1000, 400, "\n") + "\n").repeat(4),
+        wide.replace("|-", "|:-:"),
+        wide.replace("|-", " | --- "),
+    ] {
+        let error = content::render_markdown(&text).unwrap_err();
+        assert!(error.contains("missing cells"), "{error}");
+    }
+}
+
+#[test]
+fn ordinary_large_tables_work() {
+    let row = |cell: &str| format!("|{cell}").repeat(20) + "|\n";
+    let full = row("a") + &row("-") + &row("b *c*").repeat(5000);
+    assert_eq!(render_markdown(&full).matches("<td>").count(), 100_000);
+    let bare = full.replace("|\n", "\n").replace("\n|", "\n");
+    assert_eq!(render_markdown(&bare).matches("<td>").count(), 100_000);
+    let short = row("a") + &row("-") + &"|b|\n".repeat(5000);
+    assert_eq!(render_markdown(&short).matches("<td>").count(), 100_000);
+    // Lines after a table don't belong to it.
+    let long = row("a") + &row("-") + "\n" + &"text\n".repeat(100_000);
+    assert_eq!(render_markdown(&long).matches("text").count(), 100_000);
 }

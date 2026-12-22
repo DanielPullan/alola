@@ -6,8 +6,8 @@ use minijinja::value::Value;
 use minijinja::{Error, State};
 
 use super::value::{
-    Php, array, charge, check_count, entries, fail, is_array, is_empty_array, item, key, list,
-    not_a_number, note_keys, note_text, php, text, truth, values, whole,
+    FLOAT_BYTES, Php, array, charge, check_count, entries, fail, is_array, is_empty_array, item,
+    key, list, not_a_number, note, note_keys, note_text, php, text, truth, values, whole,
 };
 use super::{Args, Helper, filter, function, test};
 use crate::php::{Num, float_text, numeric};
@@ -101,7 +101,10 @@ fn both_too_large(a: Num, b: Num) -> bool {
 fn number_text(number: Num) -> String {
     match number {
         Num::Int(whole) => whole.to_string(),
-        Num::Float(number) => float_text(number),
+        Num::Float(number) => {
+            note(FLOAT_BYTES);
+            float_text(number)
+        }
     }
 }
 

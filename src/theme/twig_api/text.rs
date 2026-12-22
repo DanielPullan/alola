@@ -327,7 +327,8 @@ pub(crate) fn strip_tags(text: &str, spaces: bool) -> String {
     out
 }
 
-/// The characters of a mask, in which `a..z` is a range.
+/// The characters of a mask, in which `a..z` is a range. The ranges are in
+/// order and don't touch.
 fn masked(mask: &str) -> Vec<(char, char)> {
     let chars: Vec<char> = mask.chars().collect();
     let mut ranges = Vec::new();
@@ -345,17 +346,31 @@ fn masked(mask: &str) -> Vec<(char, char)> {
             [] => break,
         }
     }
-    ranges
+    ranges.sort_unstable();
+    let mut merged: Vec<(char, char)> = Vec::new();
+    for (first, last) in ranges {
+        match merged.last_mut() {
+            Some((_, end)) if first <= *end => *end = last.max(*end),
+            _ => merged.push((first, last)),
+        }
+    }
+    merged
 }
 
 fn trim(state: &State, args: &Args) -> Result<Value, Error> {
     let subject = text(args.get(0))?;
-    let ranges = match args.not_null(1) {
-        Some(mask) => masked(&text(mask)?),
-        None => TRIMMED.map(|c| (c, c)).to_vec(),
+    let mask = args
+        .not_null(1)
+        .map_or(Ok(TRIMMED.iter().collect::<String>().into()), text)?;
+    // Each letter of the mask is put in order.
+    charge(state, mask.len() / 2)?;
+    let ranges = masked(&mask);
+    let steps = 1 + (1 + ranges.len()).ilog2() as usize;
+    charge(state, (1 + subject.len() / 32) * steps)?;
+    let taken = |c: char| {
+        let after = ranges.partition_point(|&(first, _)| first <= c);
+        after > 0 && c <= ranges[after - 1].1
     };
-    charge(state, (1 + ranges.len() / 64) * (1 + subject.len() / 64))?;
-    let taken = |c: char| ranges.iter().any(|&(first, last)| first <= c && c <= last);
     let side = match args.given(2) {
         Some(side) if is_array(side) => "".into(),
         Some(side) => text(side)?,

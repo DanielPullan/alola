@@ -28,9 +28,12 @@ pub(crate) fn not_a_number() -> Error {
     fail("captured text is not a number to Twig; write `(a ~ '')` to make it plain text")
 }
 
-/// The most bytes that may be noted before they are charged for. It is more
-/// than a page can pay for.
-const NOTED_LIMIT: usize = 512 * 1024 * 1024;
+/// The most bytes that may be noted before they are charged for. It is about
+/// what a page can pay for.
+const NOTED_LIMIT: usize = 320 * 1024 * 1024;
+
+/// What writing a number with a fraction as text counts for, in bytes.
+pub(crate) const FLOAT_BYTES: usize = 256;
 
 /// What going to one item counts for, in bytes.
 const ITEM_BYTES: usize = 64;
@@ -214,7 +217,10 @@ pub(crate) fn text(value: &Value) -> Result<Cow<'_, str>, Error> {
         Php::Null | Php::Bool(false) => "".into(),
         Php::Bool(true) => "1".into(),
         Php::Int(n) => n.to_string().into(),
-        Php::Float(n) => php::float_text(n).into(),
+        Php::Float(n) => {
+            note(FLOAT_BYTES);
+            php::float_text(n).into()
+        }
         Php::Text(s) | Php::Safe(s) => s.into(),
         Php::Array => return Err(fail("a list or map can't be used as text")),
         Php::Other => return Err(fail("a macro can't be used as text; call it with `()`")),

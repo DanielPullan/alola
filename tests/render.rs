@@ -634,3 +634,46 @@ fn a_large_site() {
         times[25], times[49]
     );
 }
+
+/// Twig tries the values of a map, and an empty list is an error.
+#[test]
+fn include_takes_maps_and_empty_lists_as_twig_does() {
+    let show = |source: &str| {
+        let files = [("a", source), ("b", "wrong"), ("c", "right")];
+        support::render_at(support::small_site(), "/", &files, true)
+    };
+    for source in [
+        "{% include {b: 'c'} %}",
+        "{{ include({b: 'c'}) }}",
+        "{% include {b: 'c'} only %}",
+        "{% include {b: 'c'} ignore missing %}",
+        "{% include {b: 'no', x: 'c'} with {y: 1} %}",
+        "{% set m = {b: 'c'} %}{% include m %}",
+        "{% set m = {b: 'c'} %}{{ include(m) }}",
+        "{% set m = {b: 'c'} %}{% include m only %}",
+        "{% include {b: 'c'}|merge({}) %}",
+    ] {
+        assert_eq!(show(source), "right", "{source}");
+    }
+    for name in ["[]", "{}", "e", "f"] {
+        let set = "{% set e = [] %}{% set f = {} %}";
+        for tag in [
+            format!("{{% include {name} %}}"),
+            format!("{{{{ include({name}) }}}}"),
+            format!("{{% include {name} only %}}"),
+        ] {
+            let got = show(&format!("{set}{tag}"));
+            assert!(
+                got.starts_with("a:1: `include` got an empty list"),
+                "{tag}: {got}"
+            );
+        }
+        for tag in [
+            format!("{{% include {name} ignore missing %}}"),
+            format!("{{% include {name} ignore missing only %}}"),
+            format!("{{{{ include({name}, ignore_missing=true) }}}}"),
+        ] {
+            assert_eq!(show(&format!("{set}{tag}")), "", "{tag}");
+        }
+    }
+}

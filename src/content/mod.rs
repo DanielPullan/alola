@@ -8,6 +8,7 @@ mod placeholders;
 mod tree;
 
 pub use front_matter::{ContentError, MetaOptions, ParsedPage, parse_page};
+pub(crate) use markdown::{MISSING_CELLS, missing_cells};
 pub use markdown::{MarkdownOptions, render_markdown, render_markdown_with};
 pub use page::{Page, build_pages, page_url};
 pub(crate) use page::{URL_ENCODED, encoded_url};

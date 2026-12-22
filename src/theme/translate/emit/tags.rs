@@ -4,7 +4,7 @@ use super::names::{
     check_target, check_variable, filter_rule, is_identifier, match_arguments, unknown_tag,
 };
 use super::{Block, Emitter, Escape, Loop, LoopPart, Open, Scope, atom};
-use crate::theme::translate::expr::{Args, Expr, Kind, Parser, is_constant};
+use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
 use crate::theme::translate::lexer::{Tag, Tok};
 use crate::theme::translate::{Fail, Rule, rule};
 
@@ -333,10 +333,19 @@ impl Emitter {
         // The `with` also keeps what the file sets out of this one.
         let bindings = with_bindings(&names, &values);
         self.write(tag, format!("with {bindings}").trim_end());
+        let is_ignored = ignore;
         let ignore = if ignore { " ignore missing" } else { "" };
-        if !is_constant(name) {
-            // Trying many names takes a while, which only a helper can count.
-            file = format!("twig_names({file})");
+        // Trying many names takes a while, which only a helper can count. And
+        // minijinja would try the keys of a map, and take an empty list.
+        let is_plain = match &name.kind {
+            Kind::Str(_) => true,
+            Kind::List(names) => {
+                !names.is_empty() && names.iter().all(|name| matches!(name.kind, Kind::Str(_)))
+            }
+            _ => false,
+        };
+        if !is_plain {
+            file = format!("twig_names({file}, {is_ignored})");
         }
         self.push_tag(format!("{{% include {file}{ignore} %}}{{% endwith %}}"));
         Ok(())

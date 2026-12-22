@@ -254,7 +254,15 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "{% include a %}",
-        "{% with %}{% include twig_names(a) %}{% endwith %}",
+        "{% with %}{% include twig_names(a, false) %}{% endwith %}",
+    ),
+    (
+        "{% include {b: 'c'} ignore missing %}",
+        "{% with %}{% include twig_names({'b': 'c'}, true) ignore missing %}{% endwith %}",
+    ),
+    (
+        "{% include [] %}",
+        "{% with %}{% include twig_names([], false) %}{% endwith %}",
     ),
     (
         "{% include ['a', 'b'] ignore missing with {x: 1} %}",

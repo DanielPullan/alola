@@ -316,7 +316,7 @@ impl Request {
         let Some(body) = page.text() else {
             return Err(self.site.error_text(page).unwrap_or_default());
         };
-        let html = self.html(body, page);
+        let html = self.html(body, page)?;
         Ok(self.keep_content(at, html))
     }
 
@@ -326,9 +326,11 @@ impl Request {
     }
 
     /// The HTML for `body`, a text of `page`.
-    pub(crate) fn html(&self, body: &str, page: &Page) -> Arc<str> {
-        let text = self.fill(body, &page.meta, &self.site.file_name(&page.id));
-        render_markdown_with(&text, &self.site.markdown).into()
+    pub(crate) fn html(&self, body: &str, page: &Page) -> Result<Arc<str>, String> {
+        let file = self.site.file_name(&page.id);
+        let text = self.fill(body, &page.meta, &file);
+        let html = render_markdown_with(&text, &self.site.markdown);
+        Ok(html.map_err(|reason| format!("{file}: {reason}"))?.into())
     }
 
     pub(super) fn page_url(&self, id: &str) -> String {

@@ -278,9 +278,10 @@ impl Site {
     /// other versions ask for.
     fn variables(&self, shown: &Shown, request: &Arc<Request>) -> Result<Value> {
         let html = match shown.at {
-            Some(at) => request.content(at).map_err(|e| anyhow!(e))?,
+            Some(at) => request.content(at),
             None => request.html(shown.page.body(), shown.page),
         };
+        let html = html.map_err(|reason| anyhow!(reason))?;
         let (previous, next) = shown.at.map_or((None, None), |at| self.data.siblings(at));
         let own = [
             (

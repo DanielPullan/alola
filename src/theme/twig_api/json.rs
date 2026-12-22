@@ -5,7 +5,8 @@ use minijinja::{Error, State};
 use percent_encoding::{AsciiSet, utf8_percent_encode};
 
 use super::value::{
-    Builder, Php, charge, check_length, entries, fail, is_array, note_text, php, text,
+    Builder, FLOAT_BYTES, Php, charge, check_length, entries, fail, is_array, note, note_text, php,
+    text,
 };
 use super::{Args, Helper, filter};
 use crate::content::URL_ENCODED;
@@ -38,7 +39,10 @@ fn write_json(state: &State, value: &Value, out: &mut Builder) -> Result<(), Err
         Php::Null => out.push("null"),
         Php::Bool(b) => out.push(if b { "true" } else { "false" }),
         Php::Int(n) => out.push(&n.to_string()),
-        Php::Float(n) => out.push(&json_float(n)?),
+        Php::Float(n) => {
+            note(FLOAT_BYTES);
+            out.push(&json_float(n)?)
+        }
         Php::Text(s) | Php::Safe(s) => write_json_text(s, out),
         Php::Other => Err(fail("a macro can't be written as JSON")),
         Php::Array => {
@@ -101,6 +105,8 @@ fn write_json_text(text: &str, out: &mut Builder) -> Result<(), Error> {
         }
     }
     quoted.push('"');
+    // Writing a letter as `\u00e9` takes longer than reading it.
+    note(4 * quoted.len().saturating_sub(text.len()));
     out.push(&quoted)
 }
 
