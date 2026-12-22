@@ -1,5 +1,6 @@
 //! The whole way from a site to a score, with recorded answers for Pico.
 
+use std::cell::Cell;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -479,6 +480,78 @@ fn a_run_with_one_theme_says_so() {
     assert_eq!(report.json()["only_theme"], "t");
     let table = report.table();
     assert!(table.contains("only the theme t"), "{table}");
+}
+
+/// Gives another page each time, for one address.
+struct Lottery {
+    pico: RecordedPico,
+    url: &'static str,
+    asked: Cell<usize>,
+}
+
+impl PicoPages for Lottery {
+    fn about(&self) -> anyhow::Result<serde_json::Value> {
+        self.pico.about()
+    }
+
+    fn page(&self, theme: &str, url: &str) -> anyhow::Result<Answer> {
+        let mut answer = self.pico.page(theme, url)?;
+        self.asked.set(self.asked.get() + 1);
+        if url == self.url {
+            // As a die does, it can give the same a few times.
+            let number = self.asked.get() / 3;
+            answer.body = answer
+                .body
+                .replace("<main>", &format!("<main><i>{number}</i>"));
+        }
+        Ok(answer)
+    }
+}
+
+/// Such a page is neither the same nor different. All others count.
+#[test]
+fn a_random_page_is_counted_apart() {
+    let world = World::new();
+    let run = |template: &str, pages: &[(&str, u16, &str)]| {
+        let theme = world.theme("t", template);
+        let pico = world.recorded("t", pages);
+        let (url, asked) = ("/a", Cell::new(0));
+        let lottery = Lottery { pico, url, asked };
+        world.corpus().run(&[theme], &lottery).unwrap()
+    };
+    let random = TEMPLATE.to_owned() + "{% if false %}{{ random (['a']) }}{% endif %}";
+    let report = run(&random, &good());
+    let json = report.json();
+    let pages = &json["themes"][0]["pages"];
+    assert_eq!(pages["total"], 3);
+    assert_eq!(pages["same"], 2, "{}", report.table());
+    assert_eq!(
+        (&pages["different"], &pages["random"]),
+        (&0.into(), &1.into())
+    );
+    assert_eq!(json["themes"][0]["status"], "partly_tested");
+    let core = &json["core"];
+    assert_eq!(
+        (&core["pages_same"], &core["pages_total"]),
+        (&2.into(), &2.into())
+    );
+    assert_eq!(core["pages_random"], 1);
+    let table = report.table();
+    assert!(table.contains("1 more page can't be compared"), "{table}");
+
+    // The other pages of the theme are compared as ever.
+    let mut pages = good();
+    pages[0].2 = "<title>B</title>";
+    let json = run(&random, &pages).json();
+    assert_eq!(json["themes"][0]["status"], "diff");
+    assert_eq!(json["themes"][0]["pages"]["different"], 1);
+    // An error stays one.
+    let json = run(&(random + "{{ [1] }}"), &good()).json();
+    assert_eq!(json["themes"][0]["status"], "translate_error");
+    assert_eq!(json["themes"][0]["pages"]["random"], 0);
+    // Without `random` it is a difference like any other.
+    let json = run(TEMPLATE, &good()).json();
+    assert_eq!(json["themes"][0]["status"], "diff");
 }
 
 /// Pico takes this setting, and Alola doesn't.

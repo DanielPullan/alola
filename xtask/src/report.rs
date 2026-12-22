@@ -21,12 +21,19 @@ pub struct PageResult {
     pub is_broken: bool,
     /// Whether the harness made it for one of the theme's templates.
     pub is_added: bool,
+    /// Whether Pico gives another page each time, so that there is nothing to
+    /// compare. Then it has no differences, and is not the same either.
+    pub is_random: bool,
     pub differences: Vec<Difference>,
 }
 
 impl PageResult {
     fn is_same(&self) -> bool {
-        self.differences.is_empty()
+        self.differences.is_empty() && !self.is_random
+    }
+
+    fn is_different(&self) -> bool {
+        !self.differences.is_empty()
     }
 
     pub fn has(&self, kind: Kind) -> bool {
@@ -65,9 +72,9 @@ impl ThemeResult {
             Status::NotScored
         } else if pages.iter().any(|page| page.has(Kind::AlolaError)) {
             Status::TranslateError
-        } else if pages.iter().any(|page| !page.is_same()) {
+        } else if pages.iter().any(PageResult::is_different) {
             Status::Diff
-        } else if !unused.is_empty() {
+        } else if !unused.is_empty() || pages.iter().any(|page| page.is_random) {
             Status::PartlyTested
         } else {
             Status::Pass
@@ -120,6 +127,15 @@ impl ThemeResult {
         self.pages.iter().filter(|page| page.is_same()).count()
     }
 
+    fn different(&self) -> usize {
+        self.pages.iter().filter(|page| page.is_different()).count()
+    }
+
+    /// The pages that can't be compared.
+    fn random(&self) -> usize {
+        self.pages.iter().filter(|page| page.is_random).count()
+    }
+
     fn json(&self) -> Value {
         let kinds: Map<String, Value> = self
             .kinds()
@@ -151,7 +167,8 @@ impl ThemeResult {
             "pages": {
                 "total": self.pages.len(),
                 "same": self.same(),
-                "different": self.pages.len() - self.same(),
+                "different": self.different(),
+                "random": self.random(),
             },
             "kinds": kinds,
             "differences_not_listed": all.len().saturating_sub(WRITTEN_OUT),
@@ -215,10 +232,16 @@ impl Report {
         self.themes.iter().filter(is_scored)
     }
 
-    /// The pages of these themes that are the same, and all of them.
+    /// The pages of these themes that are the same, and all that were compared.
     fn pages(&self) -> (usize, usize) {
-        let same = self.scored().map(|theme| theme.same()).sum();
-        (same, self.scored().map(|theme| theme.pages.len()).sum())
+        let same: usize = self.scored().map(ThemeResult::same).sum();
+        let different: usize = self.scored().map(ThemeResult::different).sum();
+        (same, same + different)
+    }
+
+    /// The pages of these themes that can't be compared.
+    fn random(&self) -> usize {
+        self.scored().map(ThemeResult::random).sum()
     }
 
     fn markdown_only(&self) -> usize {
@@ -280,6 +303,7 @@ impl Report {
                 "not_scored": self.count(Status::NotScored),
                 "pages_same": pages_same,
                 "pages_total": pages_total,
+                "pages_random": self.random(),
                 "markdown_only": self.markdown_only(),
                 "refused": self.refused(),
             },
@@ -297,6 +321,7 @@ impl Report {
                 "pages",
                 "same",
                 "differ",
+                "random",
                 "first difference",
             ]
             .map(str::to_owned),
@@ -314,12 +339,13 @@ impl Report {
                 status_name(theme.status).into(),
                 theme.pages.len().to_string(),
                 theme.same().to_string(),
-                (theme.pages.len() - theme.same()).to_string(),
+                theme.different().to_string(),
+                theme.random().to_string(),
                 detail,
             ]);
         }
         let width = |at: usize| rows.iter().map(|row| row[at].chars().count()).max();
-        let widths: Vec<usize> = (0..6).map(|at| width(at).unwrap_or(0)).collect();
+        let widths: Vec<usize> = (0..7).map(|at| width(at).unwrap_or(0)).collect();
         let mut out = String::new();
         for row in &rows {
             let cells = row.iter().zip(&widths);
@@ -372,12 +398,20 @@ impl Report {
         };
         out += &format!(
             "\nCore score: {} of {} themes are the same as in Pico. {} more are the same, but have \
-             templates that no page used. {} have no score, as Pico can't show them. {pages_same} of {pages_total} pages are the same. {markdown}.\n",
+             templates that no page used, or pages that are random. {} have no score, as Pico can't show them. {pages_same} of {pages_total} pages are the same. {markdown}.\n",
             self.count(Status::Pass),
             self.total(),
             self.count(Status::PartlyTested),
             self.count(Status::NotScored),
         );
+        let random = self.random();
+        if random > 0 {
+            let pages = if random == 1 { "page" } else { "pages" };
+            out += &format!(
+                "{random} more {pages} can't be compared, as Pico itself gives another page each \
+                 time: their themes use `random`.\n"
+            );
+        }
         if !self.on_purpose.is_empty() {
             out +=
                 "\nDifferent on purpose, checked with Pico's default theme and not in the score:\n";

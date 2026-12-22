@@ -142,6 +142,28 @@ impl Staged {
         names.collect()
     }
 
+    /// Whether a template of the theme calls Twig's `random`. It only has to be
+    /// right if it says no.
+    pub fn uses_random(&self, theme: &str) -> Result<bool> {
+        let folder = Path::new("themes").join(theme);
+        for path in &self.written {
+            let is_text = [".twig", ".html"]
+                .iter()
+                .any(|ending| path.to_string_lossy().ends_with(ending));
+            let file = self.root.join(path);
+            if !is_text || !path.starts_with(&folder) || !file.is_file() {
+                continue;
+            }
+            let text = fs::read(&file)?;
+            let text = String::from_utf8_lossy(&text);
+            let mut after = text.split("random").skip(1);
+            if after.any(|after| after.trim_start().starts_with('(')) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// The sample site can't know the names of a theme's templates. `index` is
     /// what all its pages use.
     fn add_template_pages(&mut self, theme: &str) -> Result<()> {

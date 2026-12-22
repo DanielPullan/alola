@@ -28,6 +28,9 @@ pub struct Corpus {
 /// The name of Pico's default theme.
 pub const DEFAULT: &str = "default";
 
+/// How often Pico is asked for a page whose theme uses `random`.
+pub const TRIES: usize = 8;
+
 /// A theme that is ready to use.
 #[derive(Debug, Clone)]
 pub struct ThemeFiles {
@@ -46,7 +49,8 @@ pub struct ThemeFiles {
 pub enum Status {
     /// All pages are the same.
     Pass,
-    /// All pages are the same, but no page used some of the templates.
+    /// All pages are the same, but no page used some of the templates, or some
+    /// can't be compared, as they are random.
     PartlyTested,
     Diff,
     /// Alola can't use the theme, or can't make one of the pages.
@@ -209,6 +213,7 @@ impl Corpus {
         let words = self.words(&theme.name, &site, pico)?;
         // How many pages have other differences if these words count.
         let mut with_words = 0;
+        let uses_random = staged.uses_random(&theme.name)?;
         for page in self.pages(&theme.name, staged) {
             let wanted = pico.page(&theme.name, &page.url)?;
             let is_added = staged.templates.contains(&page);
@@ -222,11 +227,22 @@ impl Corpus {
             if is_added && differences.is_empty() && is_empty(&wanted.body) {
                 continue;
             }
+            // An error has nothing to do with the luck of the draw.
+            let is_error = |found: &Difference| {
+                matches!(
+                    found.kind,
+                    Kind::AlolaError | Kind::PicoError | Kind::Status
+                )
+            };
+            let is_random = uses_random
+                && !differences.iter().any(is_error)
+                && self.changes(&theme.name, &page, &wanted, pico)?;
             results.push(PageResult {
                 url: page.url.clone(),
                 is_broken: page.status >= 500,
                 is_added,
-                differences,
+                is_random,
+                differences: if is_random { Vec::new() } else { differences },
             });
             asked.push(page);
         }
@@ -257,6 +273,23 @@ impl Corpus {
             ));
         }
         Ok(result)
+    }
+
+    /// Whether Pico gives another page if it is asked again. `first` is what it
+    /// gave the first time.
+    fn changes(
+        &self,
+        theme: &str,
+        page: &SamplePage,
+        first: &Answer,
+        pico: &dyn PicoPages,
+    ) -> Result<bool> {
+        for _ in 1..TRIES {
+            if pico.page(theme, &page.url)? != *first {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Looks whether Pico's default theme differs where it is meant to, and only

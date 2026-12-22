@@ -88,7 +88,7 @@ No two themes may have the same name, also not in another case.
 | Result | Meaning |
 |---|---|
 | `pass` | Every page is the same, and every template was used |
-| `partly_tested` | Every page is the same, but no page used some templates. The report names them. Not a pass |
+| `partly_tested` | Every page that can be compared is the same, but no page used some templates, or some pages are random. The report names the templates and counts the pages. Not a pass |
 | `diff` | At least one page differs, or Pico could not make it, or it was empty |
 | `translate_error` | Alola can't use the theme, or can't make a page that Pico can |
 | `not_scored` | Pico can't make any page of the sample site with it. Not in the total |
@@ -98,6 +98,13 @@ it say how far off the rest is, and are never part of it: the pages that are the
 same out of all pages, and the themes that differ only in the
 Markdown. In `report.json` they are `pages_same`, `pages_total` and
 `markdown_only` in `core`.
+
+**Random pages.** If a template of the theme calls `random`, Pico is asked for each
+page eight times. If the answers differ, there is nothing to compare: the page is
+neither the same nor different, and `report.json` counts it as `random`, in `core` as
+`pages_random`. It is no part of `pages_total`. If Alola or Pico can't make the page,
+or the status codes differ, that still counts. With a choice of only two things, all
+eight answers are the same in 1 of 128 cases, and the page may count as different.
 
 A page with 500 in `pages.txt` can't be made, as its front matter is broken. If
 both sides fail there, it counts as the same. Their messages are not compared, but
