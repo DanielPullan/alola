@@ -1,6 +1,7 @@
 /* A sea chart: white paper for deep water, blue for the shallows, buff for
    land, and magenta for all that is printed over it. At night, the colours of
-   the screens on a ship's bridge. */
+   the screens on a ship's bridge, with the land nearly black, so that the
+   water is what one sees. The background in extras/ has all of these too. */
 :root {
   --deep: #fafcfa;
   --shelf: #eaf4f6;
@@ -28,10 +29,10 @@
     --shelf: #0d1c27;
     --shallow: #112735;
     --shoal: #173648;
-    --shore: #2c4a38;
-    --land: #4b4224;
-    --hill: #5a4f2a;
-    --top: #6a5d31;
+    --shore: #14303c;
+    --land: #070d12;
+    --hill: #0c141b;
+    --top: #121d26;
     --line: #2f586b;
     --grid: #13212b;
     --ink: #ece7d8;
@@ -147,6 +148,11 @@ pre, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu S
 }
 @media (prefers-color-scheme: dark) {
   #boats { display: block; }
+  /* A soft glow along the coast, and hardly a line round the hills. */
+  .land:not(.hill, .top) { filter: drop-shadow(0 0 3px rgb(90 150 175 / 0.35)) drop-shadow(0 0 9px rgb(90 150 175 / 0.3)); }
+  .hill, .top { stroke: rgb(150 180 195 / 0.12); stroke-width: 0.8; stroke-opacity: 1; }
+  /* The colour of the land would hardly show that a site can be dropped. */
+  .over .unsurveyed { fill: var(--shoal); }
 }
 
 .title-block {
@@ -224,6 +230,8 @@ button:hover, .button:hover { text-decoration: underline; text-underline-offset:
 }
 .viewer li button[aria-current] { background: var(--over); color: var(--on-over); }
 .viewer li button:focus-visible { outline-offset: -3px; }
+/* Inside the row, as at its edge the ring would look like the ground. */
+.viewer li button[aria-current]:focus-visible { outline: 2px solid var(--on-over); outline-offset: -5px; }
 .sheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--sheet); }
 .bar { padding: 0.45rem 1rem; border-bottom: 1px solid var(--ink); overflow-wrap: anywhere; }
 #frame.passed { pointer-events: none; }
