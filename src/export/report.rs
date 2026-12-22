@@ -1,0 +1,135 @@
+//! What an export says about itself.
+
+use serde_json::{Value, json};
+
+use crate::left_out::listed;
+
+/// A page that was made.
+#[derive(Debug)]
+pub struct MadePage {
+    /// Its address in Pico, not encoded. Empty for the front page.
+    pub url: String,
+    pub file: String,
+}
+
+/// Something that isn't in the export.
+#[derive(Debug)]
+pub struct Skipped {
+    pub what: String,
+    /// `error`, `hidden-name`, `error-page`, `no-address` or `clash`.
+    pub why: &'static str,
+    pub text: String,
+    pub file: Option<String>,
+    pub line: Option<usize>,
+}
+
+/// Something that the owner should know.
+#[derive(Debug)]
+pub struct Note {
+    /// `plugin`, `form`, `query`, `php`, `left-out`, `markdown` or `other`.
+    pub kind: &'static str,
+    pub text: String,
+    pub file: Option<String>,
+    pub line: Option<usize>,
+}
+
+/// What came of an export.
+#[derive(Debug, Default)]
+pub struct Report {
+    pub title: Option<String>,
+    pub theme: Option<String>,
+    pub pages: Vec<MadePage>,
+    /// How many other files there are.
+    pub assets: usize,
+    pub skipped: Vec<Skipped>,
+    pub notes: Vec<Note>,
+    /// Why there is no export.
+    pub error: Option<String>,
+}
+
+impl Report {
+    pub fn to_json(&self) -> String {
+        let pages = self.pages.iter();
+        let skipped = self.skipped.iter();
+        let notes = self.notes.iter();
+        let report: Value = json!({
+            "alola": env!("CARGO_PKG_VERSION"),
+            "title": self.title,
+            "theme": self.theme,
+            "pages": pages
+                .map(|page| json!({ "url": page.url, "file": page.file }))
+                .collect::<Vec<_>>(),
+            "assets": self.assets,
+            "skipped": skipped
+                .map(|page| json!({
+                    "what": page.what, "why": page.why, "text": page.text,
+                    "file": page.file, "line": page.line,
+                }))
+                .collect::<Vec<_>>(),
+            "notes": notes
+                .map(|note| json!({
+                    "kind": note.kind, "text": note.text, "file": note.file, "line": note.line,
+                }))
+                .collect::<Vec<_>>(),
+            "error": self.error,
+        });
+        format!("{report:#}\n")
+    }
+
+    pub(super) fn note(&mut self, kind: &'static str, text: impl Into<String>) {
+        self.notes.push(Note {
+            kind,
+            text: text.into(),
+            file: None,
+            line: None,
+        });
+    }
+
+    /// A note for a message that starts with a file, and perhaps a line.
+    pub(super) fn note_at(&mut self, kind: &'static str, message: &str) {
+        let (file, line, text) = place_of(message);
+        self.notes.push(Note {
+            kind,
+            text,
+            file,
+            line,
+        });
+    }
+
+    pub(super) fn skip(&mut self, what: &str, why: &'static str, message: &str) {
+        let (file, line, text) = place_of(message);
+        self.skipped.push(Skipped {
+            what: what.to_owned(),
+            why,
+            text,
+            file,
+            line,
+        });
+    }
+}
+
+/// Takes `content/a.md:3: ` off the front of a message.
+fn place_of(message: &str) -> (Option<String>, Option<usize>, String) {
+    let nothing = || (None, None, message.to_owned());
+    let Some((place, text)) = message.split_once(": ") else {
+        return nothing();
+    };
+    let (file, line) = match place.rsplit_once(':') {
+        Some((file, line)) => match line.parse() {
+            Ok(line) => (file, Some(line)),
+            Err(_) => return nothing(),
+        },
+        None => (place, None),
+    };
+    let is_file = file.contains('/') && !file.contains(['"', '\n']) && !file.contains("://");
+    if line.is_none() && !is_file {
+        return nothing();
+    }
+    (Some(file.to_owned()), line, text.to_owned())
+}
+
+/// `page a, b and 3 more` or `pages …`, for notes.
+pub(super) fn pages(names: &[String]) -> String {
+    let word = if names.len() == 1 { "page" } else { "pages" };
+    format!("{word} {}", listed(names))
+}

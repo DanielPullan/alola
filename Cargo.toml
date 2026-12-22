@@ -11,22 +11,28 @@ description = "A Rust rewrite of Pico CMS that serves existing Pico 2.x sites"
 license = "MIT"
 publish = false
 
+[features]
+default = ["server"]
+# `alola serve`, and the watcher that goes with it. The program for the browser
+# is built without them.
+server = ["dep:arc-swap", "dep:axum", "dep:notify", "dep:tokio", "dep:tokio-util"]
+
 [dependencies]
 anyhow = "1.0.105"
-arc-swap = "1.9.5"
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+arc-swap = { version = "1.9.5", optional = true }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # The time zone data is built in, so it does not depend on the server.
 jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tz-fat", "tzdb-bundle-always"] }
 memchr = "2.8.4"
 minijinja = { version = "3", default-features = false, features = ["builtins", "debug", "macros", "multi_template", "std_collections", "preserve_order", "fuel"] }
-notify = "8.2.2"
+notify = { version = "8.2.2", optional = true }
 percent-encoding = "2.3.2"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 thiserror = "2.0.21"
-tokio = { version = "1.55.0", default-features = false, features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.55.0", default-features = false, features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"], optional = true }
 # Turns a file into a response body.
-tokio-util = { version = "0.7.20", default-features = false, features = ["io"] }
+tokio-util = { version = "0.7.20", default-features = false, features = ["io"], optional = true }
 unicode-normalization = "0.1.26"
 
 [target.'cfg(unix)'.dependencies]
@@ -36,3 +42,25 @@ libc = "0.2.192"
 [dev-dependencies]
 tempfile = "3.27.0"
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
+
+[[test]]
+name = "command"
+required-features = ["server"]
+
+[[test]]
+name = "server"
+required-features = ["server"]
+
+[[test]]
+name = "watch"
+required-features = ["server"]
+
+# For the browser: `cargo build --profile web --bin alola --target wasm32-wasip1
+# --no-default-features`.
+[profile.web]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

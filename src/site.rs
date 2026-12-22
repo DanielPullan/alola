@@ -20,7 +20,8 @@ use crate::content::{
 use crate::date::{self, Basis};
 use crate::left_out;
 use crate::php;
-use crate::static_files::StaticFiles;
+use crate::real_path::real_path;
+use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData, meta_value};
 use crate::theme::version::{ThemeVersion, is_unreadable};
 use crate::theme::{Content, RenderError, ThemeEnv, escape, html_name, no_template, normal_name};
@@ -67,6 +68,10 @@ pub struct Site {
     data: Arc<SiteData>,
     /// Only for old themes, which can ask for them.
     folders: ServerFolders,
+    /// Those of `warnings` which are about Markdown.
+    pub(crate) markdown_warnings: Vec<String>,
+    /// The site's own `base_url`, if another one is used for an export.
+    pub(crate) own_address: Option<String>,
     /// The `404` files, which aren't in `pages`.
     pub(crate) error_pages: Vec<Page>,
     not_found: Page,
@@ -109,6 +114,15 @@ pub struct PageResponse {
     pub warnings: Vec<String>,
 }
 
+/// A page for an export.
+pub(crate) struct Made {
+    /// The HTML, or why there is none.
+    pub(crate) body: Result<String, String>,
+    pub(crate) warnings: Vec<String>,
+    /// Whether a template looks at what follows a `?` in the address.
+    pub(crate) reads_query: bool,
+}
+
 /// Where the site is on the server, as Pico tells it to old themes.
 #[derive(Debug)]
 struct ServerFolders {
@@ -122,7 +136,7 @@ impl ServerFolders {
 
     fn new(root: &Path, theme: &str) -> ServerFolders {
         // PHP gives the place without links.
-        let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+        let root = real_path(root).unwrap_or_else(|_| root.to_owned());
         let base_dir = root.display().to_string();
         let base_dir = base_dir.trim_end_matches('/').to_owned();
         ServerFolders {
@@ -145,16 +159,22 @@ struct Shown<'a> {
 impl Site {
     /// Reads the site in the folder `root`.
     pub fn load(root: &Path) -> Result<Site> {
-        Site::build(root, None)
+        Site::build(root, None, None)
+    }
+
+    /// Reads the site for an export. `address` takes the place of its
+    /// `base_url`. What isn't used of the site isn't among the warnings.
+    pub(crate) fn load_for_export(root: &Path, address: &str) -> Result<Site> {
+        Site::build(root, None, Some(address))
     }
 
     /// Reads the site again. If the theme got worse, the new site keeps the
     /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        let mut new = Site::build(&self.root, None)?;
+        let mut new = Site::build(&self.root, None, None)?;
         match theme_choice::choose(&new, self) {
             Some(kept) => {
-                let mut site = Site::build(&self.root, Some(&kept))?;
+                let mut site = Site::build(&self.root, Some(&kept), None)?;
                 // The change to wait for is one to the theme on the disk.
                 site.theme_files = new.theme_files;
                 Ok(site)
@@ -205,11 +225,16 @@ impl Site {
         self.needs_retry
     }
 
-    fn build(root: &Path, kept: Option<&Kept>) -> Result<Site> {
+    fn build(root: &Path, kept: Option<&Kept>, export: Option<&str>) -> Result<Site> {
         check_folder(root)?;
         let (mut cfg, mut warnings) = Config::load(root)?;
-        warnings.extend(left_out::plugins(root, &cfg.raw));
-        warnings.extend(left_out::files_in_root(root, &cfg));
+        let mut own_address = None;
+        if let Some(address) = export {
+            own_address = cfg.set_for_export(address);
+        } else {
+            warnings.extend(left_out::plugins(root, &cfg.raw));
+            warnings.extend(left_out::files_in_root(root, &cfg));
+        }
         if cfg.raw["debug"].is_null() {
             cfg.raw["debug"] = false.into();
         }
@@ -281,22 +306,26 @@ impl Site {
             warnings.extend(page.error.as_ref().map(ContentError::to_string));
         }
         let doubts = doubts(pages.iter().chain(&error_pages), &cfg);
+        let mut markdown_warnings = Vec::new();
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for (page, Doubt { line, reason }) in &doubts {
             let count = counts.entry(reason).or_default();
             *count += 1;
             if *count <= NAMED {
                 let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
-                warnings.push(format!("{}:{line}: {reason}", file.display()));
+                markdown_warnings.push(format!("{}:{line}: {reason}", file.display()));
             }
         }
         for (reason, count) in counts {
             match count.saturating_sub(NAMED) {
                 0 => {}
-                1 => warnings.push(format!("1 more page has the same: {reason}")),
-                more => warnings.push(format!("{more} more pages have the same: {reason}")),
+                1 => markdown_warnings.push(format!("1 more page has the same: {reason}")),
+                more => {
+                    markdown_warnings.push(format!("{more} more pages have the same: {reason}"));
+                }
             }
         }
+        warnings.extend(markdown_warnings.iter().cloned());
         let doubtful = doubts.iter().map(|(page, _)| page.id.clone()).collect();
 
         let is_unread = |page: &Page| matches!(page.error, Some(ContentError::Read { .. }));
@@ -325,6 +354,8 @@ impl Site {
             .with_context(|| format!("cannot read {}", root.display()))?;
         Ok(Site {
             files,
+            markdown_warnings,
+            own_address,
             theme_source,
             escapes,
             theme_files,
@@ -368,6 +399,35 @@ impl Site {
             error,
             warnings: request.take_warnings(),
         }
+    }
+
+    /// Makes the page with this id for an export. Without one, the page for
+    /// what isn't there.
+    pub(crate) fn make(&self, id: Option<&str>) -> Option<Made> {
+        let shown = self.shown(id)?;
+        let request = self.request(&PageRequest::default(), &shown);
+        let body = self.show(&shown, &request).map_err(|e| format!("{e:#}"));
+        Some(Made {
+            body,
+            warnings: request.take_warnings(),
+            reads_query: request.reads_query(),
+        })
+    }
+
+    /// The id of the page that the server shows for this address, and whether
+    /// the query names it, as in `/?sub/page`.
+    pub(crate) fn leads_to(&self, path: &str, query: Option<&str>) -> Option<(&str, bool)> {
+        let Target::Page(path) = self.files.target(path) else {
+            return None;
+        };
+        let request = PageRequest {
+            path,
+            query: query.map(str::to_owned),
+            ..PageRequest::default()
+        };
+        let is_named = matches!(self.asked(&request), Asked::Name(_));
+        let shown = self.find(&request);
+        Some((&shown.at.map(|at| &self.pages[at])?.id, is_named))
     }
 
     /// The page for something that isn't there, whatever the visitor asked
@@ -652,7 +712,7 @@ fn theme_files(
         .chain(html)
         .map(|name| dir.join(name))
         .collect();
-    let targets: Vec<PathBuf> = files.iter().flat_map(|file| file.canonicalize()).collect();
+    let targets: Vec<PathBuf> = files.iter().flat_map(|file| real_path(file)).collect();
     files.extend(targets);
     files
 }
@@ -793,9 +853,7 @@ impl ThemeSource {
             ));
         }
         let version = ThemeVersion::read(version.as_ref());
-        let dir = dir
-            .canonicalize()
-            .with_context(|| format!("cannot read {}", dir.display()))?;
+        let dir = real_path(&dir).with_context(|| format!("cannot read {}", dir.display()))?;
         Ok(ThemeSource {
             dir,
             file,
@@ -929,12 +987,10 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
         bail!("setting \"theme\": \"{name}\" is not the name of a theme");
     }
     let dir = themes.join(name);
-    let real = dir
-        .canonicalize()
+    let real = real_path(&dir)
         .with_context(|| format!("setting \"theme\": there is no folder {}", dir.display()))?;
-    let real_themes = themes
-        .canonicalize()
-        .with_context(|| format!("cannot read {}", themes.display()))?;
+    let real_themes =
+        real_path(&themes).with_context(|| format!("cannot read {}", themes.display()))?;
     if real == real_themes || !real.starts_with(&real_themes) {
         bail!("setting \"theme\": \"{name}\" leads to outside the folder themes");
     }

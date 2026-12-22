@@ -16,12 +16,15 @@ use super::pico_api;
 use super::translate::{
     NameKind, NamedFiles, TranslateError, required_names, syntax, translate_and_list,
 };
+#[cfg(target_family = "wasm")]
+use super::twig_api::value::stop_clock;
 use super::twig_api::value::{
     Php, charge, escape, fail, is_array, item, list, note, php, start_clock, text, truth, values,
 };
 use super::twig_api::{self, Args, Helper, function};
 use crate::config::leads_out;
 use crate::content::is_ignored;
+use crate::real_path::real_path;
 
 /// How much work one page may take. One is about one step of a template, or
 /// 64 bytes of text. Large sites need far less than this.
@@ -153,7 +156,7 @@ impl ThemeEnv {
         page_templates: &BTreeSet<String>,
     ) -> Result<ThemeEnv, Vec<TranslateError>> {
         let mut files = Files::default();
-        match fs::canonicalize(theme_dir) {
+        match real_path(theme_dir) {
             Ok(root) if root.is_dir() => files.scan(&root, theme_dir, "", 0),
             Ok(_) => files.fail(theme_dir, "the theme is not a folder"),
             Err(e) => files.fail(theme_dir, format!("cannot read the theme folder: {e}")),
@@ -273,25 +276,48 @@ impl ThemeEnv {
     /// The error is a [`RenderError`].
     pub fn render(&self, template: &str, ctx: Value) -> Result<String> {
         let name = normal_name(template).unwrap_or_default();
-        // On its own stack, so that a deep template can't use up the caller's.
+        self.on_own_stack(template, || {
+            INCLUDES.set(0);
+            pico_api::enter(&ctx);
+            FILES.set(self.files.clone());
+            start_clock(self.time_limit);
+            let template = self
+                .env
+                .get_template(&name)
+                .map_err(|_| RenderError::Other(no_template(&[template])))?;
+            template.render(ctx).map_err(|e| self.describe(&e))
+        })
+    }
+
+    /// So that a deep template can't use up the caller's stack.
+    #[cfg(not(target_family = "wasm"))]
+    fn on_own_stack(
+        &self,
+        template: &str,
+        render: impl FnOnce() -> Result<String, RenderError> + Send,
+    ) -> Result<String> {
         std::thread::scope(|scope| {
             let thread = std::thread::Builder::new()
                 .stack_size(self.stack)
-                .spawn_scoped(scope, move || {
-                    pico_api::enter(&ctx);
-                    FILES.set(self.files.clone());
-                    start_clock(self.time_limit);
-                    let template = self
-                        .env
-                        .get_template(&name)
-                        .map_err(|_| RenderError::Other(no_template(&[template])))?;
-                    template.render(ctx).map_err(|e| self.describe(&e))
-                })
+                .spawn_scoped(scope, render)
                 .map_err(RenderError::Busy)?;
             let failed =
                 |_| RenderError::Other(format!("the template engine failed on \"{template}\""));
             Ok(thread.join().map_err(failed)??)
         })
+    }
+
+    /// There are no threads here. `.cargo/config.toml` gives the program a
+    /// large stack instead.
+    #[cfg(target_family = "wasm")]
+    fn on_own_stack(
+        &self,
+        _: &str,
+        render: impl FnOnce() -> Result<String, RenderError>,
+    ) -> Result<String> {
+        let result = render();
+        stop_clock();
+        Ok(result?)
     }
 
     /// The tags for which no file is there.

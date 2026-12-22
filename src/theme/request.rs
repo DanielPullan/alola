@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use minijinja::Error;
@@ -234,6 +235,8 @@ pub(crate) struct Request {
     /// first, and then those of the filters.
     converter: Mutex<Converter>,
     warnings: Mutex<Vec<String>>,
+    /// Whether a template asked for a parameter of the URL.
+    reads_query: AtomicBool,
 }
 
 impl Request {
@@ -255,6 +258,7 @@ impl Request {
             contents: site.pages.iter().map(|_| OnceLock::new()).collect(),
             converter: Mutex::new(Converter::new(&site.markdown)),
             warnings: Mutex::default(),
+            reads_query: AtomicBool::new(false),
             base_url,
             site,
         }
@@ -270,6 +274,14 @@ impl Request {
 
     pub(crate) fn take_warnings(&self) -> Vec<String> {
         std::mem::take(&mut self.warnings())
+    }
+
+    pub(super) fn note_query(&self) {
+        self.reads_query.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn reads_query(&self) -> bool {
+        self.reads_query.load(Ordering::Relaxed)
     }
 
     /// The settings which Pico works out for each request.

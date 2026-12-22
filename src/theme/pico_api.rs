@@ -49,6 +49,7 @@ pub(crate) const HELPERS: &[Helper] = &[
     function("url_param", PARAM_PARAMS, |state, args| {
         let request = request()?;
         let name = text(args.get(0))?;
+        request.note_query();
         let value = request.query.get(&*name).and_then(Option::as_deref);
         charge(state, value.map_or(0, str::len) / 8)?;
         filter_var::param(value, args)
@@ -62,6 +63,7 @@ pub(crate) const HELPERS: &[Helper] = &[
     // Alola takes no forms, so there never is such a parameter.
     function("form_param", PARAM_PARAMS, |_, args| {
         text(args.get(0))?;
+        request()?.note_query();
         filter_var::param(None, args)
     }),
 ];
@@ -87,6 +89,7 @@ pub(crate) fn enter(variables: &Value) {
     let request =
         request.and_then(|value| Some(value.downcast_object_ref::<RequestObject>()?.0.clone()));
     CURRENT.set(request);
+    CONTENT_LEFT.set(CONTENT_WORK);
 }
 
 /// What the variable of an `import` tag holds. To Twig it is a file, which can

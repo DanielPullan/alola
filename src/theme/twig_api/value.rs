@@ -52,6 +52,13 @@ pub(crate) fn start_clock(limit: Duration) {
     DEADLINE.set(Instant::now().checked_add(limit));
 }
 
+/// Forgets the page before, where one thread renders them all.
+#[cfg(target_family = "wasm")]
+pub(crate) fn stop_clock() {
+    DEADLINE.set(None);
+    NOTED.set(0);
+}
+
 /// Remembers that this many bytes are read, copied or hashed. The next `charge`
 /// counts them.
 ///

@@ -11,7 +11,7 @@ mod tree;
 pub use front_matter::{ContentError, MetaOptions, ParsedPage, parse_page};
 pub use markdown::{Converter, Html, MarkdownOptions, render_markdown, render_markdown_with};
 pub use page::{Page, build_pages, page_url};
-pub(crate) use page::{URL_ENCODED, encoded_url};
+pub(crate) use page::{URL_ENCODED, encoded_url, without_index};
 pub use parsedown::{Doubt, Refused};
 pub use placeholders::{PlaceholderCtx, substitute};
 pub(crate) use tree::is_ignored;

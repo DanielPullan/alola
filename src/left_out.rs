@@ -8,9 +8,15 @@ use serde_json::Value;
 
 use crate::config::{Config, is_truthy};
 use crate::content::is_ignored;
+use crate::real_path::real_path;
 
 /// How many names a line has.
 const NAMED: usize = 10;
+
+/// Whether this comes with Pico, or Pico keeps it private.
+pub(crate) fn is_own(name: &str) -> bool {
+    OWN.contains(&name)
+}
 
 /// What comes with Pico, or what Pico's `.htaccess` keeps private. An old
 /// `config.php` holds settings.
@@ -40,7 +46,7 @@ const OWN: [&str; 20] = [
 
 /// The names in a folder that aren't hidden, in order, and whether each is a
 /// folder. Empty if it can't be read: most sites need none of these folders.
-fn names_in(folder: &Path) -> Vec<(String, bool)> {
+pub(crate) fn names_in(folder: &Path) -> Vec<(String, bool)> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut names: Vec<(String, bool)> = entries
         .filter(|entry| !is_ignored(entry.file_name().as_encoded_bytes()))
@@ -97,8 +103,8 @@ pub(crate) fn maybe_old_plugins(root: &Path) -> Vec<String> {
     names
 }
 
-/// About the plugins which Pico would run.
-pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
+/// The plugins which Pico would run.
+pub(crate) fn plugins_on(root: &Path, settings: &Value) -> Vec<String> {
     let is_off = |name: &str| {
         let own = [
             &settings[format!("{name}.enabled")],
@@ -109,6 +115,12 @@ pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
     };
     let mut names = installed(root);
     names.retain(|name| !is_off(name));
+    names
+}
+
+/// About the plugins which Pico would run.
+pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
+    let mut names = plugins_on(root, settings);
     let count = names.len();
     names.retain(|name| name != "PicoDeprecated");
     let mut warnings = Vec::new();
@@ -128,12 +140,12 @@ pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
     warnings
 }
 
-/// About the files and folders in the site's own folder which Pico's web server
-/// would send.
-pub(crate) fn files_in_root(root: &Path, cfg: &Config) -> Vec<String> {
-    let real_root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+/// The files and folders in the site's own folder which Pico's web server would
+/// send, with whether each is a folder.
+pub(crate) fn names_in_root(root: &Path, cfg: &Config) -> Vec<(String, bool)> {
+    let real_root = real_path(root).unwrap_or_else(|_| root.to_owned());
     let assets = Path::new(cfg.raw["assets_dir"].as_str().unwrap_or("assets"));
-    let used = [assets, &cfg.content_dir].map(|dir| dir.canonicalize().unwrap_or(dir.into()));
+    let used = [assets, &cfg.content_dir].map(|dir| real_path(dir).unwrap_or(dir.into()));
     let holds_pages = used[1] == real_root;
     let is_left_out = |(name, is_folder): &(String, bool)| {
         if OWN.contains(&name.as_str()) {
@@ -142,15 +154,19 @@ pub(crate) fn files_in_root(root: &Path, cfg: &Config) -> Vec<String> {
         if holds_pages && (*is_folder || name.ends_with(&cfg.content_ext)) {
             return false;
         }
-        let real = root.join(name).canonicalize();
+        let real = real_path(&root.join(name));
         !real.is_ok_and(|real| {
             used.iter()
                 .any(|dir| dir != &real_root && dir.starts_with(&real))
         })
     };
-    let (scripts, files): (Vec<_>, Vec<_>) = names_in(root)
+    names_in(root).into_iter().filter(is_left_out).collect()
+}
+
+/// About those files and folders.
+pub(crate) fn files_in_root(root: &Path, cfg: &Config) -> Vec<String> {
+    let (scripts, files): (Vec<_>, Vec<_>) = names_in_root(root, cfg)
         .into_iter()
-        .filter(is_left_out)
         .partition(|(name, is_folder)| !is_folder && name.ends_with(".php"));
     let named = |names: Vec<(String, bool)>| {
         let names: Vec<String> = names

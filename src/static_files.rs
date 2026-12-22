@@ -1,15 +1,18 @@
 //! The files that are sent as they are: those of the active theme, and the
 //! site's assets. Nothing else on the disk can be reached from here.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
+use percent_encoding::utf8_percent_encode;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::config::Config;
-use crate::content::safe_url_segments;
+use crate::content::{URL_ENCODED, safe_url_segments};
+use crate::real_path::real_path;
 
 /// Never sent, whatever the site says. Nor is a name which goes on after one
 /// of these, such as `index.twig.bak` or `a.yml2`, as it is a copy.
@@ -25,6 +28,14 @@ const MARKDOWN: &str = ".md";
 /// What people add to the name of a copy, besides numbers.
 const COPY: [&str; 10] = [
     "bak", "backup", "copy", "new", "old", "orig", "prev", "save", "temp", "tmp",
+];
+
+/// Files in the site's own folder which Pico's web server sends, but which are
+/// hardly meant for visitors: programs, archives, databases and settings. These
+/// are the endings of their names.
+const NOT_TAKEN: [&str; 19] = [
+    "7z", "bz2", "db", "dump", "env", "gz", "inc", "ini", "log", "pem", "rar", "sql", "sqlite",
+    "sqlite3", "tar", "tbz", "tgz", "xz", "zip",
 ];
 
 /// Where a request leads.
@@ -44,7 +55,7 @@ pub(crate) enum Target {
 }
 
 /// A file someone asked for. `names` are not checked yet.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Wanted {
     folder: PathBuf,
     names: Vec<String>,
@@ -99,14 +110,14 @@ impl StaticFiles {
 
         let setting = Path::new(cfg.raw["assets_dir"].as_str().unwrap_or("assets"));
         // Most sites without assets have no such folder.
-        if let Ok(dir) = setting.canonicalize()
+        if let Ok(dir) = real_path(setting)
             && dir.is_dir()
         {
             let given = setting.strip_prefix(root).unwrap_or(Path::new(""));
-            let root = root.canonicalize()?;
+            let root = real_path(root)?;
             let real = |name: &str| {
                 let folder = root.join(name);
-                folder.canonicalize().unwrap_or(folder)
+                real_path(&folder).unwrap_or(folder)
             };
             let config = real("config");
             let inside = dir.strip_prefix(&root).unwrap_or(Path::new(""));
@@ -160,6 +171,75 @@ impl StaticFiles {
         })
     }
 
+    /// Every file that visitors can get, by its address without the first `/`,
+    /// not encoded.
+    pub(crate) fn all(&self) -> io::Result<BTreeMap<String, Wanted>> {
+        let mut all = BTreeMap::new();
+        for folder in &self.folders {
+            for names in names_below(&folder.dir, &[])? {
+                let wanted = Wanted {
+                    folder: folder.dir.clone(),
+                    names,
+                };
+                if !self.may_send(&wanted) {
+                    continue;
+                }
+                let path: Vec<&str> = folder
+                    .names
+                    .iter()
+                    .chain(&wanted.names)
+                    .map(String::as_str)
+                    .collect();
+                let encoded: Vec<String> = path
+                    .iter()
+                    .map(|name| utf8_percent_encode(name, URL_ENCODED).to_string())
+                    .collect();
+                // Another folder can have the same address.
+                if self.target(&format!("/{}", encoded.join("/"))) == Target::File(wanted.clone()) {
+                    all.insert(path.join("/"), wanted);
+                }
+            }
+        }
+        Ok(all)
+    }
+
+    /// The files at `names` in the folder `dir`, or below it, which Pico's web
+    /// server would send and visitors may have. The names are the address.
+    pub(crate) fn taken(&self, dir: &Path, names: &[String]) -> io::Result<Vec<(String, Wanted)>> {
+        let path: PathBuf = std::iter::once(dir)
+            .chain(names.iter().map(Path::new))
+            .collect();
+        let kind = fs::symlink_metadata(&path)?.file_type();
+        let found = if kind.is_dir() {
+            names_below(&path, names)?
+        } else if kind.is_file() {
+            vec![names.to_vec()]
+        } else {
+            Vec::new()
+        };
+        let is_taken = |wanted: &Wanted| {
+            self.may_send(wanted)
+                && !wanted.names.iter().any(|name| name == "node_modules")
+                && wanted.names.last().is_some_and(|name| !is_not_taken(name))
+        };
+        Ok(found
+            .into_iter()
+            .map(|names| Wanted {
+                folder: dir.to_owned(),
+                names,
+            })
+            .filter(is_taken)
+            .map(|wanted| (wanted.names.join("/"), wanted))
+            .collect())
+    }
+
+    /// Whether the names allow it.
+    fn may_send(&self, wanted: &Wanted) -> bool {
+        let inside: PathBuf = wanted.names.iter().collect();
+        !wanted.names.iter().any(|name| name.contains('\\'))
+            && self.public_name(&inside, Path::new("")).is_some()
+    }
+
     /// Opens the file, or gives `None` if there is none that may be sent.
     ///
     /// A link could take the place of a file or a folder at any time. So the
@@ -194,7 +274,7 @@ impl StaticFiles {
             .chain(wanted.names.iter().map(Path::new))
             .collect();
         // The names as they are on disk. macOS finds `a.yml` as `A.YML` too.
-        let real = path.canonicalize()?;
+        let real = real_path(&path)?;
         let Some(name) = self.public_name(&real, &wanted.folder) else {
             return Ok(None);
         };
@@ -259,6 +339,49 @@ fn is_content(name: &str, ext: &str) -> bool {
                 && !COPY.iter().any(|copy| rest.starts_with(copy));
             !is_checksum && !is_word
         })
+}
+
+/// The files below a folder, each as `before` and its own names. Links are left
+/// out, and so are names that aren't UTF-8.
+fn names_below(dir: &Path, before: &[String]) -> io::Result<Vec<Vec<String>>> {
+    let mut found = Vec::new();
+    let mut folders = vec![(dir.to_owned(), before.to_vec())];
+    while let Some((dir, before)) = folders.pop() {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let kind = entry.file_type()?;
+            // What is in them is hidden too, and `.git` holds many files.
+            if name.starts_with(['.', '_']) || kind.is_symlink() {
+                continue;
+            }
+            let mut names = before.clone();
+            names.push(name);
+            if kind.is_dir() {
+                folders.push((entry.path(), names));
+            } else if kind.is_file() {
+                found.push(names);
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// Whether a file in the site's own folder stays there, or is a copy.
+fn is_not_taken(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    // As in `dump.sql.2` or `site.zip.2024-05-01`.
+    let is_number = |part: &&str| part.bytes().all(|b| b.is_ascii_digit() || b == b'-');
+    let ending = name
+        .split('.')
+        .skip(1)
+        .filter(|part| !is_number(part))
+        .last();
+    name.ends_with(['~', '#'])
+        || ending.is_some_and(|part| NOT_TAKEN.contains(&part) || COPY.contains(&part))
 }
 
 /// Opens a file without following a link, and without waiting for the other

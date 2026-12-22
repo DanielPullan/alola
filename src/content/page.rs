@@ -235,7 +235,7 @@ pub(crate) fn encoded_url(id: &str, base_url: &str, rewrite: bool) -> String {
 
 /// The folder an index page stands for, empty for the root. Other ids are
 /// returned as they are.
-fn without_index(id: &str) -> &str {
+pub(crate) fn without_index(id: &str) -> &str {
     match id.strip_suffix("index") {
         Some("") => "",
         Some(folder) => folder.strip_suffix('/').unwrap_or(id),

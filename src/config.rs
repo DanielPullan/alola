@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::date;
 use crate::php;
+use crate::real_path::real_path;
 use crate::yaml::{self, Loaded};
 
 /// The largest settings file read, in bytes.
@@ -149,6 +150,43 @@ impl Config {
     }
 }
 
+impl Config {
+    /// Makes the settings fit for an export, whose pages have the address
+    /// `address`, and which has no server. Returns the site's own `base_url`.
+    pub(crate) fn set_for_export(&mut self, address: &str) -> Option<String> {
+        let own = self.base_url.replace(address.to_owned());
+        let path = own.as_deref().map_or("/", url_path).to_owned();
+        for name in ["themes_url", "assets_url", "plugins_url"] {
+            // Where the site says in full that a folder is under its address,
+            // it has to be under the new one.
+            let Some(url) = self.raw[name].as_str() else {
+                continue;
+            };
+            let inside = own
+                .as_deref()
+                .and_then(|own| url.strip_prefix(own))
+                .or_else(|| url.strip_prefix(&*path).filter(|_| !url.starts_with("//")));
+            if let Some(inside) = inside.filter(|inside| !inside.trim_matches('/').is_empty()) {
+                self.raw[name] = inside.to_owned().into();
+            }
+        }
+        self.rewrite_url = Some(true);
+        self.raw["base_url"] = address.into();
+        self.raw["rewrite_url"] = true.into();
+        self.raw["debug"] = false.into();
+        own
+    }
+}
+
+/// The path of a `base_url`, which ends with `/`.
+pub(crate) fn url_path(url: &str) -> &str {
+    let after = url.split_once("//").map_or(url, |(_, after)| after);
+    if after.len() == url.len() {
+        return if url.starts_with('/') { url } else { "/" };
+    }
+    after.find('/').map_or("/", |at| &after[at..])
+}
+
 /// `config.yml` first, then the other `*.yml` files in alphabetical order.
 fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
     let dir = &site_root.join("config");
@@ -178,7 +216,7 @@ fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
 /// Whether `path` is a link to a place outside the folder `dir`. It fails if
 /// there is nothing at `path`.
 pub(crate) fn leads_out(path: &Path, dir: &Path) -> std::io::Result<bool> {
-    Ok(!path.canonicalize()?.starts_with(dir.canonicalize()?))
+    Ok(!real_path(path)?.starts_with(real_path(dir)?))
 }
 
 /// Settings reach the pages, so they may only come from the site itself.

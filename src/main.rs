@@ -1,12 +1,14 @@
 use std::convert::Infallible;
+#[cfg(feature = "server")]
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use anyhow::{Context, bail};
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Parser, Subcommand};
 
-/// Serves existing Pico 2.x sites.
+/// Serves existing Pico 2.x sites, or turns them into plain files.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
@@ -20,6 +22,7 @@ enum Command {
     ///
     /// Slow visitors and the number of connections are not limited. So if others
     /// can reach the address, a proxy such as nginx or Caddy must be in front.
+    #[cfg(feature = "server")]
     Serve {
         /// The folder of the site
         // As text first, as clap refuses an empty path.
@@ -29,6 +32,26 @@ enum Command {
         /// as 127.0.0.1, needs a proxy in front
         #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:8080")]
         listen: SocketAddr,
+    },
+    /// Write a site as plain files that any web host can send
+    ///
+    /// The export needs no server of its own: each page is a folder with an
+    /// index.html. The site itself isn't changed.
+    Build {
+        /// The folder of the site
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
+        root: PathBuf,
+        /// The folder to write to. It must be new or empty
+        #[arg(long, value_name = "DIR", value_parser = folder)]
+        out: PathBuf,
+        /// Where the export will be, such as https://example.com/notes/. Only
+        /// places that need a whole address use it, such as those for search
+        /// engines
+        #[arg(long, value_name = "URL")]
+        address: Option<String>,
+        /// A file for what was made and what to look at, as JSON
+        #[arg(long, value_name = "FILE")]
+        report: Option<PathBuf>,
     },
 }
 
@@ -53,12 +76,60 @@ fn with_hint(mut error: clap::Error) -> clap::Error {
 
 fn main() -> ExitCode {
     let cli = Cli::try_parse().unwrap_or_else(|e| with_hint(e).exit());
-    let Command::Serve { root, listen } = cli.command;
-    match alola::server::run(&root, listen) {
+    let result = match cli.command {
+        #[cfg(feature = "server")]
+        Command::Serve { root, listen } => alola::server::run(&root, listen),
+        Command::Build {
+            root,
+            out,
+            address,
+            report,
+        } => build(&root, &out, address.as_deref(), report.as_deref()),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("alola: {e:#}");
             ExitCode::FAILURE
         }
     }
+}
+
+fn build(
+    root: &Path,
+    out: &Path,
+    address: Option<&str>,
+    report_file: Option<&Path>,
+) -> anyhow::Result<()> {
+    let report = alola::export::build(root, out, address);
+    let written = report_file.map_or(Ok(()), |file| {
+        std::fs::write(file, report.to_json())
+            .with_context(|| format!("cannot write {}", file.display()))
+    });
+    if let Some(error) = report.error {
+        bail!("{error}");
+    }
+    let place = |file: &Option<String>, line: Option<usize>| match (file, line) {
+        (Some(file), Some(line)) => format!("{file}:{line}: "),
+        (Some(file), None) => format!("{file}: "),
+        _ => String::new(),
+    };
+    for page in &report.skipped {
+        eprintln!(
+            "skipped: {}: {}{}",
+            page.what,
+            place(&page.file, page.line),
+            page.text
+        );
+    }
+    for note in &report.notes {
+        eprintln!("note: {}{}", place(&note.file, note.line), note.text);
+    }
+    println!(
+        "Made {} pages and {} other files in {}",
+        report.pages.len(),
+        report.assets,
+        out.display()
+    );
+    written
 }

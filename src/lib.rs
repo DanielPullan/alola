@@ -1,13 +1,21 @@
+// Reloading a site is only for the server.
+#![cfg_attr(not(feature = "server"), allow(dead_code))]
+
 pub mod config;
 pub mod content;
 mod date;
+pub mod export;
 mod left_out;
+#[cfg(feature = "server")]
 mod log;
 mod php;
+mod real_path;
+#[cfg(feature = "server")]
 pub mod server;
 pub mod site;
 mod static_files;
 pub mod theme;
 mod theme_choice;
+#[cfg(feature = "server")]
 pub mod watch;
 mod yaml;

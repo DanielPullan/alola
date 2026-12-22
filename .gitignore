@@ -1,3 +1,4 @@
 /target
 /corpus/cache.nosync
 .DS_Store
+/web/dist

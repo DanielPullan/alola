@@ -1,0 +1,395 @@
+//! Where a link in a page leads, and how the exported page says so.
+
+use std::collections::{BTreeSet, HashSet};
+
+use percent_encoding::percent_decode_str;
+
+use super::address::{Form, HOST, encoded, find};
+use crate::config::url_path;
+use crate::content::{encoded_url, page_url, without_index};
+use crate::site::Site;
+
+/// What all pages of an export share.
+pub(super) struct Links<'a> {
+    pub(super) site: &'a Site,
+    /// The other files of the export, by their address.
+    pub(super) files: &'a HashSet<String>,
+    /// Where the export will be, with a `/` at the end, if that is known.
+    pub(super) address: Option<&'a str>,
+}
+
+/// The page that is being written.
+pub(super) struct Place {
+    /// `None` for the page for what isn't there.
+    id: Option<String>,
+    /// The way from the page's folder to the front page: `../` for each folder.
+    up: String,
+    /// The folders that a link such as `a.jpg` could start from, as the page's
+    /// address in Pico says. `None` if the page sets one on another site.
+    folders: Option<Vec<Vec<String>>>,
+}
+
+/// What the owner should know about a page.
+#[derive(Debug, Default)]
+pub(super) struct Seen {
+    pub(super) has_form: bool,
+    /// Something needs a whole address, and none was given.
+    pub(super) wants_address: bool,
+    /// Links with a `?` part.
+    pub(super) queries: BTreeSet<String>,
+    /// Links to `.php` files.
+    pub(super) scripts: BTreeSet<String>,
+    /// Links to what isn't in the export, as decoded addresses.
+    pub(super) missing: BTreeSet<String>,
+}
+
+/// A link to somewhere in the site.
+#[derive(Debug, PartialEq)]
+struct Own {
+    /// Still percent-encoded, without the first `/`.
+    path: String,
+    query: Option<String>,
+    part: Option<String>,
+}
+
+enum Target<'a> {
+    Page(&'a str),
+    File,
+    Nothing,
+}
+
+/// The folder of a page in the export, as names. The front page has none.
+pub(super) fn folder_of(id: &str) -> &str {
+    without_index(id)
+}
+
+impl Place {
+    pub(super) fn new(id: Option<&str>) -> Place {
+        let folder = id.map_or("", folder_of);
+        let names: Vec<String> = folder
+            .split('/')
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let above = names[..names.len().saturating_sub(1)].to_vec();
+        let is_index = id.is_some_and(|id| id != folder);
+        Place {
+            id: id.map(str::to_owned),
+            up: "../".repeat(names.len()),
+            // Pico shows an index with and without a `/` at the end.
+            folders: Some(if is_index {
+                vec![above, names]
+            } else {
+                vec![above]
+            }),
+        }
+    }
+}
+
+impl Own {
+    /// `after` is what follows the host.
+    fn new(after: &str) -> Own {
+        let (rest, part) = match after.split_once('#') {
+            Some((rest, part)) => (rest, Some(part.to_owned())),
+            None => (after, None),
+        };
+        let (path, query) = match rest.split_once('?') {
+            Some((path, query)) => (path, Some(query.to_owned())),
+            None => (rest, None),
+        };
+        let mut names: Vec<&str> = Vec::new();
+        for name in path.split('/') {
+            match name {
+                "" | "." => {}
+                ".." => {
+                    names.pop();
+                }
+                name => names.push(name),
+            }
+        }
+        let last = path.rsplit('/').next().unwrap_or("");
+        let is_folder = !names.is_empty() && matches!(last, "" | "." | "..");
+        let end = if is_folder { "/" } else { "" };
+        Own {
+            path: names.join("/") + end,
+            query,
+            part,
+        }
+    }
+
+    fn decoded(&self) -> String {
+        percent_decode_str(&self.path)
+            .decode_utf8_lossy()
+            .into_owned()
+    }
+
+    fn is_script(&self) -> bool {
+        let path = self.decoded().to_lowercase();
+        path.ends_with(".php") || path.contains(".php/")
+    }
+}
+
+/// Whether the text starts with a scheme, such as `mailto:`.
+fn has_scheme(link: &str) -> bool {
+    link.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
+    })
+}
+
+/// What follows the host `host` in a whole address, whatever its scheme.
+fn after_host<'t>(link: &'t str, host: &str) -> Option<&'t str> {
+    let rest = ["https://", "http://", "//"].iter().find_map(|start| {
+        let (head, rest) = link.split_at_checked(start.len())?;
+        head.eq_ignore_ascii_case(start).then_some(rest)
+    })?;
+    let (head, after) = rest.split_at_checked(host.len())?;
+    let is_end = after.is_empty() || after.starts_with(['/', '?', '#']);
+    (is_end && head.eq_ignore_ascii_case(host)).then_some(after)
+}
+
+impl Links<'_> {
+    fn target(&self, own: &Own) -> Target<'_> {
+        if self.files.contains(&own.decoded()) {
+            return Target::File;
+        }
+        let path = format!("/{}", own.path);
+        match self.site.leads_to(&path, own.query.as_deref()) {
+            Some((id, _)) => Target::Page(id),
+            // To Pico, `/about?print` is a page called `print`.
+            None => match self.site.leads_to(&path, None) {
+                Some((id, _)) => Target::Page(id),
+                None => Target::Nothing,
+            },
+        }
+    }
+
+    fn is_known(&self, own: &Own) -> bool {
+        !matches!(self.target(own), Target::Nothing)
+    }
+
+    /// The site's own host and the path that it is at, if its settings say so.
+    fn own_host(&self) -> Option<(&str, &str)> {
+        let url = self.site.own_address.as_deref()?;
+        let (_, rest) = url.split_once("//")?;
+        Some((rest.split('/').next()?, url_path(url)))
+    }
+
+    /// `path` without the folder that the site is in on its server.
+    fn inside<'t>(&self, path: &'t str) -> Option<&'t str> {
+        let folder = self.site.own_address.as_deref().map_or("/", url_path);
+        if let Some(inside) = path.strip_prefix(folder) {
+            return Some(inside);
+        }
+        // The address of the site itself, without the `/` at the end.
+        let rest = path.strip_prefix(folder.trim_end_matches('/'))?;
+        (rest.is_empty() || rest.starts_with(['?', '#'])).then_some(rest)
+    }
+
+    /// `None` if the link leads elsewhere, or isn't one that needs a change.
+    fn own(&self, link: &str, place: &Place) -> Option<Own> {
+        if let Some(after) = after_host(link, HOST) {
+            return Some(Own::new(after));
+        }
+        if let Some((host, _)) = self.own_host()
+            && let Some(after) = after_host(link, host)
+        {
+            return self.inside(after).map(Own::new);
+        }
+        if link.is_empty() || link.starts_with(['#', '?']) || link.starts_with("//") {
+            return None;
+        }
+        // A script is going to fill these in.
+        if has_scheme(link) || link.contains(['{', '}', '<', '>', '$', '\\']) {
+            return None;
+        }
+        if link.starts_with('/') {
+            return match self.inside(link) {
+                Some(inside) => Some(Own::new(inside)),
+                None => Some(Own::new(link)).filter(|own| self.is_known(own)),
+            };
+        }
+        let owns = place.folders.as_ref()?.iter().map(|folder| {
+            let mut own = folder
+                .iter()
+                .map(|name| encoded_url(name, "", true) + "/")
+                .collect::<String>();
+            own.push_str(link);
+            Own::new(&own)
+        });
+        let owns: Vec<Own> = owns.collect();
+        let known = owns.iter().position(|own| self.is_known(own));
+        owns.into_iter().nth(known.unwrap_or(0))
+    }
+
+    /// The link for the exported page. `None` leaves it as it is. Some places
+    /// need a `whole` address.
+    pub(super) fn link(
+        &self,
+        link: &str,
+        place: &Place,
+        whole: bool,
+        seen: &mut Seen,
+    ) -> Option<String> {
+        let link = link.trim();
+        let own = self.own(link, place);
+        let Some(own) = own else {
+            if link.starts_with('?') {
+                seen.queries.insert(link.to_owned());
+            }
+            return None;
+        };
+        // It is a whole address already, and perhaps the right one.
+        if whole && self.address.is_none() && after_host(link, HOST).is_none() && has_scheme(link) {
+            return None;
+        }
+        if !self.is_known(&own) && !(own.path.is_empty()) {
+            if own.is_script() {
+                seen.scripts.insert(own.decoded());
+            } else {
+                seen.missing.insert(own.decoded());
+            }
+        }
+        Some(self.written(&own, place, whole, seen))
+    }
+
+    /// Makes a link that is known to lead to something, for places which may
+    /// hold something else.
+    pub(super) fn link_if_known(
+        &self,
+        link: &str,
+        place: &Place,
+        whole: bool,
+        seen: &mut Seen,
+    ) -> Option<String> {
+        let own = self.own(link.trim(), place)?;
+        self.is_known(&own)
+            .then(|| self.link(link, place, whole, seen))?
+    }
+
+    fn written(&self, own: &Own, place: &Place, whole: bool, seen: &mut Seen) -> String {
+        let mut query = own.query.clone();
+        let mut path = own.path.clone();
+        let mut is_same = false;
+        if let Target::Page(id) = self.target(own) {
+            path = page_url(id, "", true);
+            if !path.is_empty() {
+                path.push('/');
+            }
+            is_same = place.id.as_deref() == Some(id);
+            let by_path = Own {
+                path: format!("/{}", own.path),
+                query: None,
+                part: None,
+            };
+            if let Some((_, true)) = self.site.leads_to(&by_path.path, own.query.as_deref()) {
+                // The first part of the query is the page.
+                query = query.and_then(|query| Some(query.split_once('&')?.1.to_owned()));
+            }
+            if let Some(query) = query.as_ref().filter(|query| !query.is_empty()) {
+                seen.queries.insert(format!("{path}?{query}"));
+            }
+        }
+        // Hosts show the page for what isn't there at any address.
+        let front = match self.address {
+            Some(address) if whole || place.id.is_none() => address,
+            _ => {
+                seen.wants_address |= whole;
+                &place.up
+            }
+        };
+        let after = |sign: char, text: &Option<String>| {
+            text.as_ref()
+                .map_or(String::new(), |text| format!("{sign}{text}"))
+        };
+        let (query, part) = (after('?', &query), after('#', &own.part));
+        if is_same && !whole && query.is_empty() && part.len() > 1 {
+            return part;
+        }
+        // Otherwise the start would be taken for a scheme.
+        let is_odd = front.is_empty()
+            && path
+                .split('/')
+                .next()
+                .is_some_and(|name| name.contains(':'));
+        let front = if (front.is_empty() && path.is_empty()) || is_odd {
+            "./"
+        } else {
+            front
+        };
+        format!("{front}{path}{query}{part}")
+    }
+
+    /// Replaces every address that Alola made in a text of any kind.
+    pub(super) fn fill(&self, text: &str, place: &Place, whole: bool, seen: &mut Seen) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut done = 0;
+        while let Some(found) = find(text, done) {
+            out.push_str(&text[done..found.start]);
+            done = found.end;
+            let whole = whole || matches!(found.form, Form::Percent | Form::PercentTwice);
+            let link = if found.form == Form::Host {
+                seen.wants_address |= self.address.is_none();
+                let address = self.address.unwrap_or("");
+                let host = address.split('/').nth(2).unwrap_or("");
+                out.push_str(host);
+                continue;
+            } else if found.tail.is_empty() {
+                // The text may go on with a `/` of its own.
+                self.front(place, whole, seen)
+            } else {
+                self.written(&Own::new(&found.tail), place, whole, seen)
+            };
+            out.push_str(&encoded(&link, found.form));
+        }
+        out.push_str(&text[done..]);
+        out
+    }
+
+    /// The front page without a `/` at the end.
+    fn front(&self, place: &Place, whole: bool, seen: &mut Seen) -> String {
+        let front = match self.address {
+            Some(address) if whole || place.id.is_none() => address,
+            _ => {
+                seen.wants_address |= whole;
+                &place.up
+            }
+        };
+        match front.trim_end_matches('/') {
+            "" => ".".to_owned(),
+            front => front.to_owned(),
+        }
+    }
+
+    /// Whether a form sends to this site, or to a script on the same server.
+    pub(super) fn is_own_form(&self, action: Option<&str>, place: &Place) -> bool {
+        let action = action.unwrap_or("").trim();
+        action.is_empty()
+            || action.starts_with(['?', '#'])
+            || !(has_scheme(action) || action.starts_with("//"))
+            || self.own(action, place).is_some()
+    }
+
+    /// Takes the page's own `<base>` into account. Returns what stands for it.
+    pub(super) fn set_base(&self, link: &str, place: &mut Place) -> Option<String> {
+        let own = self.own(link.trim(), place);
+        let is_empty = link.trim().is_empty();
+        match own {
+            Some(own) => {
+                let folder = own.path.rsplit_once('/').map_or("", |(folder, _)| folder);
+                let names = folder.split('/').filter(|name| !name.is_empty());
+                let decoded =
+                    names.map(|name| percent_decode_str(name).decode_utf8_lossy().into_owned());
+                place.folders = Some(vec![decoded.collect()]);
+                Some("./".into())
+            }
+            None if is_empty => None,
+            None => {
+                place.folders = None;
+                None
+            }
+        }
+    }
+}
