@@ -147,7 +147,9 @@ pub(crate) fn files_in_root(root: &Path, cfg: &Config) -> Vec<String> {
     if !files.is_empty() {
         warnings.push(format!(
             "files in the site's own folder aren't sent, but Pico's web server sends them: {} \
-             (hint: move them to assets/, or let a web server in front send them)",
+             (hint: let a web server in front send them, or move them to assets/. Their addresses \
+             change then, so links to them have to change too: /images/a.jpg becomes \
+             /assets/images/a.jpg)",
             named(files)
         ));
     }

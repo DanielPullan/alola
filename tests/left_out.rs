@@ -84,6 +84,9 @@ fn files_which_a_web_server_would_send_are_named() {
         "{sent:?}"
     );
     assert!(sent[0].contains("web server"), "{sent:?}");
+    // Whoever moves them has to change the links too.
+    let moved = "/images/a.jpg becomes /assets/images/a.jpg";
+    assert!(sent[0].contains(moved), "{sent:?}");
     assert_eq!(with(&site, ": contact.php").len(), 1);
 }
 
