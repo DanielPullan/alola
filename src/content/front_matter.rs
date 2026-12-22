@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::config::is_truthy;
 use crate::date::{self, Basis};
 use crate::php;
-use crate::yaml::{self, CloseEnd, Count};
+use crate::yaml::{self, Count, Ends};
 
 /// The largest block read, in bytes.
 const BLOCK_LIMIT: usize = 64 * 1024;
@@ -35,17 +35,18 @@ pub struct ParsedPage {
     pub warnings: Vec<String>,
     /// Whether the page's date moves with the clock.
     pub(crate) basis: Basis,
-    pub(crate) counted: Counted,
 }
 
-/// What Pico's YAML parser counts on a page, which can change the pages it reads
-/// afterwards.
+/// What Pico's YAML parser counts on a page. `line_ends` says why it matters.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Counted {
     /// How many lines it leaves out at the start.
-    pub(crate) left_out: usize,
-    /// A text on this page that others can change, with its line in the file.
-    pub(crate) close_end: Option<CloseEnd>,
+    pub(super) left_out: usize,
+    /// The lines of the first file, which is this page if there are no settings.
+    /// `None` if the page has nothing to read.
+    pub(super) total: Option<usize>,
+    /// Their lines are those in the file.
+    pub(super) ends: Ends,
 }
 
 /// The settings that change how front matter is read.
@@ -122,6 +123,16 @@ pub enum ContentError {
 
 /// Splits the text of a page. `file` is only used to name it in errors.
 pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPage, ContentError> {
+    parse_counted(raw, file, opts, &mut Counted::default())
+}
+
+/// The same. `counted` is filled in for a page with an error too.
+pub(super) fn parse_counted(
+    raw: &str,
+    file: &Path,
+    opts: &MetaOptions,
+    counted: &mut Counted,
+) -> Result<ParsedPage, ContentError> {
     let zone = date::time_zone(&opts.timezone).ok_or_else(|| ContentError::Timezone {
         file: file.into(),
         name: opts.timezone.clone(),
@@ -130,7 +141,6 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
     let mut warnings = Vec::new();
     let mut filled = Vec::new();
     let mut basis = Basis::Fixed;
-    let mut counted = Counted::default();
     let meta = match block {
         // As in Pico, a page with no block has every key, all empty.
         None => opts
@@ -139,7 +149,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
             .map(|(_, key)| (key.clone(), "".into()))
             .collect(),
         Some(block) => {
-            let mut meta = read_block(block, file, opts.count, &mut counted, &mut warnings)?;
+            let mut meta = read_block(block, file, opts.count, counted, &mut warnings)?;
             rename_headers(&mut meta, &opts.headers);
             let now = opts.now.and_then(|now| Timestamp::from_second(now).ok());
             let now = now.unwrap_or_else(Timestamp::now);
@@ -173,7 +183,6 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
         filled,
         warnings,
         basis,
-        counted,
     })
 }
 
@@ -289,18 +298,20 @@ fn read_block(
     warnings: &mut Vec<String>,
 ) -> Result<Map<String, Value>, ContentError> {
     let mut count = before;
-    // The block starts on the second line of the file.
-    let loaded =
-        yaml::parse(block, BLOCK_LIMIT, &mut count).map_err(|fault| ContentError::Yaml {
-            file: file.into(),
-            line: fault.line + 1,
-            msg: format!("invalid YAML: {}", fault.msg),
-        })?;
+    let loaded = yaml::parse(block, BLOCK_LIMIT, &mut count);
     counted.left_out = count.left_out_since(before);
-    counted.close_end = loaded.close_end.map(|end| CloseEnd {
-        line: end.line + 2,
-        ..end
-    });
+    counted.total = count.total();
+    // The block starts on the second line of the file.
+    let loaded = loaded.map_err(|fault| ContentError::Yaml {
+        file: file.into(),
+        line: fault.line + 1,
+        msg: format!("invalid YAML: {}", fault.msg),
+    })?;
+    counted.ends = loaded.ends;
+    let Ends { ended, bare } = &mut counted.ends;
+    for text in ended.iter_mut().chain(bare) {
+        text.line += 2;
+    }
     for warning in loaded.warnings {
         warnings.push(format!("{}:{}", file.display(), warning.at(1)));
     }

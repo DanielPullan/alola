@@ -6,7 +6,9 @@
 use serde_json::{Map, Value};
 
 use super::inline::{Inline, key_text};
-use super::{BLANKS, Count, Fault, Put, Shared, check_depth, is_space, is_wide_space, unite};
+use super::{
+    BLANKS, Count, Fault, LongText, Put, Shared, check_depth, is_space, is_wide_space, unite,
+};
 
 /// A line, without what is before the block it belongs to.
 #[derive(Clone, Copy)]
@@ -291,7 +293,7 @@ impl<'a, 's> Block<'a, 's> {
 
     /// Reads the lines after `|` or `>`.
     fn long_text(&mut self, header: &Header, shared: &mut Shared) -> String {
-        let start = self.number();
+        let line = self.number();
         let mut has_line = self.next();
         if !has_line {
             return String::new();
@@ -318,30 +320,17 @@ impl<'a, 's> Block<'a, 's> {
         if has_line {
             lines.push("");
             self.back();
-        } else {
-            let total = self.total.unwrap_or(0);
-            let room = total.saturating_sub(self.offset + self.begun);
-            if room > 0 {
-                lines.push("");
-            }
-            if header.ending != Some('-') {
-                shared.ends_close(start, room);
-            }
+            return header.join(&lines);
         }
-        let mut text = if header.is_folded {
-            fold(&lines)
-        } else {
-            lines.join("\n")
-        };
-        if header.ending != Some('+') {
-            let end = text.trim_end_matches('\n').len();
-            let has_end = end < text.len();
-            text.truncate(end);
-            if has_end && header.ending.is_none() {
-                text.push('\n');
-            }
+        let bare = header.join(&lines);
+        lines.push("");
+        let ended = header.join(&lines);
+        let at = self.offset + self.begun;
+        let is_ended = self.total.is_some_and(|total| at < total);
+        if ended != bare {
+            shared.note_end(LongText { line, at }, is_ended);
         }
-        text
+        if is_ended { ended } else { bare }
     }
 
     /// Cuts out the lines which belong to the current one.
@@ -654,6 +643,24 @@ fn has_header(line: &str) -> bool {
 }
 
 impl Header {
+    /// Makes the text out of its lines.
+    fn join(&self, lines: &[&str]) -> String {
+        let mut text = if self.is_folded {
+            fold(lines)
+        } else {
+            lines.join("\n")
+        };
+        if self.ending != Some('+') {
+            let end = text.trim_end_matches('\n').len();
+            let has_end = end < text.len();
+            text.truncate(end);
+            if has_end && self.ending.is_none() {
+                text.push('\n');
+            }
+        }
+        text
+    }
+
     fn read(text: &str) -> Option<Header> {
         let rest = text.strip_prefix(['|', '>'])?;
         let is_sign = |c: char| c == '+' || c == '-';

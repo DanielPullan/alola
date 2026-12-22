@@ -9,8 +9,8 @@ use std::path::Path;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Map, Value};
 
-use super::front_matter::{Counted, PAGE_LIMIT, split, unix_time};
-use super::{ContentError, ContentTree, MetaOptions, PageFile, ParsedPage, parse_page};
+use super::front_matter::{Counted, PAGE_LIMIT, parse_counted, split, unix_time};
+use super::{ContentError, ContentTree, MetaOptions, PageFile};
 use crate::config::{Config, is_truthy};
 use crate::date::Basis;
 use crate::php;
@@ -101,13 +101,14 @@ impl Page {
         }
     }
 
-    /// A page which isn't a file. `parsed` is what `raw` holds.
-    pub(crate) fn from_parts(id: &str, raw: &str, parsed: ParsedPage) -> Page {
+    /// A page which isn't a file.
+    pub(crate) fn built_in(id: &str, raw: &str, opts: &MetaOptions) -> Result<Page, ContentError> {
         let mut page = Page::empty(id, String::new());
+        let parsed = parse_counted(raw, Path::new(id), opts, &mut page.counted)?;
         page.raw_content = raw.to_owned();
         page.body_start = raw.len() - parsed.body.len();
         page.meta = parsed.meta;
-        page
+        Ok(page)
     }
 
     pub(crate) fn read(file: &PageFile, url: String, opts: &MetaOptions) -> Page {
@@ -115,7 +116,7 @@ impl Page {
         page.lower_names = opts.lower_names;
         let parsed = read_text(&file.path).and_then(|raw| {
             page.raw_content = raw;
-            parse_page(&page.raw_content, &file.path, opts)
+            parse_counted(&page.raw_content, &file.path, opts, &mut page.counted)
         });
         match parsed {
             Ok(parsed) => {
@@ -125,7 +126,6 @@ impl Page {
                 page.filled = parsed.filled;
                 page.warnings = parsed.warnings;
                 page.basis = parsed.basis;
-                page.counted = parsed.counted;
             }
             Err(error) => {
                 page.body_start = page.raw_content.len();

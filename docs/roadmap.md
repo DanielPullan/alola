@@ -25,7 +25,11 @@ Known before:
   gives an error, unless some `include`, `extends`, `import` or `from` has the whole name.
 - In a list of pages, a `|` or `>` text in front matter can end with one line end more or less than in Pico, where it
   depends on the page that is shown. That needs a page whose front matter starts with a comment or `---`, or a site and
-  theme without any settings file. Alola warns.
+  theme without any settings file. Alola warns, with these limits:
+  - It names one such text of a page, and five pages. The other pages are only counted.
+  - It warns if the text can change. Whether it does can depend on the order in which the server's disk lists the files, as
+    Pico doesn't sort them.
+  - A page that Alola can't read at all, as it is too large or not UTF-8, has no part in it.
 - With an old theme, a plugin for an older Pico and `autoescape: js`, Pico escapes for JavaScript. Alola doesn't escape, and
   warns.
 - `parent()` or `block('x')` in or after a loop, where the block reads `loop`: Twig can give it the loop around. Alola warns.
@@ -65,8 +69,8 @@ These come before the README calls Alola ready for a public address.
 - Linked `themes`.
 - Splitting `src/site.rs` first.
 - Range requests.
-- A folder in `assets/` or in the theme with an `index.html`. A web server sends that file for the folder's address, and
-  `alola serve` says 404.
+- The address of a folder in `assets/` or in the theme. If it has an `index.html`, a web server sends that. If not, it
+  refuses with 403. `alola serve` says 404 to both.
 - `X-Forwarded-Proto`, from a trusted proxy only.
 - A time limit for headers, a cap on connections, and a limit for visitors who read slowly.
 - Hiding the details of errors from the public.

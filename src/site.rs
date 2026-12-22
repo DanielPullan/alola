@@ -15,7 +15,7 @@ use serde_json::{Map, Value as Json};
 use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
 use crate::content::{
     ContentError, ContentTree, Converter, MarkdownOptions, MetaOptions, Page, PageFile, Refused,
-    Resolution, YamlCount, build_pages, parse_page,
+    Resolution, YamlCount, build_pages, line_ends,
 };
 use crate::date::{self, Basis};
 use crate::htaccess::Access;
@@ -36,6 +36,10 @@ pub(crate) const INDEX: &str = "index.twig";
 
 /// How many pages are named in the warnings for the same thing.
 const NAMED: usize = 5;
+
+/// `line_ends` finds the pages for this.
+const CHANGING_END: &str = "in a list of pages, Pico can end this text with one line end more or less than \
+     Alola, as it depends on the page that is shown (hint: write `|-` or `>-`, which has none)";
 
 /// Pico's own page for a site without a `404.md`.
 const NOT_FOUND: &str = "---\nTitle: Error 404\nRobots: noindex,nofollow\n---\n\n\
@@ -325,31 +329,21 @@ impl Site {
             warnings.extend(page.warnings.iter().cloned());
             warnings.extend(page.error.as_ref().map(ContentError::to_string));
         }
-        warnings.extend(close_ends(&pages, &error_pages, &tree, &cfg));
+        let not_found = built_in_page(&opts)?;
+        let has_settings = opts.count.total().is_some();
+        let changing = line_ends::changing(&pages, &error_pages, &not_found, has_settings);
+        let changing = changing
+            .iter()
+            .map(|(page, line)| (*page, *line, CHANGING_END));
+        warnings.extend(named(changing, &tree, &cfg));
         // An export makes each page anyway, and finds them then.
         let doubts = match export {
             Some(_) => Vec::new(),
             None => doubts(pages.iter().chain(&error_pages), &cfg),
         };
-        let mut markdown_warnings = Vec::new();
-        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-        for (page, Refused { line, reason }) in &doubts {
-            let count = counts.entry(reason.as_str()).or_default();
-            *count += 1;
-            if *count <= NAMED {
-                let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
-                markdown_warnings.push(format!("{}:{line}: {reason}", file.display()));
-            }
-        }
-        for (reason, count) in counts {
-            match count.saturating_sub(NAMED) {
-                0 => {}
-                1 => markdown_warnings.push(format!("1 more page has the same: {reason}")),
-                more => {
-                    markdown_warnings.push(format!("{more} more pages have the same: {reason}"));
-                }
-            }
-        }
+        let faults = doubts.iter();
+        let faults = faults.map(|(page, Refused { line, reason })| (*page, *line, reason.as_str()));
+        let markdown_warnings = named(faults, &tree, &cfg);
         warnings.extend(markdown_warnings.iter().cloned());
         let doubtful = doubts.iter().map(|(page, _)| page.id.clone()).collect();
 
@@ -390,7 +384,7 @@ impl Site {
             keeps_theme: kept.is_some(),
             needs_retry,
             reread_at,
-            not_found: built_in_page(&opts)?,
+            not_found,
             data: Arc::new(data),
             folders: ServerFolders::new(root, &cfg.theme),
             root: root.to_owned(),
@@ -878,34 +872,30 @@ fn keep_theme(cfg: &mut Config, running: &Site) -> Option<bool> {
     Some(running.escapes)
 }
 
-/// Warnings for long texts in front matter that Pico may end in another way in a
-/// list of pages. Its YAML parser counts lines from page to page, beginning with the
-/// one that was asked for. Alola reads each as when it is shown itself.
-fn close_ends(
-    pages: &[Page],
-    error_pages: &[Page],
+/// Warnings that name the first pages for each reason, and count the others.
+fn named<'a>(
+    faults: impl Iterator<Item = (&'a Page, usize, &'a str)>,
     tree: &ContentTree,
     cfg: &Config,
 ) -> Vec<String> {
-    let all: usize = pages.iter().map(|page| page.counted.left_out).sum();
-    // Only the page that is shown can be one of these, so it is one at most.
-    let error_pages = error_pages.iter().map(|page| page.counted.left_out);
-    let all = all + error_pages.max().unwrap_or(0);
-    let close = pages.iter().filter_map(|page| {
-        let end = page.counted.close_end?;
-        let is_alone = pages.len() == 1;
-        (!is_alone && end.room <= all - page.counted.left_out).then(|| {
+    let mut warnings = Vec::new();
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for (page, line, reason) in faults {
+        let count = counts.entry(reason).or_default();
+        *count += 1;
+        if *count <= NAMED {
             let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
-            format!(
-                "{}:{}: in a list of pages, Pico can end this text with one line end more or less than \
-                 Alola, as it depends on the page that is shown (hint: write `|-` or `>-`, which \
-                 has none)",
-                file.display(),
-                end.line
-            )
-        })
-    });
-    close.collect()
+            warnings.push(format!("{}:{line}: {reason}", file.display()));
+        }
+    }
+    for (reason, count) in counts {
+        match count.saturating_sub(NAMED) {
+            0 => {}
+            1 => warnings.push(format!("1 more page has the same: {reason}")),
+            more => warnings.push(format!("{more} more pages have the same: {reason}")),
+        }
+    }
+    warnings
 }
 
 /// A theme's folder and what its `pico-theme.yml` says.
@@ -1172,8 +1162,7 @@ fn split_host(host: &str) -> Option<(&str, Option<u16>)> {
 }
 
 fn built_in_page(opts: &MetaOptions) -> Result<Page> {
-    let parsed = parse_page(NOT_FOUND, Path::new("404"), opts)?;
-    Ok(Page::from_parts("404", NOT_FOUND, parsed))
+    Ok(Page::built_in("404", NOT_FOUND, opts)?)
 }
 
 /// A plain page which says what is wrong.

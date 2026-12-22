@@ -2,6 +2,7 @@
 //! about itself.
 
 mod front_matter;
+pub(crate) mod line_ends;
 mod markdown;
 mod page;
 mod parsedown;
