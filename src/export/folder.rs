@@ -21,16 +21,19 @@ pub(super) struct OutFolder {
     /// What was made, in this order.
     made: Vec<PathBuf>,
     folders: HashSet<PathBuf>,
+    /// How many bytes may still be written, if there is a limit.
+    left: Option<u64>,
 }
 
 impl OutFolder {
-    pub(super) fn new(out: &Path) -> Result<OutFolder> {
+    pub(super) fn new(out: &Path, limit: Option<u64>) -> Result<OutFolder> {
         fs::create_dir_all(out).with_context(|| format!("cannot make {}", out.display()))?;
         let folder = real_path(out).with_context(|| format!("cannot use {}", out.display()))?;
         Ok(OutFolder {
             folder,
             made: Vec::new(),
             folders: HashSet::new(),
+            left: limit,
         })
     }
 
@@ -68,9 +71,19 @@ impl OutFolder {
             Err(e) => return Err(cannot_write(name, e)),
         };
         self.made.push(path);
-        std::io::copy(from, &mut file)
-            .and_then(|_| file.flush())
+        // One more than there may be, to notice that there are more.
+        let most = self.left.map_or(u64::MAX, |left| left.saturating_add(1));
+        let length = std::io::copy(&mut from.take(most), &mut file)
+            .and_then(|length| file.flush().map(|()| length))
             .map_err(|e| cannot_write(name, e))?;
+        if let Some(left) = &mut self.left {
+            *left = left.checked_sub(length).ok_or_else(|| {
+                anyhow!(
+                    "the export is too large, and stopped at {name} (hint: `alola build` on a \
+                     computer of your own has no limit)"
+                )
+            })?;
+        }
         Ok(Written::Yes)
     }
 

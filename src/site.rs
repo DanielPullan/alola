@@ -324,7 +324,11 @@ impl Site {
             warnings.extend(page.warnings.iter().cloned());
             warnings.extend(page.error.as_ref().map(ContentError::to_string));
         }
-        let doubts = doubts(pages.iter().chain(&error_pages), &cfg);
+        // An export makes each page anyway, and finds them then.
+        let doubts = match export {
+            Some(_) => Vec::new(),
+            None => doubts(pages.iter().chain(&error_pages), &cfg),
+        };
         let mut markdown_warnings = Vec::new();
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for (page, Refused { line, reason }) in &doubts {

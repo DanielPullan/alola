@@ -17,6 +17,7 @@ mod report;
 use std::collections::HashSet;
 use std::io::Read;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 
@@ -37,13 +38,41 @@ const NOT_FOUND: &str = "404.html";
 /// The front page.
 const FRONT: &str = "index.html";
 
+/// What a whole export may ask for. One page has limits of its own.
+struct Limits {
+    /// In bytes.
+    output: Option<u64>,
+    /// For making all pages.
+    time: Option<Duration>,
+}
+
+/// A browser keeps the export in its memory, and the site may be anybody's.
+#[cfg(target_os = "wasi")]
+const LIMITS: Limits = Limits {
+    output: Some(1024 * 1024 * 1024),
+    time: Some(Duration::from_secs(10 * 60)),
+};
+
+#[cfg(not(target_os = "wasi"))]
+const LIMITS: Limits = Limits {
+    output: None,
+    time: None,
+};
+
+/// The most time that counts for one page.
+const PAGE_TIME: Duration = Duration::from_secs(60);
+
 /// Writes the site in `root` into the folder `out`, which must be empty or not
 /// there yet. `address` is where the export is going to be, if that is known.
 ///
 /// If the report has an error, nothing was made.
 pub fn build(root: &Path, out: &Path, address: Option<&str>) -> Report {
+    build_within(&LIMITS, root, out, address)
+}
+
+fn build_within(limits: &Limits, root: &Path, out: &Path, address: Option<&str>) -> Report {
     let mut report = Report::default();
-    if let Err(e) = build_into(root, out, address, &mut report) {
+    if let Err(e) = build_into(limits, root, out, address, &mut report) {
         report.error = Some(without_root(&format!("{e:#}"), root));
         report.pages.clear();
         report.assets = 0;
@@ -60,7 +89,13 @@ pub fn build(root: &Path, out: &Path, address: Option<&str>) -> Report {
     report
 }
 
-fn build_into(root: &Path, out: &Path, address: Option<&str>, report: &mut Report) -> Result<()> {
+fn build_into(
+    limits: &Limits,
+    root: &Path,
+    out: &Path,
+    address: Option<&str>,
+    report: &mut Report,
+) -> Result<()> {
     let address = address.map(whole_address).transpose()?;
     let site = Site::load_for_export(root, address::BASE)?;
     report.title = Some(site.cfg.site_title.clone());
@@ -73,8 +108,16 @@ fn build_into(root: &Path, out: &Path, address: Option<&str>, report: &mut Repor
     let mut files = plan::files(&site, &mut names, report)?;
     let (known, optional) = (files.names(), files.optional());
     let links = Links::new(&site, &known, &optional, address.as_deref());
-    let mut folder = OutFolder::new(out)?;
-    let result = write_all(&site, &links, &planned, &mut files, &mut folder, report);
+    let mut folder = OutFolder::new(out, limits.output)?;
+    let result = write_all(
+        limits,
+        &site,
+        &links,
+        &planned,
+        &mut files,
+        &mut folder,
+        report,
+    );
     if result.is_err() {
         folder.undo();
     }
@@ -82,6 +125,7 @@ fn build_into(root: &Path, out: &Path, address: Option<&str>, report: &mut Repor
 }
 
 fn write_all(
+    limits: &Limits,
     site: &Site,
     links: &Links,
     planned: &[PlannedPage],
@@ -90,8 +134,19 @@ fn write_all(
     report: &mut Report,
 ) -> Result<()> {
     let mut seen = AllSeen::default();
+    let mut work = Duration::ZERO;
     for page in planned {
+        let start = Instant::now();
         write_page(site, links, page, folder, &mut seen, report)?;
+        // A computer that slept in between didn't work for all that time.
+        work += start.elapsed().min(PAGE_TIME);
+        if limits.time.is_some_and(|limit| work > limit) {
+            bail!(
+                "the pages take too long to make, and it stopped at the page {} (hint: `alola \
+                 build` on a computer of your own has no limit)",
+                page.name
+            );
+        }
     }
     if !report.pages.iter().any(|page| page.file != NOT_FOUND) {
         let first = report.skipped.iter().find(|page| page.why == "error");
@@ -280,4 +335,38 @@ fn without_root(text: &str, root: &Path) -> String {
         text = out;
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn an_export_has_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("site");
+        for (name, text) in [
+            ("content/index.md", "x"),
+            ("content/long.md", &*"x".repeat(5000)),
+            ("themes/default/index.twig", "{{ content }}"),
+            ("assets/a.png", "x"),
+        ] {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let out = dir.path().join("out");
+        let run = |output, time| build_within(&Limits { output, time }, &root, &out, None).error;
+        let error = run(Some(5000), None).unwrap();
+        assert!(
+            error.contains("too large, and stopped at long/index.html"),
+            "{error}"
+        );
+        let error = run(None, Some(Duration::ZERO)).unwrap();
+        assert!(error.contains("stopped at the page /"), "{error}");
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+        assert_eq!(run(Some(20_000), Some(Duration::from_secs(60))), None);
+    }
 }

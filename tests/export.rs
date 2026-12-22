@@ -1365,3 +1365,43 @@ fn a_front_page_that_is_not_made_is_noted_first() {
     assert!(first.starts_with("the front page"), "{first}");
     assert!(first.contains("no index.html at the top"), "{first}");
 }
+
+/// Nothing is made if nobody can learn what it was.
+#[test]
+fn the_report_is_opened_before_anything_is_made() {
+    let site = folder(&[]);
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    let run = |report: &Path| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_alola"));
+        command.arg("build").arg("--root").arg(site.path());
+        command.arg("--out").arg(&out).arg("--report").arg(report);
+        command.output().unwrap()
+    };
+    let failed = run(&dir.path().join("missing/report.json"));
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("cannot write"));
+    assert!(!out.exists());
+    let report = dir.path().join("report.json");
+    assert!(run(&report).status.success());
+    assert!(fs::read_to_string(report).unwrap().contains("\"pages\""));
+}
+
+/// Each page is made anyway, so its text is only read once.
+#[test]
+fn doubts_about_markdown_come_from_the_pages_that_are_made() {
+    let export = Export::of(
+        &[
+            ("content/a.md", "x\n\n<div>\nb"),
+            ("content/_b.md", "<div>\nb"),
+        ],
+        None,
+    );
+    let notes = export
+        .report
+        .notes
+        .iter()
+        .filter(|note| note.kind == "markdown");
+    let files: Vec<&str> = notes.filter_map(|note| note.file.as_deref()).collect();
+    assert_eq!(files, ["content/a.md"]);
+}

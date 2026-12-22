@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::io::Write;
 #[cfg(feature = "server")]
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -101,10 +102,19 @@ fn build(
     address: Option<&str>,
     report_file: Option<&Path>,
 ) -> anyhow::Result<()> {
+    let cannot = |file: &Path| format!("cannot write {}", file.display());
+    // Before anything is made, as an export without its report is half a one.
+    let report_file = report_file
+        .map(|file| {
+            let opened = std::fs::File::create(file).with_context(|| cannot(file))?;
+            anyhow::Ok((file, opened))
+        })
+        .transpose()?;
     let report = alola::export::build(root, out, address);
-    let written = report_file.map_or(Ok(()), |file| {
-        std::fs::write(file, report.to_json())
-            .with_context(|| format!("cannot write {}", file.display()))
+    let written = report_file.map_or(Ok(()), |(file, mut opened)| {
+        opened
+            .write_all(report.to_json().as_bytes())
+            .with_context(|| cannot(file))
     });
     if let Some(error) = report.error {
         bail!("{error}");
