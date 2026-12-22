@@ -560,27 +560,36 @@ fn markdown_attribute(html: &str) -> Option<usize> {
 }
 
 /// Whether `{.class #id}` comes first, as Parsedown Extra reads it after a link.
+/// It doesn't look beyond the list, as a line can have many links.
 fn has_attributes(text: &str) -> bool {
-    let list = text.trim_start_matches(' ').strip_prefix('{');
-    let list = list.and_then(|text| text.split_once('}'));
-    list.is_some_and(|(list, _)| {
-        let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-        // `.a.b` is two classes here.
-        let mut names = list.trim_end_matches(' ').split(['#', '.']);
-        names.next() == Some("")
-            && list.starts_with(['#', '.'])
-            && names.all(|name| {
-                let name = name.trim_end_matches(' ');
-                !name.is_empty() && name.chars().all(is_name)
-            })
-    })
+    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    let is_part = |c: char| is_name(c) || ['#', '.', ' '].contains(&c);
+    let Some(text) = text.trim_start_matches(' ').strip_prefix('{') else {
+        return false;
+    };
+    let (list, rest) = text.split_at(text.find(|c| !is_part(c)).unwrap_or(text.len()));
+    // `.a.b` is two classes here.
+    let mut names = list.trim_end_matches(' ').split(['#', '.']);
+    rest.starts_with('}')
+        && names.next() == Some("")
+        && list.starts_with(['#', '.'])
+        && names.all(|name| {
+            let name = name.trim_end_matches(' ');
+            !name.is_empty() && name.chars().all(is_name)
+        })
 }
 
 /// Whether these attributes end a heading. Then they are the heading's.
 fn is_for_heading(link: Node<'_>, attributes: &str) -> bool {
     let is_heading = |parent: Node| matches!(parent.data().value, NodeValue::Heading(_));
+    link.parent().is_some_and(is_heading) && ends_heading(attributes)
+}
+
+/// Whether nothing but the closing `#` comes after these attributes.
+fn ends_heading(attributes: &str) -> bool {
     let rest = attributes.split_once('}').map_or("", |(_, rest)| rest);
-    link.parent().is_some_and(is_heading) && rest.trim_matches([' ', '#']).is_empty()
+    // Only from the start, as each link of the line comes here.
+    rest.trim_start_matches([' ', '#']).is_empty()
 }
 
 #[cfg(test)]
@@ -642,5 +651,34 @@ mod tests {
                 ("table after text", Form::TableAfterText),
             ]
         );
+    }
+
+    /// Each link looks at what comes after it, in a line with many of them.
+    /// Only that is timed here, as reading the Markdown takes much longer.
+    #[test]
+    fn four_times_the_links_take_about_four_times_as_long() {
+        const LINK: &str = "[a](b)";
+        let texts: [fn(usize) -> String; 2] = [
+            |count| "[a](b){.c".repeat(count),
+            |count| "[a](b){.c}".repeat(count) + &"#".repeat(count),
+        ];
+        for text in texts {
+            let time = |count: usize| {
+                let line = text(count);
+                let took = |_| {
+                    let start = std::time::Instant::now();
+                    for (at, _) in line.match_indices(LINK) {
+                        let after = &line[at + LINK.len()..];
+                        std::hint::black_box(has_attributes(after) && ends_heading(after));
+                    }
+                    start.elapsed()
+                };
+                // The shortest, as other programs can hold it up.
+                (0..9).map(took).min().unwrap()
+            };
+            let (short, long) = (time(10_000), time(40_000));
+            println!("{short:?} {long:?} {}", text(1));
+            assert!(long < short * 8, "{}: {short:?}, {long:?}", text(1));
+        }
     }
 }
