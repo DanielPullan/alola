@@ -1,0 +1,481 @@
+//! Writes the template out again as minijinja source.
+//!
+//! This follows the tags with a stack, in one pass. A few lines can only be
+//! written once a later tag is known, so the output is kept in pieces.
+
+mod loops;
+mod macros;
+mod names;
+mod tags;
+mod values;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::Fail;
+use super::lexer::{Piece, Tag, Tok, Token, is_space};
+use names::same_name;
+use tags::outside_blocks;
+use values::ATOM;
+
+/// How many tags can be open at once.
+const MAX_OPEN: usize = 40;
+
+/// How deep one expression can go, counted as minijinja does. Its own limit
+/// is 150, for the open tags and the expression together.
+const MAX_DEPTH: usize = 140;
+
+/// Undefined, as a value.
+const UNDEFINED: &str = "('' if false)";
+
+pub(super) fn emit(pieces: &[Piece]) -> Result<String, Fail> {
+    let mut emitter = Emitter {
+        child: pieces
+            .iter()
+            .any(|piece| tag_name(piece) == Some("extends")),
+        pages_is_bound: pieces.iter().any(binds_pages),
+        scopes: vec![Scope::default()],
+        ..Emitter::default()
+    };
+    for piece in pieces {
+        emitter.piece(piece)?;
+    }
+    emitter.finish()
+}
+
+fn tag_name(piece: &Piece) -> Option<&str> {
+    match piece {
+        Piece::Tag(tag) if !tag.print => match &tag.tokens.first()?.kind {
+            Tok::Name(name) => Some(name),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether a macro calls one of its arguments `pages`. Elsewhere that name is
+/// always Pico's.
+fn binds_pages(piece: &Piece) -> bool {
+    let is_pages = |token: &Token| token.kind == Tok::Name("pages".into());
+    tag_name(piece) == Some("macro")
+        && matches!(piece, Piece::Tag(tag) if tag.tokens.iter().any(is_pages))
+}
+
+/// How tightly the last operator of some output binds.
+type Level = u8;
+
+#[derive(Debug, Clone)]
+struct Out {
+    text: String,
+    level: Level,
+}
+
+impl Out {
+    /// In brackets, if it binds less tightly than this.
+    fn at_least(self, level: Level) -> String {
+        if self.level < level {
+            return format!("({})", self.text);
+        }
+        self.text
+    }
+}
+
+fn atom(text: impl Into<String>) -> Out {
+    let text = text.into();
+    Out { text, level: ATOM }
+}
+
+/// Which escaping an `autoescape` tag asks for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Escape {
+    /// No tag: whatever the site's config says.
+    Default,
+    Html,
+    Off,
+}
+
+/// A tag which waits for its end.
+#[derive(Debug)]
+struct Open {
+    block: Block,
+    at: usize,
+}
+
+#[derive(Debug)]
+enum Block {
+    If {
+        elseifs: usize,
+        has_else: bool,
+    },
+    For(Loop),
+    Set(String, usize),
+    /// A `block` tag.
+    Named(String),
+    Macro(Macro),
+    /// `filter`, `apply` and `spaceless`.
+    Filter {
+        end: &'static str,
+        /// Variables set inside are gone afterwards.
+        scoped: bool,
+        start: usize,
+        sets: bool,
+    },
+    With(Vec<String>),
+    Autoescape(Escape),
+}
+
+impl Block {
+    fn end(&self) -> &'static str {
+        match self {
+            Block::If { .. } => "endif",
+            Block::For(_) => "endfor",
+            Block::Set(..) => "endset",
+            Block::Named(_) => "endblock",
+            Block::Macro(_) => "endmacro",
+            Block::Filter { end, .. } => end,
+            Block::With(_) => "endwith",
+            Block::Autoescape(_) => "endautoescape",
+        }
+    }
+}
+
+/// A `for` tag. In Twig a variable which is set in a loop keeps its value in
+/// the next round. If it was there before the loop, it also keeps it after.
+/// minijinja forgets it both times, so such variables are carried in a
+/// namespace.
+#[derive(Debug)]
+struct Loop {
+    id: usize,
+    targets: Vec<String>,
+    /// Where in the output to add what goes before the loop, and at the start
+    /// of each round.
+    before: usize,
+    start: usize,
+    assigned: BTreeSet<String>,
+    part: LoopPart,
+    /// The variables which the condition reads.
+    condition: Option<BTreeSet<String>>,
+}
+
+#[derive(Debug, PartialEq)]
+enum LoopPart {
+    Condition,
+    Body,
+    Else,
+}
+
+/// A `macro` tag. Twig's macros see their arguments only, but minijinja's
+/// also see the variables around them.
+#[derive(Debug)]
+struct Macro {
+    at: usize,
+    parameters: Vec<String>,
+    start: usize,
+    /// Variables which it reads and which aren't its arguments.
+    outside: BTreeSet<String>,
+    /// All variables, and all macros and functions it calls as a variable.
+    names: BTreeSet<String>,
+    calls: BTreeMap<String, usize>,
+    /// Where in the output to list its variables, for a file it includes, and
+    /// those which are listed there already.
+    includes: Vec<(usize, Vec<String>)>,
+}
+
+#[derive(Debug, Clone)]
+enum Import {
+    /// `_self`: its macros are called by name.
+    Own,
+    /// Another file.
+    File,
+}
+
+/// What `import` and `from` made available, until the end of the block.
+#[derive(Debug, Default)]
+struct Scope {
+    files: BTreeMap<String, Import>,
+    /// The name each macro is called by in the output.
+    macros: BTreeMap<String, (Import, String)>,
+}
+
+/// What was written last, which matters for line ends and braces.
+#[derive(Debug, Default, PartialEq)]
+enum Last {
+    #[default]
+    Other,
+    Text,
+    /// `%}` or `#}`, which would take the next line end.
+    Close,
+    /// As above, but more tags could still be added.
+    Slot,
+}
+
+#[derive(Default)]
+struct Emitter {
+    out: Vec<String>,
+    last: Last,
+    /// Twig drops the line end after the tag being written.
+    newline: bool,
+    open: Vec<Open>,
+    scopes: Vec<Scope>,
+    /// The file has an `extends` tag.
+    child: bool,
+    /// The `extends` tag has been written, and has no fixed name.
+    extended: bool,
+    dynamic_parent: bool,
+    pages_is_bound: bool,
+    loops: usize,
+    blocks: BTreeSet<String>,
+    /// The file's own macros so far, and those called too early.
+    macros: BTreeSet<String>,
+    imported_macros: BTreeSet<String>,
+    early_calls: BTreeMap<String, usize>,
+    /// Names which hold a macro, and which hold a variable.
+    macro_names: BTreeMap<String, usize>,
+    variables: BTreeMap<String, usize>,
+}
+
+/// Text, comments and the outside of tags.
+impl Emitter {
+    fn piece(&mut self, piece: &Piece) -> Result<(), Fail> {
+        match piece {
+            Piece::Text(text, at) => self.text(text, *at),
+            Piece::Comment {
+                lead,
+                body,
+                tail,
+                newline,
+            } => {
+                // `+` and `-` mean something here, but not in Twig.
+                let is_sign = |c: char| matches!(c, '+' | '-');
+                let left = if body.starts_with(is_sign) { " " } else { "" };
+                let right = if body.ends_with(is_sign) { " " } else { "" };
+                let (lead, tail) = (lines(*lead), lines(*tail));
+                self.push_tag(format!("{{#{lead}{left}{body}{right}{tail}#}}"));
+                self.end_tag(*newline);
+                Ok(())
+            }
+            Piece::Raw {
+                lead,
+                open,
+                body,
+                close,
+                tail,
+            } => {
+                self.raw(lead + open, body, close + tail);
+                Ok(())
+            }
+            Piece::Tag(tag) if tag.print => self.print_tag(tag),
+            Piece::Tag(tag) => self.block_tag(tag),
+        }
+    }
+
+    /// Whether the output here is the child's own, outside all blocks. Twig
+    /// allows only blank text there.
+    fn is_between_blocks(&self) -> bool {
+        let captures = |open: &Open| {
+            matches!(
+                open.block,
+                Block::Named(_) | Block::Set(..) | Block::Macro(_) | Block::Filter { .. }
+            )
+        };
+        self.child && !self.open.iter().any(captures)
+    }
+
+    fn text(&mut self, text: &str, at: usize) -> Result<(), Fail> {
+        if self.is_between_blocks() {
+            let content = text.strip_prefix('\u{feff}').unwrap_or(text);
+            let first = content.find(|c: char| !(c.is_ascii() && is_space(c as u8)));
+            if let Some(first) = first {
+                let at = at + (text.len() - content.len()) + first;
+                return Err(outside_blocks(at));
+            }
+            if !self.extended {
+                // It would be printed before the parent.
+                self.dropped(content.matches('\n').count());
+                return Ok(());
+            }
+        }
+        self.plain_text(text);
+        Ok(())
+    }
+
+    fn plain_text(&mut self, text: &str) {
+        if text.starts_with('\n') {
+            self.keep_newline();
+        }
+        if self.last == Last::Text && text.starts_with(['{', '%', '#']) {
+            self.guard_brace();
+        }
+        self.out.push(text.into());
+        self.last = Last::Text;
+    }
+
+    /// minijinja drops a line end after `%}`. Where Twig doesn't, a `+` keeps
+    /// it.
+    fn keep_newline(&mut self) {
+        match self.last {
+            Last::Close => {
+                if let Some(last) = self.out.last_mut() {
+                    last.insert(last.len() - 2, '+');
+                }
+            }
+            Last::Slot => self.out.push("{# +#}".into()),
+            Last::Other | Last::Text => {}
+        }
+    }
+
+    /// Text which ends in `{` would join with a tag straight after it. That
+    /// happens where whitespace between the two was dropped.
+    fn guard_brace(&mut self) {
+        if self.last == Last::Text
+            && let Some(last) = self.out.last_mut()
+            && last.ends_with('{')
+        {
+            last.pop();
+            last.push_str("{{ '{' }}");
+        }
+    }
+
+    /// Adds one or more whole tags.
+    fn push_tag(&mut self, tag: impl Into<String>) {
+        self.guard_brace();
+        self.out.push(tag.into());
+        self.last = Last::Close;
+    }
+
+    /// A place to add tags later.
+    fn slot(&mut self) -> usize {
+        self.guard_brace();
+        self.out.push(String::new());
+        self.last = Last::Slot;
+        self.out.len() - 1
+    }
+
+    /// Adds the line end which Twig drops, and minijinja too.
+    fn end_tag(&mut self, newline: bool) {
+        if newline {
+            // After a `}}` minijinja would keep it, so it goes before.
+            self.out.push("\n".into());
+            self.last = Last::Other;
+        }
+    }
+
+    /// Stands for a tag which has no output, but line ends to keep.
+    fn dropped(&mut self, line_ends: usize) {
+        if line_ends > 0 {
+            self.push_tag(format!("{{#{}#}}", lines(line_ends)));
+        }
+    }
+
+    fn raw(&mut self, before: usize, body: &str, after: usize) {
+        let plus = |text: &str| if text.starts_with('\n') { " +" } else { " " };
+        self.push_tag(format!("{{% raw{}{}%}}", lines(before), plus(body)));
+        let mut from = 0;
+        for (i, _) in body.match_indices("{%") {
+            let inside = body[i + 2..].trim_start_matches(['-', '+']);
+            let end = inside.trim_start().strip_prefix("endraw");
+            let end = end.map(|rest| rest.trim_start().trim_start_matches(['-', '+']));
+            if end.is_some_and(|rest| rest.starts_with("%}")) {
+                // Only `verbatim` can hold this. It would end the block here.
+                self.out.push(body[from..i].into());
+                from = i + 2;
+                let plus = plus(&body[from..]);
+                let split = format!("{{% endraw %}}{{{{ '{{%' }}}}{{% raw{plus}%}}");
+                self.out.push(split);
+            }
+        }
+        self.out.push(body[from..].into());
+        self.push_tag(format!("{{%{} endraw %}}", lines(after)));
+    }
+
+    fn write(&mut self, tag: &Tag, body: &str) {
+        self.newline = tag.newline;
+        let (lead, tail) = (lines(tag.lead), lines(tag.inner + tag.tail));
+        self.push_tag(format!("{{%{lead} {body} {tail}%}}"));
+    }
+
+    fn write_print(&mut self, tag: &Tag, body: &str) {
+        let after = tag.inner + tag.tail + usize::from(tag.newline);
+        let (lead, tail) = (lines(tag.lead), lines(after));
+        self.push_tag(format!("{{{{{lead} {body} {tail}}}}}"));
+        self.last = Last::Other;
+    }
+
+    fn drop_tag(&mut self, tag: &Tag) {
+        let line_ends = tag.lead + tag.inner + tag.tail;
+        self.dropped(line_ends + usize::from(tag.newline));
+    }
+
+    fn finish(self) -> Result<String, Fail> {
+        // The plan wants a lone `for` tag translated. minijinja refuses it.
+        if let Some(open) = self.open.last()
+            && !matches!(open.block, Block::For(_))
+        {
+            let end = open.block.end();
+            return Err(Fail::new(
+                open.at,
+                "this tag is never closed",
+                format!("add `{{% {end} %}}` where it ends"),
+            ));
+        }
+        for (name, at) in &self.macro_names {
+            if let Some(variable) = self.variables.get(name) {
+                return Err(same_name(name, *variable.max(at)));
+            }
+        }
+        Ok(self.out.concat())
+    }
+
+    fn push(&mut self, tag: &Tag, block: Block) -> Result<(), Fail> {
+        if self.open.len() >= MAX_OPEN {
+            let hint = "move some of it to another file, and include that";
+            return Err(Fail::new(tag.start, "too many tags are open here", hint));
+        }
+        let at = tag.start;
+        self.open.push(Open { block, at });
+        Ok(())
+    }
+
+    /// How deep minijinja's parser is inside the open tags.
+    fn open_depth(&self) -> usize {
+        let depth = |open: &Open| match &open.block {
+            Block::Autoescape(_) => 0,
+            Block::Filter { .. } | Block::For(_) => 2,
+            _ => 1,
+        };
+        self.open.iter().map(depth).sum()
+    }
+
+    /// Refuses what minijinja would find too deep, with a better error.
+    fn check_depth(&self, out: &Out, at: usize) -> Result<(), Fail> {
+        let (mut depth, mut deepest) = (0_usize, 0);
+        let mut chars = out.text.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth = depth.saturating_sub(1),
+                '\'' => {
+                    while let Some(c) = chars.next() {
+                        match c {
+                            '\\' => {
+                                chars.next();
+                            }
+                            '\'' => break,
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+            deepest = deepest.max(depth);
+        }
+        if 2 * deepest + self.open_depth() + 6 > MAX_DEPTH {
+            let hint = "split it up with `{% set %}`";
+            return Err(Fail::new(at, "this expression is nested too deeply", hint));
+        }
+        Ok(())
+    }
+}
+
+fn lines(count: usize) -> String {
+    "\n".repeat(count)
+}

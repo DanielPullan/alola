@@ -1,0 +1,681 @@
+//! Expressions: what is escaped, conditions, operators and calls.
+
+use super::names::{check_variable, filter_rule, is_identifier, match_arguments, unknown_function};
+use super::{Block, Emitter, Escape, Import, Level, LoopPart, Out, atom};
+use crate::theme::translate::expr::{Args, Expr, Kind};
+use crate::theme::translate::{FILTERS, FUNCTIONS, Fail, Rule};
+
+/// `a ?: b` writes `a` twice, so nested ones could grow without end.
+const MAX_EXPRESSION: usize = 64 * 1024;
+
+const OR: Level = 1;
+const AND: Level = 2;
+const NOT: Level = 3;
+const COMPARE: Level = 4;
+const ADD: Level = 5;
+const MOD: Level = 6;
+const SIGN: Level = 7;
+const TEST: Level = 8;
+/// Filters, and numbers.
+const FILTER: Level = 9;
+/// Can be followed by `.name`.
+pub(super) const ATOM: Level = 10;
+
+impl Emitter {
+    pub(super) fn escape(&self) -> Escape {
+        let found = self.open.iter().rev().find_map(|open| match open.block {
+            Block::Autoescape(escape) => Some(escape),
+            _ => None,
+        });
+        found.unwrap_or(Escape::Default)
+    }
+
+    /// An expression in `{{ }}`. Twig decides from the source what it escapes:
+    /// not constants, nor what a filter such as `raw` gives.
+    pub(super) fn print(&mut self, expr: &Expr) -> Result<Out, Fail> {
+        let escape = self.escape();
+        if let Kind::Filter { node, name, .. } = &expr.kind
+            && name == "raw"
+        {
+            if self.is_ready(node) {
+                return self.print(node);
+            }
+            let out = self.expr(node)?;
+            return filtered(out, "safe");
+        }
+        if self.is_ready(expr) {
+            return match &expr.kind {
+                Kind::Call { name, args } if self.imported(name).is_none() => {
+                    self.block_call(name, args, expr.at)
+                }
+                _ => self.expr(expr),
+            };
+        }
+        let safe = self.is_safe(expr);
+        if let Some((test, yes, no)) = branches(expr) {
+            let mixed = self.is_safe(yes) != self.is_safe(no);
+            if mixed || safe || escape == Escape::Off {
+                let (yes, no) = (self.print(yes)?, self.print(no)?);
+                let test = self.branch_test(test, expr)?;
+                return choose(yes, &test, no);
+            }
+        }
+        let out = self.expr(expr)?;
+        match escape {
+            _ if safe => filtered(out, "safe"),
+            Escape::Off => filtered(out, "safe"),
+            Escape::Html => filtered(out, "twig_escape"),
+            Escape::Default => Ok(out),
+        }
+    }
+
+    /// Whether it prints the right way as it is, escaped or not.
+    fn is_ready(&self, expr: &Expr) -> bool {
+        match &expr.kind {
+            Kind::Null | Kind::Bool(_) | Kind::Int(_) | Kind::Float(_) => true,
+            Kind::Str(text) => !text.contains(['<', '>', '&', '"', '\'']),
+            Kind::Call { name, .. } => {
+                matches!(name.as_str(), "block" | "parent") || self.imported(name).is_some()
+            }
+            Kind::Attr { node, .. } => self.is_import(node),
+            _ => false,
+        }
+    }
+
+    /// Whether Twig prints it without escaping.
+    fn is_safe(&self, expr: &Expr) -> bool {
+        if let Some((_, yes, no)) = branches(expr) {
+            return self.is_safe(yes) && self.is_safe(no);
+        }
+        match &expr.kind {
+            Kind::Str(_) => true,
+            Kind::Filter { name, .. } => FILTERS.iter().any(|f| f.name == *name && f.safe),
+            Kind::Call { name, .. } if name == "include" => true,
+            _ => self.is_ready(expr),
+        }
+    }
+
+    /// An expression for its value.
+    pub(super) fn expr(&mut self, expr: &Expr) -> Result<Out, Fail> {
+        let out = match &expr.kind {
+            Kind::Null => atom("none"),
+            Kind::Bool(value) => atom(value.to_string()),
+            Kind::Int(number) => number_out(number.to_string()),
+            Kind::Float(number) => number_out(format!("{number:?}")),
+            Kind::Str(text) => atom(quote(text)),
+            Kind::Name(name) => atom(self.name(name, expr.at)?),
+            Kind::Attr { node, key, args } => self.attribute(node, key, args.as_ref())?,
+            Kind::Filter { node, name, args } => self.filter(node, name, args, expr.at)?,
+            Kind::Call { name, args } => self.call(name, args, expr.at)?,
+            Kind::Not(_) => self.truth(expr)?,
+            Kind::Sign(minus, inner) => self.sign(*minus, inner)?,
+            Kind::Test { node, name, args } => self.test(node, name, args, "is")?,
+            Kind::If { test, yes, no } => {
+                let yes = self.expr(yes.as_ref().unwrap_or(test))?;
+                let no = self.expr(no)?;
+                let test = self.branch_test(test, expr)?;
+                choose(yes, &test, no)?
+            }
+            Kind::Binary { op, left, right } => self.binary(expr, op, left, right)?,
+            Kind::List(items) => {
+                let items = items.iter().map(|i| Ok(self.expr(i)?.text));
+                let items: Result<Vec<_>, Fail> = items.collect();
+                atom(format!("[{}]", items?.join(", ")))
+            }
+            Kind::Map(items) => {
+                let mut parts = Vec::new();
+                for (key, value) in items {
+                    let key = self.key(key)?;
+                    parts.push(format!("{key}: {}", self.expr(value)?.text));
+                }
+                atom(format!("{{{}}}", parts.join(", ")))
+            }
+        };
+        if out.text.len() > MAX_EXPRESSION {
+            let hint = "split it up with `{% set %}`";
+            return Err(Fail::new(expr.at, "this expression is too large", hint));
+        }
+        Ok(out)
+    }
+
+    /// An expression as a condition. `and` and `or` give one of their sides
+    /// here, not true or false as in Twig.
+    pub(super) fn truth(&mut self, expr: &Expr) -> Result<Out, Fail> {
+        match &expr.kind {
+            // minijinja takes this as true.
+            Kind::Str(text) if text == "0" => Ok(atom("false")),
+            Kind::Not(inner) => {
+                if let Kind::Test { node, name, args } = &inner.kind {
+                    return self.test(node, name, args, "is not");
+                }
+                let text = format!("not {}", self.truth(inner)?.at_least(NOT));
+                Ok(Out { text, level: NOT })
+            }
+            Kind::Binary { op, left, right } if matches!(*op, "and" | "or") => {
+                let level = if *op == "and" { AND } else { OR };
+                let left = self.truth(left)?.at_least(level);
+                let right = self.truth(right)?.at_least(level + 1);
+                let text = format!("{left} {op} {right}");
+                Ok(Out { text, level })
+            }
+            Kind::Call { name, args } if name == "block" || name == "parent" => {
+                self.block_call(name, args, expr.at)
+            }
+            _ => self.expr(expr),
+        }
+    }
+
+    /// The condition of `? :`, or that of `??`.
+    fn branch_test(&mut self, test: &Expr, expr: &Expr) -> Result<String, Fail> {
+        if !matches!(expr.kind, Kind::Binary { .. }) {
+            return Ok(self.truth(test)?.at_least(OR));
+        }
+        if matches!(test.kind, Kind::Str(_) | Kind::List(_) | Kind::Map(_)) {
+            return Ok("true".into());
+        }
+        if !can_be_undefined_test(test) {
+            let hint = "Twig allows only a variable or an attribute before `??`";
+            return Err(Fail::new(expr.at, "`??` after this", hint));
+        }
+        let value = self.expr(test)?.at_least(FILTER);
+        Ok(format!("{value} is defined and {value} is not none"))
+    }
+
+    /// A value which is null if there is none. In Twig a variable set to
+    /// something missing is still defined.
+    pub(super) fn known(&mut self, expr: &Expr) -> Result<Out, Fail> {
+        let out = self.expr(expr)?;
+        if self.may_be_undefined(expr) {
+            return Ok(atom(format!("twig_value({})", out.text)));
+        }
+        Ok(out)
+    }
+
+    fn may_be_undefined(&self, expr: &Expr) -> bool {
+        if let Some((_, yes, no)) = branches(expr) {
+            return self.may_be_undefined(yes) || self.may_be_undefined(no);
+        }
+        match &expr.kind {
+            Kind::Name(_) => true,
+            Kind::Attr { node, .. } => !self.is_import(node),
+            Kind::Filter { node, name, .. } => name == "raw" && self.may_be_undefined(node),
+            Kind::Call { name, .. } => name == "attribute",
+            _ => false,
+        }
+    }
+
+    fn name(&mut self, name: &str, at: usize) -> Result<String, Fail> {
+        if self.files(name).is_some() {
+            let hint = "only its macros can be used, such as `name.macro()`";
+            return Err(Fail::new(at, format!("`{name}` is an import"), hint));
+        }
+        if name == "loop" {
+            let hint = "use one of its values, such as `loop.index`";
+            return Err(Fail::new(at, "`loop` on its own is not supported", hint));
+        }
+        check_variable(name, at)?;
+        self.note_variable(name, at);
+        let mut bound = false;
+        for open in self.open.iter_mut().rev() {
+            match &mut open.block {
+                Block::For(this) => {
+                    if this.part == LoopPart::Condition
+                        && let Some(read) = &mut this.condition
+                    {
+                        read.insert(name.into());
+                    }
+                    bound |= this.part != LoopPart::Else && this.targets.iter().any(|t| t == name);
+                }
+                Block::With(names) => bound |= names.iter().any(|n| n == name),
+                _ => {}
+            }
+        }
+        if !bound {
+            self.reads_outside(name);
+        }
+        Ok(name.into())
+    }
+
+    fn attribute(&mut self, node: &Expr, key: &Expr, args: Option<&Args>) -> Result<Out, Fail> {
+        if self.is_import(node) {
+            let Kind::Str(name) = &key.kind else {
+                let hint = "write its name after a dot";
+                return Err(Fail::new(key.at, "this can't name a macro", hint));
+            };
+            return self.macro_call(node, name, args, key.at);
+        }
+        if args.is_some() {
+            let hint = "only macros can be called like this, and they need an `import` in the same \
+                        block or macro";
+            return Err(Fail::new(key.at, "a call of a method", hint));
+        }
+        if matches!(&node.kind, Kind::Name(name) if name == "loop") {
+            return self.loop_value(key);
+        }
+        let key = match (&key.kind, array_key(key)) {
+            (_, Some(whole)) => whole.to_string(),
+            (Kind::Str(name), None) => {
+                let out = self.expr(node)?.at_least(ATOM);
+                return Ok(atom(if is_identifier(name) {
+                    format!("{out}.{name}")
+                } else {
+                    format!("{out}[{}]", quote(name))
+                }));
+            }
+            _ => self.expr(key)?.text,
+        };
+        let node = self.expr(node)?.text;
+        Ok(atom(format!("twig_get({node}, {key})")))
+    }
+
+    fn filter(&mut self, node: &Expr, name: &str, args: &Args, at: usize) -> Result<Out, Fail> {
+        let rule = filter_rule(name, at)?;
+        let call = self.filter_call(rule, args, at)?;
+        let mut out = match &node.kind {
+            // These give text which is marked as safe. That mustn't get out,
+            // but does no harm where only the text is read.
+            Kind::Call { name, args }
+                if rule.text && matches!(name.as_str(), "block" | "parent") =>
+            {
+                self.block_call(name, args, node.at)?
+            }
+            _ => self.expr(node)?,
+        };
+        if rule.name == "raw" {
+            // It only matters in `{{ }}`.
+            return Ok(out);
+        }
+        if rule.name == "nl2br" && !self.is_safe(node) {
+            out = filtered(out, "twig_escape")?;
+        }
+        filtered(out, &call)
+    }
+
+    /// A filter's name and arguments.
+    pub(super) fn filter_call(
+        &mut self,
+        rule: &Rule,
+        args: &Args,
+        at: usize,
+    ) -> Result<String, Fail> {
+        let args = match_arguments(rule, args, at)?;
+        if rule.output == "escape" {
+            if let Some((_, how)) = args.first()
+                && !matches!(&how.kind, Kind::Str(how) if how == "html")
+            {
+                let hint = "only `html` works";
+                let msg = "this kind of escaping is not supported";
+                return Err(Fail::new(how.at, msg, hint));
+            }
+            return Ok(rule.output.into());
+        }
+        if args.is_empty() {
+            return Ok(rule.output.into());
+        }
+        Ok(format!("{}({})", rule.output, self.arguments(rule, &args)?))
+    }
+
+    fn arguments(&mut self, rule: &Rule, args: &[(Option<usize>, &Expr)]) -> Result<String, Fail> {
+        let mut parts = Vec::new();
+        for (index, value) in args {
+            let value = self.expr(value)?.text;
+            parts.push(match index {
+                Some(index) => format!("{}={value}", rule.params[*index]),
+                None => value,
+            });
+        }
+        Ok(parts.join(", "))
+    }
+
+    fn call(&mut self, name: &str, args: &Args, at: usize) -> Result<Out, Fail> {
+        match self.imported(name).cloned() {
+            Some((Import::Own, target)) => return self.own_macro(&target, Some(args), at),
+            Some((Import::File, target)) => {
+                if let Some(this) = self.macro_mut() {
+                    this.calls.entry(target.clone()).or_insert(at);
+                }
+                let args = self.macro_arguments(Some(args))?;
+                return Ok(atom(format!("{target}({args})")));
+            }
+            None => {}
+        }
+        if matches!(name, "block" | "parent" | "include") {
+            let hint = "print it straight away, as in `{{ block('name') }}`";
+            return Err(Fail::new(
+                at,
+                format!("`{name}()` inside an expression"),
+                hint,
+            ));
+        }
+        if name == "attribute" {
+            let [(None, node), (None, key)] = args.as_slice() else {
+                let hint = "use it with a value and a key";
+                return Err(Fail::new(at, "`attribute()` with these arguments", hint));
+            };
+            return self.attribute(node, key, None);
+        }
+        let Some(rule) = FUNCTIONS.iter().find(|f| f.name == name) else {
+            return Err(unknown_function(name, at));
+        };
+        let args = match_arguments(rule, args, at)?;
+        if let Some(this) = self.macro_mut() {
+            this.calls.entry(name.into()).or_insert(at);
+        }
+        let args = self.arguments(rule, &args)?;
+        Ok(atom(format!("{}({args})", rule.output)))
+    }
+
+    /// `block('name')` and `parent()`.
+    fn block_call(&mut self, name: &str, args: &Args, at: usize) -> Result<Out, Fail> {
+        if self.macro_mut().is_some() {
+            let hint = "pass it to the macro as an argument";
+            return Err(Fail::new(at, format!("`{name}()` in a macro"), hint));
+        }
+        if name == "parent" {
+            let in_block = self.open.iter().any(|o| matches!(o.block, Block::Named(_)));
+            if !in_block || !self.child {
+                let hint = "it works in a block of a file which extends another";
+                return Err(Fail::new(at, "`parent()` has no parent here", hint));
+            }
+            return Ok(atom("super()"));
+        }
+        match args.as_slice() {
+            [
+                (
+                    None,
+                    Expr {
+                        kind: Kind::Str(block),
+                        ..
+                    },
+                ),
+            ] if is_identifier(block) => Ok(atom(format!("self.{block}()"))),
+            _ => {
+                let hint = "write one fixed name, as in `block('title')`";
+                Err(Fail::new(at, "`block()` with these arguments", hint))
+            }
+        }
+    }
+
+    fn sign(&mut self, minus: bool, inner: &Expr) -> Result<Out, Fail> {
+        let out = self.expr(inner)?;
+        if matches!(inner.kind, Kind::Int(_) | Kind::Float(_)) {
+            let text = if minus {
+                format!("-{}", out.text)
+            } else {
+                out.text
+            };
+            let level = if minus { SIGN } else { FILTER };
+            return Ok(Out { text, level });
+        }
+        // This is how PHP does it.
+        let by = if minus { -1 } else { 1 };
+        Ok(atom(format!("twig_math({}, '*', {by})", out.text)))
+    }
+
+    fn test(&mut self, node: &Expr, name: &str, args: &Args, is: &str) -> Result<Out, Fail> {
+        let out = match &node.kind {
+            _ if name == "defined" => {
+                if matches!(
+                    node.kind,
+                    Kind::Null
+                        | Kind::Bool(_)
+                        | Kind::Int(_)
+                        | Kind::Float(_)
+                        | Kind::Str(_)
+                        | Kind::List(_)
+                        | Kind::Map(_)
+                ) {
+                    return Ok(atom((is == "is").to_string()));
+                }
+                if !can_be_undefined_test(node) || self.is_import(node) {
+                    let hint = "use it with a variable or an attribute";
+                    return Err(Fail::new(node.at, "`is defined` after this", hint));
+                }
+                self.expr(node)?
+            }
+            Kind::Call { name: called, args }
+                if matches!(name, "empty" | "none")
+                    && matches!(called.as_str(), "block" | "parent") =>
+            {
+                self.block_call(called, args, node.at)?
+            }
+            _ => self.expr(node)?,
+        };
+        let mut text = format!("{} {is} {name}", out.at_least(FILTER));
+        if let Some((_, value)) = args.first() {
+            text = format!("{text}({})", self.expr(value)?.text);
+        }
+        Ok(Out { text, level: TEST })
+    }
+
+    fn binary(
+        &mut self,
+        expr: &Expr,
+        op: &'static str,
+        left: &Expr,
+        right: &Expr,
+    ) -> Result<Out, Fail> {
+        match op {
+            "and" | "or" => {
+                let truth = self.truth(expr)?;
+                if gives_boolean(left) && gives_boolean(right) {
+                    return Ok(truth);
+                }
+                return Ok(atom(format!("(true if {} else false)", truth.text)));
+            }
+            "??" => {
+                if matches!(left.kind, Kind::Null) {
+                    return self.expr(right);
+                }
+                let (yes, no) = (self.expr(left)?, self.expr(right)?);
+                let test = self.branch_test(left, expr)?;
+                return choose(yes, &test, no);
+            }
+            "~" => {
+                // `a ~ b ~ c` is one call.
+                let (mut parts, mut first) = (vec![right], left);
+                while let Kind::Binary {
+                    op: "~",
+                    left,
+                    right,
+                } = &first.kind
+                {
+                    parts.push(right);
+                    first = left;
+                }
+                parts.push(first);
+                let parts = parts.iter().rev().map(|p| Ok(self.expr(p)?.text));
+                let parts: Result<Vec<_>, Fail> = parts.collect();
+                return Ok(atom(format!("twig_concat({})", parts?.join(", "))));
+            }
+            "matches" => {
+                let hint = "regular expressions don't work yet; try `in`, `starts with` or \
+                            `ends with`";
+                return Err(Fail::new(expr.at, "`matches` is not supported", hint));
+            }
+            ".." => {
+                if let (Some(from), Some(to)) = (whole(left), whole(right))
+                    && from <= to
+                {
+                    return Ok(atom(format!("range({from}, {to} + 1)")));
+                }
+            }
+            _ => {}
+        }
+        let small = self.is_small(left) && self.is_small(right);
+        let (a, b) = (self.expr(left)?, self.expr(right)?);
+        let native = |level: Level, next: Level| Out {
+            text: format!(
+                "{} {op} {}",
+                a.clone().at_least(level),
+                b.clone().at_least(next)
+            ),
+            level,
+        };
+        Ok(match op {
+            "==" | "!=" | "<" | ">" | "<=" | ">=" if small => native(COMPARE, ADD),
+            "+" if small => native(ADD, MOD),
+            "%" if small && !matches!(right.kind, Kind::Int(0)) && whole(right).is_some() => {
+                native(MOD, SIGN)
+            }
+            "==" | "!=" | "<" | ">" | "<=" | ">=" => {
+                atom(format!("twig_compare({}, '{op}', {})", a.text, b.text))
+            }
+            "in" => atom(format!("twig_in({}, {})", a.text, b.text)),
+            "not in" => Out {
+                text: format!("not twig_in({}, {})", a.text, b.text),
+                level: NOT,
+            },
+            "starts with" => atom(format!("{}.startswith({})", a.at_least(ATOM), b.text)),
+            "ends with" => atom(format!("{}.endswith({})", a.at_least(ATOM), b.text)),
+            ".." => atom(format!("twig_range({}, {})", a.text, b.text)),
+            "b-and" => filtered(a, &format!("bitwise_and({})", b.text))?,
+            "b-or" => filtered(a, &format!("bitwise_or({})", b.text))?,
+            "b-xor" => filtered(a, &format!("bitwise_xor({})", b.text))?,
+            _ => atom(format!("twig_math({}, '{op}', {})", a.text, b.text)),
+        })
+    }
+
+    /// Whether it is surely a small whole number which isn't negative. For
+    /// those, minijinja counts and compares as PHP does.
+    fn is_small(&self, expr: &Expr) -> bool {
+        match &expr.kind {
+            Kind::Int(number) => (0..=1_000_000).contains(number),
+            Kind::Attr {
+                node,
+                key,
+                args: None,
+            } => {
+                let is_loop = matches!(&node.kind, Kind::Name(name) if name == "loop");
+                let counts = ["index", "index0", "revindex", "revindex0", "length"];
+                let is_count = matches!(&key.kind, Kind::Str(k) if counts.contains(&k.as_str()));
+                let blocks = self.open.iter().rev().map(|open| &open.block);
+                let mut around = blocks.take_while(|b| !matches!(b, Block::Named(_)));
+                is_loop && is_count && around.any(|b| matches!(b, Block::For(_)))
+            }
+            Kind::Binary { op, left, right } => {
+                matches!(*op, "+" | "%")
+                    && self.is_small(left)
+                    && self.is_small(right)
+                    && (*op == "+" || whole(right).is_some_and(|n| n != 0))
+            }
+            _ => false,
+        }
+    }
+
+    /// A key in a map. PHP turns `'1'` into 1.
+    fn key(&mut self, key: &Expr) -> Result<String, Fail> {
+        if let Some(whole) = array_key(key) {
+            return Ok(whole.to_string());
+        }
+        let out = self.expr(key)?.text;
+        Ok(match key.kind {
+            Kind::Str(_) => out,
+            _ => format!("twig_key({out})"),
+        })
+    }
+}
+
+/// The parts of `? :` or `??`: what it tests, and the two results.
+fn branches(expr: &Expr) -> Option<(&Expr, &Expr, &Expr)> {
+    match &expr.kind {
+        Kind::If { test, yes, no } => Some((test, yes.as_ref().unwrap_or(test), no)),
+        Kind::Binary {
+            op: "??",
+            left,
+            right,
+        } => Some((left, left, right)),
+        _ => None,
+    }
+}
+
+fn choose(yes: Out, test: &str, no: Out) -> Result<Out, Fail> {
+    // A test such as `a is empty` would take a following `if` as its argument.
+    let yes = match yes.level {
+        OR | AND | NOT | TEST => format!("({})", yes.text),
+        _ => yes.text,
+    };
+    Ok(atom(format!("({yes} if {test} else {})", no.text)))
+}
+
+fn filtered(out: Out, call: &str) -> Result<Out, Fail> {
+    let text = format!("{}|{call}", out.at_least(FILTER));
+    Ok(Out {
+        text,
+        level: FILTER,
+    })
+}
+
+fn number_out(text: String) -> Out {
+    let level = FILTER;
+    Out { text, level }
+}
+
+/// What Twig allows before `is defined` and `??`.
+fn can_be_undefined_test(expr: &Expr) -> bool {
+    match &expr.kind {
+        Kind::Name(_) => true,
+        Kind::Attr { args, .. } => args.is_none(),
+        Kind::Call { name, .. } => name == "attribute",
+        _ => false,
+    }
+}
+
+fn gives_boolean(expr: &Expr) -> bool {
+    match &expr.kind {
+        Kind::Bool(_) | Kind::Not(_) | Kind::Test { .. } => true,
+        Kind::Binary { op, .. } => matches!(
+            *op,
+            "==" | "!="
+                | "<"
+                | ">"
+                | "<="
+                | ">="
+                | "in"
+                | "not in"
+                | "starts with"
+                | "ends with"
+                | "and"
+                | "or"
+        ),
+        _ => false,
+    }
+}
+
+pub(super) fn whole(expr: &Expr) -> Option<i64> {
+    match &expr.kind {
+        Kind::Int(number) => Some(*number),
+        Kind::Sign(minus, inner) => match inner.kind {
+            Kind::Int(number) => Some(if *minus { -number } else { number }),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A fixed key which PHP takes as a whole number, such as 1 and `'1'`.
+fn array_key(key: &Expr) -> Option<i64> {
+    match &key.kind {
+        Kind::Str(text) => {
+            let number: i64 = text.parse().ok()?;
+            (number.to_string() == *text).then_some(number)
+        }
+        _ => whole(key),
+    }
+}
+
+fn quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('\'');
+    for c in text.chars() {
+        match c {
+            '\'' => out.push_str("\\'"),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            _ => out.push(c),
+        }
+    }
+    out.push('\'');
+    out
+}

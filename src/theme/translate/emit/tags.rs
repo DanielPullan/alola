@@ -1,0 +1,568 @@
+//! `{{ }}`, and the tags other than loops and macros.
+
+use super::names::{
+    check_target, check_variable, filter_rule, is_identifier, match_arguments, unknown_tag,
+};
+use super::{Block, Emitter, Escape, Last, Loop, LoopPart, Open, Scope, atom, lines};
+use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
+use crate::theme::translate::lexer::{Tag, Tok};
+use crate::theme::translate::{Fail, Rule, rule};
+
+/// How many `elseif` the open tags can have between them. minijinja goes one
+/// call deeper for each.
+const MAX_ELSEIFS: usize = 150;
+
+impl Emitter {
+    pub(super) fn print_tag(&mut self, tag: &Tag) -> Result<(), Fail> {
+        if self.is_between_blocks() {
+            return Err(outside_blocks(tag.start));
+        }
+        let mut parser = Parser::new(&tag.tokens, tag.end);
+        let expr = parser.expression()?;
+        parser.expect_done()?;
+        if let Kind::Call { name, args } = &expr.kind
+            && name == "include"
+        {
+            return self.include_call(tag, &expr, args);
+        }
+        let out = self.print(&expr)?;
+        self.check_depth(&out, expr.at)?;
+        self.write_print(tag, &out.text);
+        Ok(())
+    }
+
+    pub(super) fn block_tag(&mut self, tag: &Tag) -> Result<(), Fail> {
+        let mut parser = Parser::new(&tag.tokens, tag.end);
+        let at = parser.at();
+        let Ok((name, _)) = parser.expect_name() else {
+            return Err(parser.unexpected("the name of a tag"));
+        };
+        let p = &mut parser;
+        match name.as_str() {
+            "if" => self.start_if(tag, p)?,
+            "elseif" => self.else_if(tag, p)?,
+            "else" => self.start_else(tag, p)?,
+            "for" => self.start_for(tag, p)?,
+            "set" => self.set(tag, p)?,
+            "block" => self.start_block(tag, p)?,
+            "extends" => self.extends(tag, p)?,
+            "include" => self.include_tag(tag, p)?,
+            "macro" => self.start_macro(tag, p)?,
+            "import" => self.import(tag, p)?,
+            "from" => self.import_macros(tag, p)?,
+            "with" => self.start_with(tag, p)?,
+            "filter" | "apply" | "spaceless" => self.start_filter(tag, p, &name)?,
+            "autoescape" => self.start_autoescape(tag, p)?,
+            "do" => {
+                let value = p.expression()?;
+                let value = self.expr(&value)?;
+                self.check_depth(&value, at)?;
+                self.write(tag, &format!("set twig_unused = {}", value.text));
+            }
+            "flush" => self.drop_tag(tag),
+            "deprecated" => {
+                p.expression()?;
+                self.drop_tag(tag);
+            }
+            _ if name.starts_with("end") => self.end(tag, p, &name, at)?,
+            _ => return Err(unknown_tag(&name, at)),
+        }
+        parser.expect_done()?;
+        // Only for `write`: the others keep it in their own way.
+        let newline = std::mem::take(&mut self.newline);
+        self.end_tag(newline);
+        Ok(())
+    }
+
+    fn start_if(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        let test = self.condition(p)?;
+        self.write(tag, &format!("if {test}"));
+        let (elseifs, has_else) = (0, false);
+        self.push(tag, Block::If { elseifs, has_else })
+    }
+
+    pub(super) fn condition(&mut self, p: &mut Parser) -> Result<String, Fail> {
+        let test = p.expression()?;
+        let out = self.truth(&test)?;
+        self.check_depth(&out, test.at)?;
+        Ok(out.text)
+    }
+
+    fn else_if(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        let used = |open: &Open| match open.block {
+            Block::If { elseifs, .. } => elseifs,
+            _ => 0,
+        };
+        if self.open.iter().map(used).sum::<usize>() >= MAX_ELSEIFS {
+            let hint = "split the `if` in two";
+            return Err(Fail::new(tag.start, "too many `elseif` tags", hint));
+        }
+        match self.open.last_mut().map(|open| &mut open.block) {
+            Some(Block::If { elseifs, has_else }) if !*has_else => *elseifs += 1,
+            _ => return Err(self.misplaced(tag.start, "elseif")),
+        }
+        let test = self.condition(p)?;
+        self.write(tag, &format!("elif {test}"));
+        Ok(())
+    }
+
+    fn start_else(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        p.expect_done()?;
+        match self.open.last_mut().map(|open| &mut open.block) {
+            Some(Block::If { has_else, .. }) if !*has_else => {
+                *has_else = true;
+                self.write(tag, "else");
+            }
+            Some(Block::For(Loop { part, .. })) if *part != LoopPart::Else => {
+                *part = LoopPart::Else;
+                self.write(tag, "else");
+                // Twig forgets what is set here, as in the loop itself.
+                self.push_tag("{% with %}");
+            }
+            _ => return Err(self.misplaced(tag.start, "else")),
+        }
+        Ok(())
+    }
+
+    fn misplaced(&self, at: usize, name: &str) -> Fail {
+        let hint = match self.open.last() {
+            Some(open) => format!("the open tag here ends with `{}`", open.block.end()),
+            None => "no tag is open here".into(),
+        };
+        Fail::new(at, format!("unexpected `{name}`"), hint)
+    }
+
+    /// Checks a variable which gets a value here, and notes its name.
+    pub(super) fn bind(&mut self, name: &str, at: usize) -> Result<(), Fail> {
+        check_target(name, at)?;
+        self.note_variable(name, at);
+        Ok(())
+    }
+
+    pub(super) fn note_variable(&mut self, name: &str, at: usize) {
+        match self.macro_mut() {
+            Some(this) => {
+                this.names.insert(name.into());
+            }
+            None => {
+                self.variables.entry(name.into()).or_insert(at);
+            }
+        }
+    }
+
+    fn set(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        let targets = p.targets()?;
+        if self.dynamic_parent && self.is_between_blocks() {
+            let hint = "move it above the `extends` tag";
+            let msg = "Twig runs this before it works out which file to extend";
+            return Err(Fail::new(tag.start, msg, hint));
+        }
+        let (first, first_at) = &targets[0];
+        if !p.eat_op("=") {
+            if targets.len() > 1 {
+                return Err(p.unexpected("`=`"));
+            }
+            p.expect_done()?;
+            check_variable(first, *first_at)?;
+            self.write(tag, &format!("set {first}"));
+            return self.push(tag, Block::Set(first.clone(), *first_at));
+        }
+        let mut values = Vec::new();
+        loop {
+            let value = p.expression()?;
+            let out = self.known(&value)?;
+            self.check_depth(&out, value.at)?;
+            values.push(out.text);
+            if !p.eat_punct(',') {
+                break;
+            }
+        }
+        if values.len() != targets.len() {
+            let hint = "write one value for each variable";
+            return Err(Fail::new(*first_at, "the numbers don't match", hint));
+        }
+        for (name, at) in &targets {
+            self.bind(name, *at)?;
+        }
+        let names: Vec<_> = targets.iter().map(|t| t.0.as_str()).collect();
+        let (names, values) = (names.join(", "), values.join(", "));
+        self.write(tag, &format!("set {names} = {values}"));
+        for (name, _) in &targets {
+            self.carry(name);
+        }
+        Ok(())
+    }
+
+    fn start_block(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        let (name, at) = p.expect_name()?;
+        if !is_identifier(&name) {
+            let hint = "use a name with only letters, numbers and `_`";
+            return Err(Fail::new(at, format!("the block name `{name}`"), hint));
+        }
+        if self.child && !self.extended {
+            let hint = "move the `extends` tag to the top";
+            return Err(Fail::new(tag.start, "a block before `extends`", hint));
+        }
+        if self.macro_mut().is_some() {
+            let hint = "move it out of the macro";
+            return Err(Fail::new(tag.start, "a block in a macro", hint));
+        }
+        if !self.blocks.insert(name.clone()) {
+            let hint = "each block needs its own name";
+            return Err(Fail::new(at, format!("a second block `{name}`"), hint));
+        }
+        self.push(tag, Block::Named(name.clone()))?;
+        self.scopes.push(Scope::default());
+        if p.is_done() {
+            self.write(tag, &format!("block {name}"));
+            return Ok(());
+        }
+        // `{% block title page.title %}` has no end tag.
+        let value = p.expression()?;
+        let out = self.print(&value)?;
+        self.check_depth(&out, value.at)?;
+        self.write(tag, &format!("block {name}"));
+        self.push_tag(format!("{{{{ {} }}}}{{% endblock %}}", out.text));
+        self.open.pop();
+        self.scopes.pop();
+        Ok(())
+    }
+
+    fn extends(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        let hint = "use one `extends` tag, at the top of the file";
+        if self.extended {
+            return Err(Fail::new(tag.start, "a second `extends` tag", hint));
+        }
+        if !self.open.is_empty() {
+            return Err(Fail::new(tag.start, "`extends` in another tag", hint));
+        }
+        let parent = p.expression()?;
+        if matches!(parent.kind, Kind::List(_)) {
+            let hint = "name one file";
+            return Err(Fail::new(parent.at, "`extends` with a list", hint));
+        }
+        let name = self.expr(&parent)?;
+        self.check_depth(&name, parent.at)?;
+        self.write(tag, &format!("extends {}", name.text));
+        self.extended = true;
+        self.dynamic_parent = !matches!(parent.kind, Kind::Str(_));
+        Ok(())
+    }
+
+    fn include_tag(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        let name = p.expression()?;
+        let ignore = p.eat_word("ignore");
+        if ignore && !p.eat_word("missing") {
+            return Err(p.unexpected("`missing`"));
+        }
+        let with = if p.eat_word("with") {
+            Some(p.expression()?)
+        } else {
+            None
+        };
+        let only = p.eat_word("only");
+        p.expect_done()?;
+        self.include(tag, &name, with.as_ref(), only, ignore)
+    }
+
+    /// `{{ include(…) }}`, which does the same as the tag.
+    fn include_call(&mut self, tag: &Tag, call: &Expr, args: &Args) -> Result<(), Fail> {
+        const RULE: Rule = rule(
+            "include",
+            &["template", "variables", "with_context", "ignore_missing"],
+            1,
+        );
+        let mut found = [None; 4];
+        for (i, (index, value)) in match_arguments(&RULE, args, call.at)?.iter().enumerate() {
+            found[index.unwrap_or(i)] = Some(*value);
+        }
+        let [Some(name), variables, with_context, ignore] = found else {
+            return Err(Fail::new(call.at, "`include` needs a file", "name one"));
+        };
+        let flag = |value: Option<&Expr>, default: bool| match value.map(|v| (&v.kind, v.at)) {
+            None => Ok(default),
+            Some((Kind::Bool(value), _)) => Ok(*value),
+            Some((_, at)) => Err(Fail::new(
+                at,
+                "this argument of `include` has to be fixed",
+                "write `true` or `false`",
+            )),
+        };
+        let only = !flag(with_context, true)?;
+        let ignore = flag(ignore, false)?;
+        self.include(tag, name, variables, only, ignore)
+    }
+
+    fn include(
+        &mut self,
+        tag: &Tag,
+        name: &Expr,
+        with: Option<&Expr>,
+        only: bool,
+        ignore: bool,
+    ) -> Result<(), Fail> {
+        if self.is_between_blocks() {
+            return Err(outside_blocks(tag.start));
+        }
+        let file = self.expr(name)?;
+        self.check_depth(&file, name.at)?;
+        let file = file.text;
+        if only {
+            let variables = match with {
+                Some(with) => self.expr(with)?,
+                None => atom("{}"),
+            };
+            let call = atom(format!(
+                "twig_include({file}, {}, {ignore})",
+                variables.text
+            ));
+            self.check_depth(&call, name.at)?;
+            self.write_print(tag, &call.text);
+            return Ok(());
+        }
+        let (names, values) = match with {
+            Some(with) => self.bindings(with)?,
+            None => (Vec::new(), Vec::new()),
+        };
+        if self.macro_mut().is_some() {
+            self.include_in_macro(tag, &file, names, values, ignore);
+            return Ok(());
+        }
+        // The `with` also keeps what the file sets out of this one.
+        let bindings = with_bindings(&names, &values);
+        self.write(tag, format!("with {bindings}").trim_end());
+        let ignore = if ignore { " ignore missing" } else { "" };
+        self.push_tag(format!("{{% include {file}{ignore} %}}{{% endwith %}}"));
+        Ok(())
+    }
+
+    /// minijinja would show the file all of the template's variables, and not
+    /// only the macro's.
+    fn include_in_macro(
+        &mut self,
+        tag: &Tag,
+        file: &str,
+        names: Vec<String>,
+        values: Vec<String>,
+        ignore: bool,
+    ) {
+        let lead = lines(tag.lead);
+        self.push_tag(format!("{{{{{lead} twig_include({file}, {{"));
+        self.out.push(String::new());
+        let slot = self.out.len() - 1;
+        let mut listed = String::new();
+        for (name, value) in names.iter().zip(values) {
+            listed += &format!("'{name}': {value}, ");
+        }
+        if self
+            .open
+            .iter()
+            .any(|open| matches!(open.block, Block::For(_)))
+        {
+            listed += "'loop': loop";
+        }
+        let tail = lines(tag.inner + tag.tail + usize::from(tag.newline));
+        self.out.push(format!("{listed}}}, {ignore}) {tail}}}}}"));
+        self.last = Last::Other;
+        if let Some(this) = self.macro_mut() {
+            this.includes.push((slot, names));
+        }
+    }
+
+    /// The names and values in `{a: 1, b: 2}`, as variables.
+    fn bindings(&mut self, map: &Expr) -> Result<(Vec<String>, Vec<String>), Fail> {
+        let Kind::Map(items) = &map.kind else {
+            return Err(Fail::new(
+                map.at,
+                "the variables have to be written out here",
+                "use a map, such as `{name: value}`",
+            ));
+        };
+        let (mut names, mut values) = (Vec::new(), Vec::new());
+        for (key, value) in items {
+            let Kind::Str(name) = &key.kind else {
+                let hint = "use a name";
+                return Err(Fail::new(key.at, "this can't name a variable", hint));
+            };
+            check_target(name, key.at)?;
+            let value = self.known(value)?;
+            self.check_depth(&value, key.at)?;
+            names.push(name.clone());
+            values.push(value.text);
+        }
+        Ok((names, values))
+    }
+
+    fn start_with(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        let (names, values) = if p.is_done() {
+            (Vec::new(), Vec::new())
+        } else {
+            let map = p.expression()?;
+            if p.eat_word("only") {
+                let hint = "leave out `only`, or move the content to a file and include it";
+                return Err(Fail::new(tag.start, "`with … only`", hint));
+            }
+            let found = self.bindings(&map)?;
+            for name in &found.0 {
+                self.note_variable(name, map.at);
+            }
+            found
+        };
+        let bindings = with_bindings(&names, &values);
+        self.write(tag, format!("with {bindings}").trim_end());
+        self.push(tag, Block::With(names))
+    }
+
+    /// `filter`, `apply` and `spaceless`.
+    fn start_filter(&mut self, tag: &Tag, p: &mut Parser, name: &str) -> Result<(), Fail> {
+        if self.is_between_blocks() {
+            return Err(outside_blocks(tag.start));
+        }
+        // Each filter, with whether Twig counts what goes in as safe.
+        let mut chain = Vec::new();
+        let mut safe = name != "apply";
+        if name == "spaceless" {
+            chain.push("spaceless".to_string());
+        } else {
+            loop {
+                let nothing = Expr::empty(p.at());
+                let filter = p.filter(nothing)?;
+                let Kind::Filter { name, args, .. } = &filter.kind else {
+                    return Err(p.unexpected("a filter"));
+                };
+                let rule = filter_rule(name, filter.at)?;
+                if rule.name != "raw" {
+                    if rule.name == "nl2br" && !safe {
+                        chain.push("twig_escape".into());
+                    }
+                    let call = self.filter_call(rule, args, filter.at)?;
+                    self.check_depth(&atom(&call), filter.at)?;
+                    chain.push(call);
+                }
+                safe = rule.safe;
+                if !p.eat_punct('|') {
+                    break;
+                }
+            }
+        }
+        match self.escape() {
+            Escape::Off => chain.push("safe".into()),
+            _ if safe => chain.push("safe".into()),
+            Escape::Html => chain.push("twig_escape".into()),
+            Escape::Default => {}
+        }
+        self.write(tag, &format!("filter {}", chain.join("|")));
+        let start = self.slot();
+        let end = match name {
+            "filter" => "endfilter",
+            "apply" => "endapply",
+            _ => "endspaceless",
+        };
+        let (scoped, sets) = (name == "filter", false);
+        self.push(
+            tag,
+            Block::Filter {
+                end,
+                scoped,
+                start,
+                sets,
+            },
+        )
+    }
+
+    fn start_autoescape(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
+        let at = p.at();
+        let escape = if p.is_done() {
+            Escape::Html
+        } else {
+            match p.expression()?.kind {
+                Kind::Bool(false) => Escape::Off,
+                Kind::Bool(true) if p.is_done() || p.eat_word("html") => Escape::Html,
+                Kind::Str(name) if name == "html" => Escape::Html,
+                _ => {
+                    let hint = "only `html` and `false` work";
+                    return Err(Fail::new(
+                        at,
+                        "this kind of escaping is not supported",
+                        hint,
+                    ));
+                }
+            }
+        };
+        self.drop_tag(tag);
+        self.push(tag, Block::Autoescape(escape))
+    }
+
+    /// The name which can follow `endblock`.
+    fn end_name(&self, p: &mut Parser, name: &str) -> Result<(), Fail> {
+        if p.is_done() || p.eat_word(name) {
+            return Ok(());
+        }
+        Err(p.unexpected(&format!("`{name}`")))
+    }
+
+    fn end(&mut self, tag: &Tag, p: &mut Parser, name: &str, at: usize) -> Result<(), Fail> {
+        match self.open.last() {
+            Some(open) if open.block.end() == name => {}
+            _ => return Err(self.misplaced(at, name)),
+        }
+        let Some(open) = self.open.pop() else {
+            return Ok(());
+        };
+        match open.block {
+            Block::If { .. } => self.write(tag, "endif"),
+            Block::For(this) => self.end_for(tag, this)?,
+            Block::Set(name, at) => {
+                self.write(tag, "endset");
+                self.bind(&name, at)?;
+                self.carry(&name);
+            }
+            Block::Named(name) => {
+                self.scopes.pop();
+                self.end_name(p, &name)?;
+                self.write(tag, "endblock");
+            }
+            Block::Macro(this) => {
+                self.scopes.pop();
+                if let Some(Tok::Name(name)) = p.peek()
+                    && !self.macros.contains(name)
+                {
+                    return Err(p.unexpected("the name of the macro"));
+                }
+                if !p.is_done() {
+                    p.expect_name()?;
+                }
+                self.end_macro(this)?;
+                self.write(tag, "endmacro");
+            }
+            Block::Filter { start, sets, .. } => {
+                if sets {
+                    self.out[start] = "{% with %}".into();
+                    self.push_tag("{% endwith %}");
+                }
+                self.write(tag, "endfilter");
+            }
+            Block::With(_) => self.write(tag, "endwith"),
+            Block::Autoescape(_) => self.drop_tag(tag),
+        }
+        Ok(())
+    }
+}
+
+/// What minijinja's `with` takes. It works out all the values before it sets
+/// a variable, as Twig does.
+fn with_bindings(names: &[String], values: &[String]) -> String {
+    match names.len() {
+        0 => String::new(),
+        1 => format!("{} = {}", names[0], values[0]),
+        _ => format!("({}) = ({})", names.join(", "), values.join(", ")),
+    }
+}
+
+pub(super) fn outside_blocks(at: usize) -> Fail {
+    Fail::new(
+        at,
+        "a template which extends another can't print outside a block",
+        "move this into a `{% block %}`",
+    )
+}
