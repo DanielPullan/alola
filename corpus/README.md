@@ -77,8 +77,8 @@ bytes.** 43 more are missing on both sides, as the theme or the sample site lack
   its template, and a web server sends that as it is, with 200. Alola says 404.
 - **Pages** that Pico makes at such an address would be counted apart too, as `pages`, because
   only their status is compared here. There are none.
-- **Files in the site's own folder,** such as `/images/a.jpg`, weren't tried. `alola serve`
-  doesn't send them, and a web server does. The sample site has none.
+- **Files in the site's own folder,** such as `/images/a.jpg`: the sample site has none, so there was
+  nothing to try. `alola serve` doesn't send them, and a web server does.
 - `freelancer-pico` and `Pico-Theme-Bootstrap` choose files at random. All that came up were
   the same, but they aren't in the 337 and 43, as those would be others each time.
 

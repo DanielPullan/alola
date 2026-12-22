@@ -5,7 +5,7 @@ import { Fleet } from './boats.js';
 import { drawChart, markOpen } from './chart.js';
 import { Failure } from './failure.js';
 import { entryOf, gatherDropped, gatherList } from './gather.js';
-import { isHidden, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
+import { isHidden, hasUnclearRules, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
 import { Preview, PreviewFrame } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -57,7 +57,7 @@ function reset() {
   $('download').removeAttribute('href');
   $('download').removeAttribute('download');
   $('theme-lacks').hidden = true;
-  $('rules-lack').hidden = true;
+  $('rules-lack').hidden = $('rules-unclear').hidden = true;
   $('own-files').hidden = true;
   $('own-files').open = false;
 }
@@ -150,6 +150,7 @@ function finish({ report, files, zip, size, links, guessed, hasRules }, address)
   $('theme-words').textContent = lacksTheme(notes);
   $('theme-lacks').hidden = $('theme-words').textContent === '';
   $('rules-lack').hidden = hasRules;
+  $('rules-unclear').hidden = !hasUnclearRules(notes);
   showNotes(groups);
   show('done');
   $('notes').hidden = $('to-notes').hidden = groups.length === 0;

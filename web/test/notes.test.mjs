@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isHidden, lacksTheme, ownFiles, sayLeftOut, sortNotes } from '../src/notes.js';
+import { isHidden, hasUnclearRules, lacksTheme, ownFiles, sayLeftOut, sortNotes } from '../src/notes.js';
 
 const note = (text, kind = 'other', file = '', line = null) => ({ text, kind, file, line });
 const page = (what, text, line = null) => ({ what, why: 'error', text, file: `content/${what}.md`, line });
@@ -129,4 +129,15 @@ test('files left out from the site’s own folder are listed, the linked ones fi
 test('every file from the site’s own folder is named', () => {
   const files = ['index.html', 'themes/t/style.css', 'images/b.png', 'assets/a.png', 'old/index.html', '.well-known/security.txt'];
   assert.deepEqual(ownFiles(files, [{ url: '', file: 'index.html' }]), ['.well-known/security.txt', 'assets/a.png', 'images/b.png', 'old/index.html']);
+});
+
+test('a rule that Alola can’t judge is said in plain words', () => {
+  const text =
+    "the site's .htaccess may keep something private, and Alola can't tell what: RewriteCond %{REMOTE_ADDR} !^10\\.; RewriteRule ^x/ - [F]. So files of the site's own folder that this could close are only taken if a page links to them. Check that everything in the export may be public";
+  const notes = [{ kind: 'left-out', file: '', line: null, text }];
+  assert.ok(hasUnclearRules(notes));
+  assert.ok(!hasUnclearRules([{ ...notes[0], text: "the site's .htaccess has rules that aren't Pico's" }]));
+  const [group] = sortNotes([], notes);
+  assert.equal(group.heading, 'Check these are meant to be public');
+  assert.match(JSON.stringify(group.items), /can’t tell what: RewriteCond .* - \[F\]\. So files in the site’s own folder/);
 });

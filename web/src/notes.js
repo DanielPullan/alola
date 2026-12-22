@@ -28,6 +28,7 @@ const NOTES = [
   [/^linked, but left out from the site's own folder/, 'dead', () => 'These are left out as they may be private, but there are links to them. If one may be public, move it to “assets” and change the link.'],
   [/^left out from the site's own folder, as/, 'left-out', () => 'These are in the site’s own folder but not in the zip, as they may be private or nothing links to them.'],
   [/^the front page couldn't be made/, 'skipped', () => 'The front page couldn’t be made, so the zip has no index.html at the top.'],
+  [/^the site's \.htaccess may keep something private, and Alola can't tell what: (.*)\. So files of/s, 'public', (_, rules) => `The site’s .htaccess may keep something private, but Alola can’t tell what: ${rules}. So files in the site’s own folder that it could close are only in the zip if a page links to them. Check all files in the zip.`],
   [/^the site's \.htaccess has rules/, 'public', () => 'The site’s .htaccess has rules of its own. A static site may not follow them, so check whether they keep something private.'],
   [/^unknown setting "([^"]+)"/, 'settings', (_, name) => name],
   [/^cannot read the date "([^"]*)"/, 'dates', (_, date) => `The date ${named(date)} can’t be read, so the page counts as one without a date.`],
@@ -165,6 +166,9 @@ export function ownFiles(files, pages) {
   const made = new Set(pages.map((page) => page.file));
   return files.filter((file) => !made.has(file) && !file.startsWith('themes/')).sort((a, b) => a.localeCompare(b));
 }
+
+/// Whether the site's own rules may close something that Alola can't name.
+export const hasUnclearRules = (notes) => notes.some(({ text }) => /^the site's \.htaccess may keep something private/.test(text));
 
 /// What to say if files of the theme are missing, as all pages may look wrong,
 /// or ''. If they never were there, Pico lacks them too.

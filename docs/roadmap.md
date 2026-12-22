@@ -60,7 +60,6 @@ What is planned:
     folder counts as closed, in `alola serve` too.
   - The error "none of the theme's files" should only come if a page links to one of them.
   - `404.html` in folders of their own, which few hosts know.
-  - Old themes that print `base_dir` or `theme_dir` show the folder on the computer that made the export, with a note.
 
 ## Later: several sites in one program
 

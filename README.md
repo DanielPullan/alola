@@ -64,8 +64,10 @@ The new folder can't be inside the site.
   files such as `robots.txt`. Others, such as PDFs, `prices.csv` or what is in `js/vendor/`, come along if a page or a style
   sheet links to them. Keys, settings, databases, logs and copies never do, nor does anything in a folder that is private by
   its name, such as `backup/` or `drafts/`.
-- **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. Keys, databases and
-  settings there only come along if they are linked.
+- **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. The rules in the site's own
+  `.htaccess` count too, such as `RewriteRule ^members/ - [F]`. If Alola can't tell what one of them closes, it takes only linked
+  files from the site's own folder, and the first note says so. In `assets/` and the theme, keys, databases and
+  settings only come along if they are linked.
 - **The notes name what was taken and what was left out.** Read them before you put the export online.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
@@ -113,7 +115,8 @@ none, means an older one. Such a theme gets what Pico's plugin PicoDeprecated gi
   so it escapes if there is any besides PicoDeprecated and DummyPlugin. If `autoescape` is on, a warning says which it is.
   With such a plugin and `autoescape: js`, Pico escapes for JavaScript. Alola doesn't escape then.
 - **It has the variables** `prev_page`, `base_dir` and `theme_dir`. The last two are folders on your server, so you get
-  a warning if a template uses them.
+  a warning if a template uses them. In an export they are `/site` and `/site/themes/NAME`, so nobody sees the folders of your
+  computer.
 - **Below version 2** it also has `rewrite_url` and `is_front_page`, and finds every name in front matter in lower case
   too: `Thumbnail: a.jpg` is `meta.thumbnail` as well. One difference is left: with `HIDDEN:` or `TIME:` in capitals,
   Pico can give a page another place among the others while it is shown. Alola doesn't, and warns.
