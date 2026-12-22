@@ -11,7 +11,8 @@ use serde_json::{Map, Value as Json};
 
 use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
 use crate::content::{
-    ContentError, ContentTree, MetaOptions, Page, PageFile, Resolution, build_pages, parse_page,
+    ContentError, ContentTree, MarkdownOptions, MetaOptions, Page, PageFile, Resolution,
+    build_pages, find_gaps, gap_warnings, parse_page,
 };
 use crate::php;
 use crate::static_files::StaticFiles;
@@ -174,6 +175,16 @@ impl Site {
             warnings.extend(page.warnings.iter().cloned());
             warnings.extend(page.error.as_ref().map(ContentError::to_string));
         }
+        let markdown = MarkdownOptions::from_config(&cfg);
+        warnings.extend(gap_warnings(pages.iter().chain(&error_pages).map(|page| {
+            let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
+            let mut gaps = find_gaps(page.body(), &markdown);
+            if !gaps.is_empty() {
+                let before = page.lines_before_body();
+                gaps.values_mut().for_each(|line| *line += before);
+            }
+            (file.display().to_string(), gaps)
+        })));
 
         let is_unread = |page: &Page| matches!(page.error, Some(ContentError::Read { .. }));
         let needs_retry = kept.map_or(theme.has_unread, |kept| kept.needs_retry)

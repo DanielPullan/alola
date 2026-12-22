@@ -55,7 +55,7 @@ impl MarkdownOptions {
         }
     }
 
-    fn for_comrak(&self) -> Options<'static> {
+    pub(super) fn for_comrak(&self) -> Options<'static> {
         let extra = self.extra && !self.single_line;
         let mut options = Options::default();
         options.extension.table = true;

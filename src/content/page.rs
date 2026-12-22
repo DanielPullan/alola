@@ -52,6 +52,11 @@ impl Page {
         &self.raw_content[self.body_start..]
     }
 
+    /// How many lines of the file come before the body.
+    pub(crate) fn lines_before_body(&self) -> usize {
+        self.raw_content[..self.body_start].matches('\n').count()
+    }
+
     /// The text after the front matter, also if that can't be read. Pico shows
     /// it in other pages. `None` if the file itself can't be read.
     pub(crate) fn text(&self) -> Option<&str> {
