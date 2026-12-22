@@ -1137,6 +1137,27 @@
         },
         {
             "files": {
+                "a.twig": "{{ date(5).getTimestamp }} {{ date('2020-07-01', 'Asia/Tokyo').getOffset }} {{ date(5).TimeStamp }} {{ attribute(date(5), 'GetTimestamp') }}"
+            },
+            "autoescape": true,
+            "twig": "5 32400 5 5"
+        },
+        {
+            "files": {
+                "a.twig": "{% for y in [-62169984000, -62167219200, -65286000000, -60589198555, -59011361755] %}{{ y|date('Y-m-d|y|o|c') }} {{ y == -60589198555 ? y|date('r') }}\n{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "-0001-11-30|-1|-1|-001-11-30T00:00:00+00:00 \n0000-01-01|00|-1|0000-01-01T00:00:00+00:00 \n-0099-03-04|-99|-99|-099-03-04T00:00:00+00:00 \n0050-01-02|50|49|0050-01-02T03:04:05+00:00 Sun, 02 Jan 0050 03:04:05 +0000\n0100-01-02|00|99|0100-01-02T03:04:05+00:00 \n"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 1..50 %}{{ random(\"a\\n\")|length }}{{ random(\"\\n\\n\")|length }}{{ random(\"éb\\n\") in ['é', \"b\\n\"] ? '' : 'x' }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
+        },
+        {
+            "files": {
                 "a.twig": "{% for i in 1..50 %}{{ random() in 0..3 or random() >= 0 ? '' : 'x' }}{{ random(3) in 0..3 ? '' : 'x' }}{{ random(-3) in -3..0 ? '' : 'x' }}{{ random(4, 6) in 4..6 ? '' : 'x' }}{{ random(list) in list ? '' : 'x' }}{{ random('aé') in ['a', 'é'] ? '' : 'x' }}{{ random(list)|length }}{% endfor %}"
             },
             "autoescape": true,

@@ -141,7 +141,7 @@ const RULES: &[(Rule, &str)] = &[
     (Rule::Noon, r#"'noon'"#),
     (Rule::Today, r#"'midnight' | 'today'"#),
     (Rule::Tomorrow, r#"'tomorrow'"#),
-    (Rule::Timestamp, r#""@" "-"? [0-9]+"#),
+    (Rule::Timestamp, r#""@" "-"? [0-9]+ ("." [0-9]{6})?"#),
     (Rule::FirstOrLastDay, r#"'first day of' | 'last day of'"#),
     (
         Rule::AroundHour,

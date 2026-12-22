@@ -327,6 +327,10 @@ impl Parts {
         if is_part(&token) {
             minute = token.number(2)?;
         }
+        // PHP takes what comes now for a zone, and there is none such.
+        if rule == Rule::MonthDayTime24 && token.0.starts_with('.') {
+            return None;
+        }
         if is_part(&token) {
             second = token.number(2)?;
         }

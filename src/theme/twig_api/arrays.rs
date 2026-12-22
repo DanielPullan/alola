@@ -21,7 +21,12 @@ pub(super) const HELPERS: &[Helper] = &[
     }),
     function("twig_get", &["", ""], |_, args| {
         // Looked up even if there is nothing to look in, as in PHP.
-        Ok(item(args.get(0), &key(args.get(1))?))
+        let (from, key) = (args.get(0), key(args.get(1))?);
+        match php(from) {
+            // Its attributes are methods, and an unknown one is an error.
+            Php::Date(date) => date.get(&key.to_string()),
+            _ => Ok(item(from, &key)),
+        }
     }),
     function("twig_key", &[""], |_, args| key(args.get(0))),
     function("twig_value", &[""], |_, args| Ok(args.get(0).clone())),

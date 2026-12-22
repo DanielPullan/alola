@@ -34,9 +34,45 @@ pub(crate) fn next_change(basis: Basis, now: Timestamp, zone: &TimeZone) -> Opti
 /// PHP's `strftime` in the C locale.
 pub(crate) fn format(format: &str, time: i64, zone: &TimeZone) -> Result<String, String> {
     let zoned = in_zone(time, zone).map_err(|e| e.to_string())?;
+    let format = if zoned.year() < 1000 {
+        &with_early_year(format, &zoned)
+    } else {
+        format
+    };
     BrokenDownTime::from(&zoned)
         .to_string_with_config(&Config::new().custom(PosixCustom::new()), format)
         .map_err(|e| e.to_string())
+}
+
+/// Writes the year into `format`. The C library puts no zeros before one of less
+/// than four digits, and knows years before 0.
+fn with_early_year(format: &str, at: &ZonedDateTime) -> String {
+    let year = i64::from(at.year());
+    let week_year = i64::from(at.date().iso_week_date().year());
+    let short = |year: i64| format!("{:02}", year.rem_euclid(100));
+    let mut out = String::new();
+    let mut chars = format.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('Y') => out += &year.to_string(),
+            Some('y') => out += &short(year),
+            Some('C') => out += &year.div_euclid(100).to_string(),
+            Some('G') => out += &week_year.to_string(),
+            Some('g') => out += &short(week_year),
+            Some('F') => out += &format!("{year}-%m-%d"),
+            Some('D' | 'x') => out += &format!("%m/%d/{}", short(year)),
+            Some('c') => out += &format!("%a %b %e %H:%M:%S {year}"),
+            other => {
+                out.push('%');
+                out.extend(other);
+            }
+        }
+    }
+    out
 }
 
 /// What the clock shows. For a time after 2037 PHP 7.4 takes no summer time
@@ -51,6 +87,12 @@ fn in_zone(time: i64, zone: &TimeZone) -> Result<ZonedDateTime, jiff::Error> {
         TimeZone::fixed(offset)
     };
     Ok(at.to_zoned_datetime(zone))
+}
+
+/// The year of `time`, which can be less than 0.
+pub(crate) fn year(time: i64, zone: &TimeZone) -> Result<i16, String> {
+    let zoned = in_zone(time, zone).map_err(|e| e.to_string())?;
+    Ok(zoned.year())
 }
 
 /// Whether `time` is near enough to now to be written as a date.
@@ -155,22 +197,27 @@ fn php_letter(
         let minutes = offset.abs() / 60;
         format!("{sign}{:02}{colon}{:02}", minutes / 60, minutes % 60)
     };
-    let mut nested = |format: &str| -> Result<(), String> {
-        for letter in format.chars() {
-            php_letter(out, letter, at, zone)?;
-        }
-        Ok(())
-    };
     match letter {
         'c' => {
-            nested("Y-m-d")?;
-            out.push('T');
-            for letter in "H:i:sP".chars() {
-                php_letter(out, letter, at, zone)?;
-            }
-            return Ok(());
+            // Unlike `Y`, its four signs count the minus.
+            let _ = write!(out, "{:04}", at.year());
+            return "-m-dTH:i:sP".chars().try_for_each(|letter| {
+                if letter == 'T' {
+                    out.push('T');
+                    return Ok(());
+                }
+                php_letter(out, letter, at, zone)
+            });
         }
-        'r' => return nested("D, d M Y H:i:s O"),
+        'r' => {
+            "D, d M "
+                .chars()
+                .try_for_each(|letter| php_letter(out, letter, at, zone))?;
+            let _ = write!(out, "{:04}", at.year());
+            return " H:i:s O"
+                .chars()
+                .try_for_each(|letter| php_letter(out, letter, at, zone));
+        }
         // Swatch time.
         'B' => return Err("the date letter \"B\" is not supported".into()),
         'u' | 'v' => {
@@ -204,7 +251,7 @@ fn php_letter(
         'L' => write!(out, "{}", u8::from(at.in_leap_year())),
         'Y' if at.year() < 0 => write!(out, "-{:04}", at.year().unsigned_abs()),
         'Y' => write!(out, "{:04}", at.year()),
-        'y' => write!(out, "{:02}", at.year().rem_euclid(100)),
+        'y' => write!(out, "{:02}", at.year() % 100),
         'a' => out.write_str(if hour < 12 { "am" } else { "pm" }),
         'A' => out.write_str(if hour < 12 { "AM" } else { "PM" }),
         'g' => write!(out, "{hour12}"),

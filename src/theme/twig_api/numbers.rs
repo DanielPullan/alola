@@ -80,9 +80,16 @@ fn random(_: &State, args: &Args) -> Result<Value, Error> {
         }
         Php::Text("") => return Ok("".into()),
         Php::Text(text) => {
-            let count = text.chars().count();
-            let letter = text.chars().nth(roll(count as u64 - 1) as usize);
-            return Ok(letter.map(String::from).into());
+            // Twig doesn't cut before a line end that is the last letter.
+            let last = text.char_indices().next_back().map_or(0, |(at, _)| at);
+            let has_end = last > 0 && text.ends_with('\n');
+            let cuts = text.char_indices().map(|(at, _)| at);
+            let cuts = cuts.filter(|at| !has_end || *at < last);
+            let picked = roll(cuts.clone().count() as u64 - 1) as usize;
+            let mut ends = cuts.skip(picked);
+            let start = ends.next().unwrap_or(0);
+            let end = ends.next().unwrap_or(text.len());
+            return Ok(text[start..end].into());
         }
         _ if is_array(values_in) => values(values_in),
         _ => return Ok(values_in.clone()),

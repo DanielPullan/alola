@@ -98,6 +98,25 @@ impl Date {
             .map_err(fail)
     }
 
+    /// What Twig finds as the methods `getTimestamp` and `getOffset`, whose case
+    /// doesn't matter.
+    pub(super) fn get(&self, name: &str) -> Result<Value, Error> {
+        let lower = name.to_ascii_lowercase();
+        let letter = match lower.strip_prefix("get").unwrap_or(&lower) {
+            "timestamp" => "U",
+            "offset" => "Z",
+            _ => {
+                let name: String = name.chars().take(40).collect();
+                return Err(fail(format!(
+                    "a date has no `{name}` here, only `timestamp` and `offset`; the `date` filter \
+                     gives the rest"
+                )));
+            }
+        };
+        let number = date::php_format(letter, self.seconds, &self.zone).map_err(fail)?;
+        Ok(number.parse::<i64>().unwrap_or_default().into())
+    }
+
     /// What dates are compared by.
     pub(super) fn moment(&self) -> (i64, i32) {
         (self.seconds, self.micros)
@@ -109,15 +128,8 @@ impl Object for Date {
         ObjectRepr::Plain
     }
 
-    /// What Twig finds as `getTimestamp` and `getOffset`.
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        let letter = match key.as_str()? {
-            "timestamp" => "U",
-            "offset" => "Z",
-            _ => return None,
-        };
-        let number = date::php_format(letter, self.seconds, &self.zone).ok()?;
-        number.parse::<i64>().ok().map(Value::from)
+        Some(self.get(&key.to_string()).unwrap_or_else(Value::from))
     }
 
     fn is_true(self: &Arc<Self>) -> bool {

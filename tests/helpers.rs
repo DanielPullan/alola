@@ -706,6 +706,13 @@ fn dates_as_values() {
         ("{{ date('no date')|date }}", "!can't read the date"),
         ("{{ date(0, 'Mars')|date }}", "!unknown timezone"),
         ("{{ date([1])|date }}", "!can't be used as text"),
+        ("{{ date().nope }}", "!a date has no `nope` here"),
+        ("{{ date().getTimezone }}", "!a date has no `getTimezone`"),
+        ("{{ date()['nope'] }}", "!a date has no `nope` here"),
+        (
+            "{{ attribute(date(), word) }}",
+            "!a date has no `word` here",
+        ),
     ]);
 }
 
