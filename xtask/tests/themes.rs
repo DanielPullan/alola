@@ -18,15 +18,19 @@ fn reads_the_list() {
             name: "default".into(),
             url: "https://example.com/a/b.git".into(),
             commit: COMMIT.into(),
+            folder: None,
         }]
     );
+    let list = format!("a https://example.com/b {COMMIT} themes/a\n");
+    let folder = parse_themes(&list).unwrap().remove(0).folder;
+    assert_eq!(folder.as_deref(), Some("themes/a"));
 }
 
 #[test]
 fn refuses_what_is_not_safe_or_not_pinned() {
     for (line, reason) in [
         (
-            format!("a https://x.org/a {COMMIT} more"),
+            format!("a https://x.org/a {COMMIT} more words"),
             "NAME URL COMMIT",
         ),
         ("a https://x.org/a".into(), "NAME URL COMMIT"),
@@ -42,6 +46,9 @@ fn refuses_what_is_not_safe_or_not_pinned() {
         (format!("a git@x.org:a {COMMIT}"), "https"),
         (format!("a --upload-pack=x {COMMIT}"), "https"),
         (format!("a https://me:pw@x.org/a {COMMIT}"), "https"),
+        (format!("a https://x.org/a {COMMIT} ../b"), "folder"),
+        (format!("a https://x.org/a {COMMIT} /b"), "folder"),
+        (format!("a https://x.org/a {COMMIT} b/"), "folder"),
         (
             format!("a https://x.org/a {COMMIT}\nA https://x.org/b {COMMIT}"),
             "twice",
@@ -102,6 +109,7 @@ impl Repo {
             name: "a".into(),
             url: format!("file://{}", self.dir.path().display()),
             commit: commit.into(),
+            folder: None,
         }
     }
 }
@@ -153,6 +161,29 @@ fn takes_the_pinned_commit() {
     assert_eq!(again.dir, fetched.dir);
     // Nothing else stays behind.
     assert_eq!(fs::read_dir(cache.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn takes_only_the_folder_of_the_theme() {
+    let (repo, cache) = (Repo::new(), tempfile::tempdir().unwrap());
+    let commit = repo
+        .write("README.md", "x")
+        .write("themes/a/index.twig", "a")
+        .write("themes/a/css/a.css", "a")
+        .write("themes/ab/index.twig", "ab")
+        .commit();
+    let theme = |folder: &str| Theme {
+        folder: Some(folder.into()),
+        ..repo.theme(&commit)
+    };
+    let fetcher = fetcher(cache.path());
+    let fetched = fetcher.fetch(&theme("themes/a")).unwrap();
+    assert_eq!(names(&fetched.dir), ["css/a.css", "index.twig"]);
+    // Another folder of the same commit is another theme.
+    let fetched = fetcher.fetch(&theme("themes/ab")).unwrap();
+    assert_eq!(names(&fetched.dir), ["index.twig"]);
+    let error = format!("{:#}", fetcher.fetch(&theme("themes/b")).unwrap_err());
+    assert!(error.contains("no files in the folder"), "{error}");
 }
 
 #[test]
@@ -306,6 +337,7 @@ fn fetches_without_end() {
         name: "a".into(),
         url,
         commit: COMMIT.into(),
+        folder: None,
     };
     fetcher.fetch(&theme).unwrap();
 }

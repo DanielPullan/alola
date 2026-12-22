@@ -65,10 +65,12 @@ impl Fetcher {
     }
 
     fn try_fetch(&self, theme: &Theme) -> Result<Fetched> {
-        let place = self
-            .cache
-            .join("themes")
-            .join(format!("{}-{}", theme.name, theme.commit));
+        let mut place = format!("{}-{}", theme.name, theme.commit);
+        if let Some(folder) = &theme.folder {
+            // No name has a `+`, so no two folders get the same place.
+            place += &format!("+{}", folder.replace('/', "+"));
+        }
+        let place = self.cache.join("themes").join(place);
         if !place.exists() {
             fs::create_dir_all(&self.cache)?;
             let work = WorkFolder::new(self.cache.join(format!("fetching-{}", theme.name)))?;
@@ -103,7 +105,7 @@ impl Fetcher {
             &theme.url,
             &theme.commit,
         ])?;
-        let (entries, left_out) = self.entries(&git, &theme.commit)?;
+        let (entries, left_out) = self.entries(&git, theme)?;
         let out = work.join("theme");
         fs::create_dir(&out)?;
         fs::write(out.join("left-out.txt"), left_out.join("\n"))?;
@@ -113,9 +115,9 @@ impl Fetcher {
     }
 
     /// What to take from the commit, after checking it against the limits.
-    fn entries(&self, git: &Git, commit: &str) -> Result<(Vec<Entry>, Vec<String>)> {
+    fn entries(&self, git: &Git, theme: &Theme) -> Result<(Vec<Entry>, Vec<String>)> {
         // The type is asked for, so a commit can't be mixed up with a tag.
-        let commit = format!("{commit}^{{commit}}");
+        let commit = format!("{}^{{commit}}", theme.commit);
         let list = git.run(&["ls-tree", "-r", "-l", "-z", "--full-tree", &commit])?;
         let list = String::from_utf8(list).context("a file name is not UTF-8")?;
         let (mut entries, mut left_out) = (Vec::new(), Vec::new());
@@ -123,6 +125,17 @@ impl Fetcher {
         for line in list.split_terminator('\0') {
             let unreadable = || anyhow!("git gave a line which can't be read: {line:?}");
             let (about, path) = line.split_once('\t').ok_or_else(unreadable)?;
+            let path = match &theme.folder {
+                None => path,
+                Some(folder) => {
+                    let rest = path.strip_prefix(folder.as_str());
+                    match rest.and_then(|rest| rest.strip_prefix('/')) {
+                        Some(path) => path,
+                        // The rest of the repository isn't the theme.
+                        None => continue,
+                    }
+                }
+            };
             let about: Vec<&str> = about.split_whitespace().collect();
             let [mode, _, id, size] = about[..] else {
                 return Err(unreadable());
@@ -157,6 +170,9 @@ impl Fetcher {
         let Limits {
             files, bytes: most, ..
         } = self.limits;
+        if let (Some(folder), true) = (&theme.folder, entries.is_empty()) {
+            bail!("it has no files in the folder {folder}");
+        }
         if entries.len() > files {
             bail!("it has more than {files} files");
         }

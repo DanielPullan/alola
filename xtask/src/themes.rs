@@ -9,6 +9,8 @@ pub struct Theme {
     pub name: String,
     pub url: String,
     pub commit: String,
+    /// Where the theme is in the repository, if it isn't at the top.
+    pub folder: Option<String>,
 }
 
 pub fn parse_themes(list: &str) -> Result<Vec<Theme>> {
@@ -20,8 +22,10 @@ pub fn parse_themes(list: &str) -> Result<Vec<Theme>> {
         }
         let place = format!("themes.txt:{}", at + 1);
         let words: Vec<&str> = line.split_whitespace().collect();
-        let [name, url, commit] = words[..] else {
-            bail!("{place}: a line must be NAME URL COMMIT");
+        let (name, url, commit, folder) = match words[..] {
+            [name, url, commit] => (name, url, commit, None),
+            [name, url, commit, folder] => (name, url, commit, Some(folder)),
+            _ => bail!("{place}: a line must be NAME URL COMMIT [FOLDER]"),
         };
         if !is_name(name) {
             bail!("{place}: \"{name}\" can't be the name of a theme");
@@ -32,6 +36,9 @@ pub fn parse_themes(list: &str) -> Result<Vec<Theme>> {
         if commit.len() != 40 || !commit.bytes().all(|b| b"0123456789abcdef".contains(&b)) {
             bail!("{place}: the commit must be written in full, as 40 characters");
         }
+        if folder.is_some_and(|folder| !folder.split('/').all(is_name)) {
+            bail!("{place}: the folder must be plain names with / between them");
+        }
         // Some file systems take `A` and `a` for the same folder.
         if themes.iter().any(|t| t.name.eq_ignore_ascii_case(name)) {
             bail!("{place}: \"{name}\" is there twice");
@@ -40,6 +47,7 @@ pub fn parse_themes(list: &str) -> Result<Vec<Theme>> {
             name: name.into(),
             url: url.into(),
             commit: commit.into(),
+            folder: folder.map(str::to_owned),
         });
     }
     Ok(themes)
