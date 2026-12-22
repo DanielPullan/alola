@@ -52,6 +52,7 @@
     </nav>
 
     <footer>
+        <p>The page for what isn't there is in no list: [{{ pages["404"].title }}]</p>
         <p>{{ config.motto|markdown(singleLine=true) }} {{ config.season }} [{{ config.open }}] [{{ config.closed }}]</p>
         <p>{{ base_url }} {{ themes_url }} {{ assets_url }} {{ plugins_url }}</p>
         <p>{{ "guides/first"|link({a: 1, b: "x y"}) }} {{ "%base_url%?about"|url }}</p>

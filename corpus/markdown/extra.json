@@ -1098,5 +1098,35 @@
             "auto_urls off": "<div title=\"<!-->a&gt;\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>",
             "single_line": "<div title=\"<!-->a>\">\n<div><p title=\"<!--->b\">c</p></div>\n</div>"
         }
+    },
+    "a paragraph with markdown=1": {
+        "md": "<p class=\"x\" markdown=\"1\">text</p>",
+        "html": {
+            "usual": "<p class=\"x\">\n<p>text</p>\n</p>",
+            "breaks": "<p class=\"x\">\n<p>text</p>\n</p>",
+            "escape": "<p>&lt;p class=\"x\" markdown=\"1\"&gt;text&lt;/p&gt;</p>",
+            "auto_urls off": "<p class=\"x\">\n<p>text</p>\n</p>",
+            "single_line": "<p class=\"x\" markdown=\"1\">text</p>"
+        }
+    },
+    "a paragraph with markdown=1, over lines": {
+        "md": "<p class=\"x\" markdown=\"1\">\none\n\n*two*\n</p>\n\nafter",
+        "html": {
+            "usual": "<p class=\"x\">\n<p>one</p>\n<p><em>two</em></p>\n</p>\n<p>after</p>",
+            "breaks": "<p class=\"x\">\n<p>one</p>\n<p><em>two</em></p>\n</p>\n<p>after</p>",
+            "escape": "<p>&lt;p class=\"x\" markdown=\"1\"&gt;\none</p>\n<p><em>two</em>\n&lt;/p&gt;</p>\n<p>after</p>",
+            "auto_urls off": "<p class=\"x\">\n<p>one</p>\n<p><em>two</em></p>\n</p>\n<p>after</p>",
+            "single_line": "<p class=\"x\" markdown=\"1\">\none\n\n<em>two</em>\n</p>\n\nafter"
+        }
+    },
+    "a heading with markdown=1": {
+        "md": "<h2 markdown=\"1\">a *b*</h2>",
+        "html": {
+            "usual": "<h2>\n<p>a <em>b</em></p>\n</h2>",
+            "breaks": "<h2>\n<p>a <em>b</em></p>\n</h2>",
+            "escape": "<p>&lt;h2 markdown=\"1\"&gt;a <em>b</em>&lt;/h2&gt;</p>",
+            "auto_urls off": "<h2>\n<p>a <em>b</em></p>\n</h2>",
+            "single_line": "<h2 markdown=\"1\">a <em>b</em></h2>"
+        }
     }
 }
