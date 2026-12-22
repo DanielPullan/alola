@@ -42,6 +42,9 @@ struct Maker {
     arrow: Vec<&'static str>,
     /// Whether an `import` gave a file the name `h`.
     has_import: bool,
+    /// The variables of the open loops. An `import` can have the same name, but
+    /// Alola then refuses a call.
+    targets: Vec<&'static str>,
     /// How many blocks the file has, unless it can't have any.
     blocks: Option<usize>,
     /// The number of the innermost open block, or 0. A block only calls those
@@ -174,8 +177,13 @@ impl Maker {
                     let alias = if self.one_in(15) { name } else { "h" };
                     let files = ["_self", "'f'"];
                     let from = self.pick(&files[..2 - usize::from(self.in_macro)]);
-                    self.has_import |= alias == "h";
-                    format!("{{% import {from} as {alias} %}}{{{{ {alias}.{callee}(1) }}}}")
+                    let import = format!("{{% import {from} as {alias} %}}");
+                    if self.targets.contains(&alias) {
+                        import
+                    } else {
+                        self.has_import |= alias == "h";
+                        format!("{import}{{{{ {alias}.{callee}(1) }}}}")
+                    }
                 }
                 5 => {
                     let files = ["_self", "'f'"];
@@ -191,12 +199,29 @@ impl Maker {
                     let has_length = self.one_in(3);
                     let test = [format!(" if {test}"), String::new()];
                     let test = &test[usize::from(has_length)];
-                    let (list, body) = (self.list(1), inner(self, (true, has_length)));
+                    let list = self.list(1);
+                    // The name that imports have.
+                    let name = if self.one_in(5) { "h" } else { name };
+                    let has_import = self.has_import;
+                    self.has_import &= name != "h";
+                    self.targets.push(name);
+                    let mut body = inner(self, (true, has_length));
+                    if self.targets.contains(&"h") && self.one_in(2) {
+                        // It is gone once the loop with that name ends.
+                        let change = ["{% import 'f' as h %}", "{% set h = 7 %}"];
+                        body += self.pick(&change);
+                    }
                     let in_else = std::mem::replace(&mut self.in_else, true);
                     let other = format!("{{% else %}}E{}", inner(self, (false, false)));
                     self.in_else = in_else;
+                    self.targets.pop();
+                    self.has_import = has_import;
                     let other = if self.one_in(2) { &other } else { "" };
-                    format!("{{% for {name} in {list}{test} %}}{body}{other}{{% endfor %}}")
+                    let after = match name == "h" && has_import {
+                        true => format!("{{{{ h.{callee}(1) }}}}"),
+                        false => String::new(),
+                    };
+                    format!("{{% for {name} in {list}{test} %}}{body}{other}{{% endfor %}}{after}")
                 }
                 10 => {
                     let (yes, no) = (inner(self, here), inner(self, here));

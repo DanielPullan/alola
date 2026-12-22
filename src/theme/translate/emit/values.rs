@@ -9,7 +9,7 @@ use super::names::{
 use super::{Arrow, Block, Emitter, Escape, Level, LoopPart, Open, Out, UNDEFINED, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind};
 use crate::theme::translate::{ESCAPES, FILTERS, FUNCTIONS, Fail, Rule};
-use crate::theme::twig_api::is_date_method;
+use crate::theme::twig_api::is_date_member;
 
 /// `a ?: b` writes `a` twice, so nested ones could grow without end.
 const MAX_EXPRESSION: usize = 64 * 1024;
@@ -369,8 +369,8 @@ impl Emitter {
         };
         let key = match (&key.kind, array_key(key)) {
             (_, Some(whole)) => whole.to_string(),
-            // Twig doesn't look for methods here, and the node may be a date.
-            (Kind::Str(name), None) if in_brackets && is_date_method(name) => quote(name),
+            // Twig doesn't look for these here, and the node may be a date.
+            (Kind::Str(name), None) if in_brackets && is_date_member(name) => quote(name),
             (Kind::Str(name), None) => {
                 let out = self.expr(node)?.at_least(ATOM);
                 return Ok(atom(if is_identifier(name) {

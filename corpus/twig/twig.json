@@ -1277,10 +1277,10 @@
         },
         {
             "files": {
-                "a.twig": "{% set d = date(5) %}{{ d.timezone_type ?? 'q' }}"
+                "a.twig": "{% set d = date(5) %}{{ d['date'] is defined ? 1 : 0 }}{{ d['timezone_type'] ?? 'q' }}{{ d.Date is defined ? 1 : 0 }}{{ d.getDate ?? 'g' }}{{ d.Timezone_type ?? 't' }}"
             },
             "autoescape": true,
-            "twig": "q"
+            "twig": "0q0gt"
         },
         {
             "files": {
@@ -1684,6 +1684,60 @@
             },
             "autoescape": true,
             "twig": "0n1yn"
+        },
+        {
+            "files": {
+                "a": "{% import 'g' as f %}{% for f in [1] %}{% for i in 1..2 %}{% import 'h' as f %}{% endfor %}{% endfor %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}",
+                "h": "{% macro m(x) %}H{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G1"
+        },
+        {
+            "files": {
+                "a": "{% import 'g' as f %}{% for f, v in [1] %}{% for i in 1..2 %}{% import 'h' as f %}{% endfor %}{% endfor %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}",
+                "h": "{% macro m(x) %}H{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G1"
+        },
+        {
+            "files": {
+                "a": "{% import 'g' as f %}{% for v, f in [1] %}{% for i in 1..2 %}{% if t %}{% import 'h' as f %}{% endif %}{% endfor %}{% endfor %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}",
+                "h": "{% macro m(x) %}H{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G1"
+        },
+        {
+            "files": {
+                "a": "{% import 'g' as f %}{% for f in [1] %}{% for i in 1..2 %}{% set f = i %}{% endfor %}{{ f }}{% endfor %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}",
+                "h": "{% macro m(x) %}H{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "2G1"
+        },
+        {
+            "files": {
+                "a": "{% import 'g' as f %}{% for j in [1] %}{% for f in 1..2 %}{% for i in 1..2 %}{% import 'h' as f %}{% endfor %}{% endfor %}{{ f.m(j) }}{% endfor %}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}",
+                "h": "{% macro m(x) %}H{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "G1"
+        },
+        {
+            "files": {
+                "a": "{% import 'g' as f %}{% for j in [1] %}{% for i in 1..2 %}{% import 'h' as f %}{% endfor %}{% endfor %}{{ f.m(1) }}",
+                "g": "{% macro m(x) %}G{{ x }}{% endmacro %}",
+                "h": "{% macro m(x) %}H{{ x }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "H1"
         }
     ]
 }

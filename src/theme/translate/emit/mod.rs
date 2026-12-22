@@ -198,7 +198,9 @@ struct Loop {
     /// of each round.
     before: usize,
     start: usize,
-    assigned: BTreeSet<String>,
+    /// The variables of the output, each with the name in the source which it
+    /// goes with.
+    assigned: BTreeMap<String, String>,
     part: LoopPart,
     /// The variables which the condition reads.
     condition: Option<BTreeSet<String>>,

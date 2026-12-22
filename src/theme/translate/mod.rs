@@ -135,7 +135,7 @@ pub fn required_names() -> Vec<(NameKind, &'static str)> {
 /// What the name of a macro starts with in the output.
 pub(crate) const MACRO: &str = "twig_macro_";
 
-const HELPERS: [(NameKind, &str); 29] = [
+const HELPERS: [(NameKind, &str); 30] = [
     (NameKind::Filter, "bitwise_and"),
     (NameKind::Filter, "bitwise_or"),
     (NameKind::Filter, "bitwise_xor"),
@@ -152,6 +152,7 @@ const HELPERS: [(NameKind, &str); 29] = [
     (NameKind::Function, "twig_concat"),
     (NameKind::Function, "twig_get"),
     (NameKind::Function, "twig_import"),
+    (NameKind::Function, "twig_imported"),
     (NameKind::Function, "twig_in"),
     (NameKind::Function, "twig_include"),
     (NameKind::Function, "twig_items"),

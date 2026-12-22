@@ -735,7 +735,10 @@ pub const PRINTS: &[(&str, &str)] = &[
         "{% set d = date(5) %}{% set k = 'timestamp' %}{{ d[k] }}|{{ d[k] ?? 'q' }}{{ attribute(d, k) }}{{ attribute(d, 'timestamp') }}{{ attribute(d, 'nope') ?? 'n' }}{{ attribute(d, 'no' ~ 'pe') is defined ? 1 : 0 }}{{ attribute(d, k) is defined ? 1 : 0 }}",
         "|q55n01",
     ),
-    ("{% set d = date(5) %}{{ d.timezone_type ?? 'q' }}", "q"),
+    (
+        "{% set d = date(5) %}{{ d['date'] is defined ? 1 : 0 }}{{ d['timezone_type'] ?? 'q' }}{{ d.Date is defined ? 1 : 0 }}{{ d.getDate ?? 'g' }}{{ d.Timezone_type ?? 't' }}",
+        "0q0gt",
+    ),
     (
         "{% set d = date(5) %}{{ d.0 }}|{{ d[0] }}|{{ d.0 ?? 'q' }}|{{ d[0] ?? 'q' }}|{{ d[''] ?? 'e' }}|{{ d[null] ?? 'n' }}|{{ d[true] ?? 't' }}",
         "||q|q|e|n|t",
@@ -1234,5 +1237,72 @@ pub const FILES: &[(&[(&str, &str)], &str)] = &[
             ("b", "{{ m ? 'y' : 'n' }}"),
         ],
         "0n1yn",
+    ),
+    // A loop has one of the same name as its variable, and a loop in it another.
+    (
+        &[
+            (
+                "a",
+                "{% import 'g' as f %}{% for f in [1] %}{% for i in 1..2 %}{% import 'h' as f %}{% endfor %}{% endfor %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+            ("h", "{% macro m(x) %}H{{ x }}{% endmacro %}"),
+        ],
+        "G1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import 'g' as f %}{% for f, v in [1] %}{% for i in 1..2 %}{% import 'h' as f %}{% endfor %}{% endfor %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+            ("h", "{% macro m(x) %}H{{ x }}{% endmacro %}"),
+        ],
+        "G1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import 'g' as f %}{% for v, f in [1] %}{% for i in 1..2 %}{% if t %}{% import 'h' as f %}{% endif %}{% endfor %}{% endfor %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+            ("h", "{% macro m(x) %}H{{ x }}{% endmacro %}"),
+        ],
+        "G1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import 'g' as f %}{% for f in [1] %}{% for i in 1..2 %}{% set f = i %}{% endfor %}{{ f }}{% endfor %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+            ("h", "{% macro m(x) %}H{{ x }}{% endmacro %}"),
+        ],
+        "2G1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import 'g' as f %}{% for j in [1] %}{% for f in 1..2 %}{% for i in 1..2 %}{% import 'h' as f %}{% endfor %}{% endfor %}{{ f.m(j) }}{% endfor %}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+            ("h", "{% macro m(x) %}H{{ x }}{% endmacro %}"),
+        ],
+        "G1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import 'g' as f %}{% for j in [1] %}{% for i in 1..2 %}{% import 'h' as f %}{% endfor %}{% endfor %}{{ f.m(1) }}",
+            ),
+            ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}"),
+            ("h", "{% macro m(x) %}H{{ x }}{% endmacro %}"),
+        ],
+        "H1",
     ),
 ];

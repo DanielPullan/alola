@@ -60,6 +60,11 @@ pub(crate) const HELPERS: &[Helper] = &[
     function("twig_import", &[""], |_, args| {
         Ok(Value::from_object(Import(text(args.get(0))?.into_owned())))
     }),
+    // The file, if the variable still holds the import.
+    function("twig_imported", &["", ""], |_, args| {
+        let held = args.get(0).downcast_object_ref::<Import>();
+        Ok(held.map_or(Value::UNDEFINED, |_| args.get(1).clone()))
+    }),
     // Alola takes no forms, so there never is such a parameter.
     function("form_param", PARAM_PARAMS, |_, args| {
         text(args.get(0))?;

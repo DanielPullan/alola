@@ -137,11 +137,14 @@ impl Emitter {
         }
         let (name, at) = p.expect_name()?;
         check_target(&name, at)?;
-        self.import_as(tag, &from, &file_name(&name))?;
+        let file = file_name(&name);
+        // A macro doesn't see that of the file, also if this tag isn't reached.
+        self.reads_outside(&file);
+        self.import_as(tag, &from, &file)?;
         // Other files can see that there is something.
         self.push_tag(format!("{{% set {name} = twig_import('{name}') %}}"));
         self.carry(&name);
-        self.carry_as(&name, &file_name(&name));
+        self.carry_as(&name, &file);
         if let Some(scope) = self.scopes.last_mut() {
             scope.files.insert(name, true);
         }
@@ -280,7 +283,12 @@ impl Emitter {
                 return Err(Fail::new(node.at, msg, "give one of them another name"));
             }
             check_macro(name, at)?;
-            return self.imported_macro(&file_name(file), name, args, at);
+            let mut variable = file_name(file);
+            if self.child {
+                // The parent can have a variable of this name.
+                variable = format!("twig_imported({file}, {variable})");
+            }
+            return self.imported_macro(&variable, name, args, at);
         }
         let args = self.macro_arguments(args, at)?;
         if !self.has_macro(name, at)? {

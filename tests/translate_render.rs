@@ -3,6 +3,7 @@
 
 mod support;
 
+use alola::site::PageRequest;
 use alola::theme::ThemeEnv;
 use alola::theme::translate::translate;
 use support::twig_cases::{FILES, PRINTS, UNESCAPED};
@@ -452,4 +453,52 @@ fn any_input() {
     println!("{rounds} inputs, {translated} translated, {rendered} rendered");
     assert!(unknown.is_empty(), "{}", unknown.join("\n"));
     assert!(translated > rounds / 20, "{translated} of {rounds}");
+}
+
+/// Where Twig stops, as the name holds no import there.
+#[test]
+fn a_name_which_is_no_import_any_more_stops_the_page() {
+    let g = ("g", "{% macro m(x) %}G{{ x }}{% endmacro %}");
+    let in_macro = "{% import 'g' as f %}{% macro q() %}{% if false %}{% import 'g' as f %}{% endif %}\
+                    {{ f.m(2) }}{% endmacro %}{{ _self.q() }}";
+    let child = "{% extends 'p' %}{% import 'g' as f %}{% block x %}{{ f.m(1) }}{% endblock %}";
+    let with_parent = |parent| vec![("a", child), ("p", parent), g];
+    let block = "{% block x %}{% endblock %}";
+    let (set, with, loops) = (
+        format!("{{% set f = 1 %}}{block}"),
+        format!("{{% with {{f: 1}} %}}{block}{{% endwith %}}"),
+        format!("{{% for f in [1] %}}{block}{{% endfor %}}"),
+    );
+    for files in [
+        vec![("a", in_macro), g],
+        with_parent(&set),
+        with_parent(&with),
+        with_parent(&loops),
+    ] {
+        let theme = ThemeEnv::from_sources(&files, true).unwrap();
+        let context = support::small_site().context(&PageRequest::default());
+        let error = theme.render("a", context.unwrap()).unwrap_err().to_string();
+        assert!(
+            error.contains("its `import` tag was not reached"),
+            "{error}"
+        );
+    }
+    let later = format!("{block}{{% set f = 1 %}}");
+    assert_eq!(render(&with_parent(&later), true), "G1");
+}
+
+#[test]
+fn some_names_of_a_date_stop_the_page() {
+    for name in ["date", "timezone_type"] {
+        for test in ["is defined ? 1", "?? 'q'", "|default('d')"] {
+            let page = format!("{{% set d = date(5) %}}{{{{ d.{name} {test} }}}}");
+            let theme = ThemeEnv::from_sources(&[("a", &page)], true).unwrap();
+            let context = support::small_site().context(&PageRequest::default());
+            let error = theme.render("a", context.unwrap()).unwrap_err().to_string();
+            assert!(
+                error.contains(&format!("a date has no `{name}` here")),
+                "{error}"
+            );
+        }
+    }
 }

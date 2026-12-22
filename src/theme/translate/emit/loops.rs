@@ -1,6 +1,6 @@
 //! `for` tags, and `loop`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::names::check_target;
 use super::{Block, Emitter, Loop, LoopPart, Out, UNDEFINED, atom};
@@ -39,7 +39,7 @@ impl Emitter {
                 targets: names,
                 before,
                 start: 0,
-                assigned: BTreeSet::new(),
+                assigned: BTreeMap::new(),
                 part: LoopPart::Condition,
                 condition: None,
                 is_checked,
@@ -200,17 +200,17 @@ impl Emitter {
         }
         let store = this.store();
         let read = this.condition.unwrap_or_default();
-        if !this.is_checked && this.assigned.iter().any(|name| reads(&read, name)) {
+        if !this.is_checked && this.assigned.keys().any(|name| reads(&read, name)) {
             self.checked_loops.insert(this.id);
         }
         let (mut before, mut start) = (Vec::new(), String::new());
-        for name in &this.assigned {
+        for (name, source) in &this.assigned {
             self.reads_outside(name);
             before.push(format!("{name}={name}"));
             start += &format!("{{% set {name} = {store}.{name} %}}");
             let value = format!("({store}.{name} if {name} is defined else {name})");
             self.push_tag(format!("{{% set {name} = {value} %}}"));
-            self.carry(name);
+            self.carry_as(source, name);
         }
         if this.is_checked {
             before.push("twig_index=0".into());
@@ -239,7 +239,7 @@ impl Emitter {
                     if this.targets.iter().any(|t| t == name) {
                         return;
                     }
-                    this.assigned.insert(variable.into());
+                    this.assigned.insert(variable.into(), name.into());
                     let store = this.store();
                     self.push_tag(format!("{{% set {store}.{variable} = {variable} %}}"));
                     return;
