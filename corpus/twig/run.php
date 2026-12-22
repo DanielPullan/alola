@@ -1,9 +1,10 @@
 <?php
 // Renders the templates in cases.json with the real Twig and Pico's filters,
-// and lists those which give something else than Alola's tests want.
+// and lists those which give something else than Alola's tests want. With
+// --answers it prints what Twig gave for each, which is what twig.json holds.
 //
 //     docker compose -f corpus/docker-compose.yml run --rm --no-deps pico \
-//         php /corpus/twig/run.php
+//         php /corpus/twig/run.php --answers > twig-new.json
 
 require '/pico/vendor/autoload.php';
 
@@ -64,6 +65,9 @@ foreach ($data['cases'] as $case) {
 }
 
 $picos = array(1 => pico($site, true), 0 => pico($site, false));
+$onlyAnswers = in_array('--answers', $argv, true);
+$flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR;
+$answers = array();
 $wrong = 0;
 foreach ($data['cases'] as $case) {
     $pico = $picos[$case['autoescape'] ? 1 : 0];
@@ -72,6 +76,10 @@ foreach ($data['cases'] as $case) {
         // A fresh Twig for each, as its macros and blocks stay loaded.
         $twig = clone $pico->getTwig();
         $twig->setLoader(new Twig_Loader_Array($case['files']));
+        // These still belong to the first Twig, with its loader.
+        $twig->setLexer(new Twig_Lexer($twig));
+        $twig->setParser(new Twig_Parser($twig));
+        $twig->setCompiler(new Twig_Compiler($twig));
         $got = $twig->render($case['template'], $pico->variables() + $data['variables']);
     } catch (Throwable $e) {
         while (ob_get_level() > $level) {
@@ -79,13 +87,21 @@ foreach ($data['cases'] as $case) {
         }
         $got = get_class($e) . ': ' . $e->getMessage();
     }
-    if ($got !== $case['wanted']) {
+    $answers[] = array('files' => $case['files'], 'autoescape' => $case['autoescape'], 'twig' => $got);
+    if ($got !== $case['wanted'] && !$onlyAnswers) {
         $wrong++;
-        $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
         echo json_encode($case['files'], $flags), $case['autoescape'] ? '' : ' (no autoescape)', "\n",
             '  want ', json_encode($case['wanted'], $flags), "\n",
-            '  twig ', json_encode($got, $flags | JSON_PARTIAL_OUTPUT_ON_ERROR), "\n";
+            '  twig ', json_encode($got, $flags), "\n";
     }
+}
+if ($onlyAnswers) {
+    echo json_encode(array(
+        'about' => 'What Twig ' . Twig_Environment::VERSION . ' printed on PHP ' . PHP_VERSION
+            . ' for the templates in cases.json, in their order. Made by run.php.',
+        'answers' => $answers,
+    ), $flags | JSON_PRETTY_PRINT), "\n";
+    exit(0);
 }
 echo count($data['cases']), ' cases, ', $wrong, ' differ. Twig ', Twig_Environment::VERSION,
     ', PHP ', PHP_VERSION, "\n";

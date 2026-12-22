@@ -1,0 +1,801 @@
+{
+    "about": "What Twig 1.44.8 printed on PHP 7.4.33 for the templates in cases.json, in their order. Made by run.php.",
+    "answers": [
+        {
+            "files": {
+                "a.twig": "{{ t }}{{ f }}{{ nothing }}{{ two }}{{ missing.a.b }}"
+            },
+            "autoescape": true,
+            "twig": "12"
+        },
+        {
+            "files": {
+                "a.twig": "{{ 'a' ~ t ~ nothing ~ two }}"
+            },
+            "autoescape": true,
+            "twig": "a12"
+        },
+        {
+            "files": {
+                "a.twig": "{{ word and 5 }}{{ nothing or 'x' }}{{ f and t }}"
+            },
+            "autoescape": true,
+            "twig": "11"
+        },
+        {
+            "files": {
+                "a.twig": "{{ 1 + 2 * 3 }} {{ 2 ** 3 ** 2 }} {{ 7 // 2 }} {{ -7 % 3 }}"
+            },
+            "autoescape": true,
+            "twig": "7 512 3 -1"
+        },
+        {
+            "files": {
+                "a.twig": "{{ 1 < 2 ? 'y' : 'n' }}{{ '1' == 1 ? 'y' : 'n' }}"
+            },
+            "autoescape": true,
+            "twig": "yy"
+        },
+        {
+            "files": {
+                "a.twig": "{{ missing ?? nothing ?? 'last' }}{{ word ?? 'no' }}"
+            },
+            "autoescape": true,
+            "twig": "lastword"
+        },
+        {
+            "files": {
+                "a.twig": "{{ missing ?: 'or' }}{{ f ? 'x' }}"
+            },
+            "autoescape": true,
+            "twig": "or"
+        },
+        {
+            "files": {
+                "a.twig": "{{ deep.a.b }}{{ deep['a']['b'] }}{{ map[list[9]] }}{{ list[1] }}"
+            },
+            "autoescape": true,
+            "twig": "ccb"
+        },
+        {
+            "files": {
+                "a.twig": "{{ 'a' in list ? 1 }}{{ 'z' not in list ? 2 }}{{ 'or' in word ? 3 }}"
+            },
+            "autoescape": true,
+            "twig": "123"
+        },
+        {
+            "files": {
+                "a.twig": "{{ word starts with 'w' ? 1 }}{{ missing ends with 'd' ? 2 }}"
+            },
+            "autoescape": true,
+            "twig": "1"
+        },
+        {
+            "files": {
+                "a.twig": "{{ 6 b-and 3 }}"
+            },
+            "autoescape": true,
+            "twig": "2"
+        },
+        {
+            "files": {
+                "a.twig": "{{ \"#{word}-#{1 + 1}\" }}"
+            },
+            "autoescape": true,
+            "twig": "word-2"
+        },
+        {
+            "files": {
+                "a.twig": "{{ html }}{{ html|raw }}{{ '<i>' }}"
+            },
+            "autoescape": true,
+            "twig": "&lt;b&gt;<b><i>"
+        },
+        {
+            "files": {
+                "a.twig": "{{ '<i>' ~ word }}"
+            },
+            "autoescape": true,
+            "twig": "&lt;i&gt;word"
+        },
+        {
+            "files": {
+                "a.twig": "{{ t ? '<i>' : html }}{{ f ? '<i>' : html }}"
+            },
+            "autoescape": true,
+            "twig": "<i>&lt;b&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{{ html|raw|upper }}{{ html|e }}{{ html|e|upper }}"
+            },
+            "autoescape": true,
+            "twig": "&lt;B&gt;&lt;b&gt;&amp;LT;B&amp;GT;"
+        },
+        {
+            "files": {
+                "a.twig": "{{ lines|nl2br }}{{ lines|raw|nl2br }}"
+            },
+            "autoescape": true,
+            "twig": "a<br />\n&lt;a<br />\n<"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a = html|raw %}{{ a }}{% set b %}{{ html|raw }}{% endset %}{{ b }}"
+            },
+            "autoescape": true,
+            "twig": "&lt;b&gt;<b>"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a = '<i>' %}{{ a }}"
+            },
+            "autoescape": true,
+            "twig": "&lt;i&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% autoescape false %}{{ html }}{% endautoescape %}{{ html }}"
+            },
+            "autoescape": true,
+            "twig": "<b>&lt;b&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% autoescape %}{{ html }}{{ html|raw }}{% endautoescape %}"
+            },
+            "autoescape": true,
+            "twig": "&lt;b&gt;<b>"
+        },
+        {
+            "files": {
+                "a.twig": "{{ word|markdown }}{{ word|markdown|upper }}"
+            },
+            "autoescape": true,
+            "twig": "<p>word</p>&lt;P&gt;WORD&lt;/P&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% filter upper %}{{ html }}<i>{% endfilter %}"
+            },
+            "autoescape": true,
+            "twig": "&amp;LT;B&amp;GT;&lt;I&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% filter raw %}<i>{% endfilter %}{% filter upper|raw %}<i>{% endfilter %}"
+            },
+            "autoescape": true,
+            "twig": "<i><I>"
+        },
+        {
+            "files": {
+                "a.twig": "{% spaceless %}<a> <b>{{ html }}{% endspaceless %}"
+            },
+            "autoescape": true,
+            "twig": "<a><b>&lt;b&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% for v in map %}{{ v }}{% endfor %}{% for v in word %}{{ v }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "v1v2"
+        },
+        {
+            "files": {
+                "a.twig": "{% for k, v in map %}{{ k }}{{ v }}{% endfor %}{% for k, v in list %}{{ k }}{{ v }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "k1v1k2v20a1b2c"
+        },
+        {
+            "files": {
+                "a.twig": "{% for v in list %}{{ loop.index }}{{ loop.last ? '.' : ',' }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "1,2,3."
+        },
+        {
+            "files": {
+                "a.twig": "{% for v in missing %}{% else %}none{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "none"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 3..1 %}{{ i }}{% endfor %}{% for i in 1..3 if i != 2 %}{{ i }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "32113"
+        },
+        {
+            "files": {
+                "a.twig": "{% set n = 0 %}{% for i in 1..3 %}{% set n = n + i %}{% endfor %}{{ n }}"
+            },
+            "autoescape": true,
+            "twig": "6"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 1..3 %}{% set x = (x ?? 0) + 1 %}{{ x }}{% endfor %}[{{ x ?? 'gone' }}]"
+            },
+            "autoescape": true,
+            "twig": "123[gone]"
+        },
+        {
+            "files": {
+                "a.twig": "{% set n = 0 %}{% for i in 1..2 %}{% for j in 1..2 %}{% if t %}{% set n = n + 1 %}{% endif %}{% endfor %}{% endfor %}{{ n }}"
+            },
+            "autoescape": true,
+            "twig": "4"
+        },
+        {
+            "files": {
+                "a.twig": "{% set n = '' %}{% for i in 1..2 %}{% set n %}{{ n }}{{ i }}{% endset %}{% endfor %}{{ n }}"
+            },
+            "autoescape": true,
+            "twig": "12"
+        },
+        {
+            "files": {
+                "a.twig": "{% set n = 1 %}{% for i in [] %}{% else %}{% set n = 2 %}{% set q = 3 %}{% endfor %}{{ n }}{{ q ?? '-' }}"
+            },
+            "autoescape": true,
+            "twig": "2-"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 1..2 %}{% set o = o ~ i %}{% endfor %}{{ o }}"
+            },
+            "autoescape": true,
+            "twig": "context12"
+        },
+        {
+            "files": {
+                "a.twig": "{% set i = 9 %}{% for i in 1..2 %}{% set i = 5 %}{% endfor %}{{ i }}"
+            },
+            "autoescape": true,
+            "twig": "9"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 1..2 %}{% with {n: 1} %}{% set n = 7 %}{% set m = 1 %}{% endwith %}{{ m ?? '-' }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "--"
+        },
+        {
+            "files": {
+                "a.twig": "{% for a in list %}{% if loop.index % 2 == 0 %}{{ a }}{% endif %}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "b"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in ['X', 'Y'] %}{{ i }}{% else %}{% set i = 'none' %}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "XY"
+        },
+        {
+            "files": {
+                "a.twig": "{% set i = 9 %}{% for i in ['X', 'Y'] %}{{ i }}{% else %}{% set i = 'none' %}{% endfor %}{{ i }}"
+            },
+            "autoescape": true,
+            "twig": "XY9"
+        },
+        {
+            "files": {
+                "a.twig": "{% set i = 1 %}{% for i in [] %}{% else %}{% set i = 2 %}{% endfor %}{{ i }}"
+            },
+            "autoescape": true,
+            "twig": "1"
+        },
+        {
+            "files": {
+                "a.twig": "{% set i = 1 %}{% for i in [] %}{% else %}{{ i }}{% set i = 2 %}{{ i }}{% endfor %}{{ i }}"
+            },
+            "autoescape": true,
+            "twig": "121"
+        },
+        {
+            "files": {
+                "a.twig": "{% set v = 1 %}{% for k, v in map %}{{ k }}{{ v }}{% else %}{% set k = 2 %}{% set v = 3 %}{% endfor %}{{ k ?? '-' }}{{ v }}"
+            },
+            "autoescape": true,
+            "twig": "k1v1k2v2-1"
+        },
+        {
+            "files": {
+                "a.twig": "{% set v = 1 %}{% for k, v in [] %}{% else %}{% set k = 2 %}{% set v = 3 %}{{ k }}{{ v }}{% endfor %}{{ k ?? '-' }}{{ v }}"
+            },
+            "autoescape": true,
+            "twig": "23-1"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 1..2 %}{% for i in ['a'] %}{{ i }}{% else %}{% set i = 7 %}{% endfor %}{{ i }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "a1a2"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 1..2 %}{% for j in [] %}{% else %}{% set i = 7 %}{% set j = 8 %}{{ i }}{{ j }}{% endfor %}{{ i }}{{ j ?? '-' }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "787-787-"
+        },
+        {
+            "files": {
+                "a.twig": "{% if text0 %}a{% elseif '0' %}b{% else %}c{% endif %}"
+            },
+            "autoescape": true,
+            "twig": "c"
+        },
+        {
+            "files": {
+                "a.twig": "{% if not text0 %}a{% endif %}{% if not '0' %}b{% endif %}"
+            },
+            "autoescape": true,
+            "twig": "ab"
+        },
+        {
+            "files": {
+                "a.twig": "{% if word and text0 %}a{% endif %}{% if text0 or '0' %}b{% endif %}{{ word and '0' }}{{ text0 or word }}"
+            },
+            "autoescape": true,
+            "twig": "1"
+        },
+        {
+            "files": {
+                "a.twig": "{{ text0 ? 'a' : 'b' }}{{ '0' ? 'a' : 'b' }}{{ text0 ?: 'c' }}{{ '0' ?: 'd' }}{{ word ?: 'e' }}"
+            },
+            "autoescape": true,
+            "twig": "bbcdword"
+        },
+        {
+            "files": {
+                "a.twig": "{% for v in ['0', 'a', 0, 'b', ''] if v %}{{ v }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "ab"
+        },
+        {
+            "files": {
+                "a.twig": "{% if html ? '0' : 1 %}a{% endif %}{% if text0|upper %}b{% endif %}"
+            },
+            "autoescape": true,
+            "twig": ""
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}0{% endset %}{% set b %}{% endset %}{{ a ? 'a' }}{{ b ? 'b' }}{{ a ?: 'c' }}{{ not b }}"
+            },
+            "autoescape": true,
+            "twig": "a01"
+        },
+        {
+            "files": {
+                "a.twig": "{% macro m(a) %}{{ a }}{% endmacro %}{{ _self.m(0) ? 'a' }}{{ _self.m('') ? 'b' }}"
+            },
+            "autoescape": true,
+            "twig": "a"
+        },
+        {
+            "files": {
+                "a.twig": "{% block a %}0{% endblock %}{% if block('a')|raw %}T{% endif %}{{ block('a')|raw|raw ?: 'F' }}"
+            },
+            "autoescape": true,
+            "twig": "0F"
+        },
+        {
+            "files": {
+                "a.twig": "{% block a %}<b>{% endblock %}{% set x = block('a')|raw %}{{ x }}{{ block('a')|raw }}{{ block('a')|raw|raw }}"
+            },
+            "autoescape": true,
+            "twig": "<b>&lt;b&gt;<b><b>"
+        },
+        {
+            "files": {
+                "a.twig": "{% block a %}<b>{% endblock %}{{ block('a')|raw|default('x') }}{{ block('a')|raw|upper }}"
+            },
+            "autoescape": true,
+            "twig": "<b>&lt;b&gt;&lt;B&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}0{% endset %}{% if a|raw %}T{% endif %}{% set b = a|raw %}{{ b ? 'T' }}"
+            },
+            "autoescape": true,
+            "twig": "TT"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}<b>{% endset %}{% set b = a|raw %}{{ b }}{{ a|raw|default('x') }}{{ a|raw|upper }}"
+            },
+            "autoescape": true,
+            "twig": "<b><b>&lt;B&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% macro m(a) %}<b>{{ a }}{% endmacro %}{% macro n(a) %}{{ a }}{% endmacro %}{% set b = _self.m(1)|raw %}{{ b }}{{ _self.n(0)|raw ? 'T' }}{{ _self.m(1)|raw|upper }}"
+            },
+            "autoescape": true,
+            "twig": "<b>1T&lt;B&gt;1"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a = missing|raw %}{{ a is null ? 1 }}"
+            },
+            "autoescape": true,
+            "twig": "1"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}<b>{% endset %}{{ a|default('x') }}{{ a|upper }}{{ ''|default('<i>') }}"
+            },
+            "autoescape": true,
+            "twig": "<b>&lt;B&gt;&lt;i&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}5{% endset %}{{ (a ~ '') > 3 ? 'T' }}{{ (a ~ '') + 1 }}{{ -(a ~ '') }}{{ (a ~ '') is odd ? 'O' }}{{ (a ~ '') is divisible by(5) ? 'D' }}"
+            },
+            "autoescape": true,
+            "twig": "T6-5OD"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}5{% endset %}{{ a == '5' ? 1 }}{{ a == true ? 2 }}{{ a is same as('5') ? 3 }}{{ a is same as(a ~ '') ? 4 }}"
+            },
+            "autoescape": true,
+            "twig": "12"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}{% endset %}{{ a is same as('') ? 1 }}{{ a == false ? 2 }}{{ a|default('d') }}"
+            },
+            "autoescape": true,
+            "twig": "12d"
+        },
+        {
+            "files": {
+                "a.twig": "{{ missing|link }} {{ 'index'|link }} {{ 'a'|link }}{{ missing|join(',') }}{{ 'a'|join(',') }}{{ []|default('d') }}{{ 0|default('d') }}{{ missing|upper }}"
+            },
+            "autoescape": true,
+            "twig": "http://x/ http://x/ http://x/aad0"
+        },
+        {
+            "files": {
+                "a.twig": "{{ -3 is odd ? 1 }}{{ -3 is even ? 2 }}{{ missing is even ? 3 }}"
+            },
+            "autoescape": true,
+            "twig": "13"
+        },
+        {
+            "files": {
+                "a.twig": "{% block a %}0{% endblock %}{{ block('a') ? 'a' : 'b' }}{% block b %}x{% endblock %}{{ block('b') ? 'c' }}"
+            },
+            "autoescape": true,
+            "twig": "0bxc"
+        },
+        {
+            "files": {
+                "a.twig": "{{ [] ? 1 }}{{ [0] ? 2 }}{{ zero ? 3 }}{{ 0.0 ? 4 }}{{ two ? 5 }}{{ missing ? 6 }}"
+            },
+            "autoescape": true,
+            "twig": "25"
+        },
+        {
+            "files": {
+                "a.twig": "{{ {a: missing}.a is defined ? 1 }}{{ [missing][0] is defined ? 2 }}{{ {a: 1}.b is defined ? 3 }}"
+            },
+            "autoescape": true,
+            "twig": "12"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a, b = 1, 2 %}{% set a, b = b, a %}{{ a }}{{ b }}"
+            },
+            "autoescape": true,
+            "twig": "21"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a = missing %}{{ a is defined ? 'y' : 'n' }}{{ missing is defined ? 'y' : 'n' }}"
+            },
+            "autoescape": true,
+            "twig": "yn"
+        },
+        {
+            "files": {
+                "a.twig": "{% filter upper %}{% set a = 1 %}x{% endfilter %}{{ a ?? '-' }}"
+            },
+            "autoescape": true,
+            "twig": "X-"
+        },
+        {
+            "files": {
+                "a.twig": "{% with {a: word, word: 'x'} %}{{ a }}{{ word }}{% endwith %}{{ a ?? '-' }}{{ word }}"
+            },
+            "autoescape": true,
+            "twig": "wordx-word"
+        },
+        {
+            "files": {
+                "a.twig": "{% do word|upper %}{% flush %}{# {{ no }} #}."
+            },
+            "autoescape": true,
+            "twig": "."
+        },
+        {
+            "files": {
+                "a.twig": "{{ nothing is null ? 1 }}{{ missing is null ? 2 }}{{ word is not null ? 3 }}"
+            },
+            "autoescape": true,
+            "twig": "123"
+        },
+        {
+            "files": {
+                "a.twig": "{{ [] is empty ? 1 }}{{ 3 is odd ? 2 }}{{ 6 is divisible by(3) ? 3 }}{{ not (1 is same as('1')) ? 4 }}"
+            },
+            "autoescape": true,
+            "twig": "1234"
+        },
+        {
+            "files": {
+                "a.twig": "{% macro m(a, b = 'd') %}[{{ a }}{{ b }}{{ o }}{{ word }}]{% endmacro %}{% import _self as x %}{{ x.m('<i>') }}{{ _self.m(1, 2) }}"
+            },
+            "autoescape": true,
+            "twig": "[&lt;i&gt;d][12]"
+        },
+        {
+            "files": {
+                "a.twig": "{% macro m(n) %}{{ n }}{% import _self as s %}{% if n > 0 %}{{ s.m(n - 1) }}{% endif %}{% endmacro %}{% from _self import m as go %}{{ go(2) }}"
+            },
+            "autoescape": true,
+            "twig": "210"
+        },
+        {
+            "files": {
+                "a.twig": "{% macro m(a) %}{{ a is defined ? 'y' : 'n' }}{{ a is null ? 'y' : 'n' }}{% endmacro %}{{ _self.m() }}{{ _self.m(missing) }}"
+            },
+            "autoescape": true,
+            "twig": "yyyy"
+        },
+        {
+            "files": {
+                "a.twig": "{% macro m() %}{% for i in 1..2 %}{% set o = o ~ i %}{{ o }}{% endfor %}{% endmacro %}{{ _self.m() }}{{ o }}"
+            },
+            "autoescape": true,
+            "twig": "112context"
+        },
+        {
+            "files": {
+                "a.twig": "{% block a %}x{% set z = 1 %}{% endblock %}{{ block('a') }}{{ z ?? '-' }}"
+            },
+            "autoescape": true,
+            "twig": "xx-"
+        },
+        {
+            "files": {
+                "a.twig": "{% block a word|upper %}"
+            },
+            "autoescape": true,
+            "twig": "WORD"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 1..2 %}{% block a %}{{ i }}{% set i = 7 %}{% endblock %}{{ i }}{% endfor %}"
+            },
+            "autoescape": true,
+            "twig": "1122"
+        },
+        {
+            "files": {
+                "a.twig": "{% if t %}\na\n{% endif %}\nb\n"
+            },
+            "autoescape": true,
+            "twig": "a\nb\n"
+        },
+        {
+            "files": {
+                "a.twig": "a \n {%- if t -%} \n b {{- word -}} \n c {%~ endif ~%} \n d"
+            },
+            "autoescape": true,
+            "twig": "abwordc\n d"
+        },
+        {
+            "files": {
+                "a.twig": "{{ word }}\n{# c #}\nx{# c #}\n\ny"
+            },
+            "autoescape": true,
+            "twig": "word\nx\ny"
+        },
+        {
+            "files": {
+                "a.twig": "{% raw %}\n{{ a }}\n{% endraw %}\nb"
+            },
+            "autoescape": true,
+            "twig": "\n{{ a }}\n\nb"
+        },
+        {
+            "files": {
+                "a.twig": "{% verbatim %}{% raw %}x{% endraw %}{% endverbatim %}"
+            },
+            "autoescape": true,
+            "twig": "{% raw %}x{% endraw %}"
+        },
+        {
+            "files": {
+                "a.twig": "{% import _self as m %}\n\na{% autoescape %}\nb{% endautoescape %}\nc{% flush %}\nd"
+            },
+            "autoescape": true,
+            "twig": "\nabcd"
+        },
+        {
+            "files": {
+                "a.twig": "{ {%- if t %}{{- word }}{% endif %}"
+            },
+            "autoescape": true,
+            "twig": "{word"
+        },
+        {
+            "files": {
+                "a.twig": "{% if t %}{%- endif %}\r\nx\r\n"
+            },
+            "autoescape": true,
+            "twig": "x\n"
+        },
+        {
+            "files": {
+                "a.twig": "{% if t -%}{% endif %}\n\nx"
+            },
+            "autoescape": true,
+            "twig": "\nx"
+        },
+        {
+            "files": {
+                "a.twig": "{% for i in 1..2 %}{% set x = i %}{% endfor %}\n\nx"
+            },
+            "autoescape": true,
+            "twig": "\nx"
+        },
+        {
+            "files": {
+                "a.twig": "{% set x = 1 %}{% for i in 1..2 -%}\n\n{% set x = i %}{% endfor ~%}\n\nx"
+            },
+            "autoescape": true,
+            "twig": "\n\nx"
+        },
+        {
+            "files": {
+                "a.twig": "{{ html }}{{ html|e }}{{ html|raw }}"
+            },
+            "autoescape": false,
+            "twig": "<b>&lt;b&gt;<b>"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}0{% endset %}{% if a %}T{% endif %}{% set b %}{% endset %}{% if b %}F{% endif %}"
+            },
+            "autoescape": false,
+            "twig": "T"
+        },
+        {
+            "files": {
+                "a.twig": "{% macro m(a) %}{{ a }}{% endmacro %}{{ _self.m(html) }}{{ _self.m(0) ? 'T' }}{% autoescape %}{{ _self.m(html) }}{% endautoescape %}"
+            },
+            "autoescape": false,
+            "twig": "<b>T<b>"
+        },
+        {
+            "files": {
+                "a.twig": "{% set a %}{{ html }}{% endset %}{{ a }}{% autoescape %}{{ a }}{{ html }}{{ a|upper }}{% endautoescape %}"
+            },
+            "autoescape": false,
+            "twig": "<b><b>&lt;b&gt;&lt;B&gt;"
+        },
+        {
+            "files": {
+                "a.twig": "{% block a %}0{% endblock %}{{ block('a') ? 'T' : 'F' }}"
+            },
+            "autoescape": false,
+            "twig": "0F"
+        },
+        {
+            "files": {
+                "a": "\n{% extends 'b' %}\n{% set s = 1 %}\n{% block x %}{{ parent() }}-{{ s }}{{ html }}{% endblock %}\n",
+                "b": "<{% block x %}p{% endblock %}>"
+            },
+            "autoescape": true,
+            "twig": "<p-1&lt;b&gt;>"
+        },
+        {
+            "files": {
+                "a": "{% extends 'b' %}{% block x %}2{% endblock %}",
+                "b": "{% extends 'c' %}{% block y %}3{% endblock %}",
+                "c": "{% block x %}{% endblock %}{% block y %}{% endblock %}{{ block('x') }}"
+            },
+            "autoescape": true,
+            "twig": "232"
+        },
+        {
+            "files": {
+                "a": "{% include 'b' %}{{ v ?? '-' }}{% include 'b' with {o: 1} %}{% include 'b' with {o: 1} only %}{{ o }}",
+                "b": "[{{ o }}{{ word }}{% set v = 1 %}{% set o = 2 %}]"
+            },
+            "autoescape": true,
+            "twig": "[contextword]-[1word][1]context"
+        },
+        {
+            "files": {
+                "a": "{% include 'no' ignore missing %}{% include ['no', 'b'] %}{{ include('b', {o: 5}) }}{% include 'no' ignore missing only %}",
+                "b": "{{ o }}"
+            },
+            "autoescape": true,
+            "twig": "context5"
+        },
+        {
+            "files": {
+                "a": "{% set n = 'b' %}{% include n %}{% set n = {x: 'no', y: 'b'} %}{% include n %}{% include n only %}{% include [o, n.x] ignore missing %}",
+                "b": "b"
+            },
+            "autoescape": true,
+            "twig": "bbb"
+        },
+        {
+            "files": {
+                "a": "{% for i in 1..2 %}{% include 'b' %}{{ v ?? '-' }}{% endfor %}",
+                "b": "{{ i }}{% set v = i %}{% set i = 9 %}"
+            },
+            "autoescape": true,
+            "twig": "1-2-"
+        },
+        {
+            "files": {
+                "a": "{% import 'f' as f %}{% from 'f' import two as deux, one %}{{ f.two(html) }}{{ deux(1) }}{{ one() }}",
+                "f": "{% macro one() %}1{% endmacro %}{% macro two(a) %}{{ a }}{{ _self.one() }}{{ o }}{% endmacro %}"
+            },
+            "autoescape": true,
+            "twig": "&lt;b&gt;1111"
+        },
+        {
+            "files": {
+                "a": "{% set q = 1 %}{% macro m(p) %}{% include 'b' with {p: p} only %}{% endmacro %}{{ _self.m(3) }}",
+                "b": "[{{ p }}{{ q }}{{ o }}]"
+            },
+            "autoescape": true,
+            "twig": "[3]"
+        },
+        {
+            "files": {
+                "a": "{% extends 'b' %}{% block x %}{% set p = parent()|raw %}{{ p }}{{ parent()|raw }}{% endblock %}",
+                "b": "{% block x %}<b>{% endblock %}"
+            },
+            "autoescape": true,
+            "twig": "&lt;b&gt;<b>"
+        },
+        {
+            "files": {
+                "a": "{% include 'q' with {items: missing.x} only %}{% include 'q' with {items: missing.x} %}{% include 'q' only %}",
+                "q": "{{ items is defined ? 'y' : 'n' }}"
+            },
+            "autoescape": true,
+            "twig": "yyn"
+        },
+        {
+            "files": {
+                "a": "{% extends 'b' %}{% set t = '0' %}",
+                "b": "{% if t %}x{% else %}y{% endif %}"
+            },
+            "autoescape": true,
+            "twig": "y"
+        }
+    ]
+}

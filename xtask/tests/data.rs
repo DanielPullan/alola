@@ -42,6 +42,30 @@ fn the_twig_cases_are_those_of_the_tests() {
     );
 }
 
+/// What the real Twig printed was recorded, so this needs no PHP. Alola's own
+/// tests check that it prints the same.
+#[test]
+fn the_twig_cases_want_what_twig_prints() {
+    let read = |name: &str| -> serde_json::Value {
+        let text = fs::read_to_string(root().join("corpus/twig").join(name)).unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+    let (cases, twig) = (read("cases.json"), read("twig.json"));
+    let cases = cases["cases"].as_array().unwrap();
+    let answers = twig["answers"].as_array().unwrap();
+    assert_eq!(
+        cases.len(),
+        answers.len(),
+        "make twig.json anew with run.php"
+    );
+    for (case, answer) in cases.iter().zip(answers) {
+        let files = &case["files"];
+        let is_same = files == &answer["files"] && case["autoescape"] == answer["autoescape"];
+        assert!(is_same, "make twig.json anew with run.php: {files}");
+        assert_eq!(case["wanted"], answer["twig"], "{files}");
+    }
+}
+
 #[test]
 fn the_lists_can_be_read() {
     let corpus = root().join("corpus");
