@@ -1,15 +1,19 @@
 <?php
-// Makes pico.json: what Pico's Markdown gives for the texts in cases.json.
+// Prints what Pico's Markdown gives for the texts on its standard input.
 //
-//     docker compose -f corpus/docker-compose.yml run --rm --no-deps pico \
-//         php /corpus/markdown/run.php > pico-new.json
+//     docker compose -f corpus/docker-compose.yml run --rm --no-deps -T pico \
+//         php /corpus/markdown/run.php < corpus/markdown/cases.json > pico-new.json
+//
+// With the word `plain` it reads and prints plain.json: each text with what
+// Parsedown alone makes of it, for each of its settings. `cargo xtask
+// markdown-fuzz` uses this file as well.
 
 require '/pico/vendor/autoload.php';
 
-$answers = array();
-foreach (json_decode(file_get_contents(__DIR__ . '/cases.json'), true) as $name => $case) {
+function pico_html($text, array $changes)
+{
     // As Pico::getParsedown() sets it up.
-    $options = $case['opts'] + array(
+    $options = $changes + array(
         'extra' => true,
         'breaks' => false,
         'escape' => false,
@@ -20,6 +24,26 @@ foreach (json_decode(file_get_contents(__DIR__ . '/cases.json'), true) as $name 
     $parser->setBreaksEnabled($options['breaks']);
     $parser->setMarkupEscaped($options['escape']);
     $parser->setUrlsLinked($options['auto_urls']);
-    $answers[$name] = $options['single_line'] ? @$parser->line($case['md']) : @$parser->text($case['md']);
+    return $options['single_line'] ? @$parser->line($text) : @$parser->text($text);
+}
+
+$settings = array(
+    'usual' => array(),
+    'breaks' => array('breaks' => true),
+    'escape' => array('escape' => true),
+    'auto_urls off' => array('auto_urls' => false),
+    'single_line' => array('single_line' => true),
+);
+$answers = array();
+foreach (json_decode(stream_get_contents(STDIN), true) as $name => $case) {
+    if (isset($argv[1]) && $argv[1] === 'plain') {
+        $answers[$name] = array('md' => $case['md'], 'html' => array());
+        foreach ($settings as $setting => $changes) {
+            $changes['extra'] = false;
+            $answers[$name]['html'][$setting] = pico_html($case['md'], $changes);
+        }
+    } else {
+        $answers[$name] = pico_html($case['md'], $case['opts']);
+    }
 }
 echo json_encode($answers, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
