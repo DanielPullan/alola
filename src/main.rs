@@ -42,6 +42,8 @@ fn with_hint(mut error: clap::Error) -> clap::Error {
         && let Some(ContextValue::String(given)) = error.get(ContextKind::InvalidArg)
         && !given.starts_with('-')
     {
+        // As one word for a shell, whatever is in it.
+        let given = given.replace('\'', r"'\''");
         let hint = format!("to serve the site in this folder, use --root '{given}'");
         let hint = ContextValue::StyledStrs(vec![hint.into()]);
         error.insert(ContextKind::Suggested, hint);

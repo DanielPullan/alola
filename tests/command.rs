@@ -345,6 +345,15 @@ fn a_folder_without_root_gets_a_hint() {
     };
     let error = stderr(&["serve", "my site"]);
     assert!(error.contains("--root 'my site'"), "{error}");
+    // A shell has to read the pasted words as the same folder.
+    for name in ["Ann's site", "$HOME `a` \\ \"b\" & c;*", "'"] {
+        let error = stderr(&["serve", name]);
+        let (_, pasted) = error.split_once("use --root ").unwrap();
+        let pasted = pasted.lines().next().unwrap();
+        let echo = format!("printf %s {pasted}");
+        let output = Command::new("sh").args(["-c", &echo]).output().unwrap();
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), name, "{error}");
+    }
     let error = stderr(&["serve", "--rot", "a"]);
     assert!(!error.contains("--root '"), "{error}");
 }
