@@ -5,8 +5,9 @@
 //         php /corpus/markdown/run.php < corpus/markdown/cases.json > pico-new.json
 //
 // With the word `plain` it reads and prints plain.json: each text with what
-// Parsedown alone makes of it, for each of its settings. `cargo xtask
-// markdown-fuzz` uses this file as well.
+// Parsedown alone makes of it, for each of its settings. With `extra` it does so
+// for extra.json, with Parsedown Extra. `cargo xtask markdown-fuzz` uses this file
+// as well.
 
 require '/pico/vendor/autoload.php';
 
@@ -24,7 +25,19 @@ function pico_html($text, array $changes)
     $parser->setBreaksEnabled($options['breaks']);
     $parser->setMarkupEscaped($options['escape']);
     $parser->setUrlsLinked($options['auto_urls']);
-    return $options['single_line'] ? @$parser->line($text) : @$parser->text($text);
+    // Some cases are more than one text, for the one parser that Pico has for a
+    // request. The first is that of the page, and never a single line.
+    $answers = array();
+    foreach (explode("\x1e", $text) as $at => $part) {
+        $single = $options['single_line'] && ($at > 0 || strpos($text, "\x1e") === false);
+        try {
+            $answers[] = $single ? @$parser->line($part) : @$parser->text($part);
+        } catch (Throwable $e) {
+            // Pico shows no page then.
+            return '(fatal)';
+        }
+    }
+    return implode("\x1e", $answers);
 }
 
 $settings = array(
@@ -36,10 +49,10 @@ $settings = array(
 );
 $answers = array();
 foreach (json_decode(stream_get_contents(STDIN), true) as $name => $case) {
-    if (isset($argv[1]) && $argv[1] === 'plain') {
+    if (isset($argv[1]) && in_array($argv[1], array('plain', 'extra'))) {
         $answers[$name] = array('md' => $case['md'], 'html' => array());
         foreach ($settings as $setting => $changes) {
-            $changes['extra'] = false;
+            $changes['extra'] = $argv[1] === 'extra';
             $answers[$name]['html'][$setting] = pico_html($case['md'], $changes);
         }
     } else {

@@ -1,6 +1,6 @@
 //! A site: its settings, pages and theme, and how it answers a request.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::Ipv6Addr;
 use std::path::{Component, Path, PathBuf};
@@ -14,8 +14,8 @@ use serde_json::{Map, Value as Json};
 
 use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
 use crate::content::{
-    ContentError, ContentTree, MarkdownOptions, MetaOptions, Page, PageFile, Resolution,
-    build_pages, find_gaps, gap_warnings, parse_page,
+    ContentError, ContentTree, Converter, Doubt, MarkdownOptions, MetaOptions, Page, PageFile,
+    Resolution, build_pages, parse_page,
 };
 use crate::date::{self, Basis};
 use crate::left_out;
@@ -31,6 +31,9 @@ const HTML: &str = "text/html; charset=utf-8";
 
 /// The template of a page which names none.
 pub(crate) const INDEX: &str = "index.twig";
+
+/// How many pages are named in the warnings for the same thing.
+const NAMED: usize = 5;
 
 /// Pico's own page for a site without a `404.md`.
 const NOT_FOUND: &str = "---\nTitle: Error 404\nRobots: noindex,nofollow\n---\n\n\
@@ -277,16 +280,24 @@ impl Site {
             warnings.extend(page.warnings.iter().cloned());
             warnings.extend(page.error.as_ref().map(ContentError::to_string));
         }
-        let markdown = MarkdownOptions::from_config(&cfg);
-        warnings.extend(gap_warnings(pages.iter().chain(&error_pages).map(|page| {
-            let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
-            let mut gaps = find_gaps(page.body(), &markdown);
-            if !gaps.is_empty() {
-                let before = page.lines_before_body();
-                gaps.values_mut().for_each(|line| *line += before);
+        let doubts = doubts(pages.iter().chain(&error_pages), &cfg);
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for (page, Doubt { line, reason }) in &doubts {
+            let count = counts.entry(reason).or_default();
+            *count += 1;
+            if *count <= NAMED {
+                let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
+                warnings.push(format!("{}:{line}: {reason}", file.display()));
             }
-            (file.display().to_string(), gaps)
-        })));
+        }
+        for (reason, count) in counts {
+            match count.saturating_sub(NAMED) {
+                0 => {}
+                1 => warnings.push(format!("1 more page has the same: {reason}")),
+                more => warnings.push(format!("{more} more pages have the same: {reason}")),
+            }
+        }
+        let doubtful = doubts.iter().map(|(page, _)| page.id.clone()).collect();
 
         let is_unread = |page: &Page| matches!(page.error, Some(ContentError::Read { .. }));
         let needs_retry = kept.map_or(theme.has_unread, |kept| kept.needs_retry)
@@ -306,6 +317,7 @@ impl Site {
             pages.clone(),
             folder_name(root, &cfg.content_dir),
             assets_folder(root, &cfg.raw),
+            doubtful,
         );
         let (theme_url, assets_url) = data.static_urls();
         let theme_folder = (&*theme_source.dir, &*theme_url);
@@ -608,6 +620,21 @@ impl Asked<'_> {
         };
         matches!(name.trim_matches('/'), "" | "index")
     }
+}
+
+/// The pages whose HTML may differ from Pico's, with the line in the file.
+fn doubts<'p>(pages: impl Iterator<Item = &'p Page>, cfg: &Config) -> Vec<(&'p Page, Doubt)> {
+    let options = MarkdownOptions::from_config(cfg);
+    let doubt = |page: &'p Page| {
+        let text = page
+            .text()
+            .filter(|text| Converter::can_doubt(&options, text))?;
+        let html = Converter::new(&options).html(text, false).ok()?;
+        let mut doubt = html.doubt?;
+        doubt.line += page.lines_before_text();
+        Some((page, doubt))
+    };
+    pages.filter_map(doubt).collect()
 }
 
 /// The files which make the theme in the folder `dir` and which don't end with

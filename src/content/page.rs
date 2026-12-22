@@ -61,9 +61,10 @@ impl Page {
         &self.raw_content[self.body_start..]
     }
 
-    /// How many lines of the file come before the body.
-    pub(crate) fn lines_before_body(&self) -> usize {
-        self.raw_content[..self.body_start].matches('\n').count()
+    /// How many lines of the file come before `text`.
+    pub(crate) fn lines_before_text(&self) -> usize {
+        let start = self.raw_content.len() - self.text().map_or(0, str::len);
+        self.raw_content[..start].matches('\n').count()
     }
 
     /// The text after the front matter, also if that can't be read. Pico shows

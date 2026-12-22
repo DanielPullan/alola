@@ -331,6 +331,7 @@ fn work_is_counted_by_what_is_read() {
     };
     let nested = markdown(2048, "- ")
         + &format!("{{% set d = d ~ 'x' ~ (0..4096)|join('\n')|replace({no_digits}) %}}");
+    let abbreviations = markdown(4000, "ab ") + "{% set d = '*[ab]: c\n\n' ~ d %}";
     let (small, big) = (small_site(), big_site());
     let mut rows: Vec<(&Site, &str, &str)> = Vec::new();
     for code in [
@@ -382,11 +383,23 @@ fn work_is_counted_by_what_is_read() {
     for code in ["'x'|replace(v)", "v|join|length", "v|url_encode|length"] {
         rows.push((small, &texts, code));
     }
-    let markdowns: Vec<String> = ["[a](", "[^a]", "a\n", "a*", "~", "a\n-|\n", "\\\\"]
-        .iter()
-        .map(|text| markdown(4000, text))
-        .chain([nested])
-        .collect();
+    let markdowns: Vec<String> = [
+        "[a](",
+        "[^a]",
+        "a\n",
+        "a*",
+        "~",
+        "a\n-|\n",
+        "\\\\",
+        "*",
+        "_",
+        "<a ",
+        "<div markdown=1>b</div>\n",
+    ]
+    .iter()
+    .map(|text| markdown(4000, text))
+    .chain([nested, abbreviations])
+    .collect();
     for setup in &markdowns {
         rows.push((small, setup, "d|markdown|length"));
         rows.push((small, setup, "d|markdown(singleLine=true)|length"));
@@ -476,27 +489,24 @@ fn single_calls_are_counted_in_full() {
     let took = start.elapsed().as_secs_f64();
     assert!(took < 2.0, "{took}");
 
-    let table = "{% set h = '|a' %}{% set l = '|-' %}\
-                 {% for i in 1..11 %}{% set h = h ~ h %}{% set l = l ~ l %}{% endfor %}\
-                 {% set r = '|b|\n' %}{% for i in 1..12 %}{% set r = r ~ r %}{% endfor %}\
-                 {{ (h ~ '|\n' ~ l ~ '|\n' ~ r)|markdown|length }}";
-    let got = hostile(&[("a", table)]);
+    let deep = double("t", ">", 12) + "{{ t|markdown|length }}";
+    let got = hostile(&[("a", &deep)]);
     assert!(
-        got.starts_with("a:2: the `markdown` filter: ") && got.contains("missing cells"),
+        got.starts_with("a:1: the `markdown` filter: ") && got.contains("100 levels"),
         "{got}"
     );
 }
 
 /// The same goes for a page's own text, which no template asks for.
 #[test]
-fn a_page_with_too_wide_a_table_is_an_error() {
-    let table = "|a".repeat(2000) + "|\n" + &"|-".repeat(2000) + "|\n" + &"|b|\n".repeat(4000);
+fn a_page_with_too_deep_quotes_is_an_error() {
+    let deep = ">".repeat(2000);
     let row = |cell: &str| format!("|{cell}").repeat(20) + "|\n";
     let large = row("a") + &row("-") + &row("b").repeat(5000);
     let site = site(&[
-        ("content/wide.md", &table),
+        ("content/deep.md", &deep),
         ("content/large.md", &large),
-        ("content/404.md", &table),
+        ("content/404.md", &deep),
         ("themes/default/index.twig", "{{ content }}"),
         (
             "themes/default/filter.twig",
@@ -505,15 +515,15 @@ fn a_page_with_too_wide_a_table_is_an_error() {
         ("content/other.md", "---\nTemplate: filter\n---\n"),
     ]);
     for (url, file) in [
-        ("/wide", "content/wide.md"),
+        ("/deep", "content/deep.md"),
         ("/nowhere", "content/404.md"),
-        ("/other?id=wide", "content/wide.md"),
+        ("/other?id=deep", "content/deep.md"),
     ] {
         let page = get(&site, url);
         let error = page.error.unwrap_or_default();
         assert_eq!(page.status, 500, "{url}");
         assert!(
-            error.contains(&format!("{file}: ")) && error.contains("missing cells"),
+            error.contains(&format!("{file}:1: ")) && error.contains("100 levels"),
             "{url}: {error}"
         );
     }

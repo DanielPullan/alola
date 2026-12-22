@@ -8,7 +8,6 @@ use alola::site::{PageRequest, Site};
 use tempfile::TempDir;
 use xtask::corpus::{Corpus, Status, ThemeFiles};
 use xtask::known::parse_known;
-use xtask::markdown::{self, Case};
 use xtask::pico::{Answer, HOST, PicoPages};
 use xtask::report::Report;
 use xtask::site::SampleSite;
@@ -18,18 +17,6 @@ use xtask::twig_cases;
 fn root() -> PathBuf {
     let own = Path::new(env!("CARGO_MANIFEST_DIR"));
     own.parent().unwrap().to_owned()
-}
-
-/// Raise these when the Markdown gets better. Never lower them.
-#[test]
-fn markdown_gets_no_worse() {
-    let cases = markdown::load(&root()).unwrap();
-    println!("Markdown: {}", markdown::score(&cases));
-    let count = |is: fn(&Case) -> bool| cases.iter().filter(|case| is(case)).count();
-    let (same, exact) = (count(Case::is_same_page), count(Case::is_exact));
-    assert_eq!(cases.len(), 104);
-    assert!(same >= 69, "{same} are the same, and it was 69");
-    assert!(exact >= 67, "{exact} are exactly the same, and it was 67");
 }
 
 #[test]

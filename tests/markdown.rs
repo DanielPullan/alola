@@ -38,7 +38,8 @@ fn md_header_attributes() {
         ("## Hi {#my_top_id}  ", r#"<h2 id="my_top_id">Hi</h2>"#),
         ("## Hi {#top} ##", r#"<h2 id="top">Hi</h2>"#),
         ("## Hi ## {#top}", r#"<h2 id="top">Hi</h2>"#),
-        ("# C# {#top}", r#"<h1 id="top">C#</h1>"#),
+        // The sign goes with the blanks before the attributes.
+        ("# C# {#top}", r#"<h1 id="top">C</h1>"#),
         ("## *Hi* {#top}", r#"<h2 id="top"><em>Hi</em></h2>"#),
         ("## {#top}", r#"<h2 id="top"></h2>"#),
         ("Hi {#top}\n---", r#"<h2 id="top">Hi</h2>"#),
@@ -61,9 +62,10 @@ fn headings_get_no_automatic_id() {
     assert_eq!(render_markdown("# Hello World"), "<h1>Hello World</h1>");
 }
 
+/// It is a letter for Parsedown. Pico takes it off a file that has front matter.
 #[test]
-fn a_byte_order_mark_does_not_hide_a_heading() {
-    assert_eq!(render_markdown("\u{feff}# Hi"), "<h1>Hi</h1>");
+fn a_byte_order_mark_hides_a_heading() {
+    assert_eq!(render_markdown("\u{feff}# Hi"), "<p>\u{feff}# Hi</p>");
 }
 
 #[test]
@@ -139,10 +141,10 @@ fn single_line_only_reads_inline_markup() {
         ("<div>a</div>", "<div>a</div>"),
         ("a\n# b", "a\n# b"),
         ("a\n---", "a\n---"),
-        ("*a\nb*\r\n_c_", "<em>a\nb</em>\n<em>c</em>"),
-        ("a  \nb\\\nc", "a<br />\nb<br />\nc"),
+        ("*a\nb*\r\n_c_", "<em>a\nb</em>\r\n<em>c</em>"),
+        ("a  \nb\\\nc", "a<br />\nb\\\nc"),
         ("a\n\nb", "a\n\nb"),
-        ("\u{feff}a", "a"),
+        ("\u{feff}a", "\u{feff}a"),
         ("a\\", "a\\"),
         ("", ""),
     ] {
@@ -156,30 +158,31 @@ fn single_line_only_reads_inline_markup() {
 }
 
 #[test]
-fn single_line_keeps_line_ends_out_of_links() {
+fn single_line_reads_links_with_line_ends() {
     let link = |url: &str, text: &str| format!(r#"<a href="{url}">{text}</a>"#);
     let https = link("https://x.org/a", "https://x.org/a");
-    let www = link("http://www.x.org", "www.x.org");
-    let mail = link("mailto:a@x.org", "a@x.org");
     for (md, html) in [
         (
             "See https://x.org/a\nfor more",
             format!("See {https}\nfor more"),
         ),
-        ("a\r\nhttps://x.org/a  \nb", format!("a\n{https}<br />\nb")),
-        ("www.x.org\nb", format!("{www}\nb")),
-        ("a\nwww.x.org", format!("a\n{www}")),
-        ("a@x.org\na@x.org", format!("{mail}\n{mail}")),
+        (
+            "a\r\nhttps://x.org/a  \nb",
+            format!("a\r\n{https}<br />\nb"),
+        ),
+        // Without a scheme it is no address.
+        ("www.x.org\nb", "www.x.org\nb".into()),
+        ("a@x.org\na@x.org", "a@x.org\na@x.org".into()),
         (
             "[a](b \"t\nu\")",
             "<a href=\"b\" title=\"t\nu\">a</a>".into(),
         ),
-        ("[a](b\n\"t\")", "<a href=\"b\" title=\"t\">a</a>".into()),
+        ("[a](b\n\"t\")", "<a href=\"b\n&quot;t&quot;\">a</a>".into()),
         (
             "![a](b \"t\nu\")",
             "<img src=\"b\" alt=\"a\" title=\"t\nu\" />".into(),
         ),
-        ("<b\nid=\"c\">d</b>", "<b\nid=\"c\">d</b>".into()),
+        ("<b\nid=\"c\">d</b>", "&lt;b\nid=\"c\"&gt;d</b>".into()),
         ("`a\nb`", "<code>a b</code>".into()),
         ("a\tb", "a\tb".into()),
     ] {
@@ -195,13 +198,13 @@ fn a_form_feed_is_not_a_line_end_in_a_single_line() {
             o.breaks = true;
         })
     };
-    assert_eq!(line("a\u{c}b"), "a b");
-    assert_eq!(breaks("a\u{c}b"), "a b");
-    assert_eq!(breaks("a\t\u{c}\tb"), "a\t \tb");
-    assert_eq!(breaks("a\u{c}\nb"), "a<br />\nb");
+    assert_eq!(line("a\u{c}b"), "a\u{c}b");
+    assert_eq!(breaks("a\u{c}b"), "a\u{c}b");
+    assert_eq!(breaks("a\t\u{c}\tb"), "a\t\u{c}\tb");
+    assert_eq!(breaks("a\u{c}\nb"), "a\u{c}<br />\nb");
     assert_eq!(
         line("[a](b \"t\u{c}u\")"),
-        r#"<a href="b" title="t u">a</a>"#
+        "<a href=\"b\" title=\"t\u{c}u\">a</a>"
     );
 }
 
@@ -232,8 +235,14 @@ fn renders_within(name: &str, md: String, limit: Duration) {
     let took = thread
         .spawn(move || {
             let start = Instant::now();
-            render_markdown(&md);
-            line(&md);
+            // It may be too much, but that has to be found as quickly.
+            for single_line in [false, true] {
+                let options = MarkdownOptions {
+                    single_line,
+                    ..MarkdownOptions::default()
+                };
+                let _ = render_markdown_with(&md, &options);
+            }
             start.elapsed()
         })
         .unwrap()
@@ -286,41 +295,6 @@ fn long_lines_are_safe_and_quick() {
     }
 }
 
-/// Short rows get all the cells of the table, which can be far more than the
-/// text has.
-#[test]
-fn a_table_with_too_many_missing_cells_is_an_error() {
-    let table = |columns: usize, rows: usize, end: &str| {
-        format!(
-            "{}|{end}{}|{end}{}",
-            "|a".repeat(columns),
-            "|-".repeat(columns),
-            format!("|b|{end}").repeat(rows)
-        )
-    };
-    let quoted = |text: &str, start: &str| {
-        let lines = text.lines().map(|line| format!("{start}{line}\n"));
-        lines.collect::<String>()
-    };
-    let wide = table(2000, 4000, "\n");
-    for text in [
-        wide.clone(),
-        table(2000, 4000, "\r\n"),
-        table(2000, 4000, "\r"),
-        quoted(&wide, "> "),
-        format!("- x\n\n{}", quoted(&wide, "  ")),
-        wide.replace("|b|", "b"),
-        wide.replace("|b|", "\\|\\|\\|\\|b"),
-        // Many tables, each of which is small enough.
-        (table(1000, 400, "\n") + "\n").repeat(4),
-        wide.replace("|-", "|:-:"),
-        wide.replace("|-", " | --- "),
-    ] {
-        let error = content::render_markdown(&text).unwrap_err();
-        assert!(error.contains("missing cells"), "{error}");
-    }
-}
-
 #[test]
 fn ordinary_large_tables_work() {
     let row = |cell: &str| format!("|{cell}").repeat(20) + "|\n";
@@ -328,8 +302,9 @@ fn ordinary_large_tables_work() {
     assert_eq!(render_markdown(&full).matches("<td>").count(), 100_000);
     let bare = full.replace("|\n", "\n").replace("\n|", "\n");
     assert_eq!(render_markdown(&bare).matches("<td>").count(), 100_000);
+    // A short row gets no more cells.
     let short = row("a") + &row("-") + &"|b|\n".repeat(5000);
-    assert_eq!(render_markdown(&short).matches("<td>").count(), 100_000);
+    assert_eq!(render_markdown(&short).matches("<td>").count(), 5000);
     // Lines after a table don't belong to it.
     let long = row("a") + &row("-") + "\n" + &"text\n".repeat(100_000);
     assert_eq!(render_markdown(&long).matches("text").count(), 100_000);

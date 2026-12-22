@@ -1,6 +1,13 @@
 use std::cell::RefCell;
 
-use xtask::markdown_fuzz::{Case, find_difference};
+use xtask::markdown_fuzz::{Answer, Case, find_difference};
+
+fn answer(html: usize, is_warned: bool) -> Answer {
+    Answer {
+        html: html.to_string(),
+        is_warned,
+    }
+}
 
 fn length(cases: &[Case]) -> Vec<String> {
     let lengths = cases.iter().map(|case| case.markdown.len().to_string());
@@ -14,7 +21,9 @@ fn a_difference_is_cut_down_to_what_makes_it() {
         let is_wrong = case.markdown.contains('é') && case.markdown.contains('_');
         let is_wrong = is_wrong && case.options.breaks;
         let length = case.markdown.len() + usize::from(is_wrong);
-        length.to_string()
+        // Those with a warning don't count.
+        let has_warning = case.markdown.contains('*');
+        answer(length + usize::from(has_warning), has_warning)
     };
     let found = find_difference(1, 20_000, false, pico, alola);
     let found = found.unwrap().unwrap();
@@ -34,7 +43,7 @@ fn a_seed_always_gives_the_same_texts() {
             seen.borrow_mut().extend_from_slice(cases);
             Ok(length(cases))
         };
-        let same = |case: &Case| case.markdown.len().to_string();
+        let same = |case: &Case| answer(case.markdown.len(), false);
         let found = find_difference(seed, 500, extra, pico, same).unwrap();
         assert_eq!(found, None);
         seen.into_inner()

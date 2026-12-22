@@ -142,7 +142,7 @@ fn a_reload_finds_the_same_and_what_is_new() {
     let root = folder(&[
         ("favicon.ico", ""),
         ("plugins/A.php", ""),
-        ("content/a.md", "#b"),
+        ("content/a.md", "<div>"),
     ]);
     let old = Site::load(root.path()).unwrap();
     assert_eq!(old.warnings.len(), 3, "{:?}", old.warnings);

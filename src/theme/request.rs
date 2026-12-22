@@ -1,6 +1,6 @@
 //! What the helpers need to know about the site and the request.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -14,7 +14,7 @@ use super::pico_api::{PICO_VERSION, PageObject, Pages, REQUEST, RequestObject};
 use super::twig_api::value::{array, check_length, from_json, text_key};
 use crate::config::{Config, is_truthy};
 use crate::content::{
-    MarkdownOptions, Page, PlaceholderCtx, page_url, render_markdown_with, substitute,
+    Converter, Doubt, Html, MarkdownOptions, Page, PlaceholderCtx, Refused, page_url, substitute,
 };
 use crate::php::to_text;
 
@@ -69,7 +69,9 @@ pub(crate) struct SiteData {
     pub(super) tree: PageTree,
     config: Json,
     config_items: Vec<(Value, Value)>,
-    pub(super) markdown: MarkdownOptions,
+    markdown: MarkdownOptions,
+    /// The ids of pages with a warning for their Markdown when the site was read.
+    doubtful: HashSet<String>,
     /// The content folder as it is named in messages, with a `/`.
     content_name: String,
     content_dir: PathBuf,
@@ -89,6 +91,7 @@ impl SiteData {
         pages: Arc<Vec<Page>>,
         content_name: String,
         assets_folder: String,
+        doubtful: HashSet<String>,
     ) -> SiteData {
         let config_items = match &cfg.raw {
             Json::Object(map) => map
@@ -111,6 +114,7 @@ impl SiteData {
             config: cfg.raw.clone(),
             config_items,
             markdown: MarkdownOptions::from_config(cfg),
+            doubtful,
             content_name,
             content_dir: cfg.content_dir.clone(),
             content_ext: cfg.content_ext.clone(),
@@ -201,6 +205,13 @@ fn siblings(pages: &[Page], config: &Json) -> Vec<(Option<usize>, Option<usize>)
     siblings
 }
 
+/// Where a text of Markdown comes from.
+pub(super) enum Source<'a> {
+    Page(&'a Page),
+    /// What messages call it.
+    Filter(&'a str),
+}
+
 /// What the helpers need to know about one request.
 #[derive(Debug)]
 pub(crate) struct Request {
@@ -219,6 +230,9 @@ pub(crate) struct Request {
     pub(super) current: Option<usize>,
     /// The HTML of each page that was asked for.
     pub(super) contents: Vec<OnceLock<Arc<str>>>,
+    /// It goes on from one text to the next, as in Pico: the page's own text comes
+    /// first, and then those of the filters.
+    converter: Mutex<Converter>,
     warnings: Mutex<Vec<String>>,
 }
 
@@ -239,6 +253,7 @@ impl Request {
             query: filter_var::parse_query(query),
             current,
             contents: site.pages.iter().map(|_| OnceLock::new()).collect(),
+            converter: Mutex::new(Converter::new(&site.markdown)),
             warnings: Mutex::default(),
             base_url,
             site,
@@ -338,10 +353,43 @@ impl Request {
 
     /// The HTML for `body`, a text of `page`.
     pub(crate) fn html(&self, body: &str, page: &Page) -> Result<Arc<str>, String> {
-        let file = self.site.file_name(&page.id);
-        let text = self.fill(body, &page.meta, &file);
-        let html = render_markdown_with(&text, &self.site.markdown);
-        Ok(html.map_err(|reason| format!("{file}: {reason}"))?.into())
+        let text = self.fill(body, &page.meta, &self.site.file_name(&page.id));
+        Ok(self.convert(&text, &Source::Page(page), false)?.html.into())
+    }
+
+    /// The HTML for a text without placeholders, or the reason with its place.
+    pub(super) fn convert(
+        &self,
+        text: &str,
+        source: &Source,
+        single_line: bool,
+    ) -> Result<Html, String> {
+        let place = |line: usize| match source {
+            Source::Page(page) => {
+                let line = page.lines_before_text() + line;
+                format!("{}:{line}", self.site.file_name(&page.id))
+            }
+            Source::Filter(name) => format!("{name}: line {line}"),
+        };
+        let mut converter = self
+            .converter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let html = converter.html(text, single_line);
+        let html = html.map_err(|Refused { line, reason }| format!("{}: {reason}", place(line)))?;
+        let is_known = match source {
+            Source::Page(page) => self.site.doubtful.contains(&page.id),
+            Source::Filter(_) => false,
+        };
+        if let Some(Doubt { line, reason }) = html.doubt.filter(|_| !is_known) {
+            // A loop in a template can bring the same again.
+            let warning = format!("{}: {reason}", place(line));
+            let mut warnings = self.warnings();
+            if !warnings.contains(&warning) {
+                warnings.push(warning);
+            }
+        }
+        Ok(html)
     }
 
     pub(super) fn page_url(&self, id: &str) -> String {

@@ -11,7 +11,7 @@ use xtask::pico::{HttpPico, Versions};
 use xtask::relay::Relay;
 use xtask::site::SampleSite;
 use xtask::themes::{check_default, parse_themes};
-use xtask::{markdown, markdown_fuzz, twig_cases, twig_fuzz};
+use xtask::{markdown_fuzz, twig_cases, twig_fuzz};
 
 /// Tools for working on Alola.
 #[derive(Parser)]
@@ -27,8 +27,6 @@ enum Command {
     /// Pico has to run in its container. corpus/README.md says how. The result
     /// goes to corpus/report.json, but only that of a whole run.
     Corpus(CorpusArgs),
-    /// Compare Alola's Markdown with what Pico made of the same texts
-    Markdown,
     /// Compare Alola's Markdown with Pico's for random texts
     ///
     /// Pico has to run in its container. The first difference is cut down to a
@@ -73,6 +71,13 @@ struct FuzzArgs {
     /// With Markdown Extra
     #[arg(long)]
     extra: bool,
+    /// Also stop at a difference that Alola gives a warning for
+    #[arg(long)]
+    strict: bool,
+    /// Ask the running container with this name, and not the one from
+    /// corpus/docker-compose.yml
+    #[arg(long, value_name = "NAME")]
+    container: Option<String>,
 }
 
 #[derive(Args)]
@@ -91,9 +96,9 @@ struct TwigFuzzArgs {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Corpus(args) => corpus(&args),
-        Command::Markdown => markdown::write(&root()),
         Command::MarkdownFuzz(args) => {
-            markdown_fuzz::run(&root(), args.seed, args.cases, args.extra)
+            let pico = markdown_fuzz::Pico::new(&root(), args.container.as_deref());
+            markdown_fuzz::run(&pico, args.seed, args.cases, args.extra, args.strict)
         }
         Command::TwigCases => twig_cases::write(&root()),
         Command::TwigFuzz(args) => {

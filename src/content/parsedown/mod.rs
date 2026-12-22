@@ -1,4 +1,5 @@
-//! Parsedown 1.8.0-beta-7, which Pico 2.1.4 makes its HTML with, in Rust.
+//! Parsedown 1.8.0-beta-7 and Parsedown Extra 0.8.0-beta-1, which Pico 2.1.4 makes
+//! its HTML with, in Rust.
 //!
 //! It is a port of <https://github.com/erusev/parsedown>, function by function,
 //! by Emanuil Rusev and under the MIT licence, which is in
@@ -14,75 +15,115 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::fmt;
+use std::sync::Arc;
 
 use super::markdown::MarkdownOptions;
+use extra::{Abbreviations, Attributes, Footnotes, merge_lists};
 use inlines::{Inline, NonNestables};
 use lines::SourceLine;
 
 mod blocks;
+mod dom;
+mod entities;
+mod extra;
 mod inlines;
 mod lines;
 mod word_chars;
 
-/// How deep quotes, list items and inline markup may be in each other.
+/// How deep quotes, list items and other blocks may be in each other.
 const DEPTH_LIMIT: usize = 100;
 
-/// The most bytes that links may take from definitions such as `[a]: /b`. One
+/// The most bytes that a text may take from definitions such as `[a]: /b`. One
 /// long definition can be used very often, and is written out each time.
 const DEFINED_LIMIT: usize = 8 * 1024 * 1024;
 
-/// Pico's HTML for `md`, or why there is none.
-pub(super) fn to_html(md: &str, options: &MarkdownOptions) -> Result<String, String> {
-    if options.extra {
-        return Err("Markdown Extra can't be read yet".into());
-    }
-    let parser = Parser::new(options);
-    if options.single_line {
-        parser.line(md)
-    } else {
-        parser.text(md)
+/// The most bytes that may be read again. Each `*` or link inside of another one
+/// reads all that is in it once more, and many abbreviations can start alike.
+const READ_LIMIT: usize = 32 * 1024 * 1024;
+
+/// Why a text has no HTML.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    /// Counted from 1.
+    pub line: usize,
+    pub reason: String,
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "line {}: {}", self.line, self.reason)
     }
 }
 
-struct Parser {
-    /// `setBreaksEnabled`.
+/// Why the HTML of a text may differ from Pico's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Doubt {
+    /// The first such line, counted from 1.
+    pub line: usize,
+    pub reason: &'static str,
+}
+
+/// Pico's parser. It is one for a whole request, and some things stay from one
+/// text to the next: the definitions of the last text count in a single line, and
+/// the numbers of footnotes go on.
+#[derive(Debug)]
+pub(super) struct Parser {
+    /// Whether this is Parsedown Extra.
+    extra: bool,
+    /// `setBreaksEnabled`
     breaks: bool,
-    /// `setMarkupEscaped`.
+    /// `setMarkupEscaped`
     escape: bool,
-    /// `setUrlsLinked`.
+    /// `setUrlsLinked`
     auto_urls: bool,
-    /// `DefinitionData['Reference']`. It fills up while the page is made: a
-    /// definition in a quote counts for what comes after the quote starts.
+    /// `DefinitionData`. It fills up while the page is made: a definition in a
+    /// quote counts for what comes after the quote starts.
     definitions: Definitions,
-    /// The bytes that came from definitions so far.
+    /// The numbers which footnotes have so far.
+    footnote_count: usize,
+    /// The bytes that this text took from definitions.
     defined: usize,
+    /// The bytes of it that were read again.
+    read_again: usize,
+    /// How many blocks are around the one that is read.
+    depth: usize,
+    /// The first line where the HTML may not be Pico's.
+    doubt: Option<Doubt>,
     /// The HTML so far.
     out: String,
 }
 
 /// What `[name]: url "title"` says.
+#[derive(Debug)]
 struct Definition {
     url: String,
     title: Option<String>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Definitions {
-    by_name: HashMap<String, Rc<Definition>>,
+    references: References,
+    abbreviations: Abbreviations,
+    footnotes: Footnotes,
+}
+
+#[derive(Debug, Default)]
+struct References {
+    by_name: HashMap<String, Arc<Definition>>,
     /// The lengths of the names. Most texts in brackets are no name, and this
     /// tells without reading them.
     lengths: HashSet<usize>,
 }
 
-impl Definitions {
+impl References {
     fn insert(&mut self, name: &str, definition: Definition) {
         self.lengths.insert(name.len());
         self.by_name
-            .insert(name.to_ascii_lowercase(), Rc::new(definition));
+            .insert(name.to_ascii_lowercase(), Arc::new(definition));
     }
 
-    fn get(&self, name: &str) -> Option<Rc<Definition>> {
+    fn get(&self, name: &str) -> Option<Arc<Definition>> {
         if !self.lengths.contains(&name.len()) {
             return None;
         }
@@ -94,14 +135,14 @@ impl Definitions {
 /// even a line end.
 struct Element<'t> {
     name: Option<&'static str>,
-    attributes: Vec<(&'static str, Cow<'static, str>)>,
+    attributes: Attributes,
     content: Content<'t>,
     /// Whether line ends go around it. Without a value they do if it has a
     /// name.
     autobreak: Option<bool>,
 }
 
-/// What is in an element. The last three are Parsedown's handlers: they are
+/// What is in an element. The last four are Parsedown's handlers: they are
 /// read when the element is printed, and not before.
 enum Content<'t> {
     Nothing,
@@ -112,6 +153,8 @@ enum Content<'t> {
     Line(String, usize),
     /// `linesElements`: blocks.
     Lines(Vec<SourceLine<'t>>),
+    /// `textElements`: blocks, for which all definitions so far are forgotten.
+    Document(Vec<SourceLine<'t>>),
     /// `li`: blocks, where a single paragraph gets no `<p>`.
     ListItem(Vec<SourceLine<'t>>),
 }
@@ -126,22 +169,25 @@ impl<'t> Element<'t> {
         }
     }
 
-    fn raw_html(html: String) -> Self {
+    fn nameless(content: Content<'t>) -> Self {
         Element {
             name: None,
             attributes: Vec::new(),
-            content: Content::RawHtml(html),
+            content,
+            autobreak: None,
+        }
+    }
+
+    /// A block of HTML.
+    fn raw_html(html: String) -> Self {
+        Element {
             autobreak: Some(true),
+            ..Element::nameless(Content::RawHtml(html))
         }
     }
 
     fn empty() -> Self {
-        Element {
-            name: None,
-            attributes: Vec::new(),
-            content: Content::Nothing,
-            autobreak: None,
-        }
+        Element::nameless(Content::Nothing)
     }
 
     /// PHP's `empty($Element)`.
@@ -151,45 +197,140 @@ impl<'t> Element<'t> {
 }
 
 impl Parser {
-    fn new(options: &MarkdownOptions) -> Self {
+    pub fn new(options: &MarkdownOptions) -> Self {
         Parser {
+            extra: options.extra,
             breaks: options.breaks,
             escape: options.escape,
             auto_urls: options.auto_urls,
             definitions: Definitions::default(),
+            footnote_count: 0,
             defined: 0,
+            read_again: 0,
+            depth: 0,
+            doubt: None,
             out: String::new(),
         }
     }
 
-    fn text(mut self, md: &str) -> Result<String, String> {
+    /// Pico's HTML for `md`, or why there is none. With `single_line` only inline
+    /// markup counts.
+    pub fn html(&mut self, md: &str, single_line: bool) -> Result<String, Refused> {
+        self.defined = 0;
+        self.read_again = 0;
+        self.depth = 0;
+        self.doubt = None;
+        self.out.clear();
+        if single_line {
+            self.inline_markup(md, 1)?;
+            return Ok(std::mem::take(&mut self.out));
+        }
+        self.inner_text(md, |line| line + 1)
+    }
+
+    /// How many bytes of the last text were read again.
+    pub fn read_again(&self) -> usize {
+        self.read_again
+    }
+
+    /// Where the HTML of the last text may not be Pico's.
+    pub fn take_doubt(&mut self) -> Option<Doubt> {
+        self.doubt.take()
+    }
+
+    fn doubt(&mut self, line: usize, reason: &'static str) {
+        if self.doubt.is_none_or(|doubt| line < doubt.line) {
+            self.doubt = Some(Doubt { line, reason });
+        }
+    }
+
+    /// `text`, which also reads Markdown inside of HTML. `number` gives the number
+    /// of each line, for its place in the text.
+    fn inner_text(&mut self, md: &str, number: impl Fn(usize) -> usize) -> Result<String, Refused> {
+        self.deeper(number(0))?;
+        let outer = std::mem::take(&mut self.out);
         let md = if md.contains('\r') {
             Cow::Owned(md.replace("\r\n", "\n").replace('\r', "\n"))
         } else {
             Cow::Borrowed(md)
         };
-        let elements = self.text_elements(&md);
-        self.elements(elements, 0)?;
-        Ok(self.out.trim_matches('\n').to_owned())
-    }
-
-    /// Without the line ends of other systems, which `text` has changed.
-    fn text_elements<'t>(&mut self, md: &'t str) -> Vec<Element<'t>> {
-        let text = md.trim_start_matches('\n');
-        let first = 1 + md.len() - text.len();
-        let lines = text.trim_end_matches('\n').split('\n').enumerate();
-        self.lines_elements(lines.map(|(at, line)| SourceLine {
-            number: first + at,
+        let lines = md.split('\n').enumerate();
+        let elements = self.document(lines.map(|(at, line)| SourceLine {
+            number: number(at),
             text: Cow::Borrowed(line),
-        }))
+        }))?;
+        self.elements(elements)?;
+        let mut html = std::mem::replace(&mut self.out, outer);
+        html.truncate(html.trim_end_matches('\n').len());
+        html.drain(..html.len() - html.trim_start_matches('\n').len());
+        if self.extra {
+            html = merge_lists(html);
+            if let Some(footnotes) = self.footnotes()? {
+                html.push('\n');
+                let outer = std::mem::replace(&mut self.out, html);
+                self.element(footnotes)?;
+                html = std::mem::replace(&mut self.out, outer);
+            }
+        }
+        self.depth -= 1;
+        Ok(html)
     }
 
-    fn line(mut self, md: &str) -> Result<String, String> {
-        self.inline_markup(md, NonNestables::default(), 0, 1)?;
-        Ok(self.out)
+    /// `textElements`. The line ends of other systems are changed before.
+    fn document<'t>(
+        &mut self,
+        lines: impl IntoIterator<Item = SourceLine<'t>>,
+    ) -> Result<Vec<Element<'t>>, Refused> {
+        self.definitions = Definitions::default();
+        self.lines_elements(lines)
     }
 
-    fn elements(&mut self, elements: Vec<Element>, depth: usize) -> Result<(), String> {
+    /// One level deeper, for a block on this line.
+    fn deeper(&mut self, line: usize) -> Result<(), Refused> {
+        // The whole text counts for the first level.
+        if self.depth > DEPTH_LIMIT {
+            return refuse(
+                line,
+                format!(
+                    "quotes, lists and other blocks are more than {DEPTH_LIMIT} levels \
+                 deep in each other"
+                ),
+            );
+        }
+        self.depth += 1;
+        Ok(())
+    }
+
+    /// Counts what is read once more.
+    fn count_read(&mut self, bytes: usize, line: usize) -> Result<(), Refused> {
+        self.read_again += bytes;
+        if self.read_again > READ_LIMIT {
+            return refuse(
+                line,
+                "the markup up to here takes too much work: use fewer marks such as `*` inside of \
+                 each other, or fewer abbreviations",
+            );
+        }
+        Ok(())
+    }
+
+    /// Counts what is taken from a definition.
+    fn count_defined(&mut self, bytes: usize, line: usize) -> Result<(), Refused> {
+        self.defined += bytes;
+        if self.defined > DEFINED_LIMIT {
+            return refuse(
+                line,
+                format!(
+                    "the text up to here takes more than {} MiB from definitions such as \
+                 `[name]: address`; make those shorter",
+                    DEFINED_LIMIT / 1024 / 1024
+                ),
+            );
+        }
+        Ok(())
+    }
+
+    fn elements(&mut self, elements: Vec<Element>) -> Result<(), Refused> {
         let mut autobreak = true;
         for element in elements {
             if element.is_empty() {
@@ -200,7 +341,7 @@ impl Parser {
             if autobreak && next {
                 self.out.push('\n');
             }
-            self.element(element, depth)?;
+            self.element(element)?;
             autobreak = next;
         }
         if autobreak {
@@ -209,7 +350,7 @@ impl Parser {
         Ok(())
     }
 
-    fn element(&mut self, element: Element, depth: usize) -> Result<(), String> {
+    fn element(&mut self, element: Element) -> Result<(), Refused> {
         if let Some(name) = element.name {
             self.open_tag(name);
             for (attribute, value) in &element.attributes {
@@ -225,20 +366,11 @@ impl Parser {
             Content::Nothing => {}
             Content::Text(text) => escape(&text, false, &mut self.out),
             Content::RawHtml(html) => self.out.push_str(&html),
-            Content::Elements(elements) => self.elements(elements, depth)?,
-            Content::Line(text, line) => {
-                self.inline_markup(&text, NonNestables::default(), depth, line)?;
-            }
-            Content::Lines(lines) => {
-                let depth = deeper(depth, lines.first().map_or(1, |line| line.number))?;
-                let elements = self.lines_elements(lines);
-                self.elements(elements, depth)?;
-            }
-            Content::ListItem(lines) => {
-                let depth = deeper(depth, lines.first().map_or(1, |line| line.number))?;
-                let elements = self.li(lines);
-                self.elements(elements, depth)?;
-            }
+            Content::Elements(elements) => self.elements(elements)?,
+            Content::Line(text, line) => self.inline_markup(&text, line)?,
+            Content::Lines(lines) => self.blocks(lines, Self::lines_elements)?,
+            Content::Document(lines) => self.blocks(lines, Self::document)?,
+            Content::ListItem(lines) => self.blocks(lines, Self::li)?,
         }
         if let Some(name) = element.name {
             self.close_tag(name);
@@ -246,42 +378,66 @@ impl Parser {
         Ok(())
     }
 
-    fn li<'t>(&mut self, lines: Vec<SourceLine<'t>>) -> Vec<Element<'t>> {
+    /// Reads lines with `read`, and prints them.
+    fn blocks<'t>(
+        &mut self,
+        lines: Vec<SourceLine<'t>>,
+        read: impl FnOnce(&mut Self, Vec<SourceLine<'t>>) -> Result<Vec<Element<'t>>, Refused>,
+    ) -> Result<(), Refused> {
+        self.deeper(lines.first().map_or(1, |line| line.number))?;
+        let elements = read(self, lines)?;
+        self.elements(elements)?;
+        self.depth -= 1;
+        Ok(())
+    }
+
+    fn li<'t>(&mut self, lines: Vec<SourceLine<'t>>) -> Result<Vec<Element<'t>>, Refused> {
         let is_loose = lines.iter().any(|line| line.text.is_empty());
-        let mut elements = self.lines_elements(lines);
+        let mut elements = self.lines_elements(lines)?;
         if let Some(first) = elements.first_mut()
             && !is_loose
             && first.name == Some("p")
         {
             first.name = None;
         }
-        elements
+        Ok(elements)
     }
 
     /// `elements(lineElements($text))`. There are never line ends around inline
     /// elements, as plain text, which wants none, is between any two.
-    fn inline_markup(
-        &mut self,
-        text: &str,
-        non_nestables: NonNestables,
-        depth: usize,
-        line: usize,
-    ) -> Result<(), String> {
-        // All of the text is read before what is inside of its elements.
-        for inline in self.line_elements(text, non_nestables) {
-            match inline {
-                Inline::Text(text) => self.inline_text(text),
-                Inline::RawHtml(html) => self.out.push_str(html),
+    ///
+    /// A line of hundreds of `*` is markup as deep as that, so this doesn't call
+    /// itself.
+    fn inline_markup(&mut self, text: &str, line: usize) -> Result<(), Refused> {
+        let mut non_nestables = NonNestables::default();
+        // All of a text is read before what is inside of its elements.
+        let mut inlines = self.line_elements(text, line, non_nestables).into_iter();
+        // What is left of the texts around this one, and the elements it is in.
+        let mut outer = Vec::new();
+        loop {
+            let Some(inline) = inlines.next() else {
+                let Some((rest, inside, name)) = outer.pop() else {
+                    return Ok(());
+                };
+                inlines = rest;
+                non_nestables = inside;
+                self.close_tag(name);
+                continue;
+            };
+            let (name, text, inside) = match inline {
+                Inline::Text(text) => {
+                    self.inline_text(text, line)?;
+                    continue;
+                }
+                Inline::RawHtml(html) => {
+                    self.out.push_str(html);
+                    continue;
+                }
                 Inline::Code(code) => {
                     self.out.push_str("<code>");
                     escape(&without_line_ends(code), false, &mut self.out);
                     self.out.push_str("</code>");
-                }
-                Inline::Nested(name, text) => {
-                    self.open_tag(name);
-                    self.out.push('>');
-                    self.inline_markup(text, non_nestables, deeper(depth, line)?, line)?;
-                    self.close_tag(name);
+                    continue;
                 }
                 Inline::Address { scheme, address } => {
                     self.open_tag("a");
@@ -289,32 +445,49 @@ impl Parser {
                     self.out.push('>');
                     escape(address, false, &mut self.out);
                     self.close_tag("a");
-                }
-                Inline::Link(link) => {
-                    let (url, title) = self.link_target(&link, line)?;
-                    self.open_tag("a");
-                    self.attribute("href", url);
-                    if let Some(title) = title {
-                        self.attribute("title", title);
-                    }
-                    self.out.push('>');
-                    let inside = NonNestables::in_link();
-                    self.inline_markup(link.text, inside, deeper(depth, line)?, line)?;
-                    self.close_tag("a");
+                    continue;
                 }
                 Inline::Image(link) => {
                     let (url, title) = self.link_target(&link, line)?;
                     self.open_tag("img");
                     self.attribute("src", url);
                     self.attribute("alt", link.text);
-                    if let Some(title) = title {
-                        self.attribute("title", title);
-                    }
+                    self.link_attributes(&link, title);
                     self.out.push_str(" />");
+                    continue;
                 }
-            }
+                Inline::FootnoteMark(mark) => {
+                    self.print_mark(&mark);
+                    continue;
+                }
+                Inline::Nested(name, text) => {
+                    self.open_tag(name);
+                    self.out.push('>');
+                    (name, text, non_nestables)
+                }
+                Inline::Link(link) => {
+                    let (url, title) = self.link_target(&link, line)?;
+                    self.open_tag("a");
+                    self.attribute("href", url);
+                    self.link_attributes(&link, title);
+                    self.out.push('>');
+                    ("a", link.text, NonNestables::in_link())
+                }
+            };
+            self.count_read(text.len(), line)?;
+            let inner = self.line_elements(text, line, inside).into_iter();
+            outer.push((std::mem::replace(&mut inlines, inner), non_nestables, name));
+            non_nestables = inside;
         }
-        Ok(())
+    }
+
+    fn link_attributes(&mut self, link: &inlines::Link, title: Option<&str>) {
+        if let Some(title) = title {
+            self.attribute("title", title);
+        }
+        for (name, value) in &link.attributes {
+            self.attribute(name, value);
+        }
     }
 
     /// The address and title of a link.
@@ -322,19 +495,13 @@ impl Parser {
         &mut self,
         link: &'l inlines::Link,
         line: usize,
-    ) -> Result<(&'l str, Option<&'l str>), String> {
+    ) -> Result<(&'l str, Option<&'l str>), Refused> {
         match &link.target {
             inlines::Target::Here { url, title } => Ok((url, *title)),
             inlines::Target::Defined(definition) => {
                 let title = definition.title.as_deref();
-                self.defined += definition.url.len() + title.map_or(0, str::len);
-                if self.defined > DEFINED_LIMIT {
-                    return Err(format!(
-                        "line {line}: the links up to here take more than {} MiB from \
-                         definitions such as `[name]: address`; make those shorter",
-                        DEFINED_LIMIT / 1024 / 1024
-                    ));
-                }
+                let length = definition.url.len() + title.map_or(0, str::len);
+                self.count_defined(length, line)?;
                 Ok((&definition.url, title))
             }
         }
@@ -344,19 +511,19 @@ impl Parser {
     ///
     /// Parsedown also looks for a `\` there. It never finds one, as a `\` that
     /// is no part of other markup ends its piece of text.
-    fn inline_text(&mut self, text: &[u8]) {
+    fn inline_text(&mut self, text: &[u8], line_number: usize) -> Result<(), Refused> {
         let wanted = if self.breaks { 0 } else { 2 };
         let mut start = 0;
         for end in memchr::memchr_iter(b'\n', text) {
             let line = &text[start..end];
             let spaces = line.iter().rev().take_while(|&&b| b == b' ').count();
             if spaces >= wanted {
-                self.plain_text(&line[..line.len() - spaces]);
+                self.text_with_abbreviations(&line[..line.len() - spaces], line_number)?;
                 self.out.push_str("<br />\n");
                 start = end + 1;
             }
         }
-        self.plain_text(&text[start..]);
+        self.text_with_abbreviations(&text[start..], line_number)
     }
 
     fn plain_text(&mut self, text: &[u8]) {
@@ -387,15 +554,9 @@ impl Parser {
     }
 }
 
-/// One level below `depth`.
-fn deeper(depth: usize, line: usize) -> Result<usize, String> {
-    if depth >= DEPTH_LIMIT {
-        return Err(format!(
-            "line {line}: quotes, lists and other markup are more than {DEPTH_LIMIT} levels deep \
-             in each other"
-        ));
-    }
-    Ok(depth + 1)
+fn refuse(line: usize, reason: impl Into<String>) -> Result<(), Refused> {
+    let reason = reason.into();
+    Err(Refused { line, reason })
 }
 
 /// `escape`, with PHP's `htmlspecialchars`.

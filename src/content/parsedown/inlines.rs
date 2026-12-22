@@ -7,8 +7,9 @@
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
+use super::extra::{Attributes, FootnoteMark, read_attributes};
 use super::word_chars::is_word_char;
 use super::{Definition, Parser};
 
@@ -16,6 +17,15 @@ use super::{Definition, Parser};
 /// is none then. A part is a character, or a pair of marks with text in it. For
 /// `*` it is a byte. The memory for its compiled patterns, 192 KiB, is full.
 const EMPHASIS_PARTS: usize = 8190;
+
+/// It also gives up on emphasis after so many tries, 1,000,000 by its own count.
+/// That differs a little from the count here, which was too many from 832,000 on,
+/// and up to 872,000 not. So between these two nobody knows. The count grows by
+/// more than half with each `\*` after the emphasis, and is mostly far off.
+const TRIES: std::ops::Range<u32> = 600_000..1_200_000;
+
+const NEAR_LIMIT: &str = "there are so many marks such as `\\*` after a bold or italic text \
+     which ends with a `\\` that Pico may not find its end, and the page may differ from Pico's";
 
 /// The same for the parts of a comment: a byte, with a `-` before it or not.
 const COMMENT_PARTS: usize = 24_574;
@@ -35,11 +45,14 @@ pub(super) enum Inline<'t> {
     },
     Link(Box<Link<'t>>),
     Image(Box<Link<'t>>),
+    FootnoteMark(FootnoteMark<'t>),
 }
 
 pub(super) struct Link<'t> {
     pub text: &'t str,
     pub target: Target<'t>,
+    /// Those which Parsedown Extra reads after it.
+    pub attributes: Attributes,
 }
 
 pub(super) enum Target<'t> {
@@ -47,7 +60,7 @@ pub(super) enum Target<'t> {
         url: &'t str,
         title: Option<&'t str>,
     },
-    Defined(Rc<Definition>),
+    Defined(Arc<Definition>),
 }
 
 /// The kinds of markup that don't count, as they are in one of themselves.
@@ -72,7 +85,7 @@ fn is_marker(b: u8) -> bool {
 }
 
 /// PCRE's `\w` without the flag `u`.
-fn is_word(b: u8) -> bool {
+pub(super) fn is_word(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
@@ -135,6 +148,7 @@ impl Parser {
     pub(super) fn line_elements<'t>(
         &mut self,
         text: &'t str,
+        line: usize,
         non_nestables: NonNestables,
     ) -> Vec<Inline<'t>> {
         let bytes = text.as_bytes();
@@ -161,18 +175,32 @@ impl Parser {
         if start < bytes.len() {
             elements.push(Inline::Text(&bytes[start..]));
         }
+        if let Some(reason) = scan.doubt {
+            self.doubt(line, reason);
+        }
         elements
     }
 
     /// What the mark at `at` belongs to. `start` is where the text starts that
     /// comes after the last markup: Parsedown's `context`.
     fn inline_at<'t>(
-        &self,
+        &mut self,
         scan: &mut Scan<'t>,
         start: usize,
         at: usize,
         non_nestables: NonNestables,
     ) -> Option<Found<'t>> {
+        if self.extra
+            && scan.bytes[at] == b'['
+            && let Some(end) = scan.footnote_end(at)
+            && let Some(mark) = self.footnote_mark(&scan.text[at + 2..end])
+        {
+            return Some(Found {
+                start: at,
+                end: end + 1,
+                inline: Inline::FootnoteMark(mark),
+            });
+        }
         let (end, inline) = match scan.bytes[at] {
             b'!' => self.inline_image(scan, at),
             b'&' => scan.special_character(at),
@@ -206,16 +234,37 @@ impl Parser {
         Some((end, Inline::Image(Box::new(link))))
     }
 
+    /// `inlineLink`, with the attributes that Parsedown Extra adds:
+    /// `^[ ]*{((?:[#.][-\w]+[ ]*)+)}`
+    fn inline_link<'t>(&self, scan: &mut Scan<'t>, at: usize) -> Option<(usize, Link<'t>)> {
+        let (mut end, mut link) = self.plain_link(scan, at)?;
+        if self.extra {
+            let start = skip_blanks(scan.bytes, end.min(scan.bytes.len()));
+            if scan.bytes.get(start) == Some(&b'{')
+                && let Some((attributes, length)) = read_attributes(&scan.text[start + 1..])
+            {
+                link.attributes = attributes;
+                end = start + 1 + length;
+            }
+        }
+        Some((end, link))
+    }
+
     /// Any text in brackets after `at` can be the link's text, if the bracket at
     /// `at` is never closed. But Parsedown goes on as if it were at `at`, so
     /// what follows it is then read from a wrong place.
-    fn inline_link<'t>(&self, scan: &mut Scan<'t>, at: usize) -> Option<(usize, Link<'t>)> {
+    fn plain_link<'t>(&self, scan: &mut Scan<'t>, at: usize) -> Option<(usize, Link<'t>)> {
         // \[((?:[^][]++|(?R))*+)\]
         let (open, close) = scan.brackets(at)?;
         let text = &scan.text[open + 1..close];
         let after = at + close + 1 - open;
+        let link = |target| Link {
+            text,
+            target,
+            attributes: Attributes::new(),
+        };
         if let Some((end, target)) = scan.target(after) {
-            return Some((end, Link { text, target }));
+            return Some((end, link(target)));
         }
         // ^\s*\[(.*?)\]
         let mut end = after;
@@ -232,25 +281,33 @@ impl Parser {
         let definition = match &scan.last_name {
             Some((last, definition)) if *last == name => definition.clone(),
             _ => {
-                let definition = self.definitions.get(&scan.text[name.0..name.1]);
+                let definition = self.definitions.references.get(&scan.text[name.0..name.1]);
                 scan.last_name = Some((name, definition.clone()));
                 definition
             }
         };
-        let target = Target::Defined(definition?);
-        Some((end, Link { text, target }))
+        Some((end, link(Target::Defined(definition?))))
     }
 }
 
-/// The end of a tag, for each place where an attribute can start: after `>`, or
-/// `None` if the tag isn't right.
+/// The end of a tag.
+#[derive(Clone, Copy)]
+pub(super) struct TagEnd {
+    /// After the `>`.
+    pub end: usize,
+    /// Whether a `/` comes before that which isn't part of an attribute.
+    pub closes_itself: bool,
+}
+
+/// The end of a tag, for each place where an attribute can start. It is `None` if
+/// the tag isn't right.
 #[derive(Default)]
-pub(super) struct TagEnds(HashMap<usize, Option<usize>>);
+pub(super) struct TagEnds(HashMap<usize, Option<TagEnd>>);
 
 impl TagEnds {
     /// `(?:[ ]*+attribute)*+[ ]*+\/?>` from `at` on, with an attribute as
     /// `[a-zA-Z_:][\w:.-]*+(?:\s*+=\s*+(?:[^"'=<>`\s]+|"[^"]*+"|'[^']*+'))?+`.
-    pub fn find(&mut self, bytes: &[u8], mut at: usize) -> Option<usize> {
+    pub fn find(&mut self, bytes: &[u8], mut at: usize) -> Option<TagEnd> {
         let mut seen = Vec::new();
         let end = loop {
             if let Some(&end) = self.0.get(&at) {
@@ -264,8 +321,18 @@ impl TagEnds {
                     let name_end = find(bytes, start, |b| !is_name(b));
                     at = attribute_value(bytes, name_end).unwrap_or(name_end);
                 }
-                Some(b'/') if bytes.get(start + 1) == Some(&b'>') => break Some(start + 2),
-                Some(b'>') => break Some(start + 1),
+                Some(b'/') if bytes.get(start + 1) == Some(&b'>') => {
+                    break Some(TagEnd {
+                        end: start + 2,
+                        closes_itself: true,
+                    });
+                }
+                Some(b'>') => {
+                    break Some(TagEnd {
+                        end: start + 1,
+                        closes_itself: false,
+                    });
+                }
                 _ => break None,
             }
         };
@@ -307,27 +374,31 @@ struct Outcome {
     /// Where the closing mark is.
     close: Option<usize>,
     parts: usize,
+    /// How many parts PHP tries for it, as it forgets what it tried before.
+    tries: u32,
 }
 
 /// The outcome for each byte of a text. A page is far shorter than `u32` can
 /// say, and zeroes cost nothing until they are used.
 #[derive(Default)]
-struct Outcomes(Vec<[u32; 2]>);
+struct Outcomes(Vec<[u32; 3]>);
 
 impl Outcomes {
     fn get(&self, at: usize) -> Option<Outcome> {
-        let [parts, close] = *self.0.get(at)?;
+        let [parts, close, tries] = *self.0.get(at)?;
         Some(Outcome {
             close: Some(close as usize).filter(|&close| close > 0),
             parts: (parts as usize).checked_sub(1)?,
+            tries,
         })
     }
 
     fn set(&mut self, at: usize, outcome: Outcome, length: usize) {
         if self.0.is_empty() {
-            self.0 = vec![[0; 2]; length + 1];
+            self.0 = vec![[0; 3]; length + 1];
         }
-        self.0[at] = [outcome.parts as u32 + 1, outcome.close.unwrap_or(0) as u32];
+        let close = outcome.close.unwrap_or(0) as u32;
+        self.0[at] = [outcome.parts as u32 + 1, close, outcome.tries];
     }
 }
 
@@ -339,6 +410,7 @@ struct Step {
     /// Of the way that is tried now.
     cost: usize,
     parts: usize,
+    tries: u32,
 }
 
 /// A text, and what is known about it so far.
@@ -355,6 +427,7 @@ struct Scan<'t> {
     blanks: Next,
     space: Next,
     label_end: Next,
+    footnote_end: Next,
     /// A blank or `)`.
     inner_end: Next,
     /// From a `(` in a link's address to the end of the address.
@@ -368,13 +441,15 @@ struct Scan<'t> {
     strike_end: Next,
     /// For each kind of emphasis, what a search from each byte gave.
     emphasis: [Outcomes; 4],
+    /// Why Pico's HTML may differ.
+    doubt: Option<&'static str>,
     last_http: OnceCell<Option<usize>>,
     url: Next,
     url_end: UrlEnd,
 }
 
 type LinkEnd<'t> = Option<(usize, Option<&'t str>)>;
-type LookedUp = ((usize, usize), Option<Rc<Definition>>);
+type LookedUp = ((usize, usize), Option<Arc<Definition>>);
 
 /// What is known about the ends of addresses.
 #[derive(Default)]
@@ -400,6 +475,7 @@ impl<'t> Scan<'t> {
             blanks: Next::default(),
             space: Next::default(),
             label_end: Next::default(),
+            footnote_end: Next::default(),
             inner_end: Next::default(),
             address_ends: HashMap::new(),
             link_ends: HashMap::new(),
@@ -408,6 +484,7 @@ impl<'t> Scan<'t> {
             tag_address: Next::default(),
             strike_end: Next::default(),
             emphasis: Default::default(),
+            doubt: None,
             last_http: OnceCell::new(),
             url: Next::default(),
             url_end: UrlEnd::default(),
@@ -510,7 +587,7 @@ impl<'t> Scan<'t> {
             // ^<\w[\w-]*+(?:[ ]*+attribute)*+[ ]*+\/?>
             b if is_word(b) => {
                 let name_end = find(bytes, at + 1, |b| !is_name(b));
-                self.tag_ends.find(bytes, name_end)
+                self.tag_ends.find(bytes, name_end).map(|tag| tag.end)
             }
             _ => None,
         }?;
@@ -588,6 +665,19 @@ impl<'t> Scan<'t> {
         let end = self
             .label_end
             .find(at, |at| find(bytes, at, |b| matches!(b, b']' | b'\n')));
+        (bytes.get(end) == Some(&b']')).then_some(end)
+    }
+
+    /// `^\[\^(.+?)\]`: where the `]` is.
+    fn footnote_end(&mut self, at: usize) -> Option<usize> {
+        let bytes = self.bytes;
+        if bytes.get(at + 1) != Some(&b'^') || matches!(bytes.get(at + 2), None | Some(b'\n')) {
+            return None;
+        }
+        // The label has at least one byte, which may be such a bracket itself.
+        let end = self
+            .footnote_end
+            .find(at + 3, |at| find(bytes, at, |b| matches!(b, b']' | b'\n')));
         (bytes.get(end) == Some(&b']')).then_some(end)
     }
 
@@ -701,6 +791,7 @@ impl<'t> Scan<'t> {
             tried: 0,
             cost: 0,
             parts: 0,
+            tries: 0,
         };
         let mut steps = vec![step(start)];
         let mut result: Option<Outcome> = None;
@@ -710,10 +801,12 @@ impl<'t> Scan<'t> {
             if let Some(outcome) = result.take() {
                 // Back from the way that was tried.
                 last.parts = last.parts.max(outcome.parts + last.cost);
+                last.tries = last.tries.saturating_add(outcome.tries).saturating_add(1);
                 if outcome.close.is_some() {
                     result = Some(Outcome {
                         close: outcome.close,
                         parts: last.parts,
+                        tries: last.tries,
                     });
                 }
             }
@@ -728,6 +821,7 @@ impl<'t> Scan<'t> {
                             result = Some(Outcome {
                                 close: Some(next),
                                 parts: 0,
+                                tries: 0,
                             });
                         } else {
                             steps.push(step(next));
@@ -738,13 +832,20 @@ impl<'t> Scan<'t> {
                         result = Some(Outcome {
                             close: None,
                             parts: last.parts,
+                            tries: last.tries,
                         });
                     }
                 }
             }
             let outcome = result?;
             if is_first {
-                return outcome.close.filter(|_| outcome.parts <= EMPHASIS_PARTS);
+                let close = outcome
+                    .close
+                    .filter(|_| outcome.parts <= EMPHASIS_PARTS && outcome.tries < TRIES.end)?;
+                if outcome.tries >= TRIES.start {
+                    self.doubt = Some(NEAR_LIMIT);
+                }
+                return Some(close);
             }
             known.set(last.at, outcome, bytes.len());
             steps.pop();

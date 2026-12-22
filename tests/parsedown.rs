@@ -3,7 +3,7 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
-use alola::content::{MarkdownOptions, render_parsedown};
+use alola::content::{Converter, MarkdownOptions, render_markdown_with};
 use serde_json::{Map, Value};
 
 fn plain() -> MarkdownOptions {
@@ -14,7 +14,7 @@ fn plain() -> MarkdownOptions {
 }
 
 fn render(md: &str) -> String {
-    render_parsedown(md, &plain()).unwrap()
+    render_markdown_with(md, &plain()).unwrap()
 }
 
 /// Runs with a server worker's stack, as nested markup calls itself.
@@ -23,27 +23,77 @@ fn on_small_stack(run: impl FnOnce() + Send + 'static) {
     thread.spawn(run).unwrap().join().unwrap();
 }
 
-/// `corpus/markdown/run.php` made the answers with the real Parsedown.
+fn read_json(name: &str) -> Map<String, Value> {
+    let path = format!("{}/corpus/markdown/{name}", env!("CARGO_MANIFEST_DIR"));
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn set(options: &mut MarkdownOptions, name: &str, value: bool) {
+    match name {
+        "extra" => options.extra = value,
+        "breaks" => options.breaks = value,
+        "escape" => options.escape = value,
+        "auto_urls" => options.auto_urls = value,
+        "single_line" => options.single_line = value,
+        _ => panic!("unknown setting {name}"),
+    }
+}
+
+/// Pico's answers for its usual settings and others.
 #[test]
-fn every_plain_answer_is_the_same() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/corpus/markdown/plain.json");
-    let cases: Map<String, Value> =
-        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+fn every_answer_of_pico_is_the_same() {
+    let answers = read_json("pico.json");
+    let mut wrong = Vec::new();
+    for (name, case) in &read_json("cases.json") {
+        let mut options = MarkdownOptions::default();
+        for (option, value) in case["opts"].as_object().unwrap() {
+            set(&mut options, option, value.as_bool().unwrap());
+        }
+        let got = render_markdown_with(case["md"].as_str().unwrap(), &options);
+        if got.as_deref() != Ok(answers[name].as_str().unwrap()) {
+            wrong.push(format!("{name}\npico:  {}\nalola: {got:?}", answers[name]));
+        }
+    }
+    assert_eq!(answers.len(), 104);
+    assert!(
+        wrong.is_empty(),
+        "{} differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// Some cases have more than one text, for one converter: that of a page, which is
+/// never a single line, and then those of filters.
+fn render_texts(md: &str, options: &MarkdownOptions) -> Result<String, String> {
+    const NEXT_TEXT: char = '\u{1e}';
+    let mut converter = Converter::new(options);
+    let mut html = Vec::new();
+    for (at, text) in md.split(NEXT_TEXT).enumerate() {
+        let single_line = options.single_line && (at > 0 || !md.contains(NEXT_TEXT));
+        let answer = converter.html(text, single_line);
+        html.push(answer.map_err(|e| e.to_string())?.html);
+    }
+    Ok(html.join(&NEXT_TEXT.to_string()))
+}
+
+/// `corpus/markdown/run.php` made the answers with the real Parsedown.
+fn assert_all_answers(file: &str, extra: bool, least: usize) {
     let mut wrong = Vec::new();
     let mut count = 0;
-    for (name, case) in &cases {
+    for (name, case) in &read_json(file) {
         let md = case["md"].as_str().unwrap();
         for (setting, html) in case["html"].as_object().unwrap() {
-            let mut options = plain();
+            let mut options = MarkdownOptions {
+                extra,
+                ..MarkdownOptions::default()
+            };
             match setting.as_str() {
                 "usual" => {}
-                "breaks" => options.breaks = true,
-                "escape" => options.escape = true,
                 "auto_urls off" => options.auto_urls = false,
-                "single_line" => options.single_line = true,
-                _ => panic!("unknown setting {setting}"),
+                name => set(&mut options, name, true),
             }
-            let got = render_parsedown(md, &options);
+            let got = render_texts(md, &options);
             count += 1;
             if got.as_deref() != Ok(html.as_str().unwrap()) {
                 wrong.push(format!(
@@ -52,13 +102,54 @@ fn every_plain_answer_is_the_same() {
             }
         }
     }
-    assert!(count > 1000, "{count}");
+    assert!(count > least, "{count}");
     assert!(
         wrong.is_empty(),
         "{} of {count} differ:\n{}",
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+#[test]
+fn every_plain_answer_is_the_same() {
+    assert_all_answers("plain.json", false, 1000);
+}
+
+#[test]
+fn every_answer_with_the_extras_is_the_same() {
+    assert_all_answers("extra.json", true, 500);
+}
+
+/// Pico has no limit for these but the one of its patterns, so there is none here.
+#[test]
+fn rows_of_marks_are_no_error() {
+    on_small_stack(|| {
+        for mark in ["*", "_", "~", "`"] {
+            for count in [100, 404, 405, 450, 999, 4000, 8190] {
+                for md in [
+                    format!("a {} b", mark.repeat(count)),
+                    format!("a {0}b{0} c", mark.repeat(count)),
+                    format!("a\n{} b\nc", mark.repeat(count)),
+                ] {
+                    let html = render_markdown_with(&md, &MarkdownOptions::default());
+                    assert!(html.is_ok(), "{count} of {mark}: {html:?}");
+                }
+            }
+        }
+        // As deep as it gets, on many lines of a page.
+        let start = Instant::now();
+        let deepest = format!("a {} b\n\n", "*".repeat(8000));
+        let html = render(&deepest.repeat(3));
+        assert!(html.contains(&"<strong>".repeat(1900)), "{}", html.len());
+        let ordinary = format!("a {} b\n\n", "*".repeat(450));
+        render(&ordinary.repeat(1000));
+        let most = if cfg!(debug_assertions) { 40 } else { 4 };
+        assert!(start.elapsed() < Duration::from_secs(most));
+        // There is an end to it.
+        let error = render_markdown_with(&deepest.repeat(100), &plain()).unwrap_err();
+        assert!(error.contains("too much work"), "{error}");
+    });
 }
 
 /// PHP's patterns run out of memory at these lengths, which were measured with
@@ -91,27 +182,34 @@ fn very_long_emphasis_and_comments_stay_text() {
 
 /// The shortest time of a few, as other programs may be busy.
 fn time(md: &str, options: &MarkdownOptions) -> Duration {
-    let runs = (0..3).map(|_| {
+    let run = || {
         let start = Instant::now();
         // Deep nesting is an error, but has to be found as quickly.
-        let _ = render_parsedown(md, options);
+        let _ = render_markdown_with(md, options);
         start.elapsed()
-    });
-    runs.min().unwrap()
+    };
+    let first = run();
+    // A long one says enough by itself.
+    if first > Duration::from_millis(100) {
+        return first;
+    }
+    first.min(run()).min(run())
 }
 
 /// The text of a number of bytes is made by `make`. Four times the text may take
-/// at most six times as long, and that at most two seconds.
+/// at most six times as long, and that at most four seconds. The slowest, a row of
+/// `_`, takes less than one on a Mac with nothing else to do.
 fn assert_linear(name: &str, make: impl Fn(usize) -> String) {
-    for single_line in [false, true] {
+    for (extra, single_line) in [(false, false), (false, true), (true, false), (true, true)] {
         let options = MarkdownOptions {
+            extra,
             single_line,
             ..plain()
         };
         let (short_text, long_text) = (make(50_000), make(200_000));
         // Below this, it is the machine that is measured.
         let least = Duration::from_millis(5);
-        let most = if cfg!(debug_assertions) { 20 } else { 2 };
+        let most = if cfg!(debug_assertions) { 20 } else { 4 };
         // A busy machine can spoil one try, but a search that is not linear
         // fails each of them.
         let tries = (0..4).map(|_| (time(&short_text, &options), time(&long_text, &options)));
@@ -122,7 +220,7 @@ fn assert_linear(name: &str, make: impl Fn(usize) -> String) {
         });
         assert!(
             is_linear,
-            "{name:?}, single_line {single_line}, 50 KB and 200 KB: {seen:?}"
+            "{name:?}, extra {extra}, single_line {single_line}, 50 KB and 200 KB: {seen:?}"
         );
     }
 }
@@ -279,13 +377,8 @@ fn deep_nesting_is_an_error() {
             ("both", "> - ".repeat(n), 1),
             // The item on line 102 is the 101st level: the first is on line 2.
             ("stairs", format!("\n{}", stairs(1000)), 102),
-            (
-                "emphasis",
-                format!("# a\n\nb {}c{}", "*".repeat(n), "*".repeat(n)),
-                3,
-            ),
         ] {
-            let error = render_parsedown(&md, &plain()).unwrap_err();
+            let error = render_markdown_with(&md, &plain()).unwrap_err();
             assert!(
                 error.starts_with(&format!("line {line}: ")) && error.contains("100 levels"),
                 "{name}: {error}"
@@ -304,6 +397,106 @@ fn deep_nesting_is_an_error() {
 fn a_definition_used_too_often_is_an_error() {
     let md = |links: usize| format!("[a]: /{}\n\n{}", "b".repeat(100_000), "[a]. ".repeat(links));
     assert_eq!(render(&md(50)).matches("<a ").count(), 50);
-    let error = render_parsedown(&md(1000), &plain()).unwrap_err();
+    let error = render_markdown_with(&md(1000), &plain()).unwrap_err();
     assert!(error.starts_with("line 3: "), "{error}");
+}
+
+/// More texts for Parsedown Extra whose time could grow faster than they do.
+#[test]
+fn extras_take_linear_time() {
+    on_small_stack(|| {
+        for part in [
+            "[^",
+            "[^a",
+            "[^a]",
+            "[^a]:",
+            "[^a]: b\n",
+            "[^a]: b\n\n",
+            "*[",
+            "*[a",
+            "*[a]: b\n",
+            "a\n: b\n",
+            ": a\n",
+            "a\n\n: b\n",
+            "a\n: b\n\n    c\n\n",
+            "{.a",
+            "{.a ",
+            "[a](b){.c",
+            "# {.a\n",
+            "# {.a}\n",
+            "# a {{{{\n",
+            "a {.b}\n-\n",
+            "<div>",
+            "<div>\n",
+            "<div>\n\n",
+            "<div></div>",
+            "<div></div>\n",
+            "\n<div a=b>c</div>\n\n",
+            "\n<div>\n<p>a<b>c</b></p>\n</div>\n",
+            "\n<div>\n<li></li>a",
+            "<div markdown=1>\n",
+            "\n<div markdown=1>a</div>\n",
+            "<ul><li>a",
+            "</div>",
+            "</dl>\n",
+            "</dl>\n<dl> ",
+            "</dl>    ",
+            "<b\n<",
+            "<!-- a",
+            "&a;",
+            "&#1",
+        ] {
+            assert_linear(part, |size| part.repeat(size / part.len()));
+            assert_linear(part, |size| {
+                format!("<div>\n{}</div>", part.repeat(size / part.len()))
+            });
+        }
+        type Make = fn(usize) -> String;
+        let texts: [(&str, Make); 13] = [
+            ("many abbreviations and their use", |n| {
+                let names = (0..n / 24).map(|name| format!("*[a{name}]: b\n"));
+                let uses = (0..n / 24).map(|name| format!("a{name} "));
+                names.chain(uses).collect()
+            }),
+            ("abbreviations that aren't used", |n| {
+                let names = (0..n / 24).map(|name| format!("*[a{name}]: b\n"));
+                names.collect::<String>() + &"c d ".repeat(n / 8)
+            }),
+            ("one abbreviation, used often", |n| {
+                format!("*[a]: b\n\n{}", "a ".repeat(n / 2))
+            }),
+            ("abbreviations of blanks", |n| {
+                format!("*[ ]: b\n*[-]: c\n\n{}", "a - b".repeat(n / 5))
+            }),
+            ("many footnotes", |n| {
+                let marks = (0..n / 32).map(|name| format!("[^{name}] "));
+                let notes = (0..n / 32).map(|name| format!("[^{name}]: b\n"));
+                marks.chain(["\n\n".to_owned()]).chain(notes).collect()
+            }),
+            ("one footnote, used often", |n| {
+                format!("{}\n\n[^a]: b", "[^a]".repeat(n / 4))
+            }),
+            ("a long footnote", |n| {
+                format!("[^a]\n\n[^a]: b\n\n{}", "    c\n\n".repeat(n / 7))
+            }),
+            ("a long definition", |n| {
+                format!("a\n: b\n\n{}", "    c\n\n".repeat(n / 7))
+            }),
+            ("many terms", |n| format!("{}: b", "a\n".repeat(n / 2))),
+            ("many attributes of a tag", |n| {
+                format!("<div{}>\na\n</div>", " a=b".repeat(n / 4))
+            }),
+            ("other attributes of a tag", |n| {
+                let names = (0..n / 8).map(|name| format!(" a{name}"));
+                format!("<div{}>\na\n</div>", names.collect::<String>())
+            }),
+            ("a long name", |n| format!("<{}\n</a>", "a".repeat(n))),
+            ("open elements, then ends", |n| {
+                "<div>".repeat(200) + &"</b>".repeat(n / 4)
+            }),
+        ];
+        for (name, make) in texts {
+            assert_linear(name, make);
+        }
+    });
 }

@@ -3,9 +3,10 @@
 
 use std::borrow::Cow;
 
+use super::extra::{DefinitionList, FootnoteBlock, HtmlBlock, read_abbreviation, take_attributes};
 use super::inlines::TagEnds;
 use super::lines::{Line, SourceLine, is_trimmed};
-use super::{Content, Definition, Element, Parser};
+use super::{Content, Definition, Element, Parser, Refused};
 
 /// Parsedown's `$Block`, while lines are still added to it.
 pub(super) struct Block<'t> {
@@ -26,6 +27,10 @@ enum State<'t> {
     Quote(Vec<SourceLine<'t>>),
     Markup(String),
     Table(Table<'t>),
+    Footnote(FootnoteBlock<'t>),
+    DefinitionList(DefinitionList<'t>),
+    /// A whole element, for Parsedown Extra.
+    Html(HtmlBlock),
     /// One that takes no more lines.
     Done(Element<'t>),
 }
@@ -83,8 +88,11 @@ pub(super) enum Started<'t> {
 
 #[derive(Clone, Copy)]
 enum BlockType {
+    Abbreviation,
     Comment,
+    DefinitionList,
     FencedCode,
+    Footnote,
     Header,
     List,
     Markup,
@@ -96,9 +104,12 @@ enum BlockType {
 }
 
 /// The `BlockTypes` that a line may start, by its first byte.
-fn block_types(marker: u8) -> &'static [BlockType] {
+fn block_types(marker: u8, extra: bool) -> &'static [BlockType] {
     use BlockType::*;
     match marker {
+        b'*' if extra => &[Rule, List, Abbreviation],
+        b':' if extra => &[Table, DefinitionList],
+        b'[' if extra => &[Footnote, Reference],
         b'#' => &[Header],
         b'*' => &[Rule, List],
         b'+' | b'0'..=b'9' => &[List],
@@ -115,7 +126,7 @@ fn block_types(marker: u8) -> &'static [BlockType] {
 }
 
 /// Elements that are part of a text, and so don't start a block.
-const TEXT_LEVEL_ELEMENTS: &[&str] = &[
+pub(super) const TEXT_LEVEL_ELEMENTS: &[&str] = &[
     "a", "br", "bdo", "abbr", "blink", "nextid", "acronym", "basefont", "b", "em", "big", "cite",
     "small", "spacer", "listing", "i", "rp", "del", "code", "strike", "marquee", "q", "rt", "ins",
     "font", "strong", "s", "tt", "kbd", "mark", "u", "xm", "sub", "nobr", "sup", "ruby", "var",
@@ -195,6 +206,9 @@ impl<'t> Block<'t> {
                 }
                 element
             }
+            State::Footnote(_) => Element::empty(),
+            State::DefinitionList(list) => list.into_element(),
+            State::Html(block) => Element::raw_html(block.into_html()),
             State::Quote(lines) => Element::new("blockquote", Content::Lines(lines)),
             State::Table(table) => {
                 let head = Element::new("thead", Content::Elements(vec![table.head]));
@@ -223,18 +237,26 @@ impl Parser {
         if let Some(block) = block_code(line, current) {
             return Some(Started::New(block));
         }
-        block_types(line.marker()).iter().find_map(|block_type| {
+        let block_types = block_types(line.marker(), self.extra);
+        block_types.iter().find_map(|block_type| {
             let block = match block_type {
+                BlockType::Abbreviation => self.block_abbreviation(line),
                 BlockType::Comment => self.block_comment(line),
+                BlockType::DefinitionList => {
+                    return block_definition_list(line, current).map(Started::Instead);
+                }
                 BlockType::FencedCode => block_fenced_code(line),
-                BlockType::Header => block_header(line),
+                BlockType::Footnote => {
+                    FootnoteBlock::start(line).map(|block| Block::new(State::Footnote(block)))
+                }
+                BlockType::Header => block_header(line, self.extra),
                 BlockType::List => block_list(line, current),
                 BlockType::Markup => self.block_markup(line),
                 BlockType::Quote => block_quote(line),
                 BlockType::Reference => self.block_reference(line),
                 BlockType::Rule => block_rule(line),
                 BlockType::SetextHeader => {
-                    return block_setext_header(line, current).map(Started::Instead);
+                    return block_setext_header(line, current, self.extra).map(Started::Instead);
                 }
                 BlockType::Table => return block_table(line, current).map(Started::Instead),
             };
@@ -276,22 +298,35 @@ impl Parser {
                 true
             }
             State::Table(table) => *interrupted == 0 && table.add(line),
+            State::Footnote(block) => block.add(line, *interrupted),
+            State::DefinitionList(list) => list.add(line, interrupted),
+            State::Html(block) => block.add(line, interrupted),
             State::Paragraph(_) | State::Done(_) => false,
         }
     }
 
     /// Called once, after the last line of a block.
-    pub(super) fn complete_block(&mut self, block: &mut Block) {
-        // `blockListComplete`.
-        if let State::List(list) = &mut block.state
-            && list.is_loose
-        {
-            for lines in &mut list.items {
-                if lines.last().is_none_or(|line| !line.text.is_empty()) {
-                    lines.push(empty_line(lines));
+    pub(super) fn complete_block(&mut self, block: &mut Block) -> Result<(), Refused> {
+        match &mut block.state {
+            // `blockListComplete`
+            State::List(list) if list.is_loose => {
+                for lines in &mut list.items {
+                    if lines.last().is_none_or(|line| !line.text.is_empty()) {
+                        lines.push(empty_line(lines));
+                    }
                 }
             }
+            State::Footnote(block) => self.define_footnote(block),
+            State::Html(block) => self.complete_html(block)?,
+            _ => {}
         }
+        Ok(())
+    }
+
+    fn block_abbreviation<'t>(&mut self, line: &Line) -> Option<Block<'t>> {
+        let (name, meaning) = read_abbreviation(line.text())?;
+        self.definitions.abbreviations.insert(name, meaning);
+        Some(Block::new(State::Done(Element::empty())))
     }
 
     fn block_comment<'t>(&self, line: &Line<'t>) -> Option<Block<'t>> {
@@ -347,6 +382,9 @@ impl Parser {
         if self.escape {
             return None;
         }
+        if self.extra {
+            return HtmlBlock::start(line).map(|block| Block::new(State::Html(block)));
+        }
         // Parsedown's pattern: ^<[\/]?+(\w*)(?:[ ]*+attribute)*+[ ]*+(\/)?>
         let text = line.text();
         let bytes = text.as_bytes();
@@ -372,7 +410,7 @@ impl Parser {
 
     fn block_reference<'t>(&mut self, line: &Line) -> Option<Block<'t>> {
         let (name, definition) = read_reference(line.text())?;
-        self.definitions.insert(name, definition);
+        self.definitions.references.insert(name, definition);
         Some(Block::new(State::Done(Element::empty())))
     }
 }
@@ -443,12 +481,17 @@ impl FencedCode {
     }
 }
 
-fn block_header<'t>(line: &Line) -> Option<Block<'t>> {
+fn block_header<'t>(line: &Line, extra: bool) -> Option<Block<'t>> {
     let text = line.text();
     let level = text.len() - text.trim_start_matches('#').len();
     let name = *["h1", "h2", "h3", "h4", "h5", "h6"].get(level.checked_sub(1)?)?;
-    let text = text.trim_matches('#').trim_matches(' ').to_owned();
-    let element = Element::new(name, Content::Line(text, line.number));
+    let mut text = text.trim_matches('#').trim_matches(' ').to_owned();
+    let mut attributes = Vec::new();
+    if extra {
+        attributes = take_attributes(&mut text, &[' ', '#']);
+    }
+    let mut element = Element::new(name, Content::Line(text, line.number));
+    element.attributes = attributes;
     Some(Block::new(State::Done(element)))
 }
 
@@ -565,7 +608,11 @@ fn block_rule<'t>(line: &Line) -> Option<Block<'t>> {
     is_rule.then(|| Block::new(State::Done(Element::new("hr", Content::Nothing))))
 }
 
-fn block_setext_header<'t>(line: &Line, current: &mut Option<Block>) -> Option<Block<'t>> {
+fn block_setext_header<'t>(
+    line: &Line,
+    current: &mut Option<Block>,
+    extra: bool,
+) -> Option<Block<'t>> {
     let paragraph = Block::open_paragraph(current)?;
     let marker = char::from(line.marker());
     let rest = line.text().trim_end_matches(' ').trim_end_matches(marker);
@@ -573,8 +620,24 @@ fn block_setext_header<'t>(line: &Line, current: &mut Option<Block>) -> Option<B
         return None;
     }
     let name = if marker == '=' { "h1" } else { "h2" };
-    let content = Content::Line(std::mem::take(&mut paragraph.text), paragraph.line);
-    Some(Block::new(State::Done(Element::new(name, content))))
+    let mut text = std::mem::take(&mut paragraph.text);
+    let mut attributes = Vec::new();
+    if extra {
+        attributes = take_attributes(&mut text, &[' ']);
+    }
+    let mut element = Element::new(name, Content::Line(text, paragraph.line));
+    element.attributes = attributes;
+    Some(Block::new(State::Done(element)))
+}
+
+/// The paragraph has the terms. Blank lines may come after it.
+fn block_definition_list<'t>(line: &Line<'t>, current: &Option<Block>) -> Option<Block<'t>> {
+    let block = current.as_ref()?;
+    let State::Paragraph(paragraph) = &block.state else {
+        return None;
+    };
+    let list = DefinitionList::start(&paragraph.text, paragraph.line, line, block.interrupted);
+    Some(Block::new(State::DefinitionList(list)))
 }
 
 /// The parts of `^\[(.+?)\]:[ ]*+<?(\S+?)>?(?:[ ]+["'(](.+)["')])?[ ]*+$`.

@@ -3,12 +3,22 @@
 use std::borrow::Cow;
 
 use super::blocks::{Block, Started};
-use super::{Element, Parser};
+use super::{Element, Parser, Refused};
 
 /// A line as it is given to `linesElements`, and its number in the whole text.
+#[derive(Debug)]
 pub(super) struct SourceLine<'t> {
     pub number: usize,
     pub text: Cow<'t, str>,
+}
+
+impl SourceLine<'_> {
+    pub fn into_owned(self) -> SourceLine<'static> {
+        SourceLine {
+            number: self.number,
+            text: Cow::Owned(self.text.into_owned()),
+        }
+    }
 }
 
 /// Parsedown's `$Line`: one with spaces for its tabs, which is not blank.
@@ -85,7 +95,7 @@ impl Parser {
     pub(super) fn lines_elements<'t>(
         &mut self,
         lines: impl IntoIterator<Item = SourceLine<'t>>,
-    ) -> Vec<Element<'t>> {
+    ) -> Result<Vec<Element<'t>>, Refused> {
         let mut elements = Vec::new();
         let mut current: Option<Block<'t>> = None;
         for line in lines {
@@ -101,7 +111,7 @@ impl Parser {
                 if self.continue_block(&line, block) {
                     continue;
                 }
-                self.complete_block(block);
+                self.complete_block(block)?;
             }
             match self.start_block(&line, &mut current) {
                 Some(Started::New(block)) => {
@@ -121,10 +131,10 @@ impl Parser {
         }
         if let Some(mut block) = current {
             if block.is_continuable() {
-                self.complete_block(&mut block);
+                self.complete_block(&mut block)?;
             }
             elements.push(block.into_element());
         }
-        elements
+        Ok(elements)
     }
 }

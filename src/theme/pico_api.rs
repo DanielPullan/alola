@@ -10,16 +10,14 @@ use serde_json::{Map, Value as Json};
 
 use super::filter_var;
 use super::page_tree::{base_name, folder_name};
-use super::request::Request;
+use super::request::{Request, Source};
 use super::twig_api::value::{
     Php, charge, check_length, entries as items, fail, is_array, item, key, note, null_if_missing,
     php, text, text_key, truth, whole,
 };
 use super::twig_api::{Args, Helper, filter, form_query, function};
 use crate::config::is_truthy;
-use crate::content::{
-    MISSING_CELLS, MarkdownOptions, encoded_url, missing_cells, render_markdown_with,
-};
+use crate::content::encoded_url;
 
 /// The version of Pico whose behaviour this follows.
 pub(crate) const PICO_VERSION: &str = "2.1.4";
@@ -451,9 +449,7 @@ fn markdown_work(text: &str) -> usize {
             _ => 0,
         };
     }
-    // The cells which are added count before they are there.
-    let cells = missing_cells(text).min(MISSING_CELLS);
-    work + 4 * cells + lines * (4 + deepest.min(400) / 50)
+    work + lines * (4 + deepest.min(400) / 50)
 }
 
 /// Replaces the placeholders in `body` and makes HTML of it. All of it counts
@@ -463,9 +459,17 @@ fn html_of(
     request: &Request,
     body: &str,
     meta: &Map<String, Json>,
-    name: &str,
-    options: &MarkdownOptions,
+    source: &Source,
+    single_line: bool,
 ) -> Result<String, Error> {
+    let file;
+    let name = match source {
+        Source::Page(page) => {
+            file = request.site.file_name(&page.id);
+            &file
+        }
+        Source::Filter(name) => *name,
+    };
     // Each name is looked for in the whole text, and values can make that
     // much longer.
     let names = request.names_in(body, meta);
@@ -474,10 +478,14 @@ fn html_of(
     let filled = request.fill(body, meta, name);
     let longer = filled.len().saturating_sub(body.len());
     count(work(longer) + markdown_work(&filled))?;
-    let html = render_markdown_with(&filled, options)
-        .map_err(|reason| fail(format!("{name}: {reason}")))?;
-    count(html.len().saturating_sub(filled.len()) / 8)?;
-    Ok(html)
+    let html = request
+        .convert(&filled, source, single_line)
+        .map_err(fail)?;
+    // How much of it is read again is only known now. There is a limit to that,
+    // which takes about a second.
+    let longer = html.html.len().saturating_sub(filled.len());
+    count(longer / 8 + html.read_again / 8)?;
+    Ok(html.html)
 }
 
 /// What the `content` filter may use before it counts towards the page's limit.
@@ -509,9 +517,9 @@ fn content(state: &State, args: &Args) -> Result<Value, Error> {
         // Gives the reason.
         (None, None) => request.content(at).map_err(fail)?,
         (None, Some(body)) => {
-            let name = site.file_name(&page.id);
             let count = |work| count_content(state, work);
-            let html = html_of(count, &request, body, &page.meta, &name, &site.markdown)?;
+            let source = Source::Page(page);
+            let html = html_of(count, &request, body, &page.meta, &source, false)?;
             request.keep_content(at, html.into())
         }
     };
@@ -581,17 +589,13 @@ fn markdown(state: &State, args: &Args) -> Result<Value, Error> {
             meta.insert(text(&name)?.into_owned(), value);
         }
     }
-    let options = MarkdownOptions {
-        single_line: truth(args.get(2)),
-        ..request.site.markdown.clone()
-    };
     let html = html_of(
         |work| charge(state, work),
         &request,
         &body,
         &meta,
-        "the `markdown` filter",
-        &options,
+        &Source::Filter("the `markdown` filter"),
+        truth(args.get(2)),
     )?;
     Ok(html.into())
 }
