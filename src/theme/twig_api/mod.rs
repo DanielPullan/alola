@@ -5,6 +5,7 @@
 //! PHP (`Markup`). They are called safe text here.
 
 mod arrays;
+mod arrows;
 mod compare;
 mod dates;
 mod json;
@@ -175,6 +176,7 @@ impl Helper {
 pub(crate) fn helpers() -> impl Iterator<Item = &'static Helper> {
     [
         arrays::HELPERS,
+        arrows::HELPERS,
         compare::HELPERS,
         dates::HELPERS,
         json::HELPERS,

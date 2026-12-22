@@ -1,7 +1,12 @@
 //! Expressions: what is escaped, conditions, operators and calls.
 
-use super::names::{check_variable, filter_rule, is_identifier, match_arguments, unknown_function};
-use super::{Block, Emitter, Escape, Import, Level, LoopPart, Out, atom};
+use std::collections::BTreeSet;
+
+use super::context::is_context;
+use super::names::{
+    check_target, check_variable, filter_rule, is_identifier, match_arguments, unknown_function,
+};
+use super::{Arrow, Block, Emitter, Escape, Import, Level, LoopPart, Out, UNDEFINED, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind};
 use crate::theme::translate::{FILTERS, FUNCTIONS, Fail, Rule};
 
@@ -128,6 +133,10 @@ impl Emitter {
                 }
                 atom(format!("{{{}}}", parts.join(", ")))
             }
+            Kind::Arrow { .. } => {
+                let hint = "only `filter`, `map` and `reduce` take one, as their first argument";
+                return Err(Fail::new(expr.at, "an arrow function", hint));
+            }
         };
         if out.text.len() > MAX_EXPRESSION {
             let hint = "split it up with `{% set %}`";
@@ -216,35 +225,93 @@ impl Emitter {
     }
 
     fn name(&mut self, name: &str, at: usize) -> Result<String, Fail> {
-        if self.files(name).is_some() {
-            let hint = "only its macros can be used, such as `name.macro()`";
-            return Err(Fail::new(at, format!("`{name}` is an import"), hint));
+        if name == "_context" {
+            return Ok(self.whole_context(at)?.text);
         }
         if name == "loop" {
             let hint = "use one of its values, such as `loop.index`";
             return Err(Fail::new(at, "`loop` on its own is not supported", hint));
         }
         check_variable(name, at)?;
-        self.note_variable(name, at);
+        if self.capture(name) {
+            return Ok(name.into());
+        }
         let mut bound = false;
+        let mut checked = None;
         for open in self.open.iter_mut().rev() {
             match &mut open.block {
                 Block::For(this) => {
-                    if this.part == LoopPart::Condition
-                        && let Some(read) = &mut this.condition
-                    {
-                        read.insert(name.into());
+                    let is_target = this.targets.iter().any(|t| t == name);
+                    match (&this.part, &mut this.condition) {
+                        (LoopPart::Condition, Some(read)) => {
+                            read.insert(name.into());
+                        }
+                        // Twig still has the last item there, if there was one
+                        // and the condition was false for all.
+                        (LoopPart::Else, Some(_)) if is_target => checked = Some(this.id),
+                        _ => {}
                     }
-                    bound |= this.part != LoopPart::Else && this.targets.iter().any(|t| t == name);
+                    bound |= this.part != LoopPart::Else && is_target;
                 }
                 Block::With(names) => bound |= names.iter().any(|n| n == name),
                 _ => {}
             }
         }
+        self.checked_loops.extend(checked);
         if !bound {
+            if self.files(name).is_some() {
+                let hint = "only its macros can be used, such as `name.macro()`";
+                return Err(Fail::new(at, format!("`{name}` is an import"), hint));
+            }
             self.reads_outside(name);
         }
         Ok(name.into())
+    }
+
+    /// Notes that the open arrow functions need this variable. Gives whether
+    /// it is an argument of one of them.
+    pub(super) fn capture(&mut self, name: &str) -> bool {
+        for arrow in self.arrows.iter_mut().rev() {
+            if arrow.params.iter().any(|param| param == name) {
+                return true;
+            }
+            arrow.captured.insert(name.into());
+        }
+        false
+    }
+
+    /// An arrow function as a value: its body as text, which the environment
+    /// works out for each item, and the variables which that needs.
+    fn arrow(&mut self, params: &[(String, usize)], body: &Expr) -> Result<String, Fail> {
+        let mut names: Vec<String> = Vec::new();
+        for (name, at) in params {
+            check_target(name, *at)?;
+            if names.contains(name) {
+                let hint = "give it another name";
+                return Err(Fail::new(*at, format!("a second argument `{name}`"), hint));
+            }
+            names.push(name.clone());
+        }
+        let quoted: Vec<_> = names.iter().map(|name| quote(name)).collect();
+        self.arrows.push(Arrow {
+            params: names,
+            captured: BTreeSet::new(),
+        });
+        let out = self.expr(body);
+        let arrow = self.arrows.pop();
+        let out = out?;
+        self.check_depth(&out, body.at)?;
+        let captured = arrow.map(|arrow| arrow.captured).unwrap_or_default();
+        let captured: Vec<_> = captured
+            .iter()
+            .map(|name| format!("{}: {name}", quote(name)))
+            .collect();
+        Ok(format!(
+            "twig_arrow({}, [{}], {{{}}})",
+            quote(&format!("twig_result({})", out.text)),
+            quoted.join(", "),
+            captured.join(", ")
+        ))
     }
 
     fn attribute(&mut self, node: &Expr, key: &Expr, args: Option<&Args>) -> Result<Out, Fail> {
@@ -262,6 +329,14 @@ impl Emitter {
         }
         if matches!(&node.kind, Kind::Name(name) if name == "loop") {
             return self.loop_value(key);
+        }
+        if is_context(node) {
+            return match &key.kind {
+                Kind::Str(name) if is_identifier(name) => Ok(atom(self.name(name, key.at)?)),
+                // No variable has such a name.
+                Kind::Str(_) | Kind::Int(_) => Ok(atom(UNDEFINED)),
+                _ => self.context_value(key),
+            };
         }
         let key = match (&key.kind, array_key(key)) {
             (_, Some(whole)) => whole.to_string(),
@@ -333,8 +408,26 @@ impl Emitter {
 
     fn arguments(&mut self, rule: &Rule, args: &[(Option<usize>, &Expr)]) -> Result<String, Fail> {
         let mut parts = Vec::new();
-        for (index, value) in args {
-            let value = self.expr(value)?.text;
+        for (at, (index, value)) in args.iter().enumerate() {
+            let is_first = index.unwrap_or(at) == 0;
+            let value = match (rule.name, &value.kind) {
+                ("filter" | "reduce", Kind::Arrow { params, body }) if is_first => {
+                    self.arrow(params, body)?
+                }
+                // Pico has its own `map` in the place of Twig's. It takes the
+                // name of a key, and gives back the items as they are for a
+                // function.
+                ("map", Kind::Arrow { params, body }) if is_first => {
+                    self.arrow(params, body)?;
+                    "none".into()
+                }
+                ("filter" | "reduce", _) if is_first => {
+                    let msg = format!("`{}` without an arrow function", rule.name);
+                    let hint = "write one, such as `list|filter(v => v.title)`";
+                    return Err(Fail::new(value.at, msg, hint));
+                }
+                _ => self.expr(value)?.text,
+            };
             parts.push(match index {
                 Some(index) => format!("{}={value}", rule.params[*index]),
                 None => value,
@@ -346,12 +439,9 @@ impl Emitter {
     fn call(&mut self, name: &str, args: &Args, at: usize) -> Result<Out, Fail> {
         match self.imported(name).cloned() {
             Some((Import::Own, target)) => return self.own_macro(&target, Some(args), at),
-            Some((Import::File, target)) => {
-                if let Some(this) = self.macro_mut() {
-                    this.calls.entry(target.clone()).or_insert(at);
-                }
-                let args = self.macro_arguments(Some(args))?;
-                return Ok(atom(format!("{target}({args})")));
+            Some((Import::File(output), _)) => {
+                let args = self.macro_arguments(Some(args), at)?;
+                return Ok(atom(format!("{output}({args})")));
             }
             None => {}
         }
@@ -379,8 +469,9 @@ impl Emitter {
             return Err(unknown_function(name, at));
         };
         let args = match_arguments(rule, args, at)?;
-        if let Some(this) = self.macro_mut() {
-            this.calls.entry(name.into()).or_insert(at);
+        if name == "pages" {
+            // The variable of this name can be called.
+            self.capture(name);
         }
         if rule.name == "source" {
             let mut places = args.iter().enumerate();
@@ -395,6 +486,13 @@ impl Emitter {
 
     /// `block('name')` and `parent()`.
     fn block_call(&mut self, name: &str, args: &Args, at: usize) -> Result<Out, Fail> {
+        // The block sees all variables.
+        self.reads_all();
+        if !self.arrows.is_empty() {
+            let hint = "keep it with `{% set %}` before this tag";
+            let msg = format!("`{name}()` in an arrow function");
+            return Err(Fail::new(at, msg, hint));
+        }
         if self.macro_mut().is_some() {
             let hint = "pass it to the macro as an argument";
             return Err(Fail::new(at, format!("`{name}()` in a macro"), hint));
@@ -645,7 +743,7 @@ fn array_key(key: &Expr) -> Option<i64> {
     }
 }
 
-fn quote(text: &str) -> String {
+pub(super) fn quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('\'');
     for c in text.chars() {

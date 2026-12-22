@@ -379,6 +379,198 @@ pub const PRINTS: &[(&str, &str)] = &[
         "{% set x = 1 %}{% for i in 1..2 -%}\n\n{% set x = i %}{% endfor ~%}\n\nx",
         "\n\nx",
     ),
+    // Arrow functions.
+    (
+        "{{ [{x: 1, y: 1}, {x: 2}, {x: 3, y: 0}]|filter(p => not p.y)|length }}{{ list|filter(v => v != 'b')|keys|join(',') }}{{ list|filter((v, k) => k > 0)|join(',') }}",
+        "20,2b,c",
+    ),
+    (
+        "{{ map|reduce((c, v) => c ~ v, 'i') }}|{{ [1, 2]|reduce((c, v) => c + v) }}|{{ [1, 2]|reduce((c, v) => c + v, 5) }}|{{ [1, 2]|reduce(initial=0, arrow=(c, v) => c + v) }}|{{ [1, 2]|reduce(c => c + 1, 0) }}",
+        "iv1v2|3|8|3|2",
+    ),
+    (
+        "{% set x = 'b' %}{% set v = 'V' %}{{ list|filter(v => v == x)|join(',') }}{{ v }}{{ list|filter(w => w == 'a')|join }}{{ w ?? '-' }}",
+        "bVa-",
+    ),
+    (
+        "{{ ['0', 'a', 0, '']|filter(v => v)|join(',') }}{{ list|filter((v) => v == 'a' ? 1 : 0)|join }}{{ list|filter(arrow = v => v == 'a')|join }}",
+        "aaa",
+    ),
+    (
+        "{{ [[1, 2], [3]]|filter(v => v|filter(w => w > 2 and v)|length)|length }}{{ [[1, 2], [3]]|reduce((c, v) => c|merge(v), [])|join(',') }}",
+        "11,2,3",
+    ),
+    (
+        "{{ []|filter(v => v) is empty ? 'E' }}{{ []|reduce((c, v) => v) is null ? 'N' }}{{ []|reduce((c, v) => v, 3) }}{{ [missing]|filter(v => v is defined)|length }}",
+        "EN31",
+    ),
+    (
+        "{{ {b: 1, a: 2}|filter(v => true)|keys|join }}{{ [1, 2, 3]|filter(v => v > 1)|merge([9])|keys|join }}{{ {a: 1, b: 2}|filter(_ => _ > 1)|keys|join }}",
+        "ba012b",
+    ),
+    (
+        "{% for p in list|filter(v => v != 'a') %}{{ loop.index }}{{ p }}{{ loop.last ? '.' }}{% endfor %}{% for a in list|filter(v => v != 'a') if a != 'b' %}{{ a }}{% endfor %}",
+        "1b2c.c",
+    ),
+    (
+        "{% for i in 1..2 %}{{ [1, 2, 3]|filter(v => v > loop.index)|length }}{% endfor %}{% set l = \"it's \\\\ \\\"q\\\"\" %}{{ [l, 'x']|filter(v => v == \"it's \\\\ \\\"q\\\"\")|length }}",
+        "211",
+    ),
+    (
+        "{{ pages|filter(p => p.id != 'index')|keys|join(',') }}|{{ pages|filter(p => p.title)|length }}|{{ pages|reduce((c, p) => c + 1, 0) }}|{{ list|filter(v => pages(v)|length)|length }}",
+        "2020,sub/index,sub/page,_meta|4|5|0",
+    ),
+    (
+        "{% macro m(a) %}{{ a|filter(v => v != word and v != 'c')|join }}{% endmacro %}{{ _self.m(list) }}{{ list|filter(v => _context['v'] == 'a')|join }}",
+        "aba",
+    ),
+    (
+        "{% set a %}0{% endset %}{{ [a, 0]|filter(v => v)|length }}{{ [html]|reduce((c, v) => c ~ v, '') }}{{ [html]|reduce((c, v) => v) }}{{ [a]|reduce((c, v) => v) }}",
+        "1&lt;b&gt;&lt;b&gt;0",
+    ),
+    // Pico's own `map` takes the place of Twig's, and does nothing with a function.
+    (
+        "{{ map|map((v, k) => k ~ v)|join(',') }}{{ [1, 2]|map(v => 5)|join }}{{ list|map('x')|join }}{{ [{a: 1}, {a: 2}]|map('a')|join }}",
+        "v1,v212abc12",
+    ),
+    // Loops whose condition reads what they set.
+    (
+        "{% set end = false %}{% for a in list if not end %}{{ a }}{% if a == 'b' %}{% set end = true %}{% endif %}{% endfor %}{{ end ? 'E' }}",
+        "abE",
+    ),
+    (
+        "{% for a in list if not end %}{{ a }}{% set end = true %}{% endfor %}{{ end ?? '-' }}",
+        "a-",
+    ),
+    (
+        "{% set n = 0 %}{% for a in ['x', 'a', 'y', 'b', 'z'] if a != 'x' and n < 2 %}{{ a }}{{ loop.index }}{{ loop.index0 }}{{ loop.first ? 'F' : '-' }}{% set n = n + 1 %}{% endfor %}{{ n }}",
+        "a10Fy21-2",
+    ),
+    (
+        "{% set n = 5 %}{% for a in list if n < 2 %}{{ a }}{% set n = n + 1 %}{% else %}none{{ n }}{% endfor %}{{ n }}",
+        "none55",
+    ),
+    (
+        "{% set n = 0 %}{% for a in list if n < 1 %}{{ a }}{% set n = n + 1 %}{% else %}none{% endfor %}{{ n }}",
+        "a1",
+    ),
+    (
+        "{% for a in [1, 2, 3, 4] if a != skip %}{{ a }}{% set skip = a + 1 %}{% endfor %}{% for k, v in map if v != last %}{{ k }}{% set last = 'v2' %}{% endfor %}",
+        "13k1",
+    ),
+    (
+        "{% for a in list if n ?? true %}{{ a }}{% for b in [1, 2] if not done %}{{ b }}{% set done = true %}{% set n = false %}{% endfor %}{{ done ?? '-' }}{% endfor %}",
+        "a1-",
+    ),
+    (
+        "{% for i in 1..2 %}{% for a in list if n ?? true %}{{ a }}{{ loop.index }}{% set n = false %}{% endfor %}{{ loop.index }}{% endfor %}",
+        "a112",
+    ),
+    (
+        "{% set v = 1 %}{% for v in [1, 2, 3] if v != 2 %}{{ v }}{% set v = 2 %}{% endfor %}{{ v }}",
+        "131",
+    ),
+    (
+        "{% for a in list if _context['st' ~ 'op'] is not defined %}{{ a }}{% set stop = 1 %}{% endfor %}",
+        "a",
+    ),
+    (
+        "{% macro m(l) %}{% for a in l if n < 1 %}{{ a }}{% set n = n + 1 %}{% else %}{{ a }}{% endfor %}{% endmacro %}{{ _self.m(list) }}{{ _self.m([]) }}",
+        "a",
+    ),
+    (
+        "{% set n = 0 %}{% for a in list if n < 2 %}\n{{ a }}\n{% set n = n + 1 %}\n{% else %}\nnone\n{% endfor %}\nend",
+        "a\nb\nend",
+    ),
+    (
+        "{% set n = 9 %}{% for a in list if n < 2 %}\n{{ a }}\n{% set n = n + 1 %}\n{% else %}\nnone{% set n = 5 %}\n{% endfor %}\nend{{ n }}",
+        "noneend5",
+    ),
+    // The `else` still has the last item, if the condition was false for all.
+    (
+        "{% set a = 9 %}{% for a in list if a == 'q' %}{% else %}[{{ a }}]{% endfor %}{{ a }}{% for k, v in map if false %}{% else %}[{{ k }}{{ v }}]{% endfor %}{% for a in [] if a %}{% else %}[{{ a }}]{% endfor %}",
+        "[c]9[k2v2][9]",
+    ),
+    (
+        "{% block b %}{{ a ?? '-' }}{% endblock %}{% for a in list if false %}{% else %}{{ block('b') }}{% endfor %}{% block c %}{{ done ?? 1 }}{% endblock %}{% for x in list if block('c') %}{{ x }}{% set done = '' %}{% endfor %}",
+        "-c1a",
+    ),
+    // Macros before their definition, and those which call each other.
+    (
+        "\n{{ _self.m(1) }}{% macro m(a) %}[{{ a }}]{% endmacro %}\n{{ _self.m(2) }}",
+        "\n[1][2]",
+    ),
+    (
+        "{% import _self as m %}{{ m.a(2) }}{% macro a(n) %}{{ n }}{% import _self as s %}{{ n > 0 ? s.b(n - 1) }}{% endmacro %}{% macro b(n) %}b{{ n }}{{ n > 0 ? _self.a(n - 1) }}{% endmacro %}{{ m.b(1) }}",
+        "2b10b10",
+    ),
+    (
+        "{% macro a(n) %}{{ n > 0 ? _self.b(n - 1) }}{% endmacro %}{{ _self.a(1) }}{% macro b(n) %}b{{ n }}{{ o }}{% endmacro %}",
+        "b0",
+    ),
+    (
+        "{% set r %}{{ _self.m(1) }}{% endset %}{{ r }}{% for i in 1..2 %}{{ _self.m(i) }}{% endfor %}{% macro m(a = 'd', b = [1]) %}\n[{{ a }}{{ b|join }}]\n{% endmacro %}\n{{ _self.m() }}",
+        "[11]\n[11]\n[21]\n[d1]\n",
+    ),
+    ("{{ _self.nope() }}{{ _self.nope(1) is null ? 'N' }}", "N"),
+    // A macro and a variable of the same name.
+    (
+        "{% macro nav(nav) %}{{ nav }}{% endmacro %}{% set nav = 'V' %}{{ _self.nav(nav) }}{{ nav }}",
+        "VV",
+    ),
+    (
+        "{% macro item(x) %}<{{ x }}>{% endmacro %}{% import _self as m %}{% for item in list %}{{ m.item(item) }}{% endfor %}{{ item ?? 'none' }}",
+        "<a><b><c>none",
+    ),
+    (
+        "{% import _self as nav %}{% macro word() %}{{ word ?? 'no' }}{% endmacro %}{{ word }}{{ nav.word() }}{% for nav in list %}{{ nav }}{% endfor %}",
+        "wordnoabc",
+    ),
+    (
+        "{% macro meta() %}M{% endmacro %}{{ _self.meta() }}{{ meta.title }}{% macro range(a) %}R{{ a }}{% endmacro %}{{ _self.range(1) }}{{ range(1, 2)|join }}",
+        "MHomeR112",
+    ),
+    (
+        "{% macro a(x) %}{% set b = 1 %}{{ b }}{{ x ? _self.b() }}{% endmacro %}{% macro b() %}B{% endmacro %}{{ _self.a(1) }}{% from _self import b as word %}{{ word() }}{{ word }}",
+        "1BBword",
+    ),
+    (
+        "{% macro if(a) %}I{{ a }}{% endmacro %}{% macro loop(a) %}L{{ a }}{% endmacro %}{{ _self.if(1) }}{{ _self.loop(2) }}",
+        "I1L2",
+    ),
+    // `_context`.
+    (
+        "{{ _context['word'] }}{% set k = 'html' %}{{ _context[k] }}{{ _context.two }}{{ _context['no'] ?? 'n' }}{{ _context[missing] ?? 'm' }}{{ _context['x-y'] ?? 'u' }}{{ _context['ra' ~ 'nge'] ?? 'f' }}",
+        "word&lt;b&gt;2nmuf",
+    ),
+    (
+        "{% for name in ['word', 'nope'] %}{{ _context[name] is defined ? _context[name] : 'none' }}{% set tt = name %}{{ _context['t' ~ 't'] }}{% endfor %}{{ _context['t' ~ 't'] ?? '-' }}",
+        "wordwordnonenope-",
+    ),
+    (
+        "{% set zz %}x{% endset %}{% if missing %}{% set b2 = 1 %}{% endif %}{% set a2 = 1 %}{% set word = 2 %}{{ _context|keys|join(',') }}",
+        "config,base_url,plugins_url,themes_url,assets_url,theme_url,site_title,meta,content,pages,previous_page,current_page,next_page,version,t,f,n,nothing,two,word,html,lines,zero,text0,list,map,deep,o,zz,a2",
+    ),
+    (
+        "{% set b, a = 1, 2 %}{% for q in 1..2 %}{% set y = 1 %}{% set a = 5 %}{% endfor %}{{ _context|keys|slice(-3)|join(',') }}{{ _context.a }}",
+        "o,b,a5",
+    ),
+    (
+        "{{ _context is defined ? 1 }}{{ _context.word is defined ? 2 }}{{ _context.nope is defined ? 3 }}{{ attribute(_context, 'word') }}{{ 'word' in _context|keys ? 4 }}",
+        "12word4",
+    ),
+    (
+        "{% for k, v in _context if k == 'word' %}{{ v }}{% endfor %}{{ _context|length }}{% set c = _context %}{{ c.word }}{% set m2 = missing %}{{ _context['m2'] is defined ? 'd' }}",
+        "word28wordd",
+    ),
+    (
+        "{% block b %}{% set q = 2 %}{{ _context['q' ~ ''] }}{{ _context['word'] }}{{ _context|keys|last }}{% endblock %}{% with {a: 1} %}{{ _context['a' ~ ''] }}{% endwith %}{{ _context|keys|last }}",
+        "2wordq1o",
+    ),
+    (
+        "{% macro m(a) %}{{ _context['a'] }}{{ _context.word ?? '-' }}{% endmacro %}{{ _self.m(3) }}",
+        "3-",
+    ),
 ];
 
 /// One file, and what Twig prints for a site which has `autoescape: false`.
@@ -514,5 +706,173 @@ pub const FILES: &[(&[(&str, &str)], &str)] = &[
             ("b", "{% if t %}x{% else %}y{% endif %}"),
         ],
         "y",
+    ),
+    // A child's macros and imports stay its own.
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% macro m() %}C{% endmacro %}{% block x %}{{ _self.m() }}{% endblock %}",
+            ),
+            (
+                "b",
+                "{% macro m() %}P{% endmacro %}{{ _self.m() }}{% block x %}{% endblock %}{{ _self.m() }}",
+            ),
+        ],
+        "PCP",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% block x %}[{{ _self.m() }}]{% endblock %}",
+            ),
+            (
+                "b",
+                "{% macro m() %}P{% endmacro %}{% block x %}{% endblock %}",
+            ),
+        ],
+        "[]",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% import 'f' as f %}{% from 'f' import m %}{% block x %}{{ f.m() }}{{ m() }}{% endblock %}",
+            ),
+            (
+                "b",
+                "{% import 'g' as f %}{% from 'g' import m %}{{ f.m() }}{% block x %}{% endblock %}{{ f.m() }}{{ m() }}",
+            ),
+            ("f", "{% macro m() %}F{% endmacro %}"),
+            ("g", "{% macro m() %}G{% endmacro %}"),
+        ],
+        "GGFGG",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% import _self as f %}{% from _self import m %}{% macro m() %}C{% endmacro %}{% block x %}{{ f.m() }}{{ m() }}{% endblock %}",
+            ),
+            (
+                "b",
+                "{% from _self import m %}{% macro m() %}P{% endmacro %}{{ m() }}{% block x %}{% endblock %}",
+            ),
+        ],
+        "PCC",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% import _self as f %}{% macro m() %}C{% endmacro %}{% block x %}{{ f.m() }}{% endblock %}",
+            ),
+            ("b", "{% import 'g' as f %}{% block x %}{% endblock %}"),
+            ("g", "{% macro m() %}G{% endmacro %}"),
+        ],
+        "G",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% set r = _self.m() %}{% macro m() %}M{% endmacro %}",
+            ),
+            ("b", "[{{ r }}]"),
+        ],
+        "[M]",
+    ),
+    // The names of macros in other files, also with a variable of that name.
+    (
+        &[
+            (
+                "a",
+                "{% import 'f' as f %}{{ f._m() }}{{ f.pages(1) }}{{ f.range(2) }}{% from 'f' import _m, pages as p %}{{ _m() }}{{ p(1) }}",
+            ),
+            (
+                "f",
+                "{% macro _m() %}U{% endmacro %}{% macro pages(a) %}P{{ a }}{% endmacro %}{% macro range(a) %}R{{ a }}{% endmacro %}",
+            ),
+        ],
+        "UP1R2UP1",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% macro m() %}own{% endmacro %}{% from 'f' import m %}{{ m() }}{{ _self.m() }}",
+            ),
+            ("f", "{% macro m() %}F{% endmacro %}"),
+        ],
+        "Fown",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% macro nav() %}N{% endmacro %}{% include 'b' %}{{ _self.nav() }}",
+            ),
+            ("b", "{{ nav ?? 'none' }}{% if nav %}bad{% endif %}"),
+        ],
+        "noneN",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% from 'f' import nav %}{% import 'f' as f %}{% set nav = 'V' %}{{ nav }}{{ nav() }}{{ f.nav() }}",
+            ),
+            (
+                "f",
+                "{{ _self.nav() }}{% macro nav() %}N{{ _self.x() }}{% endmacro %}{% macro x() %}x{% endmacro %}",
+            ),
+        ],
+        "VNxNx",
+    ),
+    // `_context` in another file.
+    (
+        &[
+            (
+                "a",
+                "{% include 'b' %}{% set zz = 1 %}{% for i in 1..2 %}{% include 'c' with {yy: 2} %}{% endfor %}",
+            ),
+            (
+                "b",
+                "{% set q = 1 %}{{ _context|keys|slice(-2)|join(',') }}{{ _context['q'] }}",
+            ),
+            (
+                "c",
+                "{{ _context['y' ~ 'y'] }}{{ _context['z' ~ 'z'] }}{{ _context['i' ~ ''] }}",
+            ),
+        ],
+        "o,q1211212",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% for a in list if false %}{% else %}{% include 'b' %}{% endfor %}{% include 'b' %}",
+            ),
+            ("b", "{{ a ?? '-' }}"),
+        ],
+        "c-",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% import 'f' as f %}{% from 'f' import m %}{% set z = f.m() %}{% block x %}{{ f.m() }}{{ m() }}{% include 'f' %}{{ _self.o() }}{% endblock %}{% macro o() %}O{% endmacro %}",
+            ),
+            (
+                "b",
+                "{% include 'f' %}{{ z }}{% block x %}{% endblock %}{% block y %}{{ _self.o() }}{% endblock %}{% macro o() %}P{% endmacro %}",
+            ),
+            (
+                "f",
+                "{% block x %}[{{ _self.m() }}]{% endblock %}{% macro m() %}m{{ _self.n() }}{% endmacro %}{% macro n() %}n{% endmacro %}",
+            ),
+        ],
+        "[mn]mnmnmn[mn]OP",
     ),
 ];

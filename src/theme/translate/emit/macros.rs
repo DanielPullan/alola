@@ -1,34 +1,37 @@
 //! `macro`, `import` and `from` tags, and calls of macros.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use super::names::{PICO_VARIABLES, check_target, check_variable, is_self, same_name, two_macros};
+use super::names::{check_macro, check_target, check_variable, is_self, two_macros};
 use super::{Block, Emitter, Import, Macro, Out, Scope, UNDEFINED, atom};
+use crate::theme::translate::Fail;
 use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
 use crate::theme::translate::lexer::Tag;
-use crate::theme::translate::{FUNCTIONS, Fail};
+
+/// What a macro is called in the output. To Twig a macro and a variable can
+/// have the same name, but not to minijinja.
+fn output_name(name: &str) -> String {
+    format!("twig_macro_{name}")
+}
+
+/// The variable of an `import` tag. In Twig it is a variable as well, so a
+/// parent can replace its child's.
+fn file_name(name: &str) -> String {
+    format!("twig_file_{name}")
+}
 
 impl Emitter {
     pub(super) fn start_macro(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
         let (name, at) = p.expect_name()?;
-        check_variable(&name, at)?;
+        check_macro(&name, at)?;
         if !self.open.is_empty() {
             let hint = "move it to the top of the file";
             return Err(Fail::new(tag.start, "a macro in another tag", hint));
         }
-        let is_function = FUNCTIONS.iter().any(|f| f.name == name);
-        if is_function || name == "loop" || PICO_VARIABLES.contains(&name.as_str()) {
-            return Err(same_name(&name, at));
-        }
-        if self.imported_macros.contains(&name) || !self.macros.insert(name.clone()) {
+        if self.macros.contains(&name) {
             return Err(two_macros(&name, at));
         }
-        if let Some(call) = self.early_calls.get(&name) {
-            let hint = "move the macro above its first use";
-            let msg = format!("the macro `{name}` is used before it is defined");
-            return Err(Fail::new(*call, msg, hint));
-        }
-        self.macro_names.entry(name.clone()).or_insert(at);
+        self.macros.push(name.clone());
         let (mut names, mut parameters) = (Vec::new(), Vec::new());
         for (name, at, default) in p.parameters()? {
             check_variable(&name, at)?;
@@ -47,30 +50,80 @@ impl Emitter {
             parameters.push(format!("{name}={default}"));
             names.push(name);
         }
-        self.write(tag, &format!("macro {name}({})", parameters.join(", ")));
+        if self.has_early_macros() {
+            let block = self.macro_block(&name);
+            self.push_tag(format!("{{% if false %}}{{% block {block} %}}"));
+        }
+        let output = output_name(&name);
+        self.write(tag, &format!("macro {output}({})", parameters.join(", ")));
         let start = self.slot();
         self.scopes.push(Scope::default());
         self.push(
             tag,
             Block::Macro(Macro {
-                names: names.iter().cloned().collect(),
+                name,
                 parameters: names,
                 start,
                 outside: BTreeSet::new(),
-                calls: BTreeMap::new(),
             }),
         )
     }
 
-    pub(super) fn end_macro(&mut self, this: Macro) -> Result<(), Fail> {
-        for (name, at) in &this.calls {
-            if this.names.contains(name) {
-                return Err(same_name(name, *at));
-            }
-        }
+    pub(super) fn end_macro(&mut self, tag: &Tag, this: &Macro) {
         let hide = |name: &String| format!("{{% set {name} = {UNDEFINED} %}}");
         self.out[this.start] = this.outside.iter().map(hide).collect();
-        Ok(())
+        self.write(tag, "endmacro");
+        if self.has_early_macros() {
+            let (store, name) = (self.macro_store(), output_name(&this.name));
+            self.push_tag(format!(
+                "{{% set {store}.{name} = {name} %}}{{% endblock %}}{{% endif %}}"
+            ));
+        }
+    }
+
+    fn has_early_macros(&self) -> bool {
+        !self.plan.early_macros.is_empty()
+    }
+
+    /// The namespace which holds the file's macros, if they are there early.
+    fn macro_store(&self) -> String {
+        format!("twig_macros_{}", self.id)
+    }
+
+    fn macro_block(&self, name: &str) -> String {
+        format!("twig_block_{}_{name}", self.id)
+    }
+
+    /// Makes the macros before the first tag. Each stays in its place, so that
+    /// errors name the right line, but in a block, which can be called before.
+    pub(super) fn declare_macros(&mut self) {
+        if !self.has_early_macros() {
+            return;
+        }
+        let store = self.macro_store();
+        let mut tags = format!("{{% set {store} = namespace() %}}");
+        for name in &self.plan.early_macros {
+            let (block, name) = (self.macro_block(name), output_name(name));
+            // The variable is for files which import this one.
+            tags += &format!(
+                "{{% set twig_unused = self.{block}() %}}{{% set {name} = {store}.{name} %}}"
+            );
+        }
+        self.push_tag(tags);
+    }
+
+    /// What a macro from a `from` tag is called in the output. A parent would
+    /// replace its child's of the same name.
+    fn import_name(&self, name: &str) -> String {
+        match self.child {
+            true => format!("twig_import_{}_{name}", self.id),
+            false => format!("twig_import_{name}"),
+        }
+    }
+
+    /// Whether this tag is outside all blocks and macros.
+    fn is_file_level(&self) -> bool {
+        self.scopes.len() == 1
     }
 
     pub(super) fn import(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
@@ -80,17 +133,26 @@ impl Emitter {
         }
         let (name, at) = p.expect_name()?;
         check_target(&name, at)?;
+        let output = file_name(&name);
         let import = if is_self(&from) {
-            // The output has no variable for this.
-            self.drop_tag(tag);
+            if self.is_file_level() {
+                // Only a child's blocks use it. In a parent this takes away the
+                // child's of the same name, as in Twig.
+                let value = match self.child && self.has_early_macros() {
+                    true => self.macro_store(),
+                    false => "none".into(),
+                };
+                self.write(tag, &format!("set {output} = {value}"));
+            } else {
+                self.drop_tag(tag);
+            }
             Import::Own
         } else {
             let file = self.expr(&from)?;
             self.check_depth(&file, from.at)?;
             self.name_files(&from, true);
-            self.note_variable(&name, at);
-            self.write(tag, &format!("import {} as {name}", file.text));
-            Import::File
+            self.write(tag, &format!("import {} as {output}", file.text));
+            Import::File(output)
         };
         if let Some(scope) = self.scopes.last_mut() {
             scope.files.insert(name, import);
@@ -107,47 +169,34 @@ impl Emitter {
         let mut names = Vec::new();
         loop {
             let (name, at) = p.expect_name()?;
-            check_variable(&name, at)?;
+            check_macro(&name, at)?;
             let (alias, at) = if p.eat_word("as") {
                 p.expect_name()?
             } else {
                 (name.clone(), at)
             };
-            check_variable(&alias, at)?;
+            check_macro(&alias, at)?;
             if matches!(alias.as_str(), "attribute" | "block" | "include" | "parent") {
                 let hint = "give it another name with `as`";
                 let msg = format!("`{alias}` is also a function");
                 return Err(Fail::new(at, msg, hint));
             }
-            if !own && name.starts_with('_') {
-                let hint = "take the `_` off its name";
-                let msg = "a macro with this name can't be used in another file";
-                return Err(Fail::new(at, msg, hint));
-            }
-            let target = if own { &name } else { &alias };
-            if !own {
-                if alias == "loop" || PICO_VARIABLES.contains(&alias.as_str()) {
-                    return Err(same_name(&alias, at));
-                }
-                if self.macros.contains(&alias) {
-                    return Err(two_macros(&alias, at));
-                }
-                self.macro_names.entry(alias.clone()).or_insert(at);
-                self.imported_macros.insert(alias.clone());
-            }
+            let import = if own {
+                Import::Own
+            } else {
+                let output = self.import_name(&alias);
+                names.push(format!("{} as {output}", output_name(&name)));
+                Import::File(output)
+            };
             if let Some(scope) = self.scopes.last_mut() {
-                let import = if own { Import::Own } else { Import::File };
-                scope.macros.insert(alias.clone(), (import, target.clone()));
+                scope.macros.insert(alias, (import, name));
             }
-            names.push(match alias == name {
-                true => name,
-                false => format!("{name} as {alias}"),
-            });
             if !p.eat_punct(',') {
                 break;
             }
         }
         if own {
+            // The output has no variable for these.
             self.drop_tag(tag);
             return Ok(());
         }
@@ -182,7 +231,7 @@ impl Emitter {
             .find_map(|scope| scope.files.get(name))
     }
 
-    /// What a macro from a `from` tag is called.
+    /// Where a macro from a `from` tag is from, and its name there.
     pub(super) fn imported(&self, name: &str) -> Option<&(Import, String)> {
         self.visible_scopes()
             .find_map(|scope| scope.macros.get(name))
@@ -209,21 +258,29 @@ impl Emitter {
         args: Option<&Args>,
         at: usize,
     ) -> Result<Out, Fail> {
-        check_variable(name, at)?;
+        check_macro(name, at)?;
         let file = match &node.kind {
-            Kind::Name(file) if matches!(self.files(file), Some(Import::File)) => Some(file),
+            Kind::Name(file) => self.files(file).cloned(),
             _ => None,
         };
-        let Some(file) = file else {
-            return self.own_macro(name, args, at);
+        let file = match (file, &node.kind) {
+            (Some(Import::File(file)), _) => file,
+            (Some(Import::Own), Kind::Name(file)) if self.may_be_replaced(file) => file_name(file),
+            _ => return self.own_macro(name, args, at),
         };
-        if name.starts_with('_') {
-            let hint = "take the `_` off its name";
-            let msg = "a macro with this name can't be used in another file";
-            return Err(Fail::new(at, msg, hint));
-        }
-        let args = self.macro_arguments(args)?;
-        Ok(atom(format!("{file}.{name}({args})")))
+        let args = self.macro_arguments(args, at)?;
+        Ok(atom(format!("{file}.{}({args})", output_name(name))))
+    }
+
+    /// Whether this `import _self` is one outside the blocks of a child, seen
+    /// from a block. The parent may have another import of this name.
+    fn may_be_replaced(&self, name: &str) -> bool {
+        self.child
+            && !matches!(self.open.first(), Some(open) if matches!(open.block, Block::Macro(_)))
+            && self.scopes.len() > 1
+            && !self.scopes[1..]
+                .iter()
+                .any(|scope| scope.files.contains_key(name))
     }
 
     /// Calls a macro by its name alone.
@@ -233,18 +290,30 @@ impl Emitter {
         args: Option<&Args>,
         at: usize,
     ) -> Result<Out, Fail> {
-        self.macro_names.entry(name.into()).or_insert(at);
-        let in_block = self.open.iter().any(|o| matches!(o.block, Block::Named(_)));
-        if let Some(this) = self.macro_mut() {
-            this.calls.entry(name.into()).or_insert(at);
-        } else if !(self.macros.contains(name) || self.child && in_block) {
-            self.early_calls.entry(name.into()).or_insert(at);
+        if !self.macros.iter().any(|known| known == name) {
+            self.early_calls.insert(name.into());
         }
-        let args = self.macro_arguments(args)?;
-        Ok(atom(format!("{name}({args})")))
+        let args = self.macro_arguments(args, at)?;
+        if self.plan.missing_macros.contains(name) {
+            // Twig takes it as null.
+            return Ok(atom("none"));
+        }
+        let name = output_name(name);
+        Ok(atom(match self.has_early_macros() {
+            true => format!("{}.{name}({args})", self.macro_store()),
+            false => format!("{name}({args})"),
+        }))
     }
 
-    pub(super) fn macro_arguments(&mut self, args: Option<&Args>) -> Result<String, Fail> {
+    pub(super) fn macro_arguments(
+        &mut self,
+        args: Option<&Args>,
+        at: usize,
+    ) -> Result<String, Fail> {
+        if !self.arrows.is_empty() {
+            let hint = "use a `for` loop";
+            return Err(Fail::new(at, "a macro in an arrow function", hint));
+        }
         let mut values = Vec::new();
         for (name, value) in args.into_iter().flatten() {
             if name.is_some() {

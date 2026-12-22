@@ -37,11 +37,10 @@ const CASES: &[(&str, &str)] = &[
         "{% for p in pages if not p.hidden %}",
         "{% for p in pages if not twig_true(p.hidden) %}",
     ),
-    ("{% import _self as m %}{{ m.x() }}", "{{ x() }}"),
-    // The import can have the macro's name.
+    // The import can have the macro's name, and a variable too.
     (
         "{% macro menu(i) %}{{ i }}{% endmacro %}{% import _self as menu %}{{ menu.menu(1) }}",
-        "{% macro menu(i=none) %}{{ i }}{% endmacro %}{{ menu(1) }}",
+        "{% macro twig_macro_menu(i=none) %}{{ i }}{% endmacro %}{% set twig_file_menu = none %}{{ twig_macro_menu(1) }}",
     ),
     // Names, attributes and constants.
     ("{{ page.title }}", "{{ page.title }}"),
@@ -286,15 +285,15 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "{% import 'f' as f %}{{ f.a(b, 1) }}",
-        "{% import 'f' as f %}{{ f.a(twig_value(b), 1) }}",
+        "{% import 'f' as twig_file_f %}{{ twig_file_f.twig_macro_a(twig_value(b), 1) }}",
     ),
     (
         "{% from 'f' import a as b %}{{ b() }}",
-        "{% from 'f' import a as b %}{{ b() }}",
+        "{% from 'f' import twig_macro_a as twig_import_b %}{{ twig_import_b() }}",
     ),
     (
         "{% macro a(b, c = 't') %}{{ b }}{% endmacro %}",
-        "{% macro a(b=none, c='t') %}{{ b }}{% endmacro %}",
+        "{% macro twig_macro_a(b=none, c='t') %}{{ b }}{% endmacro %}",
     ),
     (
         "{% spaceless %}<a> <b>{% endspaceless %}",
@@ -314,6 +313,27 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("{% do a|upper %}", "{% set twig_unused = a|upper %}"),
     ("{% flush %}", ""),
+    // Arrow functions.
+    (
+        "{{ a|filter(v => v.x == b) }}",
+        "{{ a|filter(twig_arrow('twig_result(twig_compare(v.x, \\'==\\', b))', ['v'], {'b': b})) }}",
+    ),
+    (
+        "{{ a|reduce((c, v) => c, 1) }}",
+        "{{ a|reduce(twig_arrow('twig_result(c)', ['c', 'v'], {}), 1) }}",
+    ),
+    ("{{ a|map(v => v.x) }}", "{{ a|map(none) }}"),
+    // A loop whose condition reads what the loop sets.
+    (
+        "{% for a in b if not c %}{% set c = 1 %}{% endfor %}",
+        "{% set twig_loop1 = namespace(c=c, twig_index=0, a=a) %}{% for a in twig_values(b) %}{% set c = twig_loop1.c %}{% set twig_loop1.a = a %}{% if not twig_true(c) %}{% set twig_loop1.twig_index = twig_loop1.twig_index + 1 %}{% set c = 1 %}{% set twig_loop1.c = c %}{% endif %}{% endfor %}{% set c = (twig_loop1.c if c is defined else c) %}",
+    ),
+    (
+        "{{ _context.a }}{{ _context[a] }}{{ _context['x-y'] }}",
+        "{{ a }}{{ twig_variable(a) }}{{ ('' if false) }}",
+    ),
+    // A macro which isn't there.
+    ("{{ _self.x(a) }}", "{{ none }}"),
 ];
 
 #[test]
@@ -386,11 +406,58 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
     ("{{ date('now') }}", 1, 4, "date"),
     ("{{ d|date_modify('+1 day') }}", 1, 6, "date"),
     ("{{ '%s'|format(a) }}", 1, 9, "~"),
-    ("{{ a|filter(v => v) }}", 1, 15, "for"),
+    // An arrow function is only an argument of these filters.
+    ("{{ a|join(v => v) }}", 1, 11, "filter"),
+    ("a\n{{ a|filter(v) }}", 2, 13, "arrow"),
+    ("{{ a|reduce(v => v, w => w) }}", 1, 21, "filter"),
+    ("{{ a|sort(v => v) }}", 1, 11, "none"),
+    ("{% set f = v => v %}", 1, 14, "end of the tag"),
+    ("{{ [v => v] }}", 1, 7, "=>"),
+    ("{{ max(v => v) }}", 1, 10, "filter"),
+    ("{{ (v => v) }}", 1, 7, ")"),
+    ("{{ a|filter(() => 1) }}", 1, 14, "value"),
+    ("{{ a|filter(1 => 1) }}", 1, 13, "name"),
+    ("{{ a|filter((v, v) => v) }}", 1, 17, "second"),
+    ("{{ a|filter(pages => 1) }}", 1, 13, "Pico"),
+    ("{{ a|filter('is_string') }}", 1, 13, "without"),
+    ("{{ a|filter }}", 1, 6, "arrow"),
+    (
+        "{% macro m() %}{% endmacro %}{{ a|filter(v => _self.m()) }}",
+        1,
+        53,
+        "for",
+    ),
+    (
+        "{% block b %}{% endblock %}{{ a|filter(v => block('b')|upper) }}",
+        1,
+        45,
+        "set",
+    ),
+    ("{{ a|filter(v => _context[v]) }}", 1, 27, "arrow"),
     ("{{ a|nope }}", 1, 6, "striptags"),
     ("{{ a|e('js') }}", 1, 8, "html"),
     ("{% autoescape 'js' %}{% endautoescape %}", 1, 15, "html"),
-    ("{{ _context }}", 1, 4, "_context"),
+    ("{{ _context._key }}", 1, 13, "own"),
+    ("{% set _context = 1 %}", 1, 8, "own"),
+    (
+        "{% for a in b %}{{ _context|keys }}{% endfor %}",
+        1,
+        20,
+        "before",
+    ),
+    (
+        "{% macro a() %}{{ _context[b] }}{% endmacro %}",
+        1,
+        28,
+        "macro",
+    ),
+    ("{% import 'f' as f %}{{ _context|keys }}", 1, 25, "import"),
+    (
+        "{% if a %}{% set b = 1 %}{% endif %}{% set c = 1 %}{% set b = 1 %}{{ _context|keys }}",
+        1,
+        70,
+        "`b`",
+    ),
     (
         "{% for a in b %}{{ loop.parent.x }}{% endfor %}",
         1,
@@ -421,11 +488,18 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
         35,
         "else",
     ),
+    // The file could read `loop`, which has other numbers there.
     (
-        "{% for a in b if n < 2 %}{% set n = n + 1 %}{% endfor %}",
+        "{% for a in b if n < 2 %}{% set n = n + 1 %}{% include 'c' %}{% endfor %}",
         1,
         45,
-        "if",
+        "only",
+    ),
+    (
+        "{% for a in b if n < 2 %}{% set n = n + 1 %}{% block c %}{% endblock %}{% endfor %}",
+        1,
+        45,
+        "block",
     ),
     ("{% include 'a' with b %}", 1, 21, "map"),
     ("{% with {a: 1} only %}{% endwith %}", 1, 1, "only"),
@@ -439,13 +513,12 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
         "top",
     ),
     (
-        "{% import _self as m %}{{ m.a() }}{% macro a() %}{% endmacro %}",
+        "{% macro a() %}{% endmacro %}{% macro a() %}{% endmacro %}",
         1,
-        29,
-        "above",
+        39,
+        "second",
     ),
-    ("{% macro a() %}{% endmacro %}{{ a }}", 1, 33, "both"),
-    ("{% macro meta() %}{% endmacro %}", 1, 10, "both"),
+    ("{% macro größe() %}{% endmacro %}", 1, 10, "a to z"),
     (
         "{% macro a() %}{{ block('x') }}{% endmacro %}",
         1,
@@ -677,11 +750,20 @@ fn required_names_are_complete() {
     }
     // `defined` and `range` are minijinja's; the rest are macros in the cases.
     let known = [
-        "defined", "range", "x", "a", "b", "super", "not", "in", "if", "with", "menu",
+        "defined",
+        "range",
+        "namespace",
+        "a",
+        "super",
+        "not",
+        "in",
+        "if",
+        "with",
     ];
     let missing: Vec<_> = used
         .iter()
         .filter(|(kind, name)| !has(*kind, name) && !known.contains(&name.as_str()))
+        .filter(|(_, name)| !name.starts_with("twig_macro_") && !name.starts_with("twig_import_"))
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
     assert!(used.len() > 40, "{used:?}");

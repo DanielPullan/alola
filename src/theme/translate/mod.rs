@@ -72,7 +72,7 @@ pub fn translate(src: &str, file: &str) -> Result<String, TranslateError> {
 pub(crate) fn translate_and_list(src: &str, file: &str) -> Result<Translated, TranslateError> {
     // As Twig does. It changes no line or column.
     let code = src.replace("\r\n", "\n").replace('\r', "\n");
-    let translated = lexer::lex(&code).and_then(|pieces| emit::emit(&pieces));
+    let translated = lexer::lex(&code).and_then(|pieces| emit::emit(&code, &pieces));
     let line_at = |at: usize| code[..at.min(code.len())].matches('\n').count() + 1;
     let translated = translated.map(|(source, named)| Translated {
         source,
@@ -132,7 +132,7 @@ pub fn required_names() -> Vec<(NameKind, &'static str)> {
     names
 }
 
-const HELPERS: [(NameKind, &str); 25] = [
+const HELPERS: [(NameKind, &str); 30] = [
     (NameKind::Filter, "bitwise_and"),
     (NameKind::Filter, "bitwise_or"),
     (NameKind::Filter, "bitwise_xor"),
@@ -144,18 +144,23 @@ const HELPERS: [(NameKind, &str); 25] = [
     (NameKind::Test, "none"),
     (NameKind::Test, "odd"),
     (NameKind::Test, "same_as"),
+    (NameKind::Function, "twig_arrow"),
     (NameKind::Function, "twig_compare"),
     (NameKind::Function, "twig_concat"),
+    (NameKind::Function, "twig_context"),
     (NameKind::Function, "twig_get"),
+    (NameKind::Function, "twig_has_others"),
     (NameKind::Function, "twig_in"),
     (NameKind::Function, "twig_include"),
     (NameKind::Function, "twig_items"),
     (NameKind::Function, "twig_key"),
     (NameKind::Function, "twig_math"),
     (NameKind::Function, "twig_names"),
+    (NameKind::Function, "twig_result"),
     (NameKind::Function, "twig_true"),
     (NameKind::Function, "twig_value"),
     (NameKind::Function, "twig_values"),
+    (NameKind::Function, "twig_variable"),
     (NameKind::Method, "endswith"),
     (NameKind::Method, "startswith"),
 ];
@@ -203,7 +208,7 @@ const fn renamed(mut rule: Rule, output: &'static str) -> Rule {
     rule
 }
 
-const FILTERS: [Rule; 36] = [
+const FILTERS: [Rule; 38] = [
     rule("abs", &[], 0),
     rule("batch", &["size", "fill", "preserveKeys"], 1),
     text("capitalize", &[], 0),
@@ -212,6 +217,7 @@ const FILTERS: [Rule; 36] = [
     rule("default", &["default"], 0),
     renamed(safe("e", &["strategy"], 0), "escape"),
     safe("escape", &["strategy"], 0),
+    rule("filter", &["arrow"], 1),
     rule("first", &[], 0),
     rule("join", &["glue", "and"], 0),
     rule("json_encode", &[], 0),
@@ -230,6 +236,7 @@ const FILTERS: [Rule; 36] = [
         0,
     ),
     renamed(safe("raw", &[], 0), "safe"),
+    rule("reduce", &["arrow", "initial"], 1),
     text("replace", &["from"], 1),
     rule("reverse", &["preserveKeys"], 0),
     rule("round", &["precision", "method"], 0),

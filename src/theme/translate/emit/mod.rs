@@ -1,8 +1,10 @@
 //! Writes the template out again as minijinja source.
 //!
 //! This follows the tags with a stack, in one pass. A few lines can only be
-//! written once a later tag is known, so the output is kept in pieces.
+//! written once a later tag is known, so the output is kept in pieces. Where a
+//! later tag changes more than that, there is a second pass: see [`Plan`].
 
+mod context;
 mod loops;
 mod macros;
 mod names;
@@ -10,10 +12,11 @@ mod tags;
 mod values;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::Fail;
 use super::lexer::{Piece, Tag, Tok, Token, is_space};
-use names::same_name;
+use context::Known;
 use tags::outside_blocks;
 use values::ATOM;
 
@@ -27,21 +30,53 @@ const MAX_DEPTH: usize = 140;
 /// Undefined, as a value.
 const UNDEFINED: &str = "('' if false)";
 
-/// The template as minijinja source, and the files it names.
-pub(super) fn emit(pieces: &[Piece]) -> Result<(String, Vec<FileTag>), Fail> {
-    let mut emitter = Emitter {
-        child: pieces
-            .iter()
-            .any(|piece| tag_name(piece) == Some("extends")),
-        pages_is_bound: pieces.iter().any(binds_pages),
-        scopes: vec![Scope::default()],
-        ..Emitter::default()
-    };
-    for piece in pieces {
-        emitter.piece(piece)?;
+/// The template as minijinja source, and the files it names. `code` is what
+/// `pieces` were read from.
+pub(super) fn emit(code: &str, pieces: &[Piece]) -> Result<(String, Vec<FileTag>), Fail> {
+    let child = pieces
+        .iter()
+        .any(|piece| tag_name(piece) == Some("extends"));
+    let pages_is_bound = pieces.iter().any(binds_pages);
+    let mut hasher = DefaultHasher::new();
+    code.hash(&mut hasher);
+    let id = format!("{:016x}", hasher.finish());
+    let mut plan = Plan::default();
+    loop {
+        let mut emitter = Emitter {
+            child,
+            pages_is_bound,
+            id: id.clone(),
+            plan: plan.clone(),
+            scopes: vec![Scope::default()],
+            ..Emitter::default()
+        };
+        emitter.note_first_variables();
+        emitter.declare_macros();
+        for piece in pieces {
+            emitter.piece(piece)?;
+        }
+        emitter.check_closed()?;
+        let next = emitter.next_plan();
+        if next == plan {
+            return Ok((emitter.out.concat(), emitter.named));
+        }
+        // It only ever grows, and one pass finds all there is.
+        plan = next;
     }
-    let named = std::mem::take(&mut emitter.named);
-    Ok((emitter.finish()?, named))
+}
+
+/// What has to be known before the first tag is written, but shows only later.
+/// The first pass has an empty one.
+#[derive(Debug, Default, Clone, PartialEq)]
+struct Plan {
+    /// The file's own macros, if they have to be there before the first tag.
+    early_macros: Vec<String>,
+    /// Macros which the file calls as its own but doesn't have.
+    missing_macros: BTreeSet<String>,
+    /// The loops which check their condition in each round. See [`Loop`].
+    checked_loops: BTreeSet<usize>,
+    /// Whether the file uses all of `_context`.
+    uses_context: bool,
 }
 
 /// The files which one tag or `source()` names in the source, not with a
@@ -112,6 +147,8 @@ enum Escape {
 struct Open {
     block: Block,
     at: usize,
+    /// How many variables were known before it.
+    known: usize,
 }
 
 #[derive(Debug)]
@@ -156,6 +193,10 @@ impl Block {
 /// the next round. If it was there before the loop, it also keeps it after.
 /// minijinja forgets it both times, so such variables are carried in a
 /// namespace.
+///
+/// minijinja goes through all conditions before the first round. If a condition
+/// reads what the loop sets, it has to be an `if` in the loop, and the rounds
+/// are counted in the namespace. That is a checked loop.
 #[derive(Debug)]
 struct Loop {
     id: usize,
@@ -168,6 +209,14 @@ struct Loop {
     part: LoopPart,
     /// The variables which the condition reads.
     condition: Option<BTreeSet<String>>,
+    is_checked: bool,
+}
+
+impl Loop {
+    /// The name of its namespace.
+    fn store(&self) -> String {
+        format!("twig_loop{}", self.id)
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -181,28 +230,34 @@ enum LoopPart {
 /// also see the variables around them.
 #[derive(Debug)]
 struct Macro {
+    name: String,
     parameters: Vec<String>,
     start: usize,
     /// Variables which it reads and which aren't its arguments.
     outside: BTreeSet<String>,
-    /// All variables, and all macros and functions it calls as a variable.
-    names: BTreeSet<String>,
-    calls: BTreeMap<String, usize>,
+}
+
+/// An arrow function that is being written. Its body can't see the variables
+/// of the template, so it gets those which it reads.
+#[derive(Debug)]
+struct Arrow {
+    params: Vec<String>,
+    captured: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone)]
 enum Import {
     /// `_self`: its macros are called by name.
     Own,
-    /// Another file.
-    File,
+    /// Another file, with the name in the output.
+    File(String),
 }
 
 /// What `import` and `from` made available, until the end of the block.
 #[derive(Debug, Default)]
 struct Scope {
     files: BTreeMap<String, Import>,
-    /// The name each macro is called by in the output.
+    /// Where each macro is from, and its name there.
     macros: BTreeMap<String, (Import, String)>,
 }
 
@@ -234,13 +289,19 @@ struct Emitter {
     pages_is_bound: bool,
     loops: usize,
     blocks: BTreeSet<String>,
-    /// The file's own macros so far, and those called too early.
-    macros: BTreeSet<String>,
-    imported_macros: BTreeSet<String>,
-    early_calls: BTreeMap<String, usize>,
-    /// Names which hold a macro, and which hold a variable.
-    macro_names: BTreeMap<String, usize>,
-    variables: BTreeMap<String, usize>,
+    /// Stands for the file in names which no other file may have.
+    id: String,
+    plan: Plan,
+    /// The file's own macros so far, in order, and those which were called
+    /// before.
+    macros: Vec<String>,
+    early_calls: BTreeSet<String>,
+    /// The loops which turned out to need [`Plan::checked_loops`].
+    checked_loops: BTreeSet<usize>,
+    arrows: Vec<Arrow>,
+    /// The variables which the file has set so far, for `_context`.
+    known: Vec<Known>,
+    uses_context: bool,
     named: Vec<FileTag>,
 }
 
@@ -416,7 +477,7 @@ impl Emitter {
         self.dropped(line_ends + usize::from(tag.newline));
     }
 
-    fn finish(self) -> Result<String, Fail> {
+    fn check_closed(&self) -> Result<(), Fail> {
         // The plan wants a lone `for` tag translated. minijinja refuses it.
         if let Some(open) = self.open.last()
             && !matches!(open.block, Block::For(_))
@@ -428,12 +489,29 @@ impl Emitter {
                 format!("add `{{% {end} %}}` where it ends"),
             ));
         }
-        for (name, at) in &self.macro_names {
-            if let Some(variable) = self.variables.get(name) {
-                return Err(same_name(name, *variable.max(at)));
-            }
+        Ok(())
+    }
+
+    fn next_plan(&self) -> Plan {
+        let is_own = |name: &String| self.macros.contains(name);
+        let (early, missing): (BTreeSet<_>, BTreeSet<_>) =
+            self.early_calls.iter().cloned().partition(is_own);
+        // A parent's macros would replace those of the same name.
+        let needs_early = self.child || !early.is_empty();
+        Plan {
+            early_macros: match needs_early {
+                true => self.macros.clone(),
+                false => Vec::new(),
+            },
+            missing_macros: missing,
+            checked_loops: self
+                .plan
+                .checked_loops
+                .union(&self.checked_loops)
+                .copied()
+                .collect(),
+            uses_context: self.uses_context,
         }
-        Ok(self.out.concat())
     }
 
     fn push(&mut self, tag: &Tag, block: Block) -> Result<(), Fail> {
@@ -441,8 +519,8 @@ impl Emitter {
             let hint = "move some of it to another file, and include that";
             return Err(Fail::new(tag.start, "too many tags are open here", hint));
         }
-        let at = tag.start;
-        self.open.push(Open { block, at });
+        let (at, known) = (tag.start, self.known.len());
+        self.open.push(Open { block, at, known });
         Ok(())
     }
 
@@ -450,7 +528,10 @@ impl Emitter {
     fn open_depth(&self) -> usize {
         let depth = |open: &Open| match &open.block {
             Block::Autoescape(_) => 0,
-            Block::Filter { .. } | Block::For(_) => 2,
+            Block::Filter { .. } => 2,
+            Block::For(this) => 2 + usize::from(this.is_checked),
+            // With the `if` and the block around an early one.
+            Block::Macro(_) => 3,
             _ => 1,
         };
         self.open.iter().map(depth).sum()

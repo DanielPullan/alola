@@ -659,11 +659,18 @@ fn autoescape_warning(cfg: &Config, maybe_old: &[String]) -> Option<String> {
 
 /// What an old theme can show of the server.
 fn folders_warning(name: &str, theme: &ThemeEnv) -> Option<String> {
-    let template = theme.reader_of(&ServerFolders::NAMES)?;
+    if let Some(template) = theme.reader_of(&ServerFolders::NAMES) {
+        return Some(format!(
+            "themes/{name}/{template}: this uses {}, which are folders on the server; as in Pico, \
+             visitors can see them if the page prints them",
+            ServerFolders::NAMES.join(" or ")
+        ));
+    }
+    let template = theme.reader_of(&["twig_context", "twig_variable"])?;
     Some(format!(
-        "themes/{name}/{template}: this uses {}, which are folders on the server; as in Pico, \
-         visitors can see them if the page prints them",
-        ServerFolders::NAMES.join(" or ")
+        "themes/{name}/{template}: this uses `_context`, which has {} as well, folders on the \
+         server; as in Pico, visitors can see them if the page prints them",
+        ServerFolders::NAMES.join(" and ")
     ))
 }
 

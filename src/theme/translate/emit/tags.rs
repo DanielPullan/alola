@@ -3,7 +3,7 @@
 use super::names::{
     check_target, check_variable, filter_rule, is_identifier, match_arguments, unknown_tag,
 };
-use super::{Block, Emitter, Escape, FileTag, Loop, LoopPart, Open, Scope, atom};
+use super::{Block, Emitter, Escape, FileTag, LoopPart, Open, Scope, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
 use crate::theme::translate::lexer::{Tag, Tok};
 use crate::theme::translate::{Fail, Rule, rule};
@@ -113,11 +113,9 @@ impl Emitter {
                 *has_else = true;
                 self.write(tag, "else");
             }
-            Some(Block::For(Loop { part, .. })) if *part != LoopPart::Else => {
-                *part = LoopPart::Else;
-                self.write(tag, "else");
-                // Twig forgets what is set here, as in the loop itself.
-                self.push_tag("{% with %}");
+            Some(Block::For(this)) if this.part != LoopPart::Else => {
+                this.part = LoopPart::Else;
+                self.start_loop_else(tag);
             }
             _ => return Err(self.misplaced(tag.start, "else")),
         }
@@ -135,19 +133,8 @@ impl Emitter {
     /// Checks a variable which gets a value here, and notes its name.
     pub(super) fn bind(&mut self, name: &str, at: usize) -> Result<(), Fail> {
         check_target(name, at)?;
-        self.note_variable(name, at);
+        self.note_known(name);
         Ok(())
-    }
-
-    pub(super) fn note_variable(&mut self, name: &str, at: usize) {
-        match self.macro_mut() {
-            Some(this) => {
-                this.names.insert(name.into());
-            }
-            None => {
-                self.variables.entry(name.into()).or_insert(at);
-            }
-        }
     }
 
     fn set(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
@@ -202,6 +189,12 @@ impl Emitter {
         if self.child && !self.extended {
             let hint = "move the `extends` tag to the top";
             return Err(Fail::new(tag.start, "a block before `extends`", hint));
+        }
+        if self.in_checked_loop() {
+            let hint = "take the block out, or put an `{% if %}` in the loop instead of its \
+                        condition";
+            let msg = "a block in a loop whose condition reads what the loop sets";
+            return Err(Fail::new(tag.start, msg, hint));
         }
         if self.macro_mut().is_some() {
             let hint = "move it out of the macro";
@@ -328,6 +321,13 @@ impl Emitter {
             let msg = "an include in a macro without `only`";
             return Err(Fail::new(tag.start, msg, hint));
         }
+        self.reads_all();
+        if self.in_checked_loop() {
+            // The file could read `loop`, and minijinja's has other numbers.
+            let hint = "add `only`, or put an `{% if %}` in the loop instead of its condition";
+            let msg = "an include in a loop whose condition reads what the loop sets";
+            return Err(Fail::new(tag.start, msg, hint));
+        }
         let (names, values) = match with {
             Some(with) => self.bindings(with)?,
             None => (Vec::new(), Vec::new()),
@@ -415,11 +415,7 @@ impl Emitter {
                 let hint = "leave out `only`, or move the content to a file and include it";
                 return Err(Fail::new(tag.start, "`with … only`", hint));
             }
-            let found = self.bindings(&map)?;
-            for name in &found.0 {
-                self.note_variable(name, map.at);
-            }
-            found
+            self.bindings(&map)?
         };
         let bindings = with_bindings(&names, &values);
         self.write(tag, format!("with {bindings}").trim_end());
@@ -535,6 +531,7 @@ impl Emitter {
         let Some(open) = self.open.pop() else {
             return Ok(());
         };
+        self.forget_known(&open);
         match open.block {
             Block::If { .. } => self.write(tag, "endif"),
             Block::For(this) => self.end_for(tag, this)?,
@@ -558,8 +555,7 @@ impl Emitter {
                 if !p.is_done() {
                     p.expect_name()?;
                 }
-                self.end_macro(this)?;
-                self.write(tag, "endmacro");
+                self.end_macro(tag, &this);
             }
             Block::Filter { start, sets, .. } => {
                 if sets {

@@ -961,3 +961,69 @@ fn trim_with_long_and_overlapping_masks() {
         ("[{{ 'dbxbd'|trim('d..fa..b') }}]", "[x]"),
     ]);
 }
+
+/// Where Pico stops, or gives something that Alola can't, there is an error
+/// with the line of the template.
+#[test]
+fn arrows_and_context_that_fail() {
+    check(&[
+        ("{{ missing|filter(v => v) }}", "!lists and maps"),
+        ("{{ word|filter(v => v) }}", "!lists and maps"),
+        ("{{ missing|reduce((c, v) => v) }}", "!lists and maps"),
+        ("{{ missing|map(v => v) }}", "!lists and maps"),
+        ("{{ list|filter((a, b, c) => a) }}", "!takes 3 arguments"),
+        ("{{ list|reduce((c, v, k) => c) }}", "!takes 3 arguments"),
+        ("{{ [[1]]|filter(v => v + 1) }}", "!not a number"),
+        (
+            "{{ [[1]]|filter(v => v|filter(w => v + 1)) }}",
+            "!not a number",
+        ),
+        ("{{ _context }}", "!can't be printed"),
+        ("{{ _context['lo' ~ 'op'] }}", "!Twig's own"),
+    ]);
+    let files = |a, b| render_at(small_site(), "/", &[("a", a), ("b", b)], true);
+    for (a, b, line) in [
+        (
+            "{% set z = 1 %}{% include 'b' %}",
+            "\n{{ _context|keys }}",
+            "b:2: ",
+        ),
+        (
+            "{% import 'b' as b %}{% include 'b' %}",
+            "{{ _context|keys }}",
+            "b:1: ",
+        ),
+        (
+            "{% import _self as b %}{% include 'b' %}",
+            "{{ _context|keys }}",
+            "b:1: ",
+        ),
+        ("{% include 'b' only %}", "{{ _context|keys }}", "b:1: "),
+        // In Twig, `z` comes first.
+        (
+            "{% set z = 1 %}{% include 'b' %}",
+            "{% set y = 1 %}{% set z = 1 %}{{ _context|keys }}",
+            "b:1: ",
+        ),
+        (
+            "{% for i in 1..2 %}{% include 'b' %}{% endfor %}",
+            "{{ _context|keys }}",
+            "b:1: ",
+        ),
+        // The parent's `f` takes the place of the child's, and has no `m`.
+        (
+            "{% extends 'b' %}{% import _self as f %}{% macro m() %}{% endmacro %}{% block x %}{{ f.m() }}{% endblock %}",
+            "{% import _self as f %}{% block x %}{% endblock %}",
+            "a:1: ",
+        ),
+    ] {
+        let got = files(a, b);
+        assert!(got.starts_with(line), "{a}\n{b}\n{got}");
+    }
+    // A macro stays on its line, also if it is there before.
+    let got = files(
+        "{{ _self.m() }}\n{% macro m() %}\n{{ [1] }}{% endmacro %}",
+        "",
+    );
+    assert!(got.starts_with("a:3: "), "{got}");
+}

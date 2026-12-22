@@ -51,6 +51,16 @@ fn hostile_templates_end_with_an_error() {
             deep,
         ),
         ("{% block b %}{{ block('b') }}{% endblock %}", deep),
+        (
+            "{{ _self.m() }}{% macro m() %}{{ _self.m() }}{% endmacro %}",
+            deep,
+        ),
+        ("{{ (1..99999)|reduce((c, v) => [c]) ? 1 }}", "deep"),
+        ("{{ (1..99999)|reduce((c, v) => c ~ c, 'aaaaaaaa') }}", long),
+        (
+            "{{ (1..99999)|filter(v => (1..99999)|filter(w => (1..99999)|filter(x => 0))) }}",
+            work,
+        ),
         ("{% for a in 1..9999999 %}{% endfor %}", long),
         (
             "{% for a in 1..99999 %}{% for b in 1..99999 %}{% endfor %}{% endfor %}",
@@ -157,6 +167,11 @@ fn hostile_templates_end_with_an_error() {
         "'d1/p1'|content|length",
         "0|date('cccccccccccccccccccccccccccc')",
         "(1..99999)[99998]",
+        "[1]|filter(v => v)",
+        "(1..99999)|filter(v => v)",
+        "(1..99999)|reduce((c, v) => c + v)",
+        "pages|filter(p => p.id)",
+        "_context['a' ~ '']",
     ]
     .map(loops);
     let small = rows.iter().map(|(a, b)| (small_site(), *a, *b));

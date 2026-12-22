@@ -213,6 +213,11 @@ const TOKENS: &[&str] = &[
     "attribute(a, b)",
     "embed",
     "'x'",
+    "|filter(v => v)",
+    "|reduce((c, v) => c ~ v)",
+    "_context[a]",
+    "_context|keys",
+    "_self.m(1)",
 ];
 
 fn expression(dice: &mut Dice, depth: usize) -> String {
@@ -245,12 +250,18 @@ fn expression(dice: &mut Dice, depth: usize) -> String {
             "block('x')",
             "parent()",
             "o",
+            "v",
+            "_context['z']",
+            "_context[o]",
+            "_context",
         ];
         return dice.pick(&simple).into();
     }
     let mut part = || expression(dice, depth - 1);
     let (a, b, c) = (part(), part(), part());
-    match dice.roll(16) {
+    match dice.roll(18) {
+        16 => format!("({a})|filter((v, k) => {b})"),
+        17 => format!("({a})|reduce((o, v) => {b}, {c})"),
         0..=3 => {
             let op = dice.pick(&[
                 "+",
@@ -309,6 +320,14 @@ fn expression(dice: &mut Dice, depth: usize) -> String {
     }
 }
 
+/// What the condition of a loop reads: a number, or what the loop sets.
+fn dice_test(name: &str) -> &str {
+    match name {
+        "a" | "z" => name,
+        _ => "2",
+    }
+}
+
 fn body(dice: &mut Dice, depth: usize, blocks: &mut usize) -> String {
     let mut out = String::new();
     for _ in 0..1 + dice.roll(3) {
@@ -341,7 +360,14 @@ fn body(dice: &mut Dice, depth: usize, blocks: &mut usize) -> String {
                 inside(),
                 inside()
             ),
-            10 => format!("{{% for v in 1..3 if v != 2 %}}{}{{% endfor %}}", inside()),
+            10 => {
+                let test = dice_test(name);
+                let (inside, other) = (inside(), inside());
+                format!(
+                    "{{% for v in 1..3 if v != {test} %}}{inside}{{% set {name} = {e} %}}\
+                     {{% else %}}{other}{{% endfor %}}"
+                )
+            }
             11 => format!("{{% set {name} %}}{}{{% endset %}}", inside()),
             12 => format!("{{% with {{{name}: {e}}} %}}{}{{% endwith %}}", inside()),
             13 => format!("{{% filter upper %}}{}{{% endfilter %}}", inside()),
@@ -391,7 +417,12 @@ fn any_input() {
             _ => {
                 let start = "{% macro m(p) %}{{ p }}{% endmacro %}{% import 'f' as f %}\
                              {% from 'f' import n as imported %}";
-                start.to_string() + &body(&mut dice, 3, &mut 0)
+                let body = body(&mut dice, 3, &mut 0);
+                match round % 8 {
+                    // Then the macro is there before its place.
+                    2 => body + start,
+                    _ => start.to_string() + &body,
+                }
             }
         };
         let Ok(out) = translate(&source, "t.twig") else {

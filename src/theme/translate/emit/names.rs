@@ -5,36 +5,9 @@ use std::collections::BTreeSet;
 use crate::theme::translate::expr::{Args, Expr, Kind};
 use crate::theme::translate::{FILTERS, FUNCTIONS, Fail, Rule};
 
-/// The variables which Pico 2.1.4 gives every template, from its
-/// `getTwigVariables`.
-pub(super) const PICO_VARIABLES: [&str; 14] = [
-    "assets_url",
-    "base_url",
-    "config",
-    "content",
-    "current_page",
-    "meta",
-    "next_page",
-    "pages",
-    "plugins_url",
-    "previous_page",
-    "site_title",
-    "theme_url",
-    "themes_url",
-    "version",
-];
-
 pub(super) fn two_macros(name: &str, at: usize) -> Fail {
-    let hint = "each macro needs its own name; `as` can rename an import";
+    let hint = "each macro of a file needs its own name";
     Fail::new(at, format!("a second macro `{name}`"), hint)
-}
-
-pub(super) fn same_name(name: &str, at: usize) -> Fail {
-    Fail::new(
-        at,
-        format!("`{name}` is both a variable and a macro or function"),
-        "give one of them another name",
-    )
 }
 
 pub(super) fn is_self(expr: &Expr) -> bool {
@@ -47,6 +20,17 @@ pub(super) fn is_identifier(name: &str) -> bool {
         .next()
         .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// Refuses names which can't be a macro. Those of minijinja's own words can,
+/// as macros get another name in the output.
+pub(super) fn check_macro(name: &str, at: usize) -> Result<(), Fail> {
+    if is_identifier(name) {
+        return Ok(());
+    }
+    let msg = format!("the macro name `{name}`");
+    let hint = "use a name with only the letters a to z, numbers and `_`";
+    Err(Fail::new(at, msg, hint))
 }
 
 /// Refuses names which can't be a variable here.
@@ -84,7 +68,6 @@ pub(super) fn filter_rule(name: &str, at: usize) -> Result<&'static Rule, Fail> 
     }
     let hint = match name {
         "format" => "join the parts with `~`".into(),
-        "filter" | "reduce" => "use a `for` loop".into(),
         "date_modify" => "sums with dates don't work; work it out in the page's header".into(),
         _ => {
             let mut names: Vec<_> = FILTERS.iter().map(|f| f.name).collect();

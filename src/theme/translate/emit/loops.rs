@@ -29,6 +29,7 @@ impl Emitter {
         let before = self.slot();
         self.loops += 1;
         let id = self.loops;
+        let is_checked = self.plan.checked_loops.contains(&id);
         let names = targets.iter().map(|t| t.0.clone()).collect();
         self.push(
             tag,
@@ -40,6 +41,7 @@ impl Emitter {
                 assigned: BTreeSet::new(),
                 part: LoopPart::Condition,
                 condition: None,
+                is_checked,
             }),
         )?;
         for (name, at) in &targets {
@@ -51,20 +53,67 @@ impl Emitter {
             .collect::<Vec<_>>()
             .join(", ");
         body = format!("for {body} in {}", list.text);
+        let mut check = None;
         if p.eat_word("if") {
             if let Some(this) = self.innermost_loop() {
                 this.condition = Some(BTreeSet::new());
             }
             let test = self.condition(p)?;
-            body = format!("{body} if {test}");
+            match is_checked {
+                true => check = Some(test),
+                false => body = format!("{body} if {test}"),
+            }
         }
         self.write(tag, &body);
         let start = self.slot();
         if let Some(this) = self.innermost_loop() {
             this.start = start;
             this.part = LoopPart::Body;
+            if let Some(test) = check {
+                let store = this.store();
+                // Twig still has the last of these in the `else`.
+                let keep = |name: &String| format!("{{% set {store}.{name} = {name} %}}");
+                let mut tags: String = this.targets.iter().map(keep).collect();
+                tags += &format!(
+                    "{{% if {test} %}}{{% set {store}.twig_index = {store}.twig_index + 1 %}}"
+                );
+                self.push_tag(tags);
+            }
         }
         Ok(())
+    }
+
+    /// Whether the innermost loop here is a checked one, so that `loop` in
+    /// another file or block would be wrong.
+    pub(super) fn in_checked_loop(&self) -> bool {
+        let mut blocks = self.open.iter().rev().map(|open| &open.block);
+        blocks
+            .find_map(|block| match block {
+                Block::For(this) => Some(this.is_checked && this.part == LoopPart::Body),
+                Block::Named(_) => Some(false),
+                _ => None,
+            })
+            .unwrap_or(false)
+    }
+
+    pub(super) fn start_loop_else(&mut self, tag: &Tag) {
+        let checked = match self.innermost_loop() {
+            Some(this) if this.is_checked => Some((this.store(), this.targets.clone())),
+            _ => None,
+        };
+        // Twig forgets what is set here, as in the loop itself.
+        let Some((store, targets)) = checked else {
+            self.write(tag, "else");
+            self.push_tag("{% with %}");
+            return;
+        };
+        self.push_tag("{% endif %}");
+        self.write(tag, "endfor");
+        let mut tags = format!("{{% if {store}.twig_index == 0 %}}{{% with %}}");
+        for name in targets {
+            tags += &format!("{{% set {name} = {store}.{name} %}}");
+        }
+        self.push_tag(tags);
     }
 
     /// The loop, if that is the innermost open tag.
@@ -90,22 +139,27 @@ impl Emitter {
     }
 
     pub(super) fn end_for(&mut self, tag: &Tag, this: Loop) -> Result<(), Fail> {
-        if this.part == LoopPart::Else {
+        let has_else = this.part == LoopPart::Else;
+        if has_else {
             self.push_tag("{% endwith %}");
+        } else if this.is_checked {
+            self.push_tag("{% endif %}");
         }
-        self.write(tag, "endfor");
-        if this.assigned.is_empty() {
+        self.write(
+            tag,
+            match has_else && this.is_checked {
+                true => "endif",
+                false => "endfor",
+            },
+        );
+        if this.assigned.is_empty() && !this.is_checked {
             return Ok(());
         }
+        let store = this.store();
         let read = this.condition.unwrap_or_default();
-        if let Some(name) = this.assigned.intersection(&read).next() {
-            return Err(Fail::new(
-                tag.start,
-                format!("this loop changes `{name}`, which its own condition reads"),
-                "put an `{% if %}` in the loop instead",
-            ));
+        if !this.is_checked && this.assigned.iter().any(|name| reads(&read, name)) {
+            self.checked_loops.insert(this.id);
         }
-        let store = format!("twig_loop{}", this.id);
         let (mut before, mut start) = (Vec::new(), String::new());
         for name in &this.assigned {
             self.reads_outside(name);
@@ -114,6 +168,13 @@ impl Emitter {
             let value = format!("({store}.{name} if {name} is defined else {name})");
             self.push_tag(format!("{{% set {name} = {value} %}}"));
             self.carry(name);
+        }
+        if this.is_checked {
+            before.push("twig_index=0".into());
+            for name in &this.targets {
+                self.reads_outside(name);
+                before.push(format!("{name}={name}"));
+            }
         }
         let before = before.join(", ");
         self.out[this.before] = format!("{{% set {store} = namespace({before}) %}}");
@@ -131,7 +192,7 @@ impl Emitter {
                         return;
                     }
                     this.assigned.insert(name.into());
-                    let store = format!("twig_loop{}", this.id);
+                    let store = this.store();
                     self.push_tag(format!("{{% set {store}.{name} = {name} %}}"));
                     return;
                 }
@@ -174,7 +235,19 @@ impl Emitter {
                             "this is not known in a loop with a condition",
                             "put an `{% if %}` in the loop instead",
                         ),
-                        LoopPart::Body => Ok(atom(format!("loop.{name}"))),
+                        LoopPart::Body if this.is_checked => {
+                            let store = this.store();
+                            self.capture(&store);
+                            Ok(atom(match name {
+                                "index0" => format!("({store}.twig_index - 1)"),
+                                "first" => format!("({store}.twig_index == 1)"),
+                                _ => format!("{store}.twig_index"),
+                            }))
+                        }
+                        LoopPart::Body => {
+                            self.capture("loop");
+                            Ok(atom(format!("loop.{name}")))
+                        }
                     };
                 }
                 Block::Named(_) => break,
@@ -190,6 +263,12 @@ impl Emitter {
                 "pass it on with a variable, such as `{% include '…' with {last: loop.last} %}`";
             return fail("no loop is open here", hint);
         }
+        self.capture("loop");
         Ok(atom(format!("loop.{name}")))
     }
+}
+
+/// Whether a condition with these variables reads this one.
+fn reads(read: &BTreeSet<String>, name: &str) -> bool {
+    read.contains(name) || read.contains("_context")
 }

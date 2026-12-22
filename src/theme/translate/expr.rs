@@ -74,6 +74,12 @@ pub(super) enum Kind {
     },
     List(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
+    /// `(a, b) => body`, with where each name is. Only an argument of a filter
+    /// can be one.
+    Arrow {
+        params: Vec<(String, usize)>,
+        body: Box<Expr>,
+    },
 }
 
 /// Twig 1.44's binary operators: name, precedence, right to left.
@@ -339,7 +345,7 @@ impl<'a> Parser<'a> {
                     "none" | "NONE" | "null" | "NULL" => Kind::Null,
                     _ if self.peek() == Some(&Tok::Punct('(')) => Kind::Call {
                         name: name.clone(),
-                        args: self.arguments()?,
+                        args: self.arguments(false)?,
                     },
                     _ => Kind::Name(name.clone()),
                 }
@@ -502,7 +508,7 @@ impl<'a> Parser<'a> {
         self.next += 1;
         let key = Box::new(node(key, at)?);
         let args = match self.peek() {
-            Some(Tok::Punct('(')) => Some(self.arguments()?),
+            Some(Tok::Punct('(')) => Some(self.arguments(false)?),
             _ => None,
         };
         let kind = Kind::Attr {
@@ -547,7 +553,7 @@ impl<'a> Parser<'a> {
     pub fn filter(&mut self, expr: Expr) -> Result<Expr, Fail> {
         let (name, at) = self.expect_name()?;
         let args = match self.peek() {
-            Some(Tok::Punct('(')) => self.arguments()?,
+            Some(Tok::Punct('(')) => self.arguments(true)?,
             _ => Vec::new(),
         };
         let kind = Kind::Filter {
@@ -558,7 +564,8 @@ impl<'a> Parser<'a> {
         node(kind, at)
     }
 
-    fn arguments(&mut self) -> Result<Args, Fail> {
+    /// `allow_arrow` is for filters. Twig reads an arrow function nowhere else.
+    fn arguments(&mut self, allow_arrow: bool) -> Result<Args, Fail> {
         self.expect_punct('(')?;
         let mut args: Args = Vec::new();
         while !self.eat_punct(')') {
@@ -568,11 +575,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            let value = self.climb(0)?;
-            if self.peek() == Some(&Tok::Arrow) {
-                let hint = "arrow functions are not supported; use a `for` loop with `if`";
-                return Err(Fail::new(self.at(), "unexpected `=>`", hint));
-            }
+            let value = self.argument(allow_arrow)?;
             let at = self.at();
             if !self.eat_op("=") {
                 args.push((None, value));
@@ -582,9 +585,57 @@ impl<'a> Parser<'a> {
                 let hint = "write the argument's name before `=`";
                 return Err(Fail::new(at, "unexpected `=`", hint));
             };
-            args.push((Some(name), self.climb(0)?));
+            args.push((Some(name), self.argument(allow_arrow)?));
         }
         Ok(args)
+    }
+
+    fn argument(&mut self, allow_arrow: bool) -> Result<Expr, Fail> {
+        if allow_arrow && self.is_arrow() {
+            return self.arrow();
+        }
+        let value = self.climb(0)?;
+        if self.peek() == Some(&Tok::Arrow) {
+            let hint = "only `filter`, `map` and `reduce` take an arrow function, such as \
+                        `list|filter(v => v.title)`";
+            return Err(Fail::new(self.at(), "unexpected `=>`", hint));
+        }
+        Ok(value)
+    }
+
+    /// Whether `name =>` or `(name, name) =>` comes next.
+    fn is_arrow(&self) -> bool {
+        let rest = &self.tokens[self.next..];
+        let is = |at: usize, wanted: &Tok| rest.get(at).is_some_and(|t| t.kind == *wanted);
+        if !is(0, &Tok::Punct('(')) {
+            return is(1, &Tok::Arrow);
+        }
+        let mut at = 2;
+        while is(at, &Tok::Punct(',')) {
+            at += 2;
+        }
+        is(at, &Tok::Punct(')')) && is(at + 1, &Tok::Arrow)
+    }
+
+    fn arrow(&mut self) -> Result<Expr, Fail> {
+        let at = self.at();
+        let mut params = Vec::new();
+        if self.eat_punct('(') {
+            loop {
+                params.push(self.expect_name()?);
+                if !self.eat_punct(',') {
+                    break;
+                }
+            }
+            self.expect_punct(')')?;
+        } else {
+            params.push(self.expect_name()?);
+        }
+        if !self.eat(&Tok::Arrow) {
+            return Err(self.unexpected("`=>`"));
+        }
+        let body = Box::new(self.climb(0)?);
+        node(Kind::Arrow { params, body }, at)
     }
 
     fn test(&mut self, expr: Expr) -> Result<Expr, Fail> {
@@ -601,7 +652,7 @@ impl<'a> Parser<'a> {
             return Err(unknown_test(&word, at));
         };
         let args = if self.peek() == Some(&Tok::Punct('(')) {
-            self.arguments()?
+            self.arguments(false)?
         } else if *needs_argument {
             vec![(None, self.primary()?)]
         } else {
@@ -703,6 +754,7 @@ fn node(kind: Kind, at: usize) -> Result<Expr, Fail> {
             let each = items.iter().map(|(k, v)| k.height.max(v.height));
             each.max().unwrap_or(0)
         }
+        Kind::Arrow { body, .. } => body.height,
     };
     let height = below + 1;
     if height > MAX_HEIGHT {
