@@ -14,6 +14,7 @@ use crate::content::{
     ContentError, ContentTree, MarkdownOptions, MetaOptions, Page, PageFile, Resolution,
     build_pages, find_gaps, gap_warnings, parse_page,
 };
+use crate::left_out;
 use crate::php;
 use crate::static_files::StaticFiles;
 use crate::theme::request::{Request, SiteData, meta_value};
@@ -128,6 +129,8 @@ impl Site {
 
     fn build(root: &Path, kept: Option<&Kept>) -> Result<Site> {
         let (mut cfg, mut warnings) = Config::load(root)?;
+        warnings.extend(left_out::plugins(root, &cfg.raw));
+        warnings.extend(left_out::files_in_root(root, &cfg));
         if cfg.raw["debug"].is_null() {
             cfg.raw["debug"] = false.into();
         }
@@ -162,6 +165,7 @@ impl Site {
         opts.date_format = cfg.date_format.clone();
         opts.timezone = cfg.timezone.clone();
         let tree = ContentTree::scan(&cfg.content_dir, &cfg.content_ext)?;
+        warnings.extend(tree.warnings.iter().cloned());
         let base_url = cfg.base_url.as_deref().unwrap_or("http://localhost/");
         let pages = build_pages(&tree, &cfg, base_url, &opts);
         let is_error_page = |file: &&PageFile| file.id.rsplit('/').next() == Some("404");

@@ -276,18 +276,60 @@ fn missing_content_folder_is_an_error_naming_it() {
     assert!(format!("{error:#}").contains("nowhere"), "{error:#}");
 }
 
+#[test]
+fn a_link_that_is_skipped_gives_a_warning() {
+    let dir = temp(&["real/index.md", "real/a.txt", "elsewhere/secret.md"]);
+    let link = |target: &str, name: &str| symlink(target, dir.path().join(name)).unwrap();
+    link("../elsewhere", "real/linked");
+    link("index.md", "real/again.md");
+    link("nowhere.md", "real/broken.md");
+    // These are no pages, linked or not.
+    link("a.txt", "real/b.txt");
+    link("../elsewhere", "real/.hidden");
+    link("real", "content");
+    let tree = scan(&dir.path().join("content"));
+    assert_eq!(tree.warnings.len(), 3, "{:?}", tree.warnings);
+    for (warning, name) in tree
+        .warnings
+        .iter()
+        .zip(["again.md", "broken.md", "linked"])
+    {
+        assert!(warning.contains(&format!("content/{name}: ")), "{warning}");
+        assert!(warning.contains("link"), "{warning}");
+    }
+}
+
+#[test]
+fn many_links_do_not_flood_the_log() {
+    let dir = temp(&["index.md"]);
+    for n in 0..100 {
+        symlink("index.md", dir.path().join(format!("{n:02}.md"))).unwrap();
+    }
+    let tree = scan(dir.path());
+    assert_eq!(tree.warnings.len(), 11, "{:?}", tree.warnings);
+    assert!(tree.warnings[0].contains("00.md"), "{:?}", tree.warnings);
+    assert!(tree.warnings[10].contains("90 more"), "{:?}", tree.warnings);
+}
+
 // macOS does not allow such names to be made.
 #[cfg(target_os = "linux")]
 #[test]
-fn page_name_that_is_not_utf8_is_an_error() {
+fn a_page_name_that_is_not_utf8_is_skipped_with_a_warning() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
 
     let dir = temp(&["index.md"]);
-    fs::write(dir.path().join(OsStr::from_bytes(b"caf\xe9.txt")), "").unwrap();
-    assert_eq!(ids(&scan(dir.path())), ["index"]);
+    let odd = |name: &[u8]| dir.path().join(OsStr::from_bytes(name));
+    fs::write(odd(b"caf\xe9.txt"), "").unwrap();
+    let tree = scan(dir.path());
+    assert_eq!(ids(&tree), ["index"]);
+    assert!(tree.warnings.is_empty(), "{:?}", tree.warnings);
 
-    fs::write(dir.path().join(OsStr::from_bytes(b"caf\xe9.md")), "").unwrap();
-    let error = ContentTree::scan(dir.path(), ".md").unwrap_err();
-    assert!(format!("{error:#}").contains("UTF-8"), "{error:#}");
+    fs::write(odd(b"caf\xe9.md"), "").unwrap();
+    fs::create_dir(odd(b"d\xe9")).unwrap();
+    fs::write(odd(b"d\xe9/a.md"), "").unwrap();
+    let tree = scan(dir.path());
+    assert_eq!(ids(&tree), ["index"]);
+    assert_eq!(tree.warnings.len(), 2, "{:?}", tree.warnings);
+    assert!(tree.warnings.iter().all(|w| w.contains("UTF-8")));
 }

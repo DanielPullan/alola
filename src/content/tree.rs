@@ -7,9 +7,12 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use percent_encoding::percent_decode_str;
 use unicode_normalization::UnicodeNormalization;
+
+/// How many files and folders are named that were left out.
+const NAMED: usize = 10;
 
 /// One content file.
 #[derive(Debug, Clone)]
@@ -29,6 +32,8 @@ pub struct ContentTree {
     pub root: PathBuf,
     /// Every content file, hidden and error pages included, sorted by `id`.
     pub files: Vec<PageFile>,
+    /// What was left out that may hold pages, and why.
+    pub warnings: Vec<String>,
     by_id: HashMap<String, PageFile>,
     /// Keyed by the composed (NFC) form of `id`. Where two ids share a form,
     /// the first in `files` is kept.
@@ -51,11 +56,24 @@ impl ContentTree {
     /// Lists the files under `root` whose names end with `ext`.
     ///
     /// Like Pico, skips names that start with `.` or end with `~` or `#`.
-    /// Also skips symlinks, although `root` itself may be one.
+    /// Also skips symlinks, although `root` itself may be one, and names that
+    /// aren't UTF-8. Where these may be pages, there is a warning.
     pub fn scan(root: &Path, ext: &str) -> Result<ContentTree> {
-        let mut files = Vec::new();
-        scan_folder(root, root, ext, &mut files)?;
-        Ok(ContentTree::new(root.to_path_buf(), files))
+        let (mut files, mut warnings) = (Vec::new(), Vec::new());
+        scan_folder(root, root, ext, &mut files, &mut warnings)?;
+        // The system gives the names in any order.
+        warnings.sort();
+        if warnings.len() > NAMED {
+            let more = warnings.len() - NAMED;
+            warnings.truncate(NAMED);
+            warnings.push(format!(
+                "{}: {more} more files or folders are left out",
+                root.display()
+            ));
+        }
+        let mut tree = ContentTree::new(root.to_path_buf(), files);
+        tree.warnings = warnings;
+        Ok(tree)
     }
 
     fn new(root: PathBuf, mut files: Vec<PageFile>) -> ContentTree {
@@ -73,6 +91,7 @@ impl ContentTree {
         ContentTree {
             root,
             files,
+            warnings: Vec::new(),
             by_id,
             by_nfc,
             depth,
@@ -196,7 +215,19 @@ pub(crate) fn is_ignored(name: &[u8]) -> bool {
     name.starts_with(b".") || name.ends_with(b"~") || name.ends_with(b"#")
 }
 
-fn scan_folder(root: &Path, folder: &Path, ext: &str, files: &mut Vec<PageFile>) -> Result<()> {
+/// The `id` of a content file, or `None` if its name isn't UTF-8.
+fn page_id(root: &Path, path: &Path, ext: &str) -> Option<String> {
+    let inside = path.strip_prefix(root).ok()?.to_str()?;
+    inside.strip_suffix(ext).map(str::to_owned)
+}
+
+fn scan_folder(
+    root: &Path,
+    folder: &Path,
+    ext: &str,
+    files: &mut Vec<PageFile>,
+    warnings: &mut Vec<String>,
+) -> Result<()> {
     let cannot_read = || format!("cannot read content folder {}", folder.display());
     for entry in fs::read_dir(folder).with_context(cannot_read)? {
         let entry = entry.with_context(cannot_read)?;
@@ -208,16 +239,23 @@ fn scan_folder(root: &Path, folder: &Path, ext: &str, files: &mut Vec<PageFile>)
         // This does not follow links, so a link is neither a folder nor a file.
         let kind = entry.file_type().with_context(cannot_read)?;
         let path = entry.path();
+        let is_page = name.ends_with(ext.as_bytes());
         if kind.is_dir() {
-            scan_folder(root, &path, ext, files)?;
-        } else if kind.is_file() && name.ends_with(ext.as_bytes()) {
-            let id = path
-                .strip_prefix(root)?
-                .to_str()
-                .and_then(|relative| relative.strip_suffix(ext))
-                .ok_or_else(|| anyhow!("{}: the file name is not valid UTF-8", path.display()))?
-                .to_owned();
-            files.push(PageFile { id, path });
+            scan_folder(root, &path, ext, files, warnings)?;
+        } else if kind.is_file() && is_page {
+            match page_id(root, &path, ext) {
+                Some(id) => files.push(PageFile { id, path }),
+                None => warnings.push(format!(
+                    "{}: left out, as its name is not valid UTF-8",
+                    path.display()
+                )),
+            }
+        } else if kind.is_symlink() && (is_page || path.is_dir()) {
+            warnings.push(format!(
+                "{}: left out, as links in the content are not followed (hint: put the file or \
+                 folder itself there)",
+                path.display()
+            ));
         }
     }
     Ok(())
@@ -245,5 +283,18 @@ mod tests {
                 other => panic!("expected page {id}, got {other:?}"),
             }
         }
+    }
+
+    /// macOS can't have such a file, so this isn't tested with a real one there.
+    #[cfg(unix)]
+    #[test]
+    fn a_name_that_is_not_utf8_gives_no_id() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let id = |name: &[u8]| page_id(Path::new("/c"), Path::new(OsStr::from_bytes(name)), ".md");
+        assert_eq!(id(b"/c/sub/a.md").as_deref(), Some("sub/a"));
+        assert_eq!(id(b"/c/caf\xe9.md"), None);
+        assert_eq!(id(b"/c/d\xe9/a.md"), None);
     }
 }

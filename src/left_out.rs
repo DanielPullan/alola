@@ -1,0 +1,161 @@
+//! Parts of a Pico site that aren't used here. Pico would run or send them, so
+//! the owner should know.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::config::{Config, is_truthy};
+use crate::content::is_ignored;
+
+/// How many names a line has.
+const NAMED: usize = 10;
+
+/// What comes with Pico, or what Pico's `.htaccess` keeps private. An old
+/// `config.php` holds settings.
+const OWN: [&str; 20] = [
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "LICENSE.md",
+    "README.md",
+    "composer.json",
+    "composer.lock",
+    "composer.phar",
+    "config",
+    "config.php",
+    "content",
+    "content-sample",
+    "index.php",
+    "index.php.dist",
+    "lib",
+    "plugins",
+    "themes",
+    "vendor",
+    // Windows keeps notes in these.
+    "Thumbs.db",
+    "desktop.ini",
+];
+
+/// The names in a folder that aren't hidden, in order, and whether each is a
+/// folder. Empty if it can't be read: most sites need none of these folders.
+fn names_in(folder: &Path) -> Vec<(String, bool)> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut names: Vec<(String, bool)> = entries
+        .filter(|entry| !is_ignored(entry.file_name().as_encoded_bytes()))
+        .map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (name, entry.path().is_dir())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// The first of these names, and how many more there are.
+fn listed(names: &[String]) -> String {
+    let first = names[..names.len().min(NAMED)].join(", ");
+    match names.len().saturating_sub(NAMED) {
+        0 => first,
+        more => format!("{first} and {more} more"),
+    }
+}
+
+/// About the plugins which Pico would run.
+pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
+    let is_off = |name: &str| {
+        let own = [
+            &settings[format!("{name}.enabled")],
+            &settings[name]["enabled"],
+        ];
+        let set = own.into_iter().find(|value| !value.is_null());
+        set.is_some_and(|value| !is_truthy(value))
+    };
+    let mut names: Vec<String> = names_in(&root.join("plugins"))
+        .into_iter()
+        .filter_map(|(file, is_folder)| {
+            let name = if is_folder {
+                &*file
+            } else {
+                file.strip_suffix(".php")?
+            };
+            // A number in front only gives the order.
+            let after = name.trim_start_matches(|c: char| c.is_ascii_digit());
+            let name = match after.strip_prefix('-') {
+                Some(after) if after.len() + 1 < name.len() => after,
+                _ => name,
+            };
+            Some(name.to_owned())
+        })
+        // The first is Pico's example, which does nothing.
+        .filter(|name| name != "DummyPlugin" && !is_off(name))
+        .collect();
+    names.sort();
+    names.dedup();
+    let count = names.len();
+    names.retain(|name| name != "PicoDeprecated");
+    let mut warnings = Vec::new();
+    if names.len() < count {
+        warnings.push(
+            "the plugin PicoDeprecated isn't run: themes and plugins for older versions of Pico, \
+             and an old config.php, don't work. A site without these doesn't need it"
+                .into(),
+        );
+    }
+    if !names.is_empty() {
+        warnings.push(format!(
+            "the plugins in plugins/ aren't run, as there are no plugins yet: {}",
+            listed(&names)
+        ));
+    }
+    warnings
+}
+
+/// About the files and folders in the site's own folder which Pico's web server
+/// would send.
+pub(crate) fn files_in_root(root: &Path, cfg: &Config) -> Vec<String> {
+    let real_root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+    let assets = Path::new(cfg.raw["assets_dir"].as_str().unwrap_or("assets"));
+    let used = [assets, &cfg.content_dir].map(|dir| dir.canonicalize().unwrap_or(dir.into()));
+    let holds_pages = used[1] == real_root;
+    let is_left_out = |(name, is_folder): &(String, bool)| {
+        if OWN.contains(&name.as_str()) {
+            return false;
+        }
+        if holds_pages && (*is_folder || name.ends_with(&cfg.content_ext)) {
+            return false;
+        }
+        let real = root.join(name).canonicalize();
+        !real.is_ok_and(|real| {
+            used.iter()
+                .any(|dir| dir != &real_root && dir.starts_with(&real))
+        })
+    };
+    let (scripts, files): (Vec<_>, Vec<_>) = names_in(root)
+        .into_iter()
+        .filter(is_left_out)
+        .partition(|(name, is_folder)| !is_folder && name.ends_with(".php"));
+    let named = |names: Vec<(String, bool)>| {
+        let names: Vec<String> = names
+            .into_iter()
+            .map(|(name, is_folder)| if is_folder { name + "/" } else { name })
+            .collect();
+        listed(&names)
+    };
+    let mut warnings = Vec::new();
+    if !files.is_empty() {
+        warnings.push(format!(
+            "files in the site's own folder aren't sent, but Pico's web server sends them: {} \
+             (hint: move them to assets/, or let a web server in front send them)",
+            named(files)
+        ));
+    }
+    if !scripts.is_empty() {
+        warnings.push(format!(
+            "PHP files in the site's own folder aren't run: {}",
+            named(scripts)
+        ));
+    }
+    warnings
+}
