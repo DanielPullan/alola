@@ -80,6 +80,37 @@ The new folder can't be inside the site.
 
 The web page runs this same program, and gives the same files.
 
+## Sitemap, robots.txt and feed
+
+Three plugins of Pico make such files. Alola doesn't run them, but does what they do, in `alola serve` and in an export:
+
+| Plugin | What it makes |
+|---|---|
+| [PicoRobots](https://github.com/PhrozenByte/pico-robots) | `/robots.txt` and `/sitemap.xml`, with its settings and the header `Sitemap` of a page |
+| [PicoXMLSitemap](https://github.com/DaveKin/Pico_Sitemap) | `/sitemap.xml` |
+| [RssMaker](https://github.com/MattByName/Pico-RssMaker) | `/feed`, an RSS feed of all pages with a date. As in Pico, it needs `RssMaker.enabled: true` |
+
+If the plugin is in `plugins/`, there is nothing to do. Without it, name it in `config/config.yml`:
+
+    alola_plugins: [PicoRobots, RssMaker]
+
+- **An export needs `--address`** for them, as they have whole addresses in them. Without it they are left out, and a note says so.
+- **Only pages that visitors can get are in them.** Drafts, hidden pages, pages that an `.htaccess` closes and pages with an
+  error never are.
+- **A file of the site's own comes first**, such as a `robots.txt` in its folder.
+- **The feed has the text of each page**, but only if the page itself shows it. In an export it is `feed/index.html`.
+
+What is different from the plugins:
+
+- The plugins list pages with `Hidden: true` in the sitemap. Alola doesn't.
+- PicoRobots gives the time at which a page's file was changed. Alola leaves it out, as copying a site changes it. It gives
+  the `lastmod` that a page or the settings name.
+- PicoRobots takes `robots.twig` and `sitemap.twig` from the theme if they are there. Alola doesn't, and warns.
+- An address in the settings of PicoRobots where visitors get nothing is left out, with a warning.
+- RssMaker has no text of the pages, only their descriptions. If it can't read a date, it writes a wrong one, and Alola none.
+
+Other plugins for these files, such as Pico_MultiRSS, or those made for Pico before 1.0, are named as missing.
+
 ## Leave Pico and PHP behind
 
 `alola convert` copies a site without Pico's program:
@@ -92,6 +123,7 @@ From then on, change your pages, settings and theme in the new folder, and use `
   names a folder for the pages outside the site, that is copied too, and the setting is changed in the copy.
 - **It has nothing of Pico's program and no PHP.** `plugins/`, `vendor/`, Composer's files, Pico's own texts and the folders of
   Git stay behind. Alola prints what was left out, and which plugins you lose.
+- **Its sitemap, `robots.txt` and feed stay**, if they come from one of the plugins above. The new file `config/alola.yml` asks for them.
 - **It is checked.** Alola makes each page from both folders. If one isn't the same, you get an error with its name and no copy.
 - **Links on the disk that lead out of the site aren't followed.** Alola names them.
 - **Don't put the copy on a web host.** It can have private files, and Alola names those that look so. `alola build` makes the
@@ -99,7 +131,7 @@ From then on, change your pages, settings and theme in the new folder, and use `
 
 ## What isn't there yet
 
-- **Plugins.** None are run. The ones you have are named at the start.
+- **Plugins.** None are run. The ones you have are named at the start, but for the three whose files Alola makes itself.
 - **HTML in a page that isn't in order**, such as a `<div>` without its end. Pico mends it in its own way. Alola does
   much the same, but the page may differ, and you get a warning with the file and line. All other Markdown looks as in
   Pico, with footnotes, abbreviations, `{.class}` and `markdown="1"`.

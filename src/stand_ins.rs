@@ -1,0 +1,179 @@
+//! The plugins of Pico whose files Alola makes itself: `robots.txt`, a sitemap and
+//! a feed. It does so where Pico would, or where the site's own setting asks for it.
+//! `export::made_files` makes the texts.
+
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::config::{Config, is_truthy};
+use crate::left_out::{composer_plugins, installed, is_off, listed};
+use crate::php;
+
+/// Alola's own setting, with the names of plugins which needn't be there.
+pub(crate) const SETTING: &str = "alola_plugins";
+
+pub(crate) const ROBOTS: &str = "PicoRobots";
+pub(crate) const XML_SITEMAP: &str = "PicoXMLSitemap";
+pub(crate) const RSS: &str = "RssMaker";
+
+const ALL: [&str; 3] = [ROBOTS, XML_SITEMAP, RSS];
+
+/// A file that no one has written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MadeFile {
+    Robots,
+    Sitemap,
+    Feed,
+}
+
+impl MadeFile {
+    const ALL: [MadeFile; 3] = [MadeFile::Robots, MadeFile::Sitemap, MadeFile::Feed];
+
+    /// Where Pico has it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            MadeFile::Robots => "robots.txt",
+            MadeFile::Sitemap => "sitemap.xml",
+            MadeFile::Feed => "feed",
+        }
+    }
+
+    pub(crate) fn content_type(self) -> &'static str {
+        match self {
+            MadeFile::Robots => "text/plain; charset=utf-8",
+            MadeFile::Sitemap => "application/xml; charset=utf-8",
+            MadeFile::Feed => "application/rss+xml; charset=utf-8",
+        }
+    }
+
+    pub(crate) fn named(name: &str) -> Option<MadeFile> {
+        MadeFile::ALL.into_iter().find(|file| file.name() == name)
+    }
+}
+
+/// Whether Alola knows what this plugin does, and does it.
+pub(crate) fn is_known(plugin: &str) -> bool {
+    ALL.contains(&plugin)
+}
+
+/// The plugins that a site has or asks for.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct StandIns(Vec<&'static str>);
+
+impl StandIns {
+    /// Those in `plugins/` which Pico would run.
+    pub(crate) fn of_plugins(root: &Path, settings: &Value) -> StandIns {
+        // All three are for older versions, and this one runs those.
+        if is_off("PicoDeprecated", settings) {
+            return StandIns::default();
+        }
+        let mut there = installed(root);
+        there.extend(composer_plugins(root));
+        let is_on = |name: &&str| {
+            // This one is off if nothing is said.
+            let is_enabled = is_truthy(&settings[format!("{name}.enabled")])
+                || is_truthy(&settings[name]["enabled"]);
+            !is_off(name, settings) && (*name != RSS || is_enabled)
+        };
+        let there = ALL
+            .into_iter()
+            .filter(|name| there.iter().any(|t| t == name));
+        StandIns(there.filter(is_on).collect())
+    }
+
+    /// These, and those that the setting names.
+    pub(crate) fn of(root: &Path, cfg: &Config, warnings: &mut Vec<String>) -> StandIns {
+        let mut found = StandIns::of_plugins(root, &cfg.raw);
+        let asked = match &cfg.alola_plugins {
+            Value::Null => Vec::new(),
+            Value::Array(names) => names.iter().map(php::to_text).collect(),
+            name => vec![php::to_text(name)],
+        };
+        for name in asked {
+            let Some(name) = name else {
+                warnings.push(format!(
+                    "setting \"{SETTING}\": it must be a list of names, such as [{ROBOTS}, {RSS}]"
+                ));
+                continue;
+            };
+            match ALL.into_iter().find(|known| *known == name) {
+                Some(known) if is_off(known, &cfg.raw) => {}
+                Some(known) if found.has(known) => {}
+                Some(known) => found.0.push(known),
+                None => warnings.push(format!(
+                    "setting \"{SETTING}\": Alola has no plugin \"{name}\" (hint: it can be {})",
+                    ALL.join(", ")
+                )),
+            }
+        }
+        let there = installed(root);
+        for name in ALL {
+            let is_set = is_truthy(&cfg.raw[format!("{name}.enabled")])
+                || is_truthy(&cfg.raw[name]) && !is_off(name, &cfg.raw);
+            if is_set && !found.has(name) && !there.iter().any(|there| there == name) {
+                warnings.push(format!(
+                    "setting \"{name}\" has no effect, as this plugin isn't in plugins/ (hint: with \
+                     `{SETTING}: [{name}]`, Alola does what the plugin does)"
+                ));
+            }
+        }
+        found.0.sort_unstable();
+        found
+    }
+
+    pub(crate) fn has(&self, plugin: &str) -> bool {
+        self.0.contains(&plugin)
+    }
+
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.0.iter().map(ToString::to_string).collect()
+    }
+
+    pub(crate) fn makes(&self, file: MadeFile) -> bool {
+        match file {
+            MadeFile::Robots => self.has(ROBOTS),
+            MadeFile::Sitemap => self.has(ROBOTS) || self.has(XML_SITEMAP),
+            MadeFile::Feed => self.has(RSS),
+        }
+    }
+
+    pub(crate) fn files(&self) -> impl Iterator<Item = MadeFile> {
+        let all = MadeFile::ALL.into_iter();
+        all.filter(|file| self.makes(*file))
+    }
+
+    /// The names of their files, for messages.
+    pub(crate) fn file_names(&self) -> String {
+        let names: Vec<String> = self.files().map(|file| file.name().to_owned()).collect();
+        listed(&names)
+    }
+
+    /// About templates of the theme that would take the place of the plugin's.
+    pub(crate) fn unused_templates(
+        &self,
+        theme: &str,
+        is_there: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        // The other sitemap comes first, and has no template.
+        let names = [
+            ("robots.twig", true),
+            ("sitemap.twig", !self.has(XML_SITEMAP)),
+        ];
+        let names = names
+            .into_iter()
+            .filter(|(name, counts)| *counts && self.has(ROBOTS) && is_there(name));
+        names
+            .map(|(name, _)| {
+                format!(
+                    "themes/{theme}/{name}: Alola doesn't use this for {}, and Pico's plugin \
+                     {ROBOTS} does. So what it adds is missing",
+                    match name {
+                        "robots.twig" => "robots.txt",
+                        _ => "sitemap.xml",
+                    }
+                )
+            })
+            .collect()
+    }
+}

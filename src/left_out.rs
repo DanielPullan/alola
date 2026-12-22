@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::config::{Config, is_truthy};
 use crate::content::is_ignored;
 use crate::real_path::real_path;
+use crate::stand_ins;
 
 /// How many names a line has.
 const NAMED: usize = 10;
@@ -100,7 +101,6 @@ pub(crate) fn installed(root: &Path) -> Vec<String> {
 
 /// The plugins that Pico finds through Composer, in the file that Composer's
 /// part for Pico writes. They needn't be in `plugins/`.
-#[cfg(not(target_os = "wasi"))]
 pub(crate) fn composer_plugins(root: &Path) -> Vec<String> {
     let list = fs::read(root.join("vendor/pico-plugin.php")).unwrap_or_default();
     let list = String::from_utf8_lossy(&list);
@@ -131,10 +131,10 @@ pub(crate) fn is_off(name: &str, settings: &Value) -> bool {
     set.is_some_and(|value| !is_truthy(value))
 }
 
-/// The plugins which Pico would run.
+/// The plugins which Pico would run, but for those whose work Alola does.
 pub(crate) fn plugins_on(root: &Path, settings: &Value) -> Vec<String> {
     let mut names = installed(root);
-    names.retain(|name| !is_off(name, settings));
+    names.retain(|name| !is_off(name, settings) && !stand_ins::is_known(name));
     names
 }
 

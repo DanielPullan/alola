@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::Ipv6Addr;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, Result, anyhow, bail};
 use jiff::Timestamp;
@@ -18,10 +18,12 @@ use crate::content::{
     Resolution, YamlCount, build_pages, line_ends,
 };
 use crate::date::{self, Basis};
+use crate::export::made_files::{self, Listed};
 use crate::htaccess::Access;
 use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
+use crate::stand_ins::{MadeFile, ROBOTS, StandIns};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData, meta_value};
 use crate::theme::version::{ThemeVersion, is_unreadable};
@@ -75,11 +77,14 @@ pub struct Site {
     folders: ServerFolders,
     /// Those of `warnings` which are about Markdown.
     pub(crate) markdown_warnings: Vec<String>,
-    /// The site's own `base_url`, if another one is used for an export.
+    /// The site's own `base_url`. An export uses another one.
     pub(crate) own_address: Option<String>,
     /// The `404` files, which aren't in `pages`.
     pub(crate) error_pages: Vec<Page>,
     not_found: Page,
+    pub(crate) stand_ins: StandIns,
+    /// What the server has found out for the sitemap and the feed.
+    listed: OnceLock<Arc<Vec<Listed>>>,
 }
 
 /// What a visitor asks for.
@@ -126,6 +131,10 @@ pub(crate) struct Made {
     pub(crate) warnings: Vec<String>,
     /// Whether a template looks at what follows a `?` in the address.
     pub(crate) reads_query: bool,
+    /// The HTML of the page's own text.
+    pub(crate) content: Option<Arc<str>>,
+    /// Whether there is no HTML as the server is too busy.
+    pub(crate) is_busy: bool,
 }
 
 /// Where the site is on the server, as Pico tells it to old themes.
@@ -272,7 +281,9 @@ impl Site {
         } else {
             warnings.extend(left_out::plugins(root, &cfg.raw));
             warnings.extend(left_out::files_in_root(root, &cfg));
+            own_address.clone_from(&cfg.base_url);
         }
+        let stand_ins = StandIns::of(root, &cfg, &mut warnings);
         if cfg.raw["debug"].is_null() {
             cfg.raw["debug"] = false.into();
         }
@@ -310,6 +321,11 @@ impl Site {
             cfg.raw[name] = value;
         }
         let mut opts = settings.meta;
+        if stand_ins.has(ROBOTS) {
+            // The plugin's own header.
+            opts.headers.retain(|(name, _)| name != "Sitemap");
+            opts.headers.push(("Sitemap".into(), "sitemap".into()));
+        }
         opts.now = Some(now.as_second());
         opts.date_format = cfg.date_format.clone();
         opts.timezone = cfg.timezone.clone();
@@ -346,6 +362,7 @@ impl Site {
             warnings.extend(folders_warning(&cfg.theme, &theme, export.is_some()));
         }
         theme.set_escapes(escapes);
+        warnings.extend(stand_ins.unused_templates(&cfg.theme, |name| theme.has(name)));
         let theme_files = theme_files(&theme_source.dir, &theme, &page_templates);
         for page in pages.iter().chain(&error_pages) {
             warnings.extend(page.warnings.iter().cloned());
@@ -419,6 +436,8 @@ impl Site {
             theme,
             warnings,
             error_pages,
+            stand_ins,
+            listed: OnceLock::new(),
         })
     }
 
@@ -426,6 +445,9 @@ impl Site {
     /// can't be made gives an error page with the status 500. The status 503
     /// means that the server is too busy, and nothing is wrong with the site.
     pub fn handle(&self, req: &PageRequest) -> PageResponse {
+        if let Some(file) = self.made_file(req) {
+            return made_files::answer(self, file, &self.base_url(req));
+        }
         let shown = self.find(req);
         if let Some(at) = shown.at
             && self.files.top().page(&self.pages[at].id).access == Access::Closed
@@ -456,11 +478,23 @@ impl Site {
     /// Makes the page with this id for an export. Without one, the page for
     /// what isn't there.
     pub(crate) fn make(&self, id: Option<&str>) -> Option<Made> {
+        self.make_at(id, self.base_url(&PageRequest::default()))
+    }
+
+    /// The same with this base URL.
+    pub(crate) fn make_at(&self, id: Option<&str>, base_url: String) -> Option<Made> {
         let shown = self.shown(id)?;
-        let request = self.request(&PageRequest::default(), &shown);
-        let body = self.show(&shown, &request).map_err(|e| format!("{e:#}"));
+        let request = Arc::new(Request::new(self.data.clone(), base_url, "", shown.at));
+        let body = self.show(&shown, &request);
+        let is_busy = matches!(&body, Err(e)
+            if matches!(e.downcast_ref(), Some(RenderError::Busy(_))));
         Some(Made {
-            body,
+            content: match body {
+                Ok(_) => shown.at.and_then(|at| request.content(at).ok()),
+                Err(_) => None,
+            },
+            is_busy,
+            body: body.map_err(|e| format!("{e:#}")),
             warnings: request.take_warnings(),
             reads_query: request.reads_query(),
         })
@@ -477,9 +511,81 @@ impl Site {
             query: query.map(str::to_owned),
             ..PageRequest::default()
         };
+        if self.made_file(&request).is_some() {
+            return None;
+        }
         let is_named = matches!(self.asked(&request), Asked::Name(_));
         let shown = self.find(&request);
         Some((&shown.at.map(|at| &self.pages[at])?.id, is_named))
+    }
+
+    /// The file that Alola makes for this address, and whether the query names it.
+    pub(crate) fn leads_to_made(
+        &self,
+        path: &str,
+        query: Option<&str>,
+    ) -> Option<(MadeFile, bool)> {
+        let Target::Page(path) = self.files.target(path) else {
+            return None;
+        };
+        let request = PageRequest {
+            path,
+            query: query.map(str::to_owned),
+            ..PageRequest::default()
+        };
+        let is_named = matches!(self.asked(&request), Asked::Name(_));
+        Some((self.made_file(&request)?, is_named))
+    }
+
+    fn made_file(&self, req: &PageRequest) -> Option<MadeFile> {
+        let file = match self.asked(req) {
+            Asked::Nothing => None,
+            Asked::Path(path) => {
+                let name = percent_decode_str(path).decode_utf8().ok()?;
+                MadeFile::named(name.trim_matches('/'))
+            }
+            Asked::Name(name) => MadeFile::named(&name),
+        };
+        file.filter(|file| self.offers(*file))
+    }
+
+    /// Whether Alola makes this file. As in Pico, one that the site has comes
+    /// first, and its `.htaccess` can close the address.
+    pub(crate) fn offers(&self, file: MadeFile) -> bool {
+        self.stand_ins.makes(file)
+            && !self.has_own(file)
+            && self.files.top().page(file.name()).access != Access::Closed
+    }
+
+    /// Whether the site has a file or folder with this name.
+    pub(crate) fn has_own(&self, file: MadeFile) -> bool {
+        self.root.join(file.name()).symlink_metadata().is_ok()
+    }
+
+    /// Whether the server sends a file for this address, without its base path.
+    pub(crate) fn sends(&self, path: &str) -> bool {
+        match self.files.target(path) {
+            Target::File(wanted) => matches!(self.files.open(&wanted), Ok(Some(_))),
+            _ => false,
+        }
+    }
+
+    /// What `find` gives, once for a site. An error isn't kept.
+    pub(crate) fn listed<E>(
+        &self,
+        find: impl FnOnce() -> Result<Vec<Listed>, E>,
+    ) -> Result<Arc<Vec<Listed>>, E> {
+        if let Some(listed) = self.listed.get() {
+            return Ok(listed.clone());
+        }
+        let found = Arc::new(find()?);
+        Ok(self.listed.get_or_init(|| found).clone())
+    }
+
+    /// Fills in the placeholders of an address in the settings.
+    pub(crate) fn fill_url(&self, url: &str, base_url: String) -> Option<String> {
+        let request = Request::new(self.data.clone(), base_url, "", None);
+        request.fill_url(url).ok()
     }
 
     /// The page for something that isn't there, whatever the visitor asked
@@ -500,12 +606,16 @@ impl Site {
     }
 
     fn request(&self, req: &PageRequest, shown: &Shown) -> Arc<Request> {
-        let base_url = match &self.cfg.base_url {
+        let query = req.query.as_deref().unwrap_or("");
+        let base_url = self.base_url(req);
+        Arc::new(Request::new(self.data.clone(), base_url, query, shown.at))
+    }
+
+    fn base_url(&self, req: &PageRequest) -> String {
+        match &self.cfg.base_url {
             Some(url) => url.clone(),
             None => base_url(&req.host, req.https),
-        };
-        let query = req.query.as_deref().unwrap_or("");
-        Arc::new(Request::new(self.data.clone(), base_url, query, shown.at))
+        }
     }
 
     fn find(&self, req: &PageRequest) -> Shown<'_> {

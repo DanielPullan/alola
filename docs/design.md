@@ -26,6 +26,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/site.rs` | Turns a request into a page |
 | `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
 | `src/export/convert.rs` | Copies a site without Pico and PHP, and compares the pages of both |
+| `src/stand_ins.rs`, `src/export/made_files.rs` | Do the work of three plugins: `robots.txt`, the sitemap and the feed |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the export and for the server |
 | `src/private_names.rs` | Which names of files and folders say that they are private |
 | `web/` | The web page that does the same in a browser |
@@ -93,12 +94,35 @@ an address up, the rest of it goes, with a note.
 | `title`, `theme` | From the site's settings, or `null` |
 | `pages` | For each page its address in Pico, `url`, and its `file` |
 | `assets` | How many other files there are |
+| `made` | Those of them that Alola made itself: `robots.txt`, `sitemap.xml` and `feed/index.html` |
 | `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address`, `closed` or `clash`), `text`, `file` and `line` |
 | `notes` | What the owner should know, the most urgent first: `kind` (`plugin`, `form`, `query`, `php`, `left-out`, `markdown` or `other`), `text`, `file` and `line` |
 | `error` | Why there is no export, or `null` |
 
 **Exit codes.** 0 means that there is an export, also if some pages are missing: the notes and the report name them. 1 means
 that there is none, or that the report couldn't be written. 2 means that the command itself was wrong.
+
+## Sitemap, robots.txt and feed
+
+Alola does the work of the plugins PicoRobots, PicoXMLSitemap and RssMaker. These are the ones for Pico 2 with a sign of being in
+use. The [README](../README.md) says what they make, and what is different.
+
+**When.** If the plugin is in `plugins/` and Pico would run it, or if the setting `alola_plugins` names it. The setting has the
+names of plugins and not of files, as the two for sitemaps don't list the same pages. Themes don't see it among the settings.
+
+**One program for both.** The server and the export make the same text. Pages are made with the made-up host here too, and the links
+in the text of a page become whole addresses, by the same rules as in the page itself. The two only differ in how the address of a page
+ends: that of an export has a `/`.
+
+**Which pages.** Those that visitors can get, and that aren't hidden. Whether a page has an error only shows when it is made. An
+export makes all pages anyway. The server does it once, for the first visitor who asks, which can take a while on a large site.
+What an `.htaccess` closes is looked at each time.
+
+**What a feed could give away.** A template can show only a part of a page, such as a request to sign in. So the text only goes into
+the feed if it is in the page as it is. Otherwise the feed has the title and the description, and a note names the page.
+
+**No time of the file.** PicoRobots takes it for `lastmod`. It changes when a site is copied, and a browser doesn't know it.
+Then two exports of one site wouldn't be the same.
 
 ## How a site leaves Pico behind
 
@@ -119,6 +143,9 @@ files anyway.
 **Without plugins.** One thing in Alola depends on them: with `autoescape: html`, an old theme only escapes text if there is a
 plugin that may be old too. Then the copy gets the file `plugins/older-plugin.txt`, which stands for it. It says in plain words why
 it is there. No setting of Pico has this effect, and a new one would show up among the variables of the theme.
+
+**Sitemap and feed.** They came from plugins, and those are gone. So the copy gets the file `config/alola.yml` with the setting
+`alola_plugins`. The settings of the plugins themselves stay where they were.
 
 **The check.** Alola reads both folders as if at the same moment, and compares the pages, what becomes of each file for visitors,
 and the HTML of every page. One difference is an error, and the copy is taken away again. If a page isn't twice the same from the

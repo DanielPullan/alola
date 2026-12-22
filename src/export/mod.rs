@@ -10,6 +10,7 @@ mod convert;
 mod folder;
 mod html;
 mod links;
+pub(crate) mod made_files;
 mod names;
 mod notes;
 mod own_files;
@@ -26,10 +27,12 @@ use anyhow::{Result, bail};
 use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
+use crate::stand_ins::MadeFile;
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
 use links::{Links, Place, folder_of};
+use made_files::Listed;
 use names::Names;
 use notes::AllSeen;
 use plan::{Files, PlannedPage};
@@ -81,6 +84,7 @@ fn build_within(limits: &Limits, root: &Path, out: &Path, address: Option<&str>)
         report.error = Some(without_root(&format!("{e:#}"), root));
         report.pages.clear();
         report.assets = 0;
+        report.made.clear();
     }
     report.order_notes();
     for text in report
@@ -114,9 +118,10 @@ fn build_into(
 
     let mut names = Names::default();
     let planned = plan::pages(&site, &mut names, report);
+    let made = made_files::plan(&site, address.as_deref(), &mut names, report);
     let mut files = plan::files(&site, &mut names, report)?;
     let (known, optional) = (files.names(), files.optional());
-    let links = Links::new(&site, &known, &optional, host, address.as_deref());
+    let links = Links::new(&site, &known, &optional, host, address.as_deref(), made);
     let mut folder = OutFolder::new(out, limits.output)?;
     let result = write_all(
         limits,
@@ -216,9 +221,10 @@ fn write_all(
 ) -> Result<()> {
     let mut seen = AllSeen::default();
     let mut work = Duration::ZERO;
+    let mut listed = Vec::new();
     for page in planned {
         let start = Instant::now();
-        write_page(site, links, page, folder, &mut seen, report)?;
+        listed.extend(write_page(site, links, page, folder, &mut seen, report)?);
         // A computer that slept in between didn't work for all that time.
         work += start.elapsed().min(PAGE_TIME);
         if limits.time.is_some_and(|limit| work > limit) {
@@ -251,6 +257,27 @@ fn write_all(
             "other",
             "the front page couldn't be made, so the export has no index.html at the top",
         );
+    }
+    // The pages come in another order than on the site.
+    listed.sort_by_key(Listed::place);
+    let listed: Vec<&Listed> = listed.iter().collect();
+    for file in links.made() {
+        let (text, linked) = made_files::write(site, *file, links, &listed, report);
+        seen.used.extend(linked.used);
+        let name = made_files::file_of(*file);
+        if let Written::Taken = folder.write(name, &mut text.as_bytes())? {
+            report.skip(
+                file.name(),
+                "clash",
+                "this system takes its name for that of another file, so it is left out",
+            );
+            continue;
+        }
+        report.assets += 1;
+        report.made.push(name.to_owned());
+        if *file == MadeFile::Feed {
+            seen.feeds.push(file.name().into());
+        }
     }
     look_in_styles(site, links, files, &mut seen);
     files.keep_linked(|name| seen.used.contains(name));
@@ -333,11 +360,15 @@ fn write_page(
     folder: &mut OutFolder,
     all: &mut AllSeen,
     report: &mut Report,
-) -> Result<()> {
+) -> Result<Option<Listed>> {
     let id = page.id.as_deref();
     let Some(made) = site.make(id) else {
-        return Ok(());
+        return Ok(None);
     };
+    let listed = page
+        .at
+        .filter(|_| !links.made().is_empty())
+        .and_then(|at| made_files::look(site, at, &made));
     for warning in made.warnings {
         let warning = without_root(&warning, &site.root);
         if all.warnings.insert(warning.clone()) {
@@ -351,7 +382,7 @@ fn write_page(
             if let Some(skipped) = report.skipped.last_mut() {
                 skipped.id = page.id.clone();
             }
-            return Ok(());
+            return Ok(None);
         }
     };
     let (body, seen) = html::write(links, Place::new(id), &body);
@@ -360,17 +391,22 @@ fn write_page(
     }
     all.add(&page.name, seen, made.reads_query);
     match folder.write(&page.file, &mut body.as_bytes())? {
-        Written::Yes => report.pages.push(MadePage {
-            url: id.map_or("404", folder_of).to_owned(),
-            file: page.file.clone(),
-        }),
-        Written::Taken => report.skip(
-            &page.name,
-            "clash",
-            "this system takes the name of its file for that of another page",
-        ),
+        Written::Yes => {
+            report.pages.push(MadePage {
+                url: id.map_or("404", folder_of).to_owned(),
+                file: page.file.clone(),
+            });
+            Ok(listed)
+        }
+        Written::Taken => {
+            report.skip(
+                &page.name,
+                "clash",
+                "this system takes the name of its file for that of another page",
+            );
+            Ok(None)
+        }
     }
-    Ok(())
 }
 
 /// Checks the address of the new site, and ends it with a `/`.

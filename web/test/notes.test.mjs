@@ -175,3 +175,19 @@ test('links to a closed page and a closed front page are in plain words', () => 
   assert.equal(front.heading, 'Pages that your .htaccess closes');
   assert.match(front.items[0].text, /The rule is: RewriteRule \^\$ - \[F\]$/);
 });
+
+test('notes on sitemaps and feeds are in plain words, without the options of the command', () => {
+  const groups = sortNotes([], [
+    note("robots.txt, sitemap.xml: left out, as they need whole addresses, and the address of the new site isn't known (hint: give it with --address)"),
+    note("robots.txt only counts in the top folder of a host, and the address of the new site is a folder below. Search engines don't look for it there"),
+    note("the feed has no text for pages a, b, as the page itself doesn't show it, or not as it is written"),
+    note('the sitemap leaves out %base_url%/x, which the setting "PicoRobots" names, as visitors can\'t get it here'),
+  ]);
+  const texts = groups.flatMap(({ items }) => items.map(({ text }) => text));
+  assert.deepEqual(groups.map(({ heading }) => heading), ['Links that lead nowhere', 'Also', 'Tip: fill in the address of your site']);
+  assert.match(texts[0], /leaves them out: %base_url%\/x$/);
+  assert.match(texts[1], /as it is written: a, b$/);
+  assert.match(texts[2], /whole address of the site: robots\.txt, sitemap\.xml\. Fill it in at the start/);
+  assert.match(texts[3], /only look for robots\.txt in the top folder/);
+  assert.ok(texts.every((text) => !text.includes('--')));
+});

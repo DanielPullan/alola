@@ -23,6 +23,8 @@ const NO_ADDRESS: &str =
 pub(super) struct PlannedPage {
     /// `None` for the page for what isn't there.
     pub(super) id: Option<String>,
+    /// Its place among the pages of the site.
+    pub(super) at: Option<usize>,
     /// As messages name it.
     pub(super) name: String,
     pub(super) file: String,
@@ -32,7 +34,7 @@ pub(super) struct PlannedPage {
 pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<PlannedPage> {
     let mut planned = Vec::new();
     let top = site.files.top();
-    for page in site.pages.iter() {
+    for (at, page) in site.pages.iter().enumerate() {
         let id = &*page.id;
         let file_name = site.file_name(page);
         if id.split('/').any(|name| name.starts_with('_')) {
@@ -74,6 +76,7 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
         };
         planned.push(PlannedPage {
             id: Some(id.to_owned()),
+            at: Some(at),
             name: match folder {
                 "" => "/".to_owned(),
                 folder => folder.to_owned(),
@@ -90,6 +93,7 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
     }
     planned.push(PlannedPage {
         id: None,
+        at: None,
         name: "404".into(),
         file: NOT_FOUND.into(),
     });

@@ -44,6 +44,7 @@ What is there:
 - `alola build`, on the command line.
 - The web page in `web/`, which runs the same program in the visitor's browser. Nothing is uploaded, and visitors can check
   that. The tests for this run in Chrome and Firefox.
+- **Sitemaps and feeds:** Alola does the work of PicoRobots, PicoXMLSitemap and RssMaker, or does so without them if a setting asks for it.
 - **Leaving Pico behind:** `alola convert` makes a clean copy of a site without Pico and PHP, and names the plugins that are lost.
 
 What is planned:
@@ -51,7 +52,8 @@ What is planned:
 - A place for the page on the web, and a test in Safari.
 - Release archives. They need `LICENSE` and `THIRD-PARTY-LICENSES.txt`, and `share/doc/rust/COPYRIGHT-library.html` of the
   Rust compiler that built them.
-- Sitemaps and feeds, with built-in replacements for popular plugins.
+- The files that Alola makes itself: the theme's own `robots.twig` and `sitemap.twig`, which PicoRobots takes, and a feed whose
+  type web hosts know. As `feed/index.html`, they send it as HTML.
 - Small gaps in the export:
   - Addresses that start with `/` in style sheets stay as they are, with a note.
   - Addresses in JSON that is encoded twice, such as JSON in a string of other JSON.

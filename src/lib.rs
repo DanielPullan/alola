@@ -15,6 +15,7 @@ mod real_path;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod site;
+mod stand_ins;
 mod static_files;
 pub mod theme;
 mod theme_choice;
