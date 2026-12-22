@@ -103,18 +103,20 @@ pub(crate) fn maybe_old_plugins(root: &Path) -> Vec<String> {
     names
 }
 
+/// Whether the settings switch this plugin off.
+pub(crate) fn is_off(name: &str, settings: &Value) -> bool {
+    let own = [
+        &settings[format!("{name}.enabled")],
+        &settings[name]["enabled"],
+    ];
+    let set = own.into_iter().find(|value| !value.is_null());
+    set.is_some_and(|value| !is_truthy(value))
+}
+
 /// The plugins which Pico would run.
 pub(crate) fn plugins_on(root: &Path, settings: &Value) -> Vec<String> {
-    let is_off = |name: &str| {
-        let own = [
-            &settings[format!("{name}.enabled")],
-            &settings[name]["enabled"],
-        ];
-        let set = own.into_iter().find(|value| !value.is_null());
-        set.is_some_and(|value| !is_truthy(value))
-    };
     let mut names = installed(root);
-    names.retain(|name| !is_off(name));
+    names.retain(|name| !is_off(name, settings));
     names
 }
 

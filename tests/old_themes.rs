@@ -510,9 +510,68 @@ fn a_running_theme_that_becomes_an_old_one_says_that_it_stops_escaping() {
     assert_eq!(stops(&site.reload().unwrap()), None);
 
     // Nothing changes for a site that didn't escape.
-    let (root, site) = start("twig_config: {autoescape: false}");
+    let off = "twig_config: {autoescape: false}";
+    let (root, site) = start(off);
     support::write(root.path(), THEME, "api_version: 2");
     assert_eq!(stops(&site.reload().unwrap()), None);
+
+    // The version isn't the reason if the site or the theme now asks for it.
+    for (config, theme) in [(off, ""), ("", off)] {
+        let (root, site) = start("");
+        support::write(root.path(), "config/config.yml", config);
+        support::write(root.path(), THEME, &format!("api_version: 2\n{theme}"));
+        let site = site.reload().unwrap();
+        assert_eq!(get(&site, "/").body, "<b>");
+        assert_eq!(stops(&site), None);
+    }
+}
+
+/// Pico then takes every theme for one of version 3.
+#[test]
+fn without_pico_deprecated_no_theme_is_an_old_one() {
+    let template = "{{ meta.title }},{{ meta.Foo }},{{ meta.foo }},{{ prev_page is defined ? 1 }},\
+                    {{ base_dir ? 1 }},{{ rewrite_url ? 1 }}";
+    let files = |config| {
+        [
+            (THEME, "api_version: 0"),
+            (INDEX, template),
+            ("content/index.md", "---\nTitle: <b>\nFoo: x\n---\n"),
+            ("config/config.yml", config),
+        ]
+    };
+    let (old, new) = ("<b>,x,x,1,1,1", "&lt;b&gt;,x,,,,");
+    for (config, wanted) in [
+        ("PicoDeprecated.enabled: false", new),
+        ("PicoDeprecated: {enabled: false}", new),
+        ("PicoDeprecated.enabled: 0", new),
+        ("PicoDeprecated.enabled: ~", old),
+        (
+            "PicoDeprecated.enabled: true\nPicoDeprecated: {enabled: false}",
+            old,
+        ),
+        ("PicoDeprecated.enabled: 'false'", old),
+    ] {
+        let site = site(&files(config));
+        assert_eq!(get(&site, "/").body, wanted, "{config}");
+        let warnings = site.warnings.join("\n");
+        assert_eq!(warnings.contains("base_dir"), wanted == old, "{warnings}");
+    }
+
+    // There are no `.html` templates either.
+    let root = folder(&files("PicoDeprecated.enabled: false"));
+    let theme = root.path().join("themes/default");
+    fs::rename(theme.join("index.twig"), theme.join("index.html")).unwrap();
+    assert!(Site::load(root.path()).is_err());
+
+    let root = folder(&files("PicoDeprecated.enabled: false"));
+    let site = Site::load(root.path()).unwrap();
+    support::write(root.path(), "config/config.yml", "");
+    let warnings = site.reload().unwrap().warnings.join("\n");
+    assert!(
+        warnings
+            .contains("(hint: `PicoDeprecated.enabled: false` in the settings brings that back)"),
+        "{warnings}"
+    );
 }
 
 #[test]

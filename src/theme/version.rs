@@ -7,14 +7,14 @@ use serde_json::Value as Json;
 
 use crate::php;
 
-/// The version of Pico's themes that Pico 2.1 has.
-const CURRENT: i64 = 3;
-
 /// The `api_version` of a theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThemeVersion(i64);
 
 impl ThemeVersion {
+    /// The version of Pico's themes that Pico 2.1 has.
+    pub(crate) const CURRENT: ThemeVersion = ThemeVersion(3);
+
     /// Reads what `pico-theme.yml` gives as `api_version`. As in Pico, it is 0
     /// if there is none, or if it isn't a whole number. Pico stops at a version
     /// that PicoDeprecated has no part for. Here -1 counts as 0, and one above
@@ -26,7 +26,7 @@ impl ThemeVersion {
     /// Whether the theme is made for a version before Pico 2.1. Its templates
     /// don't escape, and they get a few variables more.
     pub fn is_old(self) -> bool {
-        self.0 < CURRENT
+        self.0 < Self::CURRENT.0
     }
 
     /// Whether the theme is made for a version before Pico 2.0. Then the names

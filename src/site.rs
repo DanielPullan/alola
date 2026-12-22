@@ -194,12 +194,22 @@ impl Site {
             self.theme_source.version,
             before.theme_source.version,
         );
+        // With the option off, the owner wants it so.
         let is_it = *name == before.cfg.theme
             && new.is_old()
             && !old.is_old()
             && before.escapes
-            && !self.escapes;
+            && !self.escapes
+            && self.cfg.raw["twig_config"]["autoescape"] != false;
         is_it.then(|| {
+            if before.theme_source.own_version.is_old() {
+                return format!(
+                    "the plugin PicoDeprecated isn't switched off any more, so the templates of the \
+                     theme \"{name}\", which is for version {new} of Pico's themes, no longer escape \
+                     text, as in Pico (hint: `PicoDeprecated.enabled: false` in the settings brings \
+                     that back)"
+                );
+            }
             format!(
                 "the theme \"{name}\" was for version {old} of Pico's themes and now is for version \
                  {new}, so its templates no longer escape text, as in Pico (hint: `api_version: {old}` \
@@ -246,13 +256,21 @@ impl Site {
                 kept_escapes = keep_theme(&mut cfg, kept.running);
                 kept.running.theme_source.clone()
             }
-            None => ThemeSource::load(root, &cfg.theme, cfg.count, &mut warnings)?,
+            None => {
+                let mut source = ThemeSource::load(root, &cfg.theme, cfg.count, &mut warnings)?;
+                if left_out::is_off("PicoDeprecated", &cfg.raw) {
+                    // Pico then treats every theme as a new one.
+                    source.version = ThemeVersion::CURRENT;
+                }
+                source
+            }
         };
         let warns_as_old = theme_source.version.is_old() && kept_escapes.is_none();
         if warns_as_old {
             // The theme's own settings are about to join them.
             warnings.extend(autoescape_warning(&cfg, &maybe_old));
         }
+        // Before the pages are read, as it has the names of their headers.
         let settings = theme_source.settings(&mut cfg, &maybe_old, &mut warnings)?;
         let escapes = kept_escapes.unwrap_or(settings.escapes);
 
@@ -830,7 +848,10 @@ struct ThemeSource {
     dir: PathBuf,
     /// As messages name it.
     file: PathBuf,
+    /// The version it counts as.
     version: ThemeVersion,
+    /// The one in the file.
+    own_version: ThemeVersion,
     /// The rest of the file.
     own: Map<String, Json>,
     /// For the YAML of the pages.
@@ -874,6 +895,7 @@ impl ThemeSource {
             dir,
             file,
             version,
+            own_version: version,
             own,
             count,
         })

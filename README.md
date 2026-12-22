@@ -74,6 +74,7 @@ none, means an older one. Such a theme gets what Pico's plugin PicoDeprecated gi
   `twig_config` doesn't change that, but for one case: with `autoescape: html`, Pico does escape if a plugin for an
   older version of Pico is in `plugins/`, even one that is switched off. Alola can't tell which version a plugin is for,
   so it escapes if there is any besides PicoDeprecated and DummyPlugin. If `autoescape` is on, a warning says which it is.
+  With such a plugin and `autoescape: js`, Pico escapes for JavaScript. Alola doesn't escape then.
 - **It has the variables** `prev_page`, `base_dir` and `theme_dir`. The last two are folders on your server, so you get
   a warning if a template uses them.
 - **Below version 2** it also has `rewrite_url` and `is_front_page`, and finds every name in front matter in lower case
@@ -81,6 +82,8 @@ none, means an older one. Such a theme gets what Pico's plugin PicoDeprecated gi
   Pico can give a page another place among the others while it is shown. Alola doesn't, and warns.
 - **Below version 2** a page's template can also be an `.html` file, such as `index.html`, if there is no `.twig` file with
   that name.
+
+As in Pico, all of this is off with `PicoDeprecated.enabled: false` in the settings. The theme then counts as one for version 3.
 
 ## Before others can see it
 
