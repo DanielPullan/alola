@@ -383,14 +383,14 @@ impl Emitter {
     }
 
     /// `filter`, `apply` and `spaceless`.
-    fn start_filter(&mut self, tag: &Tag, p: &mut Parser, name: &str) -> Result<(), Fail> {
+    fn start_filter(&mut self, tag: &Tag, p: &mut Parser, tag_name: &str) -> Result<(), Fail> {
         if self.is_between_blocks() {
             return Err(outside_blocks(tag.start));
         }
         // Each filter, with whether Twig counts what goes in as safe.
         let mut chain = Vec::new();
-        let mut safe = name != "apply";
-        if name == "spaceless" {
+        let mut safe = tag_name != "apply";
+        if tag_name == "spaceless" {
             chain.push("spaceless".to_string());
         } else {
             loop {
@@ -400,6 +400,11 @@ impl Emitter {
                     return Err(p.unexpected("a filter"));
                 };
                 let rule = filter_rule(name, filter.at)?;
+                if rule.name == "default" && chain.is_empty() && tag_name == "filter" {
+                    // The text would keep its safe mark, which Twig's lacks.
+                    let hint = "use `{% set text %}…{% endset %}`, then `{{ text|default(…) }}`";
+                    return Err(Fail::new(filter.at, "a `default` filter tag", hint));
+                }
                 if rule.name != "raw" {
                     if rule.name == "nl2br" && !safe {
                         chain.push("twig_escape".into());
@@ -422,12 +427,12 @@ impl Emitter {
         }
         self.write(tag, &format!("filter {}", chain.join("|")));
         let start = self.slot();
-        let end = match name {
+        let end = match tag_name {
             "filter" => "endfilter",
             "apply" => "endapply",
             _ => "endspaceless",
         };
-        let (scoped, sets) = (name == "filter", false);
+        let (scoped, sets) = (tag_name == "filter", false);
         self.push(
             tag,
             Block::Filter {

@@ -113,9 +113,9 @@ impl Emitter {
                 (name.clone(), at)
             };
             check_variable(&alias, at)?;
-            if matches!(alias.as_str(), "attribute" | "block" | "parent") {
+            if matches!(alias.as_str(), "attribute" | "block" | "include" | "parent") {
                 let hint = "give it another name with `as`";
-                let msg = format!("`{alias}` stays Twig's own function");
+                let msg = format!("`{alias}` is also a function");
                 return Err(Fail::new(at, msg, hint));
             }
             if !own && name.starts_with('_') {

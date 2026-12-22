@@ -287,12 +287,17 @@ impl Emitter {
             Kind::Call { name, args }
                 if rule.text && matches!(name.as_str(), "block" | "parent") =>
             {
-                self.block_call(name, args, node.at)?
+                let out = self.block_call(name, args, node.at)?;
+                if rule.name == "raw" {
+                    return Ok(atom(format!("twig_concat({})", out.text)));
+                }
+                out
             }
             _ => self.expr(node)?,
         };
         if rule.name == "raw" {
-            // It only matters in `{{ }}`.
+            // It only matters in `{{ }}`. Elsewhere it gives back what it got,
+            // and captured text and what a macro gives stay safe.
             return Ok(out);
         }
         if rule.name == "nl2br" && !self.is_safe(node) {

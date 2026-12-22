@@ -207,14 +207,16 @@ fn stand_ins(env: &mut Environment) {
     });
 }
 
-fn environment(files: &[(&str, &str)]) -> Environment<'static> {
+/// `escapes` is false for a site which has `autoescape: false`.
+fn environment(files: &[(&str, &str)], escapes: bool) -> Environment<'static> {
     let mut env = Environment::new();
     env.set_syntax(syntax());
     env.set_undefined_behavior(UndefinedBehavior::Chainable);
+    // Always on. Otherwise what `set` and macros give isn't marked as safe.
     env.set_auto_escape_callback(|_| AutoEscape::Html);
     // minijinja's own also escapes `/`, and prints `None`.
-    env.set_formatter(|out, _, value| {
-        let escaped = match value.is_safe() {
+    env.set_formatter(move |out, _, value| {
+        let escaped = match value.is_safe() || !escapes {
             true => text(value),
             false => escape(value),
         };
@@ -247,8 +249,8 @@ fn variables() -> Value {
     }
 }
 
-fn render(files: &[(&str, &str)]) -> String {
-    let env = environment(files);
+fn render(files: &[(&str, &str)], escapes: bool) -> String {
+    let env = environment(files, escapes);
     let template = env.get_template(files[0].0).unwrap();
     match template.render(variables()) {
         Ok(out) => out,
@@ -453,6 +455,38 @@ const PRINTS: &[(&str, &str)] = &[
         "{% macro m(a) %}{{ a }}{% endmacro %}{{ _self.m(0) ? 'a' }}{{ _self.m('') ? 'b' }}",
         "a",
     ),
+    // `raw` gives back what it got: text from `block()`, but an object from
+    // `set` or a macro.
+    (
+        "{% block a %}0{% endblock %}{% if block('a')|raw %}T{% endif %}{{ block('a')|raw|raw ?: 'F' }}",
+        "0F",
+    ),
+    (
+        "{% block a %}<b>{% endblock %}{% set x = block('a')|raw %}{{ x }}{{ block('a')|raw }}{{ block('a')|raw|raw }}",
+        "<b>&lt;b&gt;<b><b>",
+    ),
+    (
+        "{% block a %}<b>{% endblock %}{{ block('a')|raw|default('x') }}{{ block('a')|raw|upper }}",
+        "<b>&lt;b&gt;&lt;B&gt;",
+    ),
+    (
+        "{% set a %}0{% endset %}{% if a|raw %}T{% endif %}{% set b = a|raw %}{{ b ? 'T' }}",
+        "TT",
+    ),
+    (
+        "{% set a %}<b>{% endset %}{% set b = a|raw %}{{ b }}{{ a|raw|default('x') }}{{ a|raw|upper }}",
+        "<b><b>&lt;B&gt;",
+    ),
+    (
+        "{% macro m(a) %}<b>{{ a }}{% endmacro %}{% macro n(a) %}{{ a }}{% endmacro %}{% set b = _self.m(1)|raw %}{{ b }}{{ _self.n(0)|raw ? 'T' }}{{ _self.m(1)|raw|upper }}",
+        "<b>1T&lt;B&gt;1",
+    ),
+    ("{% set a = missing|raw %}{{ a is null ? 1 }}", "1"),
+    // So does `default`, but filters which make new text don't.
+    (
+        "{% set a %}<b>{% endset %}{{ a|default('x') }}{{ a|upper }}{{ ''|default('<i>') }}",
+        "<b>&lt;B&gt;&lt;i&gt;",
+    ),
     // But a block's text is only text.
     (
         "{% block a %}0{% endblock %}{{ block('a') ? 'a' : 'b' }}{% block b %}x{% endblock %}{{ block('b') ? 'c' }}",
@@ -550,7 +584,7 @@ const PRINTS: &[(&str, &str)] = &[
 fn prints() {
     let mut wrong = Vec::new();
     for (source, wanted) in PRINTS {
-        let out = render(&[("a.twig", source)]);
+        let out = render(&[("a.twig", source)], true);
         if out != *wanted {
             let jinja = translate(source, "").unwrap();
             wrong.push(format!(
@@ -559,6 +593,34 @@ fn prints() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// One file, and what Twig prints for a site which has `autoescape: false`.
+const UNESCAPED: &[(&str, &str)] = &[
+    ("{{ html }}{{ html|e }}{{ html|raw }}", "<b>&lt;b&gt;<b>"),
+    (
+        "{% set a %}0{% endset %}{% if a %}T{% endif %}{% set b %}{% endset %}{% if b %}F{% endif %}",
+        "T",
+    ),
+    (
+        "{% macro m(a) %}{{ a }}{% endmacro %}{{ _self.m(html) }}{{ _self.m(0) ? 'T' }}{% autoescape %}{{ _self.m(html) }}{% endautoescape %}",
+        "<b>T<b>",
+    ),
+    (
+        "{% set a %}{{ html }}{% endset %}{{ a }}{% autoescape %}{{ a }}{{ html }}{{ a|upper }}{% endautoescape %}",
+        "<b><b>&lt;b&gt;&lt;B&gt;",
+    ),
+    (
+        "{% block a %}0{% endblock %}{{ block('a') ? 'T' : 'F' }}",
+        "0F",
+    ),
+];
+
+#[test]
+fn prints_without_escaping() {
+    for (source, wanted) in UNESCAPED {
+        assert_eq!(render(&[("a.twig", source)], false), *wanted, "{source}");
+    }
 }
 
 /// Several files. The first is printed.
@@ -641,6 +703,16 @@ const FILES: &[(&[(&str, &str)], &str)] = &[
         &[
             (
                 "a",
+                "{% extends 'b' %}{% block x %}{% set p = parent()|raw %}{{ p }}{{ parent()|raw }}{% endblock %}",
+            ),
+            ("b", "{% block x %}<b>{% endblock %}"),
+        ],
+        "&lt;b&gt;<b>",
+    ),
+    (
+        &[
+            (
+                "a",
                 "{% include 'q' with {items: missing.x} only %}{% include 'q' with {items: missing.x} %}{% include 'q' only %}",
             ),
             ("q", "{{ items is defined ? 'y' : 'n' }}"),
@@ -660,7 +732,7 @@ const FILES: &[(&[(&str, &str)], &str)] = &[
 fn several_files() {
     let mut wrong = Vec::new();
     for (files, wanted) in FILES {
-        let out = render(files);
+        let out = render(files, true);
         if out != *wanted {
             wrong.push(format!("{files:?}\n  want {wanted:?}\n  got  {out:?}"));
         }
@@ -971,10 +1043,13 @@ fn any_input() {
     let mut seeds: Vec<&str> = PRINTS.iter().map(|p| p.0).chain([theme]).collect();
     seeds.extend(FILES.iter().flat_map(|f| f.0).map(|f| f.1));
     let mut dice = Dice(0x5eed_a101a);
-    let env = environment(&[
-        ("inc", "[{{ o }}]"),
-        ("f", "{% macro n() %}n{% endmacro %}"),
-    ]);
+    let env = environment(
+        &[
+            ("inc", "[{{ o }}]"),
+            ("f", "{% macro n() %}n{% endmacro %}"),
+        ],
+        true,
+    );
     let (mut translated, mut rendered) = (0, 0);
     let mut unknown = Vec::new();
     for round in 0..rounds {

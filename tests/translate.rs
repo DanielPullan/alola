@@ -467,7 +467,16 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
     ),
     ("{% extends ['a', 'b'] %}", 1, 12, "one"),
     // To Twig this is still its own `block()`.
-    ("{% from 'f' import a as block %}", 1, 25, "own function"),
+    ("{% from 'f' import a as block %}", 1, 25, "also a function"),
+    (
+        "{% from 'f' import a as include %}",
+        1,
+        25,
+        "also a function",
+    ),
+    ("{% from _self import include %}", 1, 22, "also a function"),
+    ("{% filter default('x') %}{% endfilter %}", 1, 11, "set"),
+    ("{% filter raw|default %}{% endfilter %}", 1, 15, "set"),
     // Mistakes in Twig, too.
     ("{{ a", 1, 1, "}}"),
     ("{{ 'a }}", 1, 4, "never closed"),
