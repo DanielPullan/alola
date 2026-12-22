@@ -94,9 +94,17 @@ enum ZoneName {
 }
 
 impl Zone {
-    /// The zone PHP's `new DateTimeZone` gives for `name`.
+    /// The zone PHP's `new DateTimeZone` gives for `name`. PHP 7.4 leaves out
+    /// the hour of summer time there: `CEST` is one hour from UTC, but two after
+    /// a time.
     pub(crate) fn new(name: &str) -> Option<Zone> {
-        strtotime::zone(name)
+        let mut zone = strtotime::zone(name)?;
+        if let ZoneName::Short(_, is_summer @ true) = &mut zone.name {
+            *is_summer = false;
+            let offset = zone.zone.to_offset(Timestamp::UNIX_EPOCH).seconds() - 3600;
+            zone.zone = TimeZone::fixed(Offset::from_seconds(offset).ok()?);
+        }
+        Some(zone)
     }
 
     /// The zone of `@…` and of plain timestamps.

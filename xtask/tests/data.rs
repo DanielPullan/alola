@@ -164,7 +164,7 @@ struct AsPico {
 }
 
 /// What Alola says about the page that can't be read, and what Pico says.
-const OWN_WORDS: &str = "invalid YAML: invalid indentation in quoted scalar";
+const OWN_WORDS: &str = "invalid YAML: a quote is not closed on its line";
 const PICO_WORDS: &str = "Malformed inline YAML string: \"No end\".";
 
 impl PicoPages for AsPico {

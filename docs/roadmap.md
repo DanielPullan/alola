@@ -18,10 +18,7 @@ Known before:
 
 - The Markdown gaps in `corpus/markdown/result.txt`, and the details of `single_line`. Each one closed takes its warning out of `src/content/markdown_gaps.rs`.
 - Constructs that the translator refuses. Watch for them in the corpus.
-- YAML tags that drop text without a word.
-- YAML that Symfony refuses but Alola accepts.
-- The empty `|` block in YAML.
-- The sign of `Etc/GMT+5`.
+- How far Pico has counted lines in earlier files, which decides whether a `|` text at the very end of a block ends with a line end.
 - Month names by `locale`.
 - A higher work limit for pages that render many others.
 - A simpler way to charge for work in the Twig helpers.

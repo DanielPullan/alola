@@ -674,6 +674,24 @@ fn dates() {
     ]);
 }
 
+/// As PHP 7.4.33 gives them.
+#[test]
+fn names_of_zones() {
+    for (zone, wanted) in [
+        ("Etc/GMT+5", "19:00 -05:00 -05 Etc/GMT+5 0"),
+        ("Etc/GMT-3", "03:00 +03:00 +03 Etc/GMT-3 0"),
+        ("EST", "19:00 -05:00 EST EST 0"),
+        // One hour less than after a time.
+        ("bst", "00:00 +00:00 BST BST 0"),
+        ("CEST", "01:00 +01:00 CEST CEST 0"),
+        ("europe/berlin", "02:00 +02:00 CEST europe/berlin 1"),
+        ("Europe/London", "01:00 +01:00 BST Europe/London 1"),
+    ] {
+        let template = format!("{{{{ 1467849600|date('H:i P T e I', '{zone}') }}}}");
+        check(&[(&template, wanted)]);
+    }
+}
+
 #[test]
 fn dates_as_values() {
     check(&[

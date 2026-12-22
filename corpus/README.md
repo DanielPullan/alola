@@ -229,6 +229,13 @@ after a change to the cases:
 
 `ZONE` names another time zone than `Europe/London`.
 
+`yaml/cases.json` has 398 texts, and `yaml/symfony.json` what Pico's YAML reader makes
+of them. Many were made at random. The tests of `src/yaml` hold Alola to it. After a
+change to the cases:
+
+    docker compose -f corpus/docker-compose.yml run --rm --no-deps -T pico \
+        php -r "$(sed 1d corpus/yaml/run.php)" < corpus/yaml/cases.json > corpus/yaml/symfony.json
+
 ## Versions
 
 - **Pico 2.1.4**, set up by its Composer starter, with Twig 1.44.8, Symfony YAML

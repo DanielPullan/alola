@@ -331,9 +331,15 @@ fn rejected(raw: &str) -> String {
 
 #[test]
 fn deeply_nested_yaml_is_an_error() {
-    for open in ["[", "{a: ", "- "] {
+    for open in ["[", "{a: "] {
         rejected(&format!("---\na:\n {}\n---\n", open.repeat(10_000)));
     }
+    // One item, whose text is all the others.
+    let items = format!("---\na:\n {}x\n---\n", "- ".repeat(10_000));
+    assert!(quickly(&items).unwrap().meta["a"][0].is_string());
+    let keys = (0..300).map(|n| format!("{}a:\n", " ".repeat(n)));
+    let e = rejected(&format!("---\n{}---\n", keys.collect::<String>()));
+    assert!(e.contains("too deep"), "{e}");
     let e = rejected(&format!("---\na: {}\n---\n", "[".repeat(2_000_000)));
     assert!(e.contains("too large"), "{e}");
     for open in ["[", "{a: "] {
@@ -466,7 +472,7 @@ fn quoted_and_block_dates_stay_text() {
     assert_eq!(meta["b"], json!(["2020-01-02"]));
     assert_eq!(meta["c"], "d: 2020-01-02\n2020-01-02\n");
     assert_eq!(meta["e"], "2020-01-02");
-    assert_eq!(meta["f"], "2020-01-02");
+    assert_eq!(meta["f"], "!!str 2020-01-02");
 }
 
 #[test]
@@ -528,6 +534,62 @@ fn an_unreadable_date_warns() {
     opts.headers.push(("Published".into(), "date".into()));
     let p = parse_with("---\nTitle: x\nPublished: soon\n---\n", &opts).unwrap();
     assert_eq!(p.warnings, ["a.md:3: cannot read the date \"soon\""]);
+}
+
+/// Symfony's answers are in `corpus/yaml`. These are the messages.
+#[test]
+fn yaml_that_symfony_refuses_or_reads_in_an_odd_way() {
+    for (yaml, wanted) in [
+        ("  a: 1", "2: invalid YAML: this line is indented"),
+        ("a: x\n  more", "3: invalid YAML: this line is indented"),
+        (
+            "a: 1\nb:\n  - 1\n - 2",
+            "5: invalid YAML: this line is indented less",
+        ),
+        (
+            "a: 1\nb: [1,\n  2]",
+            "3: invalid YAML: a bracket is not closed",
+        ),
+        ("a: 1\nb: \"x", "3: invalid YAML: a quote is not closed"),
+        (
+            "a: \"\\ud83d\"",
+            "2: invalid YAML: \"\\ud83d\" is no character",
+        ),
+        ("a: 1\nb", "3: invalid YAML: this is no `key: value`"),
+        (
+            "# c\na:\n  # c\n  b: *x",
+            "5: invalid YAML: nothing before this has",
+        ),
+        ("\ta: 1", "2: invalid YAML: a tab"),
+    ] {
+        let e = error(&format!("---\n{yaml}\n---\n"));
+        assert!(e.starts_with(&format!("a.md:{wanted}")), "{yaml}: {e}");
+    }
+    for (yaml, wanted, warning) in [
+        (
+            "Extra: !foo some words",
+            json!({"Extra": "!foo some words"}),
+            None,
+        ),
+        (
+            "a: 1\nb: {My Logo: x}",
+            json!({"a": 1, "b": {"My": "Logo: x"}}),
+            Some("a.md:3: in braces a name ends at the first space"),
+        ),
+        ("a: |\nb: 1", json!({"a": "\n", "b": 1}), None),
+        (
+            "--- x\na: 1",
+            json!({"a": 1}),
+            Some("a.md:2: what follows `---`"),
+        ),
+    ] {
+        let p = parse(&format!("---\n{yaml}\n---\n"));
+        for (key, value) in wanted.as_object().unwrap() {
+            assert_eq!(p.meta[key], *value, "{yaml}");
+        }
+        assert_eq!(p.warnings.len(), usize::from(warning.is_some()), "{yaml}");
+        assert!(warning.is_none_or(|start| p.warnings[0].starts_with(start)));
+    }
 }
 
 /// As PHP 7.4.33 reads them in UTC on 2026-12-22 at 15:04:05.
@@ -592,9 +654,9 @@ fn aliased_lists_and_maps_are_not_copied_out() {
 }
 
 #[test]
-fn a_reserved_item_ending_in_a_colon_is_an_error() {
-    let e = error("---\nl:\n  - @k:\n---\n");
-    assert!(e.starts_with("a.md:3:"), "{e}");
+fn a_reserved_item_ending_in_a_colon_is_a_key() {
+    let meta = parse("---\nl:\n  - @k:\n---\n").meta;
+    assert_eq!(meta["l"], json!([{"@k": null}]));
 }
 
 #[test]
@@ -623,21 +685,10 @@ fn quoting_beside_aliases_is_bounded() {
 /// A number is read once, however often it is copied.
 #[test]
 fn long_numbers_are_read_once() {
-    let zeros = "0".repeat(20_000);
+    let zeros = "0".repeat(40_000);
     let aliases = vec!["*a"; 3_000].join(",");
-    let mut numbers = vec![format!("0x{zeros}{zeros}1")];
-    for end in ["\n", "\r", "\u{85}\\\n", "\u{2028}\\\n"] {
-        numbers.push(format!("!!int \"0x{zeros}\\{end}  {zeros}1\""));
-    }
-    for (index, number) in numbers.iter().enumerate() {
-        let result = quickly(&format!("---\na: &a {number}\nb: [{aliases}]\n---\n"));
-        // YAML has no escape for the last two line ends.
-        if index < 3 {
-            assert_eq!(result.unwrap().meta["b"][2_999], 1, "{index}");
-        } else {
-            result.unwrap_err();
-        }
-    }
+    let raw = format!("---\na: &a 0x{zeros}1\nb: [{aliases}]\n---\n");
+    assert_eq!(quickly(&raw).unwrap().meta["b"][2_999], 1);
 }
 
 #[test]
@@ -653,21 +704,6 @@ fn an_ordinary_page_with_aliases_and_quoted_values_loads() {
     assert_eq!(meta["title"], "Hello: world");
     assert_eq!(meta["again"][49], "tag49");
     assert_eq!(meta["more"], json!([1, 2.5, 300]));
-}
-
-/// A tag directive's prefix is copied onto every tag as the text is loaded.
-#[test]
-fn tag_prefixes_are_charged_for_each_tag() {
-    let prefix = "y".repeat(30_000);
-    let tags = "!e!x 1,".repeat(4_000);
-    let fixes: String = (0..101).map(|n| format!("k{n}: %x\n")).collect();
-    for end in ["\n", "\r"] {
-        let raw = format!("/*\n%TAG !e! x{prefix}{end}---\na: [{tags}1]\n{fixes}*/\n");
-        let e = rejected(&raw);
-        assert!(e.contains("too large"), "{e}");
-    }
-    let meta = parse("/*\n%TAG !e! tag:example.com,2020:\n---\nTitle: !e!x Hi\n*/\n").meta;
-    assert_eq!(meta["title"], "Hi");
 }
 
 /// Text with a digit in it must not count against numbers elsewhere.
@@ -733,7 +769,7 @@ fn numbers_as_symfony_reads_them() {
         ("TRUE", json!(true)),
         ("Null", Value::Null),
         ("'010'", json!("010")),
-        ("!!str 010", json!("010")),
+        ("!!str 010", json!("!!str 010")),
         ("!str 010", json!("010")),
         ("!!float 5", json!(5)),
     ] {
@@ -820,74 +856,6 @@ fn only_one_document() {
     assert!(e.starts_with("a.md:3:"), "{e}");
 }
 
-/// Each of these holds lines that look like keys but are part of a value.
-#[test]
-fn text_inside_values_is_never_quoted() {
-    let values = [
-        "\"We open late.\n  Hours: Monday: 9 to 5\n  and so on.\"",
-        "'x\n  a: @b\n  - @c'",
-        "\"a\\\": b\n  c: d: e\"",
-        "\"x # y\n  a: b: c\"",
-        "|\n    text\n    Hours: Monday: 9",
-        ">\n    text\n    - @x",
-        "&x |\n    a: @b",
-        "!!str \"a\n  b: c: d\"",
-        "[\n    \"a: @b\",\n    'c\n    d: e: f'\n  ]",
-        "{\n    a: \"b\n    c: @d\" }",
-        "text\n    - @x",
-        "- a\n    - @x",
-        "- \"a\n  - @b\"",
-        "- - \"a\n    - @b\"",
-        "- ? \"a\n    b: @c\"",
-        "- - ?",
-    ];
-    let mut tried = 0;
-    for value in values {
-        for start in [
-            "v: ",
-            "v:\n  ",
-            "v: &a\n  ",
-            "v: # c\n  ",
-            "- ",
-            "-\n  ",
-            "- &a\n  ",
-            "",
-        ] {
-            let yaml = format!("{start}{value}\n");
-            let Ok(plain) = parse_with(&format!("---\n{yaml}---\n"), &MetaOptions::default())
-            else {
-                continue;
-            };
-            // Another item or key which makes the quoting pass run.
-            let (first, last) = if start.starts_with('-') {
-                ("- @y\n", "- @z\n")
-            } else {
-                ("y: a: b\n", "z: a: b\n")
-            };
-            for (raw, moved) in [(format!("{yaml}{last}"), 0), (format!("{first}{yaml}"), 1)] {
-                let Ok(forced) = parse_with(&format!("---\n{raw}---\n"), &MetaOptions::default())
-                else {
-                    continue;
-                };
-                tried += 1;
-                let key = if start.starts_with('-') {
-                    moved.to_string()
-                } else {
-                    "v".into()
-                };
-                let old = if start.starts_with('-') { "0" } else { "v" };
-                assert_eq!(forced.meta.get(&key), plain.meta.get(old), "{raw}");
-            }
-        }
-    }
-    assert!(tried > 60, "{tried}");
-    // An empty key.
-    let meta = parse("---\n: k: v\n---\n").meta;
-    assert_eq!(meta[""], json!({"k": "v"}));
-    let e = error("---\n: k: v\nz: a: b\n---\n");
-    assert!(e.starts_with("a.md:3:"), "{e}");
-}
-
 #[test]
 fn broken_brackets_are_not_read_as_values() {
     for yaml in [
@@ -902,7 +870,9 @@ fn broken_brackets_are_not_read_as_values() {
 
 #[test]
 fn nested_anchors_are_counted_once_each() {
-    let open: String = (0..100).map(|n| format!("&a{n} [")).collect();
-    let raw = format!("---\na: {open}1{}\nb: *a99\n---\n", "]".repeat(100));
-    assert_eq!(parse(&raw).meta["b"], json!([1]));
+    let open: String = (0..100)
+        .map(|n| format!("{}a: &a{n}\n", " ".repeat(n)))
+        .collect();
+    let raw = format!("---\n{open}{}x: 1\nb: *a99\n---\n", " ".repeat(100));
+    assert_eq!(parse(&raw).meta["b"], json!({"x": 1}));
 }

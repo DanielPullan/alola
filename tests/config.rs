@@ -202,10 +202,7 @@ fn large_config_files_are_bounded() {
     let digits = "0".repeat(125_000);
     let aliases = vec!["*a"; 40_000].join(",");
     let start = std::time::Instant::now();
-    let (c, _) = load_text(&format!(
-        "a: &a !!int \"0x{digits}\\\n  1\"\nb: [{aliases}]\n"
-    ))
-    .unwrap();
+    let (c, _) = load_text(&format!("a: &a 0x{digits}1\nb: [{aliases}]\n")).unwrap();
     assert_eq!(c.raw["b"][39_999], 1);
     let took = start.elapsed();
     assert!(took < std::time::Duration::from_secs(3), "{took:?}");

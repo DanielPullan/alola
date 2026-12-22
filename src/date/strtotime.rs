@@ -691,7 +691,7 @@ impl<'a> Token<'a> {
         let is_name = |name: &&str| word == **name || word.len() == 3 && name.starts_with(&word);
         // `iii` and `vii` have three letters too.
         let index = ROMAN.iter().position(|name| word == *name);
-        let index = index.or_else(|| NAMES.iter().position(|name| is_name(name)))?;
+        let index = index.or_else(|| NAMES.iter().position(is_name))?;
         i64::try_from(index + 1).ok()
     }
 
@@ -756,7 +756,7 @@ impl<'a> Token<'a> {
             "saturday",
         ];
         let is_day = |name: &&str| *one == **name || word.len() == 3 && name.starts_with(&word);
-        if let Some(day) = DAYS.iter().position(|name| is_day(name)) {
+        if let Some(day) = DAYS.iter().position(is_day) {
             return Some(Unit::Weekday(day as i64));
         }
         Some(match one {
@@ -805,11 +805,9 @@ pub(super) fn zone(text: &str) -> Option<Zone> {
             name: ZoneName::Short(text.to_ascii_uppercase(), *is_summer),
         });
     }
-    let zone = time_zone(text)?;
-    let name = zone.iana_name().unwrap_or("UTC").to_owned();
     Some(Zone {
-        zone,
-        name: ZoneName::Place(name),
+        zone: time_zone(text)?,
+        name: ZoneName::Place(text.to_owned()),
     })
 }
 
