@@ -207,10 +207,17 @@ impl Corpus {
         let mut results = Vec::new();
         let mut asked = Vec::new();
         let words = self.words(&theme.name, &site, pico)?;
+        // How many pages have other differences if these words count.
+        let mut with_words = 0;
         for page in self.pages(&theme.name, staged) {
             let wanted = pico.page(&theme.name, &page.url)?;
             let is_added = staged.templates.contains(&page);
-            let differences = self.differences(&page, &site, &wanted, is_added, words.as_ref());
+            let differences = |words| self.differences(&page, &site, &wanted, is_added, words);
+            let all = words.is_some().then(|| differences(None));
+            let differences = differences(words.as_ref());
+            if all.is_some_and(|all| all != differences) {
+                with_words += 1;
+            }
             // A template with macros only, for example. This is no use of it.
             if is_added && differences.is_empty() && is_empty(&wanted.body) {
                 continue;
@@ -237,7 +244,19 @@ impl Corpus {
             Ok(site) => self.unused_templates(theme, staged, site, &asked)?,
             Err(_) => Vec::new(),
         };
-        Ok(ThemeResult::new(theme, results, unused, site.is_err()))
+        let mut result = ThemeResult::new(theme, results, unused, site.is_err());
+        if with_words > 0 {
+            let pages = if with_words == 1 {
+                "page shows"
+            } else {
+                "pages show"
+            };
+            result.notes.push(format!(
+                "{with_words} {pages} the error of the broken sample page, whose wording is not \
+                 compared"
+            ));
+        }
+        Ok(result)
     }
 
     /// Looks whether Pico's default theme differs where it is meant to, and only

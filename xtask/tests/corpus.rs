@@ -676,6 +676,44 @@ fn a_broken_page_is_broken_on_both_sides() {
     assert_eq!(got["kinds"]["pico_error"], 1, "{got}");
 }
 
+/// Some themes show what is wrong with the broken page on others too. The words
+/// differ, and aren't counted, so the report has to say where that was done.
+#[test]
+fn the_report_says_where_the_words_about_a_broken_page_were_left_out() {
+    let world = World::new();
+    let bad = "---\nTitle: [\n---\nx";
+    write(world.root.path(), "site/content/bad.md", bad);
+    let shows = "<title>{{ meta.title }}</title><p>{{ pages.bad.meta.YAML_ParseError }}</p>";
+    let mut corpus = world.corpus();
+    corpus.site.pages = parse_pages("200 /\n200 /a\n500 /bad").unwrap();
+    let bad = ("/bad", 500, "Some\\ParseException: Pico's words");
+    let run = |template: &str, body: [&'static str; 2]| {
+        let theme = world.theme("t", template);
+        let pages = [("/", 200, body[0]), ("/a", 200, body[1]), bad];
+        let report = corpus.run(&[theme], &world.recorded("t", &pages)).unwrap();
+        let theme = report.json()["themes"][0].clone();
+        assert_eq!(theme["status"], "pass", "{theme}");
+        (theme["notes"].clone(), report.table())
+    };
+    let (notes, table) = run(
+        shows,
+        [
+            "<title></title><p>Pico's words</p>",
+            "<title>A</title><p>Pico's words</p>",
+        ],
+    );
+    let note = "2 pages show the error of the broken sample page, whose wording is not compared";
+    assert_eq!(notes, serde_json::json!([note]));
+    assert!(table.contains(&format!("\n  t: {note}\n")), "{table}");
+    // Nothing was left out here.
+    let (notes, table) = run(
+        "<title>{{ meta.title }}</title><p>x</p>",
+        ["<title></title><p>x</p>", "<title>A</title><p>x</p>"],
+    );
+    assert_eq!(notes, serde_json::json!([]));
+    assert!(!table.contains("Notes"), "{table}");
+}
+
 /// If Pico fails everywhere, a page that is meant to fail is no match.
 #[test]
 fn a_broken_page_does_not_bring_a_theme_into_the_score() {

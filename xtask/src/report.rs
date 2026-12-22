@@ -39,6 +39,7 @@ pub struct ThemeResult {
     pub name: String,
     pub commit: Option<String>,
     pub is_own: bool,
+    /// What to know about the result, such as files that were left out.
     pub notes: Vec<String>,
     pub status: Status,
     /// The first difference, or an empty text.
@@ -345,6 +346,13 @@ impl Report {
             for theme in self.themes.iter().filter(|theme| !theme.unused.is_empty()) {
                 let names = theme.unused.join(", ").replace(char::is_control, " ");
                 out += &format!("  {}: {names}\n", theme.name);
+            }
+        }
+        if self.themes.iter().any(|theme| !theme.notes.is_empty()) {
+            out += "\nNotes:\n";
+            for theme in self.themes.iter().filter(|theme| !theme.notes.is_empty()) {
+                let notes = theme.notes.join("; ").replace(char::is_control, " ");
+                out += &format!("  {}: {notes}\n", theme.name);
             }
         }
         let refused = self.refused();
