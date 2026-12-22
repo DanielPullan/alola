@@ -1,0 +1,71 @@
+# Real Pico 2.1.4, to compare Alola with. README.md says how to use it, and why
+# it is locked up like this: the themes are made by strangers.
+name: alola-corpus
+
+services:
+  # Runs the themes. It has no way out, and no port that this machine can reach.
+  pico:
+    build:
+      context: pico
+      args:
+        PHP_IMAGE: ${PHP_IMAGE:-php:7.4.33-cli-bullseye@sha256:620a6b9f4d4feef2210026172570465e9d0c1de79766418d3affd09190a7fda5}
+        PICO_DEPRECATED: ${PICO_DEPRECATED:-0}
+    environment:
+      PICO_URL_REWRITING: "1"
+      TZ: UTC
+    networks: [inside]
+    # Pico never has to look up a name.
+    dns: [127.0.0.1]
+    volumes:
+      # `cargo xtask corpus --prepare` makes this folder.
+      - { type: bind, source: ./cache/stage, target: /sites, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./twig, target: /corpus/twig, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./markdown, target: /corpus/markdown, read_only: true, bind: { create_host_path: false } }
+    user: "65534:65534"
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 32
+    cpus: 1
+    init: true
+    restart: "no"
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+
+  # Hands requests from this machine to Pico. Docker opens no port for a
+  # container that is only on an internal network, so this one is on two. It
+  # sees no themes and runs no code of theirs.
+  gate:
+    image: nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+    entrypoint: [nginx, -e, stderr, -c, /etc/corpus/gate.conf, -g, "daemon off;"]
+    depends_on: [pico]
+    networks: [inside, outside]
+    ports: ["127.0.0.1:8421:8080"]
+    volumes:
+      - { type: bind, source: ./pico/gate.conf, target: /etc/corpus/gate.conf, read_only: true, bind: { create_host_path: false } }
+    user: "65534:65534"
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 16
+    cpus: 0.5
+    init: true
+    restart: "no"
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+
+networks:
+  inside:
+    internal: true
+    driver_opts:
+      # Not even the machine that runs Docker has an address in it. This needs
+      # Docker 28.
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  outside:
+    driver_opts:
+      # Answers go back, but the gate can't start a connection to elsewhere.
+      com.docker.network.bridge.enable_ip_masquerade: "false"
