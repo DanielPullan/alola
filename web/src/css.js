@@ -14,6 +14,9 @@ const AT_RULES = new Set(
   'media supports layer container scope starting-style keyframes -webkit-keyframes -moz-keyframes -o-keyframes font-face page property counter-style position-try'.split(' '),
 );
 const BROKEN = ' ! ';
+/// Brackets in brackets. No real style comes near this, and a browser could take
+/// very long over more.
+const DEEPEST = 200;
 const CLOSES = { '(': ')', '[': ']', '{': '}' };
 
 /// The two ends of one, which CSS skips. Not written out, as this is in a page.
@@ -32,6 +35,7 @@ const BEFORE_CLOSE = /[^\\)]+/y;
 /// `open(address)` gives `{ css, change, open }` for an `@import`, or null.
 export function cleanStyle(css, { change, open }) {
   const pieces = split(css);
+  if (depthOf(pieces) > DEEPEST) throw new Error('This style is nested too deep.');
   const out = [];
   const write = (from, to, isTop) => {
     /// What is open here: its closing sign, and the name if it is a function.
@@ -42,18 +46,19 @@ export function cleanStyle(css, { change, open }) {
       const piece = pieces[at];
       const { kind, text } = piece;
       if (kind === 'at') {
-        const end = endOfRule(pieces, at, to);
-        const isBlock = pieces[end - 1]?.text === '}' && pieces[end - 1].kind === 'sign';
         if (piece.name === 'import') {
+          const end = endOfRule(pieces, at, to);
+          const isBlock = pieces[end - 1]?.kind === 'sign' && pieces[end - 1].text === '}';
           out.push(mayImport && stack.length === 0 && !isBlock ? imported(pieces.slice(at + 1, end), open) : ' ');
           at = end;
         } else if (AT_RULES.has(piece.name)) {
-          if (piece.name !== 'layer' || isBlock) mayImport = false;
+          // An `@import` may only come after a list of layers, not after a block.
+          if (piece.name !== 'layer' || !isList(pieces, at + 1, to)) mayImport = false;
           out.push(`@${piece.name}`);
           at++;
         } else {
           out.push(' ');
-          at = end;
+          at = endOfRule(pieces, at, to);
         }
         continue;
       }
@@ -151,6 +156,25 @@ function imported(pieces, open) {
   if (media) around.push(`@media ${media}`);
   for (const rule of around.reverse()) css = `${rule}{${css}}`;
   return ` ${css}\n`;
+}
+
+function depthOf(pieces) {
+  const stack = [];
+  let deepest = 0;
+  for (const { kind, text } of pieces) {
+    if (kind === 'function') stack.push(')');
+    else if (kind === 'sign' && CLOSES[text]) stack.push(CLOSES[text]);
+    else if (kind === 'sign' && text === stack.at(-1)) stack.pop();
+    deepest = Math.max(deepest, stack.length);
+  }
+  return deepest;
+}
+
+/// Whether the names from `at` on end with a `;`, without looking further than
+/// needed: many rules in a row would take long otherwise.
+function isList(pieces, at, to) {
+  while (at < to && (/^(space|comment|name)$/.test(pieces[at].kind) || /^[,.]$/.test(pieces[at].text))) at++;
+  return at >= to || pieces[at].text === ';';
 }
 
 /// The place after the block that begins at `at`.

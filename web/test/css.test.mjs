@@ -63,3 +63,12 @@ test('a broken style ends where it does in a browser', () => {
   assert.deepEqual(read('i{background:url(/*)}*/;background:url(z)}').asked, ['/*', 'z']);
   assert.equal(read('p{a:(b').css, 'p{a:(b)}');
 });
+
+test('a style nested without end is refused, and soon', () => {
+  const start = performance.now();
+  for (const open of ['calc(', 'image-set(', '(', '[', '{', '@media{', '@x{', 'a{b:c(']) assert.throws(() => read(open.repeat(40000)), /too deep/, open);
+  // And many in a row aren't looked through again for each.
+  for (const row of ['@media ', '@layer ', '@layer a;', '@import ', '@x ', 'url(', 'image-set(a)', ')', '@import "a.css";']) read(row.repeat(40000));
+  assert.ok(performance.now() - start < 3000, `${Math.round(performance.now() - start)} ms`);
+  assert.doesNotThrow(() => read(`p{width:${'calc('.repeat(150)}1px${')'.repeat(150)}}`));
+});

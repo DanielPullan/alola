@@ -16,7 +16,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { zipSync } from '../vendor/fflate/browser.js';
 import { CASES, files, SHAPE_COUNT } from './hostile-pages.mjs';
+import { cleanStyle } from '../src/css.js';
 import { text } from './helpers.mjs';
+import { oddStyles, pageOf } from './odd-styles.mjs';
 
 const { values: options } = parseArgs({
   options: {
@@ -49,9 +51,10 @@ const { port } = trap.address();
 const trap6 = listen(note).on('error', () => {});
 trap6.listen(port, '::1');
 const page = readFileSync(options.page);
+const oddPages = new Map();
 const host = createServer((request, response) => {
   response.setHeader('content-type', 'text/html; charset=utf-8');
-  response.end(request.url === '/' ? page : '');
+  response.end(request.url === '/' ? page : (oddPages.get(request.url) ?? ''));
 });
 await new Promise((done) => host.listen(0, '127.0.0.1', done));
 const home = `http://127.0.0.1:${host.address().port}/`;
@@ -206,8 +209,8 @@ const isHarmless = String.raw`(() => {
       element.getAttributeNames().every((name) => (/href$|src/.test(name) ? address : style)(element.getAttribute(name))));
   };
   const style = (css) => {
-    const plain = css.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (_, hex, character) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : character));
-    const [starts, whole] = [plain.match(/\b(url|src)\(/gi) ?? [], [...plain.matchAll(/\burl\("([^"]*)"\)/gi)]];
+    const plain = css.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (_, hex, character) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : character).replace(/[()"']/, '_'));
+    const [starts, whole] = [plain.match(/(?<![-#@\w])(url|src)\(/gi) ?? [], [...plain.matchAll(/(?<![-#@\w])url\("([^"]*)"\)/gi)]];
     return starts.length === whole.length && whole.every(([, value]) => address(value)) && !/@import|image-set\(\s*["']/i.test(plain);
   };
   return { address, style };
@@ -262,7 +265,7 @@ try {
       const harmless = ${isHarmless};
       const names = (element) => Element.prototype.getAttributeNames.call(element);
       const away = all.flatMap((element) => names(element).filter((name) => /^(xlink:)?href$|src|action|ping|poster|background|^on/.test(name) && !harmless.address(Element.prototype.getAttribute.call(element, name))));
-      const styles = all.flatMap((element) => [...(element.localName === 'style' ? [element.textContent] : []), ...names(element).filter((name) => !/^(title|alt|value|aria-.*|data-.*|(xlink:)?href|src|srcset|background)$/.test(name)).map((name) => Element.prototype.getAttribute.call(element, name))]).filter((css) => !harmless.style(css));
+      const styles = all.flatMap((element) => [...(element.localName === 'style' ? [element.textContent] : []), ...names(element).filter((name) => !/^(title|alt|value|media|aria-.*|data-.*|(xlink:)?href|src|srcset|background)$/.test(name)).map((name) => Element.prototype.getAttribute.call(element, name))]).filter((css) => !harmless.style(css));
       const media = all.filter((element) => /^(video|audio|source|track)$/.test(element.localName) && element.parentNode?.localName !== 'picture').map((element) => element.localName);
       return [...wrong.map((element) => '<' + Element.prototype.cloneNode.call(element, false).outerHTML), ...away, ...styles, ...media].slice(0, 5).map((text) => text.slice(0, 200));`),
     );
@@ -302,7 +305,32 @@ try {
   await wait(1500);
   const late = seen();
   check(late.length === 0, 'nobody is called later either', late.join(' '));
-  check((await browser.run('document.title')) === 'Alola: your Pico site as plain files', 'the page is as it was');
+  const title = await browser.run('document.title');
+
+  // Styles made by chance: many open an address as they are, and none may once
+  // they are written anew. Each has an address of its own.
+  const odd = oddStyles(3000, 20261222, (i) => `http://odd-${i}.localhost:${port}/`);
+  const clean = odd.map((css) => {
+    try {
+      return cleanStyle(css, { change: (address) => (/^\s*#/.test(address) ? address.trim() : 'data:,'), open: () => null });
+    } catch {
+      return '';
+    }
+  });
+  for (const [name, styles] of [['raw', odd.slice(0, 500)], ['clean', clean]]) {
+    for (let from = 0; from < styles.length; from += 500) {
+      oddPages.set(`/${name}-${from}`, pageOf(styles.slice(from, from + 500)));
+      await browser.go(`${home}${name}-${from}`);
+      await wait(1200);
+    }
+    // The browser may still be busy with addresses of the last page.
+    await browser.go(`${home}empty`);
+    await wait(2000);
+    const called = new Set(seen());
+    if (name === 'raw') check(called.size > 50, 'styles made by chance open addresses as they are', `only ${called.size}`);
+    else check(called.size === 0, 'the same styles open none once they are written anew', [...called].slice(0, 5).map((host) => `${host}: ${odd[/\d+/.exec(host)?.[0]]} => ${clean[/\d+/.exec(host)?.[0]]}`).join('\n     '));
+  }
+  check(title === 'Alola: your Pico site as plain files', 'the page is as it was');
   console.log(`     ${looked} pages looked at, ${SHAPE_COUNT} of them with a shape that changes when read twice, and ${clicks} clicks; ${await browser.tabs()} tabs are open`);
 } catch (error) {
   check(false, error.stack);

@@ -1,6 +1,8 @@
 // Pages that try to make the browser connect to `at(kind)`, an address of
 // another place. Each has its own host, as browsers keep connections.
 
+import { FILES, PAGES } from './hostile-svg.mjs';
+
 /// What each of the shapes below tries to bring in.
 const load = (at) => `<link rel="preconnect" href="${at('hint')}"><img src="${at('picture')}"><a class="hit" href="${at('link')}">CLICK</a>`;
 
@@ -132,6 +134,7 @@ const parts = (at, k) =>
 /// Files of the site, by path, that the pages below use.
 export function files(at) {
   const found = {
+    ...FILES(at),
     'assets/movie.mp4': playlist(at('mp4seg'), at('mp4key')),
     'assets/movie.webm': playlists(at('webmvar')),
     'assets/song.mp3': playlist(at('mp3seg')),
@@ -201,6 +204,7 @@ export const CASES = [
   ...Object.entries(PLAIN),
   ...Object.entries(PARTS),
   ...Object.entries(REVIEWED),
+  ...Object.entries(PAGES),
   ...Object.entries(SHAPES).map(([name, shape]) => [name, (at) => shape(load(at))]),
 ];
 export const SHAPE_COUNT = Object.keys(SHAPES).length;
