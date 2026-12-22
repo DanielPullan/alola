@@ -32,8 +32,9 @@ The same program runs in the [web page](web/README.md), so CI checks that too. T
     node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
 
 The folders for `--profile` must be new, never your own profile. On Linux, say where Chrome is: `--chrome FILE` for
-`browser.mjs`, and `--program FILE` for `ways-out.mjs`. If you change the preview, run `ways-out.mjs` with
-`--browser firefox` too, as CI doesn't.
+`browser.mjs`, and `--program FILE` for `ways-out.mjs`. If you change the page, run `ways-out.mjs` with
+`--browser firefox` too, and both in WebKit, the engine of Safari, as CI doesn't. The [README](web/README.md#work-on-it) of
+the page says how.
 
 ## Expected answers come from real Pico, not from memory
 

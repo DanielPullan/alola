@@ -1,20 +1,24 @@
 // Uses the built page in a real, headless Chrome and looks at what it does.
 //
 //     node web/test/browser.mjs --profile DIR --shots DIR [--site DIR]... [--chrome PROGRAM]
+//     node web/test/browser.mjs --webkit PLAYWRIGHT-CORE --shots DIR [--site DIR]...
 //
 // It isn't run by `node --test`, as it needs Chrome. DIR for the profile must
-// be new or its own, never that of a person.
+// be new or its own, never that of a person. The second line does the same in
+// WebKit, the engine of Safari: see web/README.md.
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { listZip } from '../src/zip-read.js';
 import { zipSync } from '../vendor/fflate/browser.js';
-import { filesUnder } from './helpers.mjs';
+import { startChrome } from './chrome.mjs';
+import { filesUnder, wait } from './helpers.mjs';
+import { startWebKit } from './webkit.mjs';
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: options } = parseArgs({
@@ -22,10 +26,11 @@ const { values: options } = parseArgs({
     profile: { type: 'string' },
     shots: { type: 'string' },
     site: { type: 'string', multiple: true },
+    webkit: { type: 'string' },
     chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' },
   },
 });
-if (!options.profile || !options.shots) throw new Error('--profile and --shots are needed');
+if (!options.shots || !(options.profile || options.webkit)) throw new Error('--shots and --profile (or --webkit) are needed');
 mkdirSync(options.shots, { recursive: true });
 
 // The sample site doesn't name its theme, so a copy of it does.
@@ -131,7 +136,6 @@ const check = (ok, what, more = '') => {
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more && !ok ? `\n     ${more}` : ''}`);
 };
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // A host for the page, and a second one that notes who calls.
 const page = readFileSync(join(web, 'dist/index.html'));
@@ -147,119 +151,22 @@ const trap = createServer((request, response) => {
   response.setHeader('access-control-allow-origin', '*');
   response.end('got you');
 }).listen(0, '127.0.0.1');
+// A connection counts, even if nothing is asked for.
+trap.on('connection', () => called.push('a connection'));
 await wait(100);
 const home = `http://127.0.0.1:${host.address().port}/`;
 const elsewhere = `http://127.0.0.1:${trap.address().port}`;
 
-const chrome = spawn(
-  options.chrome,
-  [
-    '--headless=new',
-    `--user-data-dir=${resolve(options.profile)}`,
-    '--remote-debugging-port=0',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-extensions',
-    '--disable-background-networking',
-    '--disable-component-update',
-    'about:blank',
-  ],
-  { stdio: ['ignore', 'ignore', 'pipe'] },
-);
-const socket = await new Promise((done, stop) => {
-  let text = '';
-  chrome.stderr.on('data', (data) => {
-    const found = /DevTools listening on (ws:\S+)/.exec((text += data));
-    if (found) done(new WebSocket(found[1]));
-  });
-  chrome.on('exit', () => stop(new Error(`Chrome ended: ${text}`)));
-});
-await new Promise((done) => (socket.onopen = done));
-
-const waiting = new Map();
-const events = [];
-let number = 0;
-socket.onmessage = ({ data }) => {
-  const message = JSON.parse(data);
-  if (message.id) {
-    const { done, stop } = waiting.get(message.id);
-    waiting.delete(message.id);
-    if (message.error) stop(new Error(JSON.stringify(message.error)));
-    else done(message.result);
-  } else {
-    events.push(message);
-    if (message.method === 'Target.attachedToTarget' && message.params.waitingForDebugger) begin(message.params);
-  }
-};
-const send = (method, params = {}, sessionId) =>
-  new Promise((done, stop) => {
-    waiting.set(++number, { done, stop });
-    socket.send(JSON.stringify({ id: number, method, params, sessionId }));
-  });
-
-/// The worker that the page starts is watched too.
-async function begin({ sessionId }) {
-  send('Network.enable', {}, sessionId).catch(() => {});
-  send('Runtime.enable', {}, sessionId).catch(() => {});
-  await send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {});
-}
-
-async function open(url, { width = 1440, height = 900, dark = false, mobile = false, still = true } = {}) {
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const tab = (method, params) => send(method, params, sessionId);
-  await Promise.all(['Page', 'Network', 'Runtime', 'DOM', 'Log'].map((domain) => tab(`${domain}.enable`)));
-  await tab('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
-  await tab('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
-  await tab('Emulation.setEmulatedMedia', {
-    features: [
-      { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' },
-      { name: 'prefers-reduced-motion', value: still ? 'reduce' : 'no-preference' },
-    ],
-  });
-  const run = async (expression) => {
-    const { result, exceptionDetails } = await tab('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(`${expression.slice(0, 80)}: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
-    return result.value;
-  };
-  const until = async (expression, what, ms = 60000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await run(expression)) return;
-    throw new Error(`Not in time: ${what}`);
-  };
-  await tab('Page.navigate', { url });
-  await until(`document.readyState === 'complete' && !!document.querySelector('#sea path')`, `the page at ${url}`);
-  const choose = async (id, files) => {
-    const { root } = await tab('DOM.getDocument');
-    const { nodeId } = await tab('DOM.querySelector', { nodeId: root.nodeId, selector: `#${id}` });
-    await tab('DOM.setFileInputFiles', { nodeId, files });
-  };
-  const drop = async (files, items = []) => {
-    const { x, y } = await run(`(() => { const box = landing.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    for (const type of ['dragEnter', 'dragOver', 'drop']) await tab('Input.dispatchDragEvent', { type, x, y, data: { items, files, dragOperationsMask: 1 } });
-    await wait(50);
-  };
-  /// The names in the zip that the button saves.
-  const save = async (folder, name) => {
-    mkdirSync(folder, { recursive: true });
-    await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
-    await run(`document.getElementById('download').click()`);
-    for (let i = 0; i < 100 && !existsSync(join(folder, name)); i++) await wait(50);
-    return existsSync(join(folder, name)) ? [...listZip(new Uint8Array(readFileSync(join(folder, name)))).files.keys()] : [];
-  };
-  const shot = async (name, whole = false) => {
-    const { data } = await tab('Page.captureScreenshot', { format: 'png', captureBeyondViewport: whole });
-    writeFileSync(join(options.shots, `${name}.png`), Buffer.from(data, 'base64'));
-  };
-  const settle = () => until(`!result.hidden || !failure.hidden`, 'a result');
-  return { tab, run, until, choose, drop, save, shot, settle, sessionId, close: () => send('Target.closeTarget', { targetId }) };
-}
+/// What the browser says while the pages are open: `request`, `fault` (an error
+/// that a script didn't catch) and `complaint` (what the policy refused).
+const log = [];
 
 /// Requests to anywhere but memory, since `from`.
 const requests = (from) =>
-  events
+  log
     .slice(from)
-    .filter(({ method, params }) => method === 'Network.requestWillBeSent' && !/^(data|blob|about):/.test(params.request.url))
-    .map(({ params }) => `${params.type} ${params.request.url}`);
+    .filter(({ kind, url }) => kind === 'request' && !/^(data|blob|about):/.test(url))
+    .map(({ text }) => text);
 
 /// The ways out that the policy is there to stop, in a page or in a worker.
 /// Two aren't tried, as no policy stops them: opening another address, and
@@ -320,14 +227,16 @@ function sayWaysOut(where, tried) {
   check(open.length === 0, `${where}: all ${Object.keys(tried).length} ways out are stopped`, JSON.stringify(tried));
 }
 
+const browser = options.webkit ? await startWebKit(options, log) : await startChrome(options, log);
+const { open } = browser;
 try {
   const [first] = sites;
   for (const [where, url] of [['served', home], ['from the disk', pathToFileURL(join(web, 'dist/index.html')).href]]) {
-    const from = events.length;
+    const from = log.length;
     const tab = await open(url);
     const loaded = requests(from);
     check(loaded.length === 1, `${where}: one request, for the page`, loaded.join('\n     '));
-    const after = events.length;
+    const after = log.length;
     await tab.choose('folder', [first]);
     await tab.settle();
     check(await tab.run('!result.hidden'), `${where}: the site is made`, await tab.run('failure.innerText'));
@@ -353,9 +262,9 @@ try {
     check(now && now !== before, `${where}: a link in the preview opens its page (${linked})`);
     const calls = requests(after);
     check(calls.length === 0, `${where}: no request after loading, with ${pages} pages looked at`, calls.join('\n     '));
-    const faults = events.slice(from).filter(({ method, sessionId }) => method === 'Runtime.exceptionThrown' && sessionId === tab.sessionId);
-    check(faults.length === 0, `${where}: no errors in the page`, JSON.stringify(faults[0]?.params));
-    const complaints = events.slice(from).filter(({ method, sessionId }) => method === 'Log.entryAdded' && sessionId === tab.sessionId).map(({ params }) => params.entry.text);
+    const faults = log.slice(from).filter(({ kind, tab: id }) => kind === 'fault' && id === tab.id);
+    check(faults.length === 0, `${where}: no errors in the page`, faults[0]?.text);
+    const complaints = log.slice(from).filter(({ kind, tab: id }) => kind === 'complaint' && id === tab.id).map(({ text }) => text);
     check(complaints.length === 0, `${where}: the browser had nothing to refuse`, [...new Set(complaints)].slice(0, 5).join('\n     '));
 
     // The page's own worker, with the attempts added at its end.
@@ -367,8 +276,10 @@ try {
     })`);
     sayWaysOut(`${where}, in the worker`, inWorker);
     sayWaysOut(`${where}, in the page`, await tab.run(waysOut(elsewhere)));
-    check(called.length === 0, `${where}: nobody was called`, called.join(' '));
-    called.length = 0;
+    // For the frame and the form tried here, Chrome connects before it refuses
+    // them, but asks for nothing. The page itself has neither.
+    const calling = called.splice(0).filter((call) => browser.isWebKit || call !== 'a connection');
+    check(calling.length === 0, `${where}: nobody was called`, calling.join(' '));
     await tab.close();
   }
   check(asked.every((path) => path === '/'), 'the host was asked for nothing but the page', asked.join(' '));
@@ -411,20 +322,29 @@ try {
     ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'harbour.zip')]), '.htaccess'],
   ];
   const warningAbove = `(() => { const words = document.getElementById('rules-above'); return [words?.checkVisibility(), document.getElementById('rules-above-names')?.textContent, !!words && !!(words.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)].join(); })()`;
+  // WebKit gives no hidden files out of a folder, and only `dropOn` can drop.
+  const canDo = ([way]) => !(browser.isWebKit && /drop|parts/.test(way));
   for (const [where, url] of [['served', home], ['from the disk', pathToFileURL(join(web, 'dist/index.html')).href]]) {
     for (const [number, [way, bring, isWhole]] of ways.entries()) {
+      if (!canDo([way])) continue;
+      const isBlind = Boolean(browser.isWebKit) && way.startsWith('a folder');
       const tab = await open(url);
       await bring(tab);
       await tab.settle();
       const folder = join(temporary, `${where}-${number}`);
       const names = (await tab.run('!result.hidden')) ? await tab.save(folder, 'closed.zip') : [await tab.run('failure.innerText')];
-      check(names.includes('assets/tides.csv') && !names.some((name) => /crew|htaccess/.test(name)), `${where}, ${way}: what its .htaccess closes isn't in the zip`, names.join(' '));
-      const words = await tab.run(`document.getElementById('notes').textContent`);
-      check(/crew\.csv/.test(words), `${where}, ${way}: and that is said`, words);
+      if (isBlind) {
+        check(names.includes('assets/tides.csv') && names.includes('assets/logbook/crew.csv'), `${where}, ${way}: the browser keeps the .htaccess to itself, so what it closes is in the zip`, names.join(' '));
+      } else {
+        check(names.includes('assets/tides.csv') && !names.some((name) => /crew|htaccess/.test(name)), `${where}, ${way}: what its .htaccess closes isn't in the zip`, names.join(' '));
+        const words = await tab.run(`document.getElementById('notes').textContent`);
+        check(/crew\.csv/.test(words), `${where}, ${way}: and that is said`, words);
+      }
       const warning = await tab.run(`(() => { const words = document.getElementById('rules-lack'); return [words.checkVisibility(), !!(words.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)].join(); })()`);
-      check(warning === `${!isWhole},true`, `${where}, ${way}: ${isWhole ? 'no warning' : 'a warning before the download'}`, warning);
+      const isWarned = !isWhole || isBlind;
+      check(warning === `${isWarned},true`, `${where}, ${way}: ${isWarned ? 'a warning before the download' : 'no warning'}`, warning);
       check((await tab.run(warningAbove)) === 'false,,true', `${where}, ${way}: no word of rules above the site`, await tab.run(warningAbove));
-      if (!isWhole && where === 'served') await tab.shot('no-htaccess');
+      if (isWarned && where === 'served') await tab.shot('no-htaccess');
       if (number === 0) {
         const count = await tab.run(`document.getElementById('result-count').textContent`);
         check(/ 1 page couldn’t be made\. 1 page asks for a template that isn’t there, .* 1 draft is left out/.test(count), `${where}: drafts, missing templates and faults are told apart`, count);
@@ -432,6 +352,7 @@ try {
       await tab.close();
     }
     for (const [way, bring, name] of waysAbove) {
+      if (!canDo([way]) || (browser.isWebKit && way.startsWith('a folder'))) continue;
       const tab = await open(url);
       await bring(tab);
       await tab.settle();
@@ -442,28 +363,35 @@ try {
       check((await tab.run(`document.getElementById('rules-above-names')?.textContent`)) === '', `${where}, ${way}: their names don't stay in the page`);
       await tab.close();
     }
+    if (!browser.dropOn) continue;
+    const answer = `const shown = (id) => document.getElementById(id).checkVisibility(); return { text: (result.hidden ? failure : result).innerText, own: document.getElementById('own-list').textContent, notes: document.getElementById('notes').textContent, lack: shown('rules-lack'), above: document.getElementById('rules-above-names').textContent };`;
+    const folder = await browser.dropOn(url, [closed], answer);
+    check(/is ready/.test(folder.text) && /tides\.csv/.test(folder.own), `${where}, a folder that is dropped: the site is made`, folder.text);
+    check(/crew\.csv/.test(folder.own) && folder.lack, `${where}, a folder that is dropped: its .htaccess stays behind, with a warning`, JSON.stringify(folder));
+    const zip = await browser.dropOn(url, [join(temporary, 'harbour.zip')], answer);
+    check(/tides\.csv/.test(zip.own) && !/crew/.test(zip.own) && /crew\.csv/.test(zip.notes) && !zip.lack && zip.above === '.htaccess', `${where}, a zip that is dropped: all .htaccess files come along`, JSON.stringify(zip));
   }
 
   // The other ways in, and the ways it can go wrong.
   const other = await open(home);
+  const brought = browser.isWebKit ? 'chosen' : 'dropped';
   const drop = async (files) => {
-    await other.drop(files);
+    if (browser.isWebKit) await other.choose(files[0].endsWith('.zip') ? 'zip' : 'folder', files);
+    else await other.drop(files);
     await other.settle();
     return other.run(`(result.hidden ? failure : result).innerText`);
   };
-  check(/is ready/.test(await drop([sample])), 'a folder can be dropped');
+  check(/is ready/.test(await drop([sample])), `a folder can be ${brought}`);
   const packed = zipSync(Object.fromEntries([...filesUnder(sample)].map(([name, data]) => [`www/${name}`, data])));
   writeFileSync(join(temporary, 'site.zip'), packed);
-  check(/is ready/.test(await drop([join(temporary, 'site.zip')])), 'a zip can be dropped, with the site in a folder');
+  check(/is ready/.test(await drop([join(temporary, 'site.zip')])), `a zip can be ${brought}, with the site in a folder`);
   writeFileSync(join(temporary, 'broken.zip'), packed.slice(0, -100));
   check(/damaged/.test(await drop([join(temporary, 'broken.zip')])), 'a broken zip is a failure in words');
   check(/no Pico site/.test(await drop([join(sample, 'themes')])), 'a folder without a site is a failure in words');
   check(/is ready/.test(await drop([sample])), 'after a failure it goes on');
   const saved = await other.run(`(() => { const link = document.getElementById('download'); return [link.download, link.protocol]; })()`);
   check(saved[0] === 'island-notes-co.zip' && saved[1] === 'blob:', 'the zip has a name', saved.join());
-  await other.tab('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporary }).catch(() => send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporary }));
-  await other.run(`document.getElementById('download').click()`);
-  for (let i = 0; i < 60 && !existsSync(join(temporary, 'island-notes-co.zip')); i++) await wait(50);
+  await other.save(temporary, 'island-notes-co.zip');
   const got = existsSync(join(temporary, 'island-notes-co.zip')) ? listZip(new Uint8Array(readFileSync(join(temporary, 'island-notes-co.zip')))).files : new Map();
   check(got.has('index.html') && got.has('themes/demo/style.css'), 'the zip that is saved has the pages and the theme', [...got.keys()].join(' '));
   await other.run(`document.querySelector('#result [data-again]').click()`);
@@ -499,16 +427,14 @@ try {
   await hard.shot('hard-own-files');
   await hard.run(`(() => { document.getElementById('own-files').open = false; })()`);
   await hard.run(`${inner}.querySelector('a').focus(), document.querySelector('#frame iframe').focus(), ${inner}.querySelector('a').focus()`);
-  for (const type of ['keyDown', 'keyUp']) await hard.tab('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
+  await hard.enter();
   await hard.until(`document.getElementById('page-name').textContent.includes('sm')`, 'the page behind the link');
   check(await hard.run(`document.activeElement === document.querySelector('#frame iframe')`), 'a link followed by keyboard keeps the focus in the preview');
   check(await hard.run(`/Links to other places/.test(document.getElementById('page-aside').textContent) && !${inner}.querySelector('a').hasAttribute('href')`), 'a link to another place has no address, and that is said');
   await hard.run(`[...document.querySelectorAll('#page-list button')].find((button) => button.textContent === 'many').click()`);
   await hard.until(shown('many/index.html'), 'a page with many large pictures');
   check(await hard.run(`/2 files are too large for the preview/.test(document.getElementById('page-aside').textContent)`), 'more than 40 MB in a page is said', await hard.run(`document.getElementById('page-aside').textContent`));
-  await hard.tab('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporary }).catch(() => send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporary }));
-  await hard.run(`document.getElementById('download').click()`);
-  for (let i = 0; i < 100 && !existsSync(join(temporary, 'awkward.zip')); i++) await wait(50);
+  await hard.save(temporary, 'awkward.zip');
   try {
     execFileSync('unzip', ['-q', join(temporary, 'awkward.zip'), '-d', join(temporary, 'unzipped')], { stdio: 'pipe' });
     const names = [...filesUnder(join(temporary, 'unzipped')).keys()];
@@ -562,7 +488,7 @@ try {
 
   // With no network at all.
   const offline = await open(home);
-  await offline.tab('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await offline.goOffline();
   await offline.choose('folder', [first]);
   await offline.settle();
   check(await offline.run('!result.hidden'), 'offline: the site is made');
@@ -571,8 +497,6 @@ try {
   // The boats at night.
   const places = `JSON.stringify([...document.querySelectorAll('#boats > i')].map((boat) => boat.style.transform))`;
   const night = await open(home, { dark: true, still: false });
-  await night.tab('Performance.enable');
-  const work = async () => (await night.tab('Performance.getMetrics')).metrics.find(({ name }) => name === 'TaskDuration').value;
   await wait(3500);
   const before = await night.run(places);
   for (const frame of [1, 2, 3]) {
@@ -629,26 +553,24 @@ try {
     const sea = await night.run(`(() => { const { x, y } = document.getElementById('boats').getBoundingClientRect(); return { x, y }; })()`);
     const centre = (await where())[turning];
     for (const moment of [1, 2, 3]) {
-      const clip = { x: centre.x + sea.x - 70, y: centre.y + sea.y - 50, width: 140, height: 100, scale: 5 };
-      const { data } = await night.tab('Page.captureScreenshot', { format: 'png', clip });
-      writeFileSync(join(options.shots, `dark-4-bend-${moment}.png`), Buffer.from(data, 'base64'));
+      await night.shot(`dark-4-bend-${moment}`, false, { x: centre.x + sea.x - 70, y: centre.y + sea.y - 50, width: 140, height: 100 });
       if (moment < 3) await wait(5000);
     }
   }
   await wait(100);
-  const quietFrom = await work();
+  const quietFrom = await night.work?.();
   await wait(5000);
-  const sailing = (await work()) - quietFrom;
+  const sailing = (await night.work?.()) - quietFrom;
   await night.run(`document.getElementById('boats-button').click()`);
   const anchored = await night.run(places);
-  const stillFrom = await work();
+  const stillFrom = await night.work?.();
   await wait(5000);
-  const resting = (await work()) - stillFrom;
+  const resting = (await night.work?.()) - stillFrom;
   check((await night.run(places)) === anchored, 'night: they lie at anchor when the button says so');
-  console.log(`     of the time the page is at work: ${(sailing * 20).toFixed(2)} % sailing, ${(resting * 20).toFixed(2)} % at anchor`);
+  if (night.work) console.log(`     of the time the page is at work: ${(sailing * 20).toFixed(2)} % sailing, ${(resting * 20).toFixed(2)} % at anchor`);
   // The computers that run CI are slow and draw without a graphics card.
   const most = process.env.CI ? 1 : 0.15;
-  check(sailing < most, `night: they need less than ${most * 20} % of one processor`);
+  if (night.work) check(sailing < most, `night: they need less than ${most * 20} % of one processor`);
   await night.close();
   const stillNight = await open(home, { dark: true });
   const [there, asIs] = [await stillNight.run(`document.querySelectorAll('#boats > i').length`), await stillNight.run(places)];
@@ -675,7 +597,7 @@ try {
 } catch (error) {
   check(false, error.stack);
 } finally {
-  await send('Browser.close').catch(() => {});
+  await browser.stop();
   host.close();
   trap.close();
   rmSync(temporary, { recursive: true });
