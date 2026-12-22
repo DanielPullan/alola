@@ -40,16 +40,26 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 - **Some Markdown without a warning:**
   - Footnotes have other ids and classes, so a theme's CSS may miss them. One that is never used is left out.
   - Tables are aligned with `align`, not with `style`. Rows that are too short get empty cells.
+  - `***both***` has `<em>` around `<strong>`, and in Pico it is the other way round. Links with accents are written
+    with `%`, and code blocks end with a line break. In a browser these look the same.
   - HTML elements that are never closed, or end in the middle of a line, can end in another place.
-- **Old themes.** A theme needs `api_version: 3` in its `pico-theme.yml`, as in Pico 2.1. Lower versions are refused.
+- **Old themes.** A theme needs `api_version: 3` in its `pico-theme.yml`, as in Pico 2.1. Lower versions are refused,
+  and so are themes without that file, as most older ones are.
 - **Some of Twig.** A template with something Alola doesn't know gives an error with the file and line.
 - **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. Move them to `assets/`,
   or let a web server in front send them.
 - **Links in `content/`.** Linked files and folders are skipped, with a warning.
 - **More than one site.** Each site needs a program of its own.
 
-There is no compatibility score yet. The check against real Pico is written but hasn't been run:
-see [corpus/README.md](corpus/README.md).
+**How it does with real themes.** 40 public themes were tried against real Pico 2.1.4, on a small sample site.
+Pico can show 36 of them. None passes, which means the same HTML on every page with every template used:
+
+- 20 are refused, as they have no `api_version: 3`. Many well-known themes are among them.
+- 4 stop at something else in the theme.
+- 12 work. In these the theme's own parts, such as menus and titles, are the same. In 11 of them some of the Markdown
+  above looks different, and in 3 a template gives an error.
+
+[corpus/README.md](corpus/README.md) has the numbers and what they can't say.
 
 ## Before others can see it
 

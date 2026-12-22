@@ -3,8 +3,37 @@
 This makes the same pages with Alola and with real Pico 2.1.4, compares them,
 and gives a score.
 
-**There is no score yet.** The check has not been run against Pico. It is
-written and tested with made-up answers only.
+## The score
+
+**0 of 36 public themes pass.** For that, every page has to be the same as in Pico,
+and every template has to be used. One more is the same on every page, but has a
+template that was never used. That is the first whole run, of 22 December 2026, with 40 themes from GitHub. Pico itself can't show
+four of them, as they use filters or functions of plugins, so they don't count. `report.json` has it all.
+
+| Themes | What happens in Alola |
+|---|---|
+| 20 | It refuses them, as they have no `pico-theme.yml` and so no `api_version: 3` |
+| 4 | It stops at something in the theme, on nearly every page |
+| 3 | They work, but one or two templates give an error. The texts differ as below |
+| 8 | They work. Only the pages' own text differs, on 7 pages |
+| 1 | All its pages are the same, but one template was never used |
+
+By pages, 490 of 1679 are the same. In the 12 themes of the last three rows it is
+487 of 568. Of the rest, 77 differ only inside the page's own text, from Markdown,
+and 4 give an error. Nothing else differed there: no menu, link, date or title.
+
+What to keep in mind:
+
+- **The 7 pages are the Markdown test pages**, which are there to show such
+  differences. A site with plain texts has fewer. The count can't say how many.
+- **One theme that is the same proves little.** `stellar-pico` shows the whole site
+  on one page, without the Markdown test pages, so its 45 pages are one page 45 times.
+- **The sample site is one small site of ours.** It has hardly any of the settings
+  and front matter that themes ask for, so parts of many themes are never shown.
+- **The refused themes are the best known ones.** All themes on the list with a
+  `pico-theme.yml` ask for version 3. No theme with version 1 or 2 written down was
+  found.
+- **Nobody looked at the pages in a browser for this.** The HTML was compared.
 
 ## What is compared
 
@@ -28,6 +57,8 @@ gives to themes. It is shown twice, for a site in the order of dates and for one
 in the order of names (`demo-by-name`). Neither is part of the score. Public
 themes are only shown in the order of dates.
 
+`themes.txt` says how the public themes were chosen.
+
 No two themes may have the same name, also not in another case.
 
 | Result | Meaning |
@@ -36,7 +67,7 @@ No two themes may have the same name, also not in another case.
 | `partly_tested` | Every page is the same, but no page used some templates. The report names them. Not a pass |
 | `diff` | At least one page differs, or Pico could not make it, or it was empty |
 | `translate_error` | Alola can't use the theme, or can't make a page that Pico can |
-| `not_scored` | Pico can't make any page with it. Not in the total |
+| `not_scored` | Pico can't make any page of the sample site with it. Not in the total |
 
 The score is the number of `pass` out of all but `not_scored`. Two numbers next to
 it say how far off the rest is, and are never part of it: the pages that are the
@@ -48,7 +79,8 @@ A page with 500 in `pages.txt` can't be made, as its front matter is broken. If
 both sides fail there, it counts as the same. Their messages are not compared, but
 Alola's has to be about that front matter. If it is about the theme, or if no
 other page works either, it is `alola_error`. If only one side fails, that is
-`alola_error` or `pico_error`. On all other pages it is always `pico_error` if
+`alola_error` or `pico_error`. Some themes show that message on other pages. It is
+not compared there either, but both sides have to show one. On all other pages it is always `pico_error` if
 Pico fails, also if Alola does too.
 
 `report.json` has every difference with its place and its kind:
@@ -61,7 +93,7 @@ Pico fails, also if Alola does too.
 | `escaping` | The same characters, escaped more or less often |
 | `urls` | Only addresses |
 | `missing_part` | Something that only one of them has |
-| `spacing` | Only white space next to a tag |
+| `spacing` | Only white space next to a tag, outside of the page's own text |
 | `other` | None of these |
 
 The kind is a guess that helps with sorting. It never decides whether pages are
@@ -101,13 +133,13 @@ why. They are no pages of the themes, so they have no part in the score. They ar
 checked once, with Pico's default theme. The report shows them under the score. An
 entry has the one difference that has to be there, with both sides exactly as
 `report.json` would write them. Nothing at all, or anything more, is `UNEXPECTED`,
-and the run ends with an error. The entries so far come from reading Pico's source.
+and the run ends with an error. Real Pico does what the three entries say.
 
 Pages that aren't there, such as `/nowhere`, still show each theme's 404 page.
 
 ## How to run it
 
-It needs Docker 28 or newer, and git. From Alola's folder:
+It needs git and Docker. Docker 28.1 was used so far. From Alola's folder:
 
     cargo xtask corpus --prepare                                # fetches the themes
     docker compose -f corpus/docker-compose.yml up -d --build   # starts Pico
@@ -142,8 +174,13 @@ To check Alola's template tests against the real Twig:
 
     docker compose -f corpus/docker-compose.yml run --rm --no-deps pico php /corpus/twig/run.php
 
+All 112 cases give the same in both. With `--answers` it prints what Twig gave,
+which is kept in `twig/twig.json`. A test compares it with the cases, so that
+needs no PHP.
+
 `cargo xtask twig-cases` writes `twig/cases.json` from
-`tests/support/twig_cases.rs`. A test fails if the two don't match.
+`tests/support/twig_cases.rs`. A test fails if the two don't match. After a change
+there, make `twig.json` anew.
 
 ## Versions
 
@@ -162,9 +199,8 @@ To check Alola's template tests against the real Twig:
   7.2 is the oldest that Twig 1.44.8 takes. The harness has to be told, with
   `cargo xtask corpus --php 7.3.33`. The details then go to
   `cache.nosync/last-report.json`.
-- Alola compares values as PHP 8 does. In PHP 7, `0 == 'a'` is true. A few
-  template cases can differ for that reason alone. They use no block text, so they
-  can be tried with an image of PHP 8 too.
+- Alola compares values as PHP 8 does. In PHP 7, `0 == 'a'` is true. No case in
+  `twig/cases.json` shows that, and no difference in the themes came from it.
 
 **PicoDeprecated** is Pico's plugin for old themes and plugins. It is on, as
 Pico's starter has it. Alola has nothing like it.
@@ -177,7 +213,8 @@ Pico's starter has it. Alola has nothing like it.
   2 it turns escaping off for the theme and gives it `prev_page`, `base_dir` and
   `theme_dir`. For version 1 it also takes `.html` templates and gives
   `rewrite_url` and `is_front_page`. Alola refuses such themes. They are
-  `translate_error`, so they are in the total and count as failures. The table
+  `translate_error`, so they are in the total and count as failures. Pico 2.1.4 also
+  shows themes for Pico 0.x, with `.html` templates. The table
   lists them by name.
 
 To leave it out:
@@ -199,24 +236,23 @@ PHP 7.4 has known holes. So:
   commit and writes plain files only, no links and no PHP. Download, size,
   number of files and time are limited. Nothing in a theme is ever run on this
   machine.
-- **The container for Pico.** Not root, no capabilities, no new privileges. Its
-  own files, the themes and the site are read-only. Only a small `/tmp` can be
-  written to, and nothing there can be started. Memory, processes and CPU are
-  limited.
-- **Network.** Pico is only on an internal network, with no way out and no
-  address of the machine that runs Docker. Docker opens no port for such a
-  container. So a second one, `gate`, listens on 127.0.0.1:8421 and hands
-  requests on. It is an nginx that sees no themes and runs none of their code. It
-  is locked up in the same way.
-- **What the gate can reach.** Pico, and the machine that runs Docker, at that
-  machine's address in the network `outside`. On a Mac that is Docker's virtual
-  machine, with any port that it has open to all. It can't open a connection to
-  the internet or the local network, as no answer finds its way back. But single
-  packets can still leave. It can't look up names other than those of the
-  containers. So a theme would have to break out of PHP and then take over nginx
-  to get that far. None of this has been tried yet.
+- **The container for Pico.** Not root, no capabilities, no new privileges, and
+  Docker's filter for system calls, which some set-ups of Docker leave off. Its own
+  files, the themes and the site are read-only. Only a small `/tmp` can be written
+  to, and nothing there can be started. Memory, processes and CPU are limited.
+- **Network.** It has none, only its own loopback address, and so no port. The
+  harness starts a small program in it with `docker exec` for each page, which
+  hands on the request and the answer. While it runs, it listens on a free port of
+  127.0.0.1.
+- **What was tried.** On 22 December 2026, from inside: no connection to the
+  internet or to the machine that runs Docker, no names looked up, no file written
+  outside of `/tmp`, nothing started from there. An earlier form had a second
+  container with a port. On Docker Desktop that one could reach the internet, even
+  without masquerading, so it is gone. Don't bring it back.
+- **Alola reads the themes on this machine**, as it does for its users. It fills in
+  templates and runs nothing of theirs.
 - **Building the image** needs the network. No theme but Pico's own takes part.
-- The harness only talks to addresses of this machine and follows no redirects.
+- The harness only talks to this machine and follows no redirects.
 
-A theme's page can hold any script. Don't open `127.0.0.1:8421` in a browser in
-which you are signed in to something.
+A theme's page can hold any script, and loads files from elsewhere. Don't open one
+in a browser in which you are signed in to something.

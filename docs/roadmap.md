@@ -4,10 +4,24 @@ What the first stage left out, by the stage that should take it up. `CLAUDE.md` 
 
 ## Stage 2: DrPepper
 
-- Themes made for older versions of Pico, with an `api_version` below 3 or no `pico-theme.yml`. Pico runs them with its plugin PicoDeprecated; Alola refuses them.
+What the first comparison with real Pico showed, by how many of 36 themes it stops or changes
+(`corpus/README.md` has the score):
+
+- Themes without `api_version: 3`: 20 themes. Pico's plugin for old themes turns escaping off for them, gives them
+  front matter names in lower case, `prev_page`, `base_dir`, `theme_dir`, `rewrite_url` and `is_front_page`, and takes
+  `.html` templates. To accept them without that would give wrong pages without a word.
+- The seven Markdown test pages: 11 themes, so all that work and show them.
+- `random()`: 2 themes. Pico's own page differs each time then, so the check needs an answer for that too.
+- Arrow functions, such as `filter(p => not p.hidden)`: 2 themes, and 2 more in templates that weren't reached.
+- A loop whose condition reads what the loop sets: 2 themes, in feeds.
+- One theme each: `date()`, a macro before its definition, `e('html_attr')`, `_context`.
+- A list where a text is wanted. Pico prints `Array`, and Alola gives an error for the page. 1 theme.
+- `embed`: 1 theme, which Pico can't show without a plugin.
+
+Known before:
+
 - The Markdown gaps in `corpus/markdown/result.txt`, and the details of `single_line`. Each one closed takes its warning out of `src/content/markdown_gaps.rs`.
 - Macros and variables share their names, so one can hide the other.
-- Macros that are used before their definition.
 - Constructs that the translator refuses. Watch for them in the corpus.
 - YAML tags that drop text without a word.
 - YAML that Symfony refuses but Alola accepts.
