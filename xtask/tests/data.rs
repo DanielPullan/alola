@@ -363,6 +363,39 @@ fn pages_for_templates_come_after_all_with_a_date() {
     assert!(added > dated.unwrap(), "{added} {dated:?}");
 }
 
+/// With an empty `body`, pages can still differ elsewhere.
+#[test]
+fn an_empty_template_page_is_compared_all_the_same() {
+    let world = World::new();
+    let layout =
+        |title: &str| format!("<title>{title}</title><body>{{% block a %}}{{% endblock %}}");
+    let redirect = |to: &str| format!("<meta http-equiv='refresh' content='0; url={to}'>");
+    for (pico, alola) in [
+        (layout("PICO"), layout("ALOLA")),
+        (redirect("/a"), redirect("/b")),
+        ("<body class='a'>".into(), "<body class='b'>".into()),
+    ] {
+        let report = world.run("t", &[("post.twig", &pico)], &[("post.twig", &alola)]);
+        assert_eq!(report.themes[0].status, Status::Diff, "{}", report.table());
+        assert!(report.themes[0].detail.contains("template-post"), "{pico}");
+        // The same on both sides is no use of the template.
+        let report = world.run("t", &[("post.twig", &pico)], &[("post.twig", &pico)]);
+        assert_eq!(report.themes[0].status, Status::PartlyTested, "{pico}");
+        assert_eq!(report.themes[0].unused, ["post.twig"]);
+    }
+}
+
+/// Also if Pico has a page that it can't make.
+#[test]
+fn a_page_that_pico_can_not_make_hides_no_broken_theme() {
+    let world = World::new();
+    let bad = ("bad.twig", "{{ [1] }}");
+    let report = world.run("t", &[bad], &[bad, ("index.twig", "{{ a")]);
+    let json = report.json();
+    assert_eq!(json["themes"][0]["kinds"]["pico_error"], 1);
+    assert_eq!(json["themes"][0]["pages"]["same"], 0, "{}", report.table());
+}
+
 /// A page that is meant to fail says nothing if the theme fails.
 #[test]
 fn a_theme_that_alola_can_not_use_has_no_page_that_is_the_same() {

@@ -208,28 +208,25 @@ impl Corpus {
         let mut asked = Vec::new();
         for page in self.pages(&theme.name, staged) {
             let wanted = pico.page(&theme.name, &page.url)?;
-            // A template with macros only, for example. There is nothing to
-            // compare, so this is no use of it.
-            if staged.templates.contains(&page)
-                && wanted.status < 500
-                && is_empty(&wanted.body)
-                && let Ok(site) = &site
-                && let got = alola_page(site, &page.url)
-                && got.error.is_none()
-                && is_empty(&got.body)
-            {
+            let is_added = staged.templates.contains(&page);
+            let differences = self.differences(&page, &site, &wanted, is_added);
+            // A template with macros only, for example. This is no use of it.
+            if is_added && differences.is_empty() && is_empty(&wanted.body) {
                 continue;
             }
             results.push(PageResult {
                 url: page.url.clone(),
                 is_broken: page.status >= 500,
-                differences: self.differences(&page, &site, &wanted),
+                differences,
             });
             asked.push(page);
         }
-        // Alola can't use the theme, so a page that is meant to fail says nothing.
-        let mut whole = results.iter().filter(|page| !page.is_broken);
-        if whole.all(|page| page.has(Kind::AlolaError)) {
+        // If Alola can't use the theme, a page that is meant to fail says nothing.
+        let mut shown = results
+            .iter()
+            .filter(|page| !page.is_broken && !page.has(Kind::PicoError))
+            .peekable();
+        if shown.peek().is_some() && shown.all(|page| page.has(Kind::AlolaError)) {
             for page in results.iter_mut().filter(|page| page.is_broken) {
                 page.differences = vec![error(Kind::AlolaError, "", "as on all other pages")];
             }
@@ -252,18 +249,20 @@ impl Corpus {
             let wanted = pico.page(DEFAULT, &page.url)?;
             Ok(OnPurpose {
                 known: known.clone(),
-                found: self.differences(page, &site, &wanted),
+                found: self.differences(page, &site, &wanted, false),
             })
         };
         self.known.iter().map(check).collect()
     }
 
-    /// The differences of one page.
+    /// The differences of one page. If it `may_be_empty`, that is no error of
+    /// Pico.
     fn differences(
         &self,
         page: &SamplePage,
         site: &Result<Site>,
         wanted: &Answer,
+        may_be_empty: bool,
     ) -> Vec<Difference> {
         let got = match site {
             Ok(site) => Ok(alola_page(site, &page.url)),
@@ -287,9 +286,6 @@ impl Corpus {
             let reason = format!("error {}: {}", wanted.status, wanted.body);
             return vec![error(Kind::PicoError, &reason, "")];
         }
-        if is_empty(&wanted.body) {
-            return vec![error(Kind::PicoError, "empty page", "")];
-        }
         let got = match (&got, reason) {
             (Ok(got), None) => got,
             (_, reason) => {
@@ -297,6 +293,9 @@ impl Corpus {
                 return vec![error(Kind::AlolaError, "", reason)];
             }
         };
+        if is_empty(&wanted.body) && !may_be_empty {
+            return vec![error(Kind::PicoError, "empty page", "")];
+        }
         let mut all = Vec::new();
         if wanted.status != got.status {
             all.push(error(

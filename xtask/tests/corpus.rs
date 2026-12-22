@@ -614,6 +614,31 @@ fn an_empty_page_from_pico_is_an_error() {
     }
 }
 
+#[test]
+fn an_empty_page_is_not_to_blame_if_alola_fails() {
+    let world = World::new();
+    let theme = world.theme("t", "{{ [1] }}");
+    let pages = good().map(|(url, status, _)| (url, status, ""));
+    let pico = world.recorded("t", &pages);
+    let report = world.corpus().run(&[theme], &pico).unwrap();
+    let kinds = &report.json()["themes"][0]["kinds"];
+    assert_eq!(*kinds, serde_json::json!({"alola_error": 3}));
+}
+
+#[test]
+fn an_empty_template_page_with_another_status_differs() {
+    let world = World::new();
+    let theme = world.theme("t", TEMPLATE);
+    put(&world, "post.twig", "");
+    let mut pages = good().to_vec();
+    pages.push(("/corpus-templates/template-post", 404, ""));
+    let pico = world.recorded("t", &pages);
+    let report = world.corpus().run(&[theme], &pico).unwrap();
+    assert_eq!(report.themes[0].status, Status::Diff);
+    let kinds = &report.json()["themes"][0]["kinds"];
+    assert_eq!(*kinds, serde_json::json!({"status": 1}));
+}
+
 /// `pages.txt` says 500 for a page which can't be made. Then it is the same if
 /// both fail. Their messages are not compared.
 #[test]

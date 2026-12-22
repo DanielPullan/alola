@@ -18,10 +18,10 @@ page for each template at the top of the theme, such as
 starts with `_`, hidden ones and those in folders are parts of others, and get
 none. Then the harness looks for templates that no page used: it puts an error
 into one after the other, and sees whether a page has it. An `include` that is
-never reached is no use. If a template's own page is empty on both sides, as with
-one that only has macros, that page is left out and is no use either. These pages
-are older than all others with a date, so they don't push any out of a list of the
-newest.
+never reached is no use. If a template's own page has an empty `body` and is the
+same on both sides, as with one that only has macros, that page is left out and
+is no use either. These pages are older than all others with a date, so they
+don't push any out of a list of the newest.
 
 The theme in `sites/demo/themes/demo/` is ours. It uses everything that Pico
 gives to themes. It is shown twice, for a site in the order of dates and for one
