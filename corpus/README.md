@@ -96,11 +96,13 @@ Markdown. In `report.json` they are `pages_same`, `pages_total` and
 `markdown_only` in `core`.
 
 **Random pages.** If a template of the theme calls `random`, Pico is asked for each
-page eight times. If the answers differ, there is nothing to compare: the page is
-neither the same nor different, and `report.json` counts it as `random`, in `core` as
-`pages_random`. It is no part of `pages_total`. If Alola or Pico can't make the page,
-or the status codes differ, that still counts. With a choice of only two things, all
-eight answers are the same in 1 of 128 cases, and the page may count as different.
+page eight times. If the answers differ, only what is the same in all of them is
+compared, and between that anything may stand where Pico's answers differ. If Alola's
+page fits, it is neither the same nor different, and `report.json` counts it as
+`random`, in `core` as `pages_random`. It is no part of `pages_total`. If it doesn't
+fit, if Alola or Pico can't make the page, or if the status codes differ, the page
+counts as different. With a choice of only two things, all eight answers have the same
+one in 1 of 128 cases, and then the page may count as different by chance.
 
 A page with 500 in `pages.txt` can't be made, as its front matter is broken. If
 both sides fail there, it counts as the same. Their messages are not compared, but

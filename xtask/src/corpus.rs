@@ -217,9 +217,9 @@ impl Corpus {
         for page in self.pages(&theme.name, staged) {
             let wanted = pico.page(&theme.name, &page.url)?;
             let is_added = staged.templates.contains(&page);
-            let differences = |words| self.differences(&page, &site, &wanted, is_added, words);
+            let differences = |words| self.differences(&page, &site, &wanted, &[], is_added, words);
             let all = words.is_some().then(|| differences(None));
-            let differences = differences(words.as_ref());
+            let mut differences = differences(words.as_ref());
             if all.is_some_and(|all| all != differences) {
                 with_words += 1;
             }
@@ -234,15 +234,21 @@ impl Corpus {
                     Kind::AlolaError | Kind::PicoError | Kind::Status
                 )
             };
-            let is_random = uses_random
-                && !differences.iter().any(is_error)
-                && self.changes(&theme.name, &page, &wanted, pico)?;
+            let mut is_random = false;
+            if uses_random && !differences.iter().any(is_error) {
+                let others = self.other_answers(&theme.name, &page, &wanted, pico)?;
+                if !others.is_empty() {
+                    let words = words.as_ref();
+                    differences = self.differences(&page, &site, &wanted, &others, is_added, words);
+                    is_random = differences.is_empty();
+                }
+            }
             results.push(PageResult {
                 url: page.url.clone(),
                 is_broken: page.status >= 500,
                 is_added,
                 is_random,
-                differences: if is_random { Vec::new() } else { differences },
+                differences,
             });
             asked.push(page);
         }
@@ -275,21 +281,23 @@ impl Corpus {
         Ok(result)
     }
 
-    /// Whether Pico gives another page if it is asked again. `first` is what it
+    /// The other pages that Pico gives if it is asked again. `first` is what it
     /// gave the first time.
-    fn changes(
+    fn other_answers(
         &self,
         theme: &str,
         page: &SamplePage,
         first: &Answer,
         pico: &dyn PicoPages,
-    ) -> Result<bool> {
+    ) -> Result<Vec<Answer>> {
+        let mut others = Vec::new();
         for _ in 1..TRIES {
-            if pico.page(theme, &page.url)? != *first {
-                return Ok(true);
+            let answer = pico.page(theme, &page.url)?;
+            if answer != *first && !others.contains(&answer) {
+                others.push(answer);
             }
         }
-        Ok(false)
+        Ok(others)
     }
 
     /// Looks whether Pico's default theme differs where it is meant to, and only
@@ -303,7 +311,7 @@ impl Corpus {
             let wanted = pico.page(DEFAULT, &page.url)?;
             Ok(OnPurpose {
                 known: known.clone(),
-                found: self.differences(page, &site, &wanted, false, None),
+                found: self.differences(page, &site, &wanted, &[], false, None),
             })
         };
         self.known.iter().map(check).collect()
@@ -341,13 +349,14 @@ impl Corpus {
         }))
     }
 
-    /// The differences of one page. If it `may_be_empty`, that is no error of
-    /// Pico.
+    /// The differences of one page. `others` are Pico's other answers for a random
+    /// one. If it `may_be_empty`, that is no error of Pico.
     fn differences(
         &self,
         page: &SamplePage,
         site: &Result<Site>,
         wanted: &Answer,
+        others: &[Answer],
         may_be_empty: bool,
         words: Option<&Words>,
     ) -> Vec<Difference> {
@@ -391,8 +400,10 @@ impl Corpus {
                 &format!("status {}", got.status),
             ));
         }
+        let others: Vec<&str> = others.iter().map(|other| other.body.as_str()).collect();
         all.extend(compare(
             &wanted.body,
+            &others,
             &got.body,
             got.content.as_deref(),
             words,

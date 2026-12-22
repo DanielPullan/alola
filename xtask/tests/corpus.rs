@@ -500,9 +500,7 @@ impl PicoPages for Lottery {
         if url == self.url {
             // As a die does, it can give the same a few times.
             let number = self.asked.get() / 3;
-            answer.body = answer
-                .body
-                .replace("<main>", &format!("<main><i>{number}</i>"));
+            answer.body = answer.body.replace("<main>", &format!("<main>{number}"));
         }
         Ok(answer)
     }
@@ -545,6 +543,19 @@ fn a_random_page_is_counted_apart() {
     let json = run(&random, &pages).json();
     assert_eq!(json["themes"][0]["status"], "diff");
     assert_eq!(json["themes"][0]["pages"]["different"], 1);
+    // So is what Pico gives each time in the random page.
+    let mut pages = good();
+    pages[1].2 = "<title>B</title><main>\n<p>Text</p>\n</main>";
+    let report = run(&random, &pages);
+    let json = report.json();
+    let counts = &json["themes"][0]["pages"];
+    assert_eq!(
+        (&counts["different"], &counts["random"]),
+        (&1.into(), &0.into())
+    );
+    assert_eq!(json["core"]["pages_total"], 3);
+    let table = report.table();
+    assert!(table.contains("Pico \"B\""), "{table}");
     // An error stays one.
     let json = run(&(random + "{{ [1] }}"), &good()).json();
     assert_eq!(json["themes"][0]["status"], "translate_error");

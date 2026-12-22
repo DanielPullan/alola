@@ -1,7 +1,7 @@
 use xtask::compare::{Difference, Kind, compare};
 
 fn differences(pico: &str, alola: &str) -> Vec<Difference> {
-    compare(pico, alola, None, None)
+    compare(pico, &[], alola, None, None)
 }
 
 fn kinds(pico: &str, alola: &str) -> Vec<Kind> {
@@ -105,6 +105,7 @@ fn differences_inside_the_page_text_are_markdown() {
     let content = "<h1>#a</h1>\n<p>b</p>";
     let found = compare(
         &page("x", "<h1>a</h1>\n<p>b</p>"),
+        &[],
         &page("y", content),
         Some(content),
         None,
@@ -120,6 +121,7 @@ fn white_space_inside_the_page_text_is_markdown() {
     let content = "<p>a</p><ul><li>c <b>d</b></li></ul><p>b</p>";
     let found = compare(
         &page("<ul><li>c<b>d</b></li></ul>"),
+        &[],
         &page("<ul><li>c <b>d</b></li></ul>"),
         Some(content),
         None,
@@ -143,7 +145,13 @@ fn a_missing_part_next_to_the_page_text_is_no_markdown() {
         ("<nav>N</nav>", "<footer>F</footer>"),
     ] {
         let page = |before: &str, after: &str| format!("<main>{before}{content}{after}</main>");
-        let found = compare(&page(before, after), &page("", ""), Some(content), None);
+        let found = compare(
+            &page(before, after),
+            &[],
+            &page("", ""),
+            Some(content),
+            None,
+        );
         assert!(!found.is_empty());
         for difference in found {
             assert_ne!(difference.kind, Kind::Markdown, "{difference}");
@@ -152,6 +160,7 @@ fn a_missing_part_next_to_the_page_text_is_no_markdown() {
     // With another first element it can't be known.
     let found = compare(
         "<main><nav>N</nav><h2>a</h2><p>b</p></main>",
+        &[],
         "<main><h1>a</h1><p>b</p></main>",
         Some("<h1>a</h1><p>b</p>"),
         None,
@@ -160,11 +169,45 @@ fn a_missing_part_next_to_the_page_text_is_no_markdown() {
     // The same elements with other attributes are the text's own.
     let found = compare(
         "<main><h1 id=\"a\">a</h1><p>b</p></main>",
+        &[],
         "<main><h1>a</h1><p>b</p></main>",
         Some("<h1>a</h1><p>b</p>"),
         None,
     );
     assert_eq!(found[0].kind, Kind::Markdown, "{}", found[0]);
+}
+
+/// What Pico always gives has to be there, and more only where it gives different
+/// things.
+#[test]
+fn a_random_page_is_compared_where_it_is_always_the_same() {
+    let page = |nav: &str, pick: &str| format!("<nav>{nav}</nav><ul>{pick}</ul><p>end</p>");
+    let first = page("n", "<li>a</li><li>b</li>");
+    let others = [
+        page("n", "<li>c</li><li>b</li>"),
+        page("n", "<li>a</li>"),
+        page("n", "<li>b</li><li>d</li>"),
+    ];
+    let others: Vec<&str> = others.iter().map(String::as_str).collect();
+    let found = |alola: &str| -> Vec<String> {
+        let found = compare(&first, &others, alola, None, None);
+        found.iter().map(ToString::to_string).collect()
+    };
+    for pick in ["<li>e</li><li>f</li><li>g</li>", "<li>b</li>", "<li>a</li>"] {
+        assert_eq!(found(&page("n", pick)), [""; 0], "{pick}");
+    }
+    let wrong = [
+        page("m", "<li>e</li>"),
+        page("", "<li>e</li>"),
+        page("n<b>x</b>", "<li>e</li>"),
+        page("n", "<li>e</li>").replace("end", "END"),
+        page("n", "<li>e</li>") + "<p>more</p>",
+        // Pico always gives an item.
+        page("n", ""),
+    ];
+    for alola in wrong {
+        assert_eq!(found(&alola).len(), 1, "{alola}: {:?}", found(&alola));
+    }
 }
 
 /// An HTML parser takes parts of a feed for comments.

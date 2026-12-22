@@ -4,7 +4,7 @@ use std::fmt;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use similar::{Algorithm, DiffTag, capture_diff_slices_deadline};
+use similar::{Algorithm, DiffOp, DiffTag, capture_diff_slices_deadline};
 
 use crate::normalise::{Token, tokens};
 
@@ -111,8 +111,12 @@ pub struct Words {
 
 /// All differences between two pages, in the order of Pico's. `content` is the
 /// page's own text, as Alola made it. `words` say the same.
+///
+/// `others` are what Pico gave for the page at other times. What isn't the same
+/// in all of its answers is random, and may be anything in Alola's page.
 pub fn compare(
     pico: &str,
+    others: &[&str],
     alola: &str,
     content: Option<&str>,
     words: Option<&Words>,
@@ -122,21 +126,34 @@ pub fn compare(
     } else {
         tokens
     };
-    let (mut pico, mut alola) = (read(pico), read(alola));
+    let read_pico = |page: &str| {
+        let mut page = read(page);
+        if let Some(words) = words {
+            // Only the messages themselves. If one side has none, that differs.
+            hide(&mut page, &words.pico);
+        }
+        page
+    };
+    let mut alola = read(alola);
     let content = content.and_then(|html| find_content(&alola, html));
     if let Some(words) = words {
-        // Only the messages themselves. If one side has none, that differs.
-        hide(&mut pico, &words.pico);
         hide(&mut alola, &words.alola);
     }
-    let deadline = Some(Instant::now() + TIME);
-    let steps = capture_diff_slices_deadline(Algorithm::Myers, &pico, &alola, deadline);
+    let mut fixed = Fixed::new(read_pico(pico));
+    for other in others {
+        fixed.meet(&read_pico(other));
+    }
+    if !others.is_empty() && fixed.is_in(&alola) {
+        return Vec::new();
+    }
+    let pico = fixed.pieces;
     let mut found = Vec::new();
-    for step in steps {
-        if step.tag() == DiffTag::Equal {
+    for step in steps(&pico, &alola) {
+        let (old, new) = (step.old_range(), step.new_range());
+        // At least one other step is left, or the page would fit.
+        if step.tag() == DiffTag::Equal || old.is_empty() && fixed.gaps[old.start] {
             continue;
         }
-        let (old, new) = (step.old_range(), step.new_range());
         let is_content = content
             .as_ref()
             .is_some_and(|content| is_inside(content, &pico, &alola, &old, &new));
@@ -148,6 +165,69 @@ pub fn compare(
         });
     }
     found
+}
+
+fn steps(old: &[Token], new: &[Token]) -> Vec<DiffOp> {
+    let deadline = Some(Instant::now() + TIME);
+    capture_diff_slices_deadline(Algorithm::Myers, old, new, deadline)
+}
+
+/// What is the same in all answers for a page.
+struct Fixed {
+    pieces: Vec<Token>,
+    /// Whether something random can be before each piece, and after the last.
+    gaps: Vec<bool>,
+}
+
+impl Fixed {
+    fn new(pieces: Vec<Token>) -> Fixed {
+        let gaps = vec![false; pieces.len() + 1];
+        Fixed { pieces, gaps }
+    }
+
+    /// Leaves only what is in `answer` too.
+    fn meet(&mut self, answer: &[Token]) {
+        let mut pieces = Vec::new();
+        let mut gaps = Vec::new();
+        // Whether there is a gap before the piece that comes next.
+        let mut has_gap = false;
+        for step in steps(&self.pieces, answer) {
+            let old = step.old_range();
+            if step.tag() != DiffTag::Equal {
+                has_gap = true;
+                continue;
+            }
+            for at in old {
+                gaps.push(has_gap || self.gaps[at]);
+                pieces.push(self.pieces[at].clone());
+                has_gap = false;
+            }
+        }
+        gaps.push(has_gap || self.gaps[self.pieces.len()]);
+        *self = Fixed { pieces, gaps };
+    }
+
+    /// Whether `page` has all the pieces, and others only in the gaps.
+    fn is_in(&self, page: &[Token]) -> bool {
+        let gaps = (0..self.gaps.len()).filter(|at| self.gaps[*at]);
+        let gaps: Vec<usize> = gaps.collect();
+        let (Some(first), Some(last)) = (gaps.first(), gaps.last()) else {
+            return self.pieces == page;
+        };
+        let (start, end) = (&self.pieces[..*first], &self.pieces[*last..]);
+        if start.len() + end.len() > page.len() || !page.starts_with(start) || !page.ends_with(end)
+        {
+            return false;
+        }
+        let mut rest = &page[start.len()..page.len() - end.len()];
+        gaps.windows(2).all(|gap| {
+            let part = &self.pieces[gap[0]..gap[1]];
+            // The first place for each part leaves the most for the others.
+            let at = rest.windows(part.len()).position(|other| other == part);
+            rest = at.map_or(rest, |at| &rest[at + part.len()..]);
+            at.is_some()
+        })
+    }
 }
 
 /// Puts the same words in the place of a message, which may not be empty.

@@ -21,8 +21,8 @@ pub struct PageResult {
     pub is_broken: bool,
     /// Whether the harness made it for one of the theme's templates.
     pub is_added: bool,
-    /// Whether Pico gives another page each time, so that there is nothing to
-    /// compare. Then it has no differences, and is not the same either.
+    /// Whether Pico gives another page each time, and what stays the same in it is
+    /// the same here. Then it has no differences, and is not the same either.
     pub is_random: bool,
     pub differences: Vec<Difference>,
 }
