@@ -1,7 +1,8 @@
 //! Makes sites and renders templates with the real environment.
 #![allow(dead_code)]
 
-use std::collections::BTreeMap;
+pub mod twig_cases;
+
 use std::fs;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -9,23 +10,15 @@ use std::sync::OnceLock;
 use alola::site::{PageRequest, PageResponse, Site};
 use alola::theme::ThemeEnv;
 use minijinja::{Value, context};
+use serde_json::Value as Json;
 use tempfile::TempDir;
+
+use twig_cases::{BASE_SITE, SMALL_SITE, VARIABLES};
 
 /// Makes a site of these files. It needs a theme, so it gets an empty one.
 pub fn folder(files: &[(&str, &str)]) -> TempDir {
     let root = tempfile::tempdir().unwrap();
-    write(root.path(), "themes/default/index.twig", "{{ content }}");
-    write(
-        root.path(),
-        "themes/default/pico-theme.yml",
-        "api_version: 3",
-    );
-    write(
-        root.path(),
-        "content/index.md",
-        "---\nTitle: Home\n---\nWelcome",
-    );
-    for (name, text) in files {
+    for (name, text) in BASE_SITE.iter().chain(files) {
         write(root.path(), name, text);
     }
     root
@@ -62,38 +55,27 @@ pub fn get(site: &Site, url: &str) -> PageResponse {
 
 /// The variables that the tests use besides Pico's.
 pub fn variables() -> Value {
-    context! {
-        t => true,
-        f => false,
-        n => Value::from(()),
-        nothing => Value::from(()),
-        two => 2.0,
-        word => "word",
-        html => "<b>",
-        lines => "a\n<",
-        zero => 0,
-        text0 => "0",
-        list => ["a", "b", "c"],
-        map => BTreeMap::from([("k1", "v1"), ("k2", "v2")]),
-        deep => context! { a => context! { b => "c" } },
-        o => "context",
+    value(serde_json::from_str(VARIABLES).unwrap())
+}
+
+fn value(json: Json) -> Value {
+    match json {
+        Json::Null => Value::from(()),
+        Json::Bool(b) => b.into(),
+        Json::Number(n) => match n.as_i64() {
+            Some(n) => n.into(),
+            None => n.as_f64().unwrap().into(),
+        },
+        Json::String(s) => s.into(),
+        Json::Array(list) => list.into_iter().map(value).collect(),
+        Json::Object(map) => Value::from_pairs(map.into_iter().map(|(k, v)| (k, value(v)))),
     }
 }
 
 /// A site with a few pages, for templates that need one.
 pub fn small_site() -> &'static Site {
     static SITE: OnceLock<Site> = OnceLock::new();
-    SITE.get_or_init(|| {
-        site(&[
-            ("content/sub/index.md", "---\nTitle: Sub\nRank: 2\n---\nSub"),
-            (
-                "content/sub/page.md",
-                "---\nTitle: Page\nRank: 1\n---\n*Hi* %meta.title%",
-            ),
-            ("content/2020.md", "---\nTitle: Year\n---\nYear"),
-            ("content/_meta.md", "---\nLogo: l.png\n---\n"),
-        ])
-    })
+    SITE.get_or_init(|| site(SMALL_SITE))
 }
 
 /// Renders the first file for the page `url` of `site`. An error is given as
