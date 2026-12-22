@@ -177,7 +177,7 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
                 .to_str()
                 .is_some_and(|name| name.ends_with(&site.cfg.content_ext))
     };
-    let own = own_files::find(&root, &tops, is_page)?;
+    let own = own_files::find(&root, &tops, site.files.top(), is_page)?;
     let top = site.files.top();
     let mut unclear = own.unclear;
     // Pages go along, but the owner has to know.

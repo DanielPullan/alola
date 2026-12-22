@@ -8,6 +8,12 @@
 
 use unicode_normalization::UnicodeNormalization;
 
+#[cfg(test)]
+thread_local! {
+    /// How many regular expressions a test has read.
+    pub(crate) static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// How deep groups can be in each other.
 const DEPTH: usize = 20;
 
@@ -108,6 +114,8 @@ impl Pattern {
 
     /// A regular expression. `None` if it has something odd.
     pub(super) fn from_regex(text: &str) -> Option<Pattern> {
+        #[cfg(test)]
+        READ.set(READ.get() + 1);
         let mut parser = Parser {
             text: text.nfc().collect(),
             at: 0,

@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf, absolute};
 
 use crate::real_path::real_path;
 use pattern::Pattern;
-pub(crate) use top::{Top, by_folder};
+#[cfg(test)]
+pub(crate) use pattern::READ;
+pub(crate) use top::{Known, Top, by_folder};
 
 /// Directives of `.htaccess` that keep nothing private. Anything else might.
 const HARMLESS: [&str; 62] = [

@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::pattern::Pattern;
 use super::{Access, Rules, directives, is_program, parts, read};
@@ -211,6 +212,31 @@ enum Says {
     There { is_file: bool, is_not: bool },
     /// Whether there is a file with this at the end of its name too.
     Beside { ending: String, is_not: bool },
+}
+
+/// The last text of the file, with what it says. A long one takes a while to
+/// understand, and there is a question for each file that is sent.
+#[derive(Debug, Default)]
+pub(crate) struct Known(Mutex<Option<(String, Arc<Top>)>>);
+
+impl Known {
+    /// What the file in the site's folder `root` says now. It is always the same
+    /// folder.
+    pub(crate) fn top(&self, root: &Path) -> Arc<Top> {
+        let Ok(text) = read(root) else {
+            return Arc::new(Top::of(root));
+        };
+        let text = text.unwrap_or_default();
+        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match &*known {
+            Some((same, top)) if *same == text => top.clone(),
+            _ => {
+                let top = Arc::new(Top::new(root, &directives(&text)));
+                *known = Some((text, top.clone()));
+                top
+            }
+        }
+    }
 }
 
 impl Top {
@@ -848,10 +874,14 @@ impl Condition {
                 is_not,
             });
         }
+        // Some of these try it on many values.
+        let pattern = match is_equal.is_some() || is_compared {
+            true => None,
+            false => Pattern::from_regex(wanted),
+        };
         let is_it = |value: &str| match is_equal {
             Some(wanted) => Some(value == wanted.trim_matches('"')),
-            None if is_compared => None,
-            None => fits(&Pattern::from_regex(wanted)?, value, any_case),
+            None => fits(pattern.as_ref()?, value, any_case),
         };
         let found = match &*subject {
             "%{REQUEST_METHOD}" => is_it("GET"),

@@ -29,6 +29,7 @@ use std::fs::{self, DirEntry};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::htaccess::{self, Access, Rules, Top};
 use crate::left_out;
@@ -169,7 +170,7 @@ pub(super) struct OwnFiles {
     pub(super) unclear: BTreeSet<String>,
     /// The files that this `.htaccess` closes, with the line that does.
     pub(super) closed_at_top: Vec<(String, String)>,
-    at_top: Top,
+    at_top: Arc<Top>,
 }
 
 /// What is left out, by top-level file or folder. A folder that is left out as
@@ -257,15 +258,16 @@ fn is_litter(name: &str) -> bool {
 }
 
 /// Looks through the names `tops` in the site's folder `root`. `is_page` tells
-/// what the site shows as a page.
+/// what the site shows as a page, and `at_top` is its own `.htaccess`.
 pub(super) fn find(
     root: &Path,
     tops: &[String],
+    at_top: Arc<Top>,
     is_page: impl Fn(&Path) -> bool,
 ) -> io::Result<OwnFiles> {
     let mut found = OwnFiles {
         rules: own_rules(root),
-        at_top: Top::of(root),
+        at_top,
         ..OwnFiles::default()
     };
     found.unclear = found.at_top.unclear.iter().cloned().collect();

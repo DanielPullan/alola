@@ -6,13 +6,14 @@ use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use percent_encoding::utf8_percent_encode;
 
 use crate::config::Config;
 use crate::content::{URL_ENCODED, safe_url_segments};
-use crate::htaccess::{Access, Rules, Top, by_folder};
+use crate::htaccess::{Access, Known, Rules, Top, by_folder};
 use crate::private_names::{folded, is_never_sent};
 use crate::real_path::real_path;
 
@@ -70,6 +71,7 @@ pub(crate) struct StaticFiles {
     folders: Vec<Folder>,
     /// The site's folder, without links.
     root: PathBuf,
+    known: Known,
     theme_dir: PathBuf,
     /// What the names of content files end with, folded.
     content_ext: String,
@@ -161,6 +163,7 @@ impl StaticFiles {
             folders,
             theme_dir: theme_dir.to_owned(),
             root: real_path(root).unwrap_or(root.to_owned()),
+            known: Known::default(),
             content_ext: folded(&cfg.content_ext),
         })
     }
@@ -220,8 +223,8 @@ impl StaticFiles {
     }
 
     /// What the site's own `.htaccess` says now.
-    pub(crate) fn top(&self) -> Top {
-        Top::of(&self.root)
+    pub(crate) fn top(&self) -> Arc<Top> {
+        self.known.top(&self.root)
     }
 
     /// Every file that visitors can get, by its address without the first `/`,
@@ -684,6 +687,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
+    use crate::htaccess::READ;
 
     #[test]
     fn a_pipe_or_link_which_comes_after_the_check_holds_nobody() {
@@ -696,6 +700,7 @@ mod tests {
                 base: Vec::new(),
                 folders: Vec::new(),
                 root: PathBuf::new(),
+                known: Known::default(),
                 theme_dir: PathBuf::new(),
                 content_ext: ".md".into(),
             };
@@ -723,6 +728,45 @@ mod tests {
         }
     }
 
+    /// A list of unwanted visitors can be long, and a site can have many files.
+    #[test]
+    fn a_long_list_of_addresses_is_read_once_and_a_change_counts_at_once() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().canonicalize().unwrap();
+        fs::create_dir(dir.join("assets")).unwrap();
+        fs::write(dir.join("assets/a.jpg"), "asset").unwrap();
+        let conditions: String = (1..=100)
+            .map(|n| format!("RewriteCond %{{REMOTE_ADDR}} ^1\\.2\\.3\\.{n}$ [OR]\n"))
+            .collect();
+        let rules = format!("{conditions}RewriteCond %{{REMOTE_ADDR}} ^5\nRewriteRule ^ - [F]\n");
+        fs::write(dir.join(".htaccess"), &rules).unwrap();
+        let files = StaticFiles {
+            base: Vec::new(),
+            folders: vec![Folder {
+                names: vec!["assets".into()],
+                dir: dir.join("assets"),
+            }],
+            root: dir.clone(),
+            known: Known::default(),
+            theme_dir: PathBuf::new(),
+            content_ext: ".md".into(),
+        };
+        let wanted = Wanted {
+            folder: dir.join("assets"),
+            names: vec!["a.jpg".into()],
+        };
+        let before = READ.get();
+        for _ in 0..50 {
+            assert!(files.open(&wanted).unwrap().is_some());
+        }
+        assert_eq!(READ.get() - before, 102);
+
+        fs::write(dir.join(".htaccess"), rules + "RewriteRule ^assets - [F]").unwrap();
+        assert!(files.open(&wanted).unwrap().is_none());
+        fs::remove_file(dir.join(".htaccess")).unwrap();
+        assert!(files.open(&wanted).unwrap().is_some());
+    }
+
     /// Someone who may write to the folder puts a link into the way between
     /// the check and the opening, and perhaps takes it away again.
     #[test]
@@ -738,6 +782,7 @@ mod tests {
             base: Vec::new(),
             folders: Vec::new(),
             root: PathBuf::new(),
+            known: Known::default(),
             theme_dir: PathBuf::new(),
             content_ext: ".md".into(),
         };
