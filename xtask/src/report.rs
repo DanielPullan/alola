@@ -6,10 +6,14 @@ use serde_json::{Map, Value, json};
 
 use crate::compare::{Difference, Kind};
 use crate::corpus::{DEFAULT, Status, ThemeFiles, status_name};
+use crate::files::Files;
 use crate::known::Known;
 
 /// How many differences of one theme the report writes out.
 const WRITTEN_OUT: usize = 200;
+
+/// The pages of the sample site that try out Markdown.
+const MARKDOWN_PAGES: &str = "/markdown/";
 
 /// How long the last column of the table may get, in characters.
 const DETAIL: usize = 160;
@@ -24,6 +28,9 @@ pub struct PageResult {
     /// Whether Pico gives another page each time, and what stays the same in it is
     /// the same here. Then it has no differences, and is not the same either.
     pub is_random: bool,
+    /// Whether the theme shows all the words of the page's own text. `None` if there
+    /// are none.
+    pub shows_text: Option<bool>,
     pub differences: Vec<Difference>,
 }
 
@@ -54,6 +61,8 @@ pub struct ThemeResult {
     pub pages: Vec<PageResult>,
     /// Templates that no page used.
     pub unused: Vec<String>,
+    /// The files that its pages link to.
+    pub files: Files,
     /// Whether Alola can't use the theme at all.
     pub is_refused: bool,
 }
@@ -63,6 +72,7 @@ impl ThemeResult {
         theme: &ThemeFiles,
         pages: Vec<PageResult>,
         unused: Vec<String>,
+        files: Files,
         is_refused: bool,
     ) -> ThemeResult {
         // A theme that only shows a page made for a template, such as its feed,
@@ -105,6 +115,7 @@ impl ThemeResult {
             detail,
             pages,
             unused,
+            files,
             is_refused,
         }
     }
@@ -136,7 +147,29 @@ impl ThemeResult {
         self.pages.iter().filter(|page| page.is_random).count()
     }
 
+    /// How many pages show all the words of their own text, of how many that have any.
+    fn text(&self) -> (usize, usize) {
+        let all = self.pages.iter().filter_map(|page| page.shows_text);
+        (all.clone().filter(|shown| *shown).count(), all.count())
+    }
+
     fn json(&self) -> Value {
+        let (text_shown, text_total) = self.text();
+        let is_markdown = |page: &&PageResult| page.url.starts_with(MARKDOWN_PAGES);
+        let markdown = self.pages.iter().filter(is_markdown);
+        let files: Vec<Value> = self
+            .files
+            .different
+            .iter()
+            .map(|found| {
+                json!({
+                    "file": found.file,
+                    "named_in": found.named_in,
+                    "pico": found.pico,
+                    "alola": found.alola,
+                })
+            })
+            .collect();
         let kinds: Map<String, Value> = self
             .kinds()
             .into_iter()
@@ -169,6 +202,22 @@ impl ThemeResult {
                 "same": self.same(),
                 "different": self.different(),
                 "random": self.random(),
+            },
+            "own_text": {
+                "pages": text_total,
+                "shown": text_shown,
+                "markdown_shown": markdown.filter(|page| page.shows_text == Some(true)).count(),
+            },
+            // The report has to be the same each time.
+            "files": if self.files.is_random {
+                json!({"random": true, "different": files})
+            } else {
+                json!({
+                    "linked": self.files.linked(),
+                    "there": self.files.there,
+                    "missing_in_both": self.files.missing,
+                    "different": files,
+                })
             },
             "kinds": kinds,
             "differences_not_listed": all.len().saturating_sub(WRITTEN_OUT),
@@ -248,6 +297,34 @@ impl Report {
         self.scored().filter(|t| t.is_markdown_only()).count()
     }
 
+    /// The files that the pages of these themes link to: those that both send,
+    /// those that neither has, and those that differ. Themes that pick some at
+    /// random only count for the last.
+    fn files(&self) -> (usize, usize, usize) {
+        let sum = |count: fn(&Files) -> usize| {
+            let files = self.scored().map(|theme| &theme.files);
+            files.map(count).sum()
+        };
+        (
+            sum(|files| if files.is_random { 0 } else { files.there }),
+            sum(|files| {
+                if files.is_random {
+                    0
+                } else {
+                    files.missing.len()
+                }
+            }),
+            sum(|files| files.different.len()),
+        )
+    }
+
+    /// Themes that work, but show the whole text of no page.
+    fn without_text(&self) -> Vec<&str> {
+        let is_it = |theme: &&ThemeResult| theme.text().1 > 0 && theme.text().0 == 0;
+        let themes = self.scored().filter(is_it);
+        themes.map(|theme| theme.name.as_str()).collect()
+    }
+
     fn refused(&self) -> Vec<&str> {
         let refused = self.scored().filter(|theme| theme.is_refused);
         refused.map(|theme| theme.name.as_str()).collect()
@@ -294,6 +371,7 @@ impl Report {
             })
         });
         let (pages_same, pages_total) = self.pages();
+        let (files_there, files_missing, files_different) = self.files();
         json!({
             "only_theme": self.only_theme,
             "core": {
@@ -306,6 +384,10 @@ impl Report {
                 "pages_random": self.random(),
                 "markdown_only": self.markdown_only(),
                 "refused": self.refused(),
+                "without_own_text": self.without_text(),
+                "files_there": files_there,
+                "files_missing_in_both": files_missing,
+                "files_different": files_different,
             },
             "pico": self.pico,
             "themes": themes,
@@ -381,6 +463,27 @@ impl Report {
                 out += &format!("  {}: {notes}\n", theme.name);
             }
         }
+        let different = |theme: &&ThemeResult| !theme.files.different.is_empty();
+        if self.themes.iter().any(|theme| different(&theme)) {
+            out += "\nFiles that differ:\n";
+            for theme in self.themes.iter().filter(different) {
+                for found in &theme.files.different {
+                    let line = format!(
+                        "  {}: {}, named in {}: Pico {}, Alola {}",
+                        theme.name, found.file, found.named_in, found.pico, found.alola
+                    );
+                    out += &line.replace(char::is_control, " ");
+                    out.push('\n');
+                }
+            }
+        }
+        let without_text = self.without_text();
+        if !without_text.is_empty() {
+            out += &format!(
+                "\nNo page of the sample site shows the whole of its own text in: {}\n",
+                without_text.join(", ")
+            );
+        }
         let refused = self.refused();
         if !refused.is_empty() {
             out += &format!(
@@ -391,6 +494,11 @@ impl Report {
         if let Some(theme) = &self.only_theme {
             out += &format!("\nThis run had only the theme {theme}. It is not the score.\n");
         }
+        let (there, missing, different) = self.files();
+        out += &format!(
+            "\nOf the files that these pages link to on the site, both have {there}, neither has \
+             {missing}, and {different} differ.\n"
+        );
         let (pages_same, pages_total) = self.pages();
         let markdown = match self.markdown_only() {
             1 => "1 theme differs only in Markdown".to_owned(),

@@ -9,10 +9,16 @@ publish = false
 [dependencies]
 alola = { path = ".." }
 anyhow = "1.0.105"
+# These ask Alola's own server for files, without the network, as its tests do.
+arc-swap = "1.9.5"
+axum = { version = "0.8.9", default-features = false }
+tokio = { version = "1.55.0", default-features = false, features = ["rt"] }
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # Reads HTML as browsers do. It is built on html5ever, and gives an ego-tree.
 scraper = { version = "0.29.0", default-features = false }
 ego-tree = "0.11.1"
+percent-encoding = "2.3.2"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 similar = "3.3.0"
 # Only ever talks to the Pico container, so it has no TLS.

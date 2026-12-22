@@ -10,7 +10,8 @@ use alola::content::Resolution;
 use alola::site::{PageRequest, Site};
 use anyhow::{Context, Result, bail};
 
-use crate::compare::{Difference, Kind, Words, compare, is_empty};
+use crate::compare::{Difference, Kind, Words, compare, is_empty, shows};
+use crate::files::{Files, Linked};
 use crate::known::Known;
 use crate::pico::{Answer, HOST, PicoPages};
 use crate::report::{OnPurpose, PageResult, Report, ThemeResult};
@@ -103,6 +104,16 @@ fn alola_page(site: &Site, url: &str) -> AlolaPage {
         error: response.error,
         content: content.ok().map(|content| content.to_string()),
     }
+}
+
+/// Whether a page shows all the words of its own text. `None` if it has none, or if
+/// it can't be made.
+fn shows_text(site: &Site, url: &str) -> Option<bool> {
+    let page = alola_page(site, url);
+    if page.error.is_some() {
+        return None;
+    }
+    shows(&page.body, &page.content?)
 }
 
 /// An error, or another status, as a difference.
@@ -210,12 +221,16 @@ impl Corpus {
         let site = Site::load(&staged.root);
         let mut results = Vec::new();
         let mut asked = Vec::new();
+        let mut linked = Linked::default();
         let words = self.words(&theme.name, &site, pico)?;
         // How many pages have other differences if these words count.
         let mut with_words = 0;
         let uses_random = staged.uses_random(&theme.name)?;
         for page in self.pages(&theme.name, staged) {
             let wanted = pico.page(&theme.name, &page.url)?;
+            if wanted.status < 500 {
+                linked.add_page(&page.url, &wanted.body);
+            }
             let is_added = staged.templates.contains(&page);
             let differences = |words| self.differences(&page, &site, &wanted, &[], is_added, words);
             let all = words.is_some().then(|| differences(None));
@@ -237,14 +252,22 @@ impl Corpus {
             let mut is_random = false;
             if uses_random && !differences.iter().any(is_error) {
                 let others = self.other_answers(&theme.name, &page, &wanted, pico)?;
+                for other in others.iter().filter(|other| other.status < 500) {
+                    linked.add_page(&page.url, &other.body);
+                }
                 if !others.is_empty() {
                     let words = words.as_ref();
                     differences = self.differences(&page, &site, &wanted, &others, is_added, words);
                     is_random = differences.is_empty();
                 }
             }
+            let shows_text = match &site {
+                Ok(site) if !is_added && page.status < 500 => shows_text(site, &page.url),
+                _ => None,
+            };
             results.push(PageResult {
                 url: page.url.clone(),
+                shows_text,
                 is_broken: page.status >= 500,
                 is_added,
                 is_random,
@@ -266,16 +289,21 @@ impl Corpus {
             Ok(site) => self.unused_templates(theme, staged, site, &asked)?,
             Err(_) => Vec::new(),
         };
-        let mut result = ThemeResult::new(theme, results, unused, site.is_err());
+        let mut files = match &site {
+            Ok(_) => linked.compare(&theme.name, staged, pico)?,
+            Err(_) => Files::default(),
+        };
+        files.is_random = uses_random;
+        let mut result = ThemeResult::new(theme, results, unused, files, site.is_err());
         if with_words > 0 {
-            let pages = if with_words == 1 {
-                "page shows"
-            } else {
-                "pages show"
+            let pages = match with_words {
+                // How many is up to chance, and the report has to be the same each time.
+                _ if uses_random => "some pages show".to_owned(),
+                1 => "1 page shows".to_owned(),
+                _ => format!("{with_words} pages show"),
             };
             result.notes.push(format!(
-                "{with_words} {pages} the error of the broken sample page, whose wording is not \
-                 compared"
+                "{pages} the error of the broken sample page, whose wording is not compared"
             ));
         }
         Ok(result)

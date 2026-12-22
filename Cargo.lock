@@ -1250,13 +1250,18 @@ version = "0.0.0"
 dependencies = [
  "alola",
  "anyhow",
+ "arc-swap",
+ "axum",
  "clap",
  "ego-tree",
  "libc",
+ "percent-encoding",
  "scraper",
  "serde_json",
  "similar",
  "tempfile",
+ "tokio",
+ "tower",
  "ureq",
 ]
 

@@ -27,10 +27,10 @@ pub struct Relay {
 }
 
 impl Relay {
-    /// To the container, which has to be there.
-    pub fn to_container() -> Result<Relay> {
+    /// To the container with this name, which has to be there.
+    pub fn to_container(name: &str) -> Result<Relay> {
         let mut check = Command::new("docker");
-        check.args(["exec", CONTAINER, "true"]).stdin(Stdio::null());
+        check.args(["exec", name, "true"]).stdin(Stdio::null());
         let check = check.output().context("can't run docker")?;
         if !check.status.success() {
             let reason = String::from_utf8_lossy(&check.stderr);
@@ -40,7 +40,7 @@ impl Relay {
             );
         }
         Relay::start(&[
-            "docker", "exec", "-i", CONTAINER, "timeout", PIPE_LIMIT, "bash", "-c", PIPE,
+            "docker", "exec", "-i", name, "timeout", PIPE_LIMIT, "bash", "-c", PIPE,
         ])
     }
 

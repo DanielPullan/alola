@@ -3,6 +3,7 @@
 pub mod compare;
 pub mod corpus;
 pub mod fetch;
+pub mod files;
 pub mod known;
 pub mod markdown_fuzz;
 pub mod normalise;

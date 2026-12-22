@@ -362,6 +362,22 @@ fn room(page: &[Token], part: &Range<usize>) -> (usize, usize) {
     )
 }
 
+/// Whether a page has all the words of `content` in one piece, whatever tags and
+/// blanks are between them. `None` if `content`, which is HTML, has no words.
+pub fn shows(page: &str, content: &str) -> Option<bool> {
+    let words = |html: &str| -> String {
+        let tokens = tokens(html).into_iter();
+        let texts = tokens.filter_map(|token| match token {
+            Token::Text(text) | Token::Verbatim(text) => Some(text),
+            _ => None,
+        });
+        let texts: String = texts.collect();
+        texts.split_whitespace().collect()
+    };
+    let content = words(content);
+    (!content.is_empty()).then(|| words(page).contains(&content))
+}
+
 /// Whether there is nothing at all in the page's `body`.
 pub fn is_empty(html: &str) -> bool {
     let is_part = |token: &Token| match token {

@@ -8,7 +8,7 @@ use xtask::corpus::{Corpus, DEFAULT, ThemeFiles};
 use xtask::fetch::{Fetcher, Limits};
 use xtask::known::parse_known;
 use xtask::pico::{HttpPico, Versions};
-use xtask::relay::Relay;
+use xtask::relay::{CONTAINER, Relay};
 use xtask::site::SampleSite;
 use xtask::themes::{check_default, parse_themes};
 use xtask::{markdown_fuzz, twig_cases, twig_fuzz};
@@ -58,6 +58,10 @@ struct CorpusArgs {
     /// The container was built without PicoDeprecated
     #[arg(long)]
     without_pico_deprecated: bool,
+    /// Ask this container, and not the one of corpus/docker-compose.yml. It has
+    /// to show the same folders
+    #[arg(long, value_name = "NAME")]
+    container: Option<String>,
 }
 
 #[derive(Args)]
@@ -188,7 +192,7 @@ fn corpus(args: &CorpusArgs) -> Result<()> {
         versions.pico_deprecated = None;
     }
     let is_whole = args.theme.is_none() && versions == usual;
-    let relay = Relay::to_container()?;
+    let relay = Relay::to_container(args.container.as_deref().unwrap_or(CONTAINER))?;
     let mut report = corpus.run(&themes, &HttpPico::new(relay.addr(), versions)?)?;
     report.only_theme.clone_from(&args.theme);
     print!("{}", report.table());

@@ -113,6 +113,64 @@ fn a_theme_with_the_same_pages_passes() {
 }
 
 #[test]
+fn the_files_of_a_page_are_compared_too() {
+    let world = World::new();
+    let template =
+        "<link rel=\"stylesheet\" href=\"{{ theme_url }}/a.css\"><main>\n{{ content }}\n</main>";
+    let theme = world.theme("t", template);
+    write(world.root.path(), "themes/t/a.css", "a { b: url(c.png) }");
+    let address = "http://127.0.0.1:8421/themes/t/a.css";
+    let page =
+        |text: &str| format!("<link rel=\"stylesheet\" href=\"{address}\"><main>\n{text}\n</main>");
+    let [home, a, gone] = ["<h1>Home</h1>", "<p>Text</p>", "<p>Gone</p>"].map(page);
+    let run = |status| {
+        let pages = [
+            ("/", 200, &*home),
+            ("/a", 200, &a),
+            ("/nowhere", 404, &gone),
+            // Pico answers for what is no file.
+            ("/themes/t/c.png", status, "x"),
+        ];
+        let pico = world.recorded("t", &pages);
+        world
+            .corpus()
+            .run(std::slice::from_ref(&theme), &pico)
+            .unwrap()
+    };
+    let report = run(404);
+    assert_eq!(report.themes[0].status, Status::Pass, "{}", report.table());
+    let files = &report.json()["themes"][0]["files"];
+    assert_eq!(files["there"], 1);
+    assert_eq!(files["missing_in_both"][0], "/themes/t/c.png");
+
+    // The same pages, but Alola lacks a file.
+    let report = run(200);
+    let line = "t: /themes/t/c.png, named in /themes/t/a.css: Pico status 200, Alola status 404";
+    assert!(report.table().contains(line), "{}", report.table());
+    assert_eq!(report.json()["core"]["files_different"], 1);
+}
+
+#[test]
+fn says_which_themes_show_no_text_of_the_pages() {
+    let world = World::new();
+    let theme = world.theme("t", "<b>{{ meta.title }}</b>");
+    let pages = [
+        ("/", 200, "<b></b>"),
+        ("/a", 200, "<b>A</b>"),
+        ("/nowhere", 404, "<b></b>"),
+    ];
+    let report = world.corpus().run(&[theme], &world.recorded("t", &pages));
+    let report = report.unwrap();
+    assert_eq!(report.themes[0].status, Status::Pass, "{}", report.table());
+    assert_eq!(report.json()["core"]["without_own_text"][0], "t");
+    assert!(
+        report
+            .table()
+            .contains("shows the whole of its own text in: t\n")
+    );
+}
+
+#[test]
 fn a_difference_is_counted_and_shown() {
     let world = World::new();
     let theme = world.theme("t", TEMPLATE);

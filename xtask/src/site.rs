@@ -122,6 +122,15 @@ impl Staged {
         Ok(())
     }
 
+    /// Whether there is a file with exactly this name, from the site's folder.
+    pub fn has_file(&self, name: &str) -> bool {
+        self.written.contains(Path::new(name)) && self.root.join(name).is_file()
+    }
+
+    pub fn has_folder(&self, name: &str) -> bool {
+        self.written.contains(Path::new(name)) && self.root.join(name).is_dir()
+    }
+
     /// The theme's templates, such as `parts/menu.twig`. Hidden ones are none,
     /// as neither side needs them. An old theme can have an `index.html` as its
     /// index. Then its `.html` files are its templates.
