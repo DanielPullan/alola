@@ -571,10 +571,13 @@ fn private_files_stay_at_home() {
     let site: Vec<(&str, &str)> = all.map(|name| (*name, text(name))).collect();
     let export = Export::of(&site, None);
     assert_eq!(export.others(), public);
-    let taken = "taken from the site's own folder: favicon.ico, images/, robots.txt: check that \
-                 they may be public\n";
-    assert_eq!(export.notes("left-out"), taken);
-    assert!(export.notes("php").contains("left out: old.php"));
+    let notes = export.notes("left-out");
+    let taken = "taken from the site's own folder: favicon.ico, images/ (2 files), robots.txt: \
+                 check that they may be public\n";
+    assert!(notes.contains(taken), "{notes}");
+    let left = "nothing links to them: all.sqlite, images/ (10 left out), node_modules/, old.php, \
+                site.zip\n";
+    assert!(notes.contains(left), "{notes}");
 }
 
 /// A theme's style sheet can have such a name.
@@ -611,7 +614,7 @@ fn names_with_an_underscore_come_along_if_something_links_to_them() {
     assert!(page.contains(r#"href="themes/default/css/_style.css""#));
     let notes = export.notes("left-out");
     assert!(
-        notes.contains("links to them: _images/unused.png, _more/c.png, _more/unused.css\n"),
+        notes.contains("links to them: _images/ (1 left out), _more/ (2 left out)\n"),
         "{notes}"
     );
 }
@@ -623,11 +626,11 @@ fn files_that_are_left_out_but_linked_are_noted_first() {
             ("config/config.yml", "unknown: 1"),
             ("content/about.md", "x"),
             ("content/pictures/a.png", "x"),
-            ("site.zip", "x"),
+            ("dump.sql", "x"),
             ("images/a.png", "x"),
             (
                 "themes/default/index.twig",
-                r#"<a href="/site.zip"><img src="/content/pictures/a.png"><img src="/gone.png">
+                r#"<a href="/dump.sql"><img src="/content/pictures/a.png"><img src="/gone.png">
                 <img src="images/a.png">"#,
             ),
             (
@@ -643,8 +646,8 @@ fn files_that_are_left_out_but_linked_are_noted_first() {
                    themes/default/a.css. It is in the content folder";
     assert!(notes[0].starts_with(picture), "{notes:#?}");
     assert!(notes[0].contains("move it to assets/"), "{notes:#?}");
-    let archive = "site.zip is left out, but it is linked from /, 404, about";
-    assert!(notes[1].starts_with(archive), "{notes:#?}");
+    let dump = "nothing links to them: dump.sql (linked from /, 404, about) (hint: ";
+    assert!(notes[1].contains(dump), "{notes:#?}");
     let others = export.notes("other");
     for missing in [
         "gone.png isn't there, but it is linked from /, 404, about\n",
@@ -837,19 +840,16 @@ fn an_export_goes_only_into_an_empty_folder_outside_the_site() {
     refused(root, "is not empty");
     for name in ["content", "themes", "assets"] {
         let out = root.join(name).join("new/out");
-        refused(&out, &format!("is in the {name}"));
+        refused(&out, "is in the site's own folder");
         assert!(!root.join(name).join("new").exists());
     }
     refused(&root.join("x/../assets/out"), "cannot use");
-    // Beside them is fine, and it isn't taken for a part of the site.
+    // Nor anywhere else in it, as the next export would take it along.
     fs::create_dir(root.join("public")).unwrap();
-    let report = build(root, &root.join("public"), None);
-    assert_eq!(report.error, None);
-    assert_eq!(report.pages.len(), 2);
-    assert!(root.join("public/index.html").is_file());
-    let report = build(root, &root.join("a/b/c"), None);
-    assert_eq!(report.error, None);
-    assert!(root.join("a/b/c/index.html").is_file());
+    for out in ["public", "public/new", "a/b/c", "images/out"] {
+        refused(&root.join(out), "is in the site's own folder");
+    }
+    assert!(!root.join("a").exists());
 }
 
 #[cfg(unix)]
@@ -936,4 +936,432 @@ fn the_command_writes_a_report() {
     let (ended, report) = run("other", &work.path().join("none"));
     assert_eq!(ended.status.code(), Some(1));
     assert!(report["error"].as_str().unwrap().contains("no folder"));
+}
+
+/// Files that people keep beside their site, and that must never get out.
+#[test]
+fn what_may_be_private_in_the_own_folder_is_never_taken() {
+    let private = [
+        "id_rsa",
+        "server.key",
+        "Server.KEY",
+        "cert.pem.txt",
+        "credentials.json",
+        "passwords.txt",
+        "error_log.txt",
+        "dump.sql_old",
+        "dump.SQL-2024.txt",
+        "site.db3",
+        "settings.json",
+        "deploy.sh",
+        "a.html.swp",
+        "a.html_old",
+        "wp-config.txt",
+        "tools/run.py",
+        // Pictures too, for the folder is what counts.
+        "backup/a.png",
+        "Backups/a.png",
+        "config.bak/a.png",
+        "Config2/a.png",
+        "content-old/a.png",
+        "old_content/a.png",
+        "content copy/a.png",
+        "private/a.png",
+        "logs/a.png",
+        "tmp/a.png",
+        "images/cache/a.png",
+        "images/node_modules/a.png",
+        "themes_old/a.png",
+        "closed/deep/a.png",
+    ];
+    let links: String = private
+        .iter()
+        .map(|name| format!("<a href=\"/{}\">", name.replace(' ', "%20")))
+        .collect();
+    let mut site: Vec<(&str, &str)> = private.iter().map(|name| (*name, "SECRET")).collect();
+    site.extend([
+        ("closed/.htaccess", "Require valid-user"),
+        ("themes/default/index.twig", &*links),
+        ("images/a.png", "x"),
+    ]);
+    let export = Export::of(&site, None);
+    assert_eq!(export.others(), ["images/a.png"]);
+    let notes = export.notes("left-out");
+    for name in private {
+        // One system may take two of these for the same file.
+        assert!(
+            notes.to_lowercase().contains(&name.to_lowercase()),
+            "{name}: {notes}"
+        );
+    }
+}
+
+#[test]
+fn only_known_kinds_come_along_by_themselves() {
+    let taken = [
+        ".well-known/security.txt",
+        "BingSiteAuth.xml",
+        "CNAME",
+        "ads.txt",
+        "docs/a.PDF",
+        "favicon.ico",
+        "feed.rss",
+        "films/a.mp4",
+        "films/a.vtt",
+        "google0a1b2c.html",
+        "humans.txt",
+        "images/a.avif",
+        "images/key-stage.svg",
+        "manifest.json",
+        "robots.txt",
+        "site.webmanifest",
+        "sitemap.xml",
+        "style/a.css",
+        "style/a.js",
+        "style/a.woff2",
+    ];
+    let left = [
+        ".well-known/other.txt",
+        "docs/a.docx",
+        "docs/robots.txt",
+        "googled.html.txt",
+        "old.html",
+        "users.csv",
+        "data.json",
+        "all.zip",
+    ];
+    let site: Vec<(&str, &str)> = taken.iter().chain(&left).map(|name| (*name, "x")).collect();
+    let export = Export::of(&site, None);
+    let mut made = export.files();
+    made.retain(|name| !["index.html", "404.html"].contains(&&**name));
+    assert_eq!(made, taken);
+    let notes = export.notes("left-out");
+    for part in ["docs/ (1 file)", "films/ (2 files)", "style/ (3 files)"] {
+        assert!(notes.contains(part), "{part}: {notes}");
+    }
+    let line = notes
+        .lines()
+        .find(|line| line.starts_with("left out"))
+        .unwrap();
+    for part in [
+        ".well-known/",
+        "docs/ (2",
+        "old.html",
+        "users.csv",
+        "data.json",
+        "all.zip",
+    ] {
+        assert!(line.contains(part), "{part}: {notes}");
+    }
+}
+
+#[test]
+fn other_kinds_come_along_if_something_links_to_the_file() {
+    let export = Export::of(
+        &[
+            (
+                "themes/default/index.twig",
+                r#"<a href="/docs/key-stage-2.docx"><a href="old.html"><a href="/data.csv">"#,
+            ),
+            ("docs/key-stage-2.docx", "x"),
+            ("docs/salaries.docx", "SECRET"),
+            ("old.html", "x"),
+            ("data.csv", "x"),
+            ("users.csv", "SECRET"),
+        ],
+        None,
+    );
+    assert_eq!(export.others(), ["data.csv", "docs/key-stage-2.docx"]);
+    assert_eq!(export.text("old.html"), "x");
+}
+
+#[test]
+fn folders_that_their_htaccess_closes_stay_closed() {
+    let closed = [
+        "Deny from all",
+        "deny from all",
+        "Order allow,deny",
+        "Require all denied",
+        "Require valid-user",
+        "Require ip 10.0.0.1",
+        "AuthType Basic",
+        "<IfModule mod_authz_core.c>\n  Require \\\n all denied\n</IfModule>",
+        "<Files \"*.png\">\nRequire all denied\n</Files>",
+        "RewriteEngine On\nRewriteRule .* - [F]",
+        "SomethingNew yes",
+        "<If \"true\">\n</If>",
+    ];
+    let open = [
+        "",
+        "# Deny from all",
+        "Options -Indexes",
+        "Require all granted",
+        "Order allow,deny\nAllow from all",
+        "<IfModule mod_expires.c>\nExpiresActive On\nExpiresDefault \"access plus 1 week\"\n</IfModule>",
+        "php_flag engine off",
+    ];
+    for (rules, is_open) in closed
+        .iter()
+        .map(|rules| (rules, false))
+        .chain(open.iter().map(|rules| (rules, true)))
+    {
+        let export = Export::of(
+            &[("images/.htaccess", rules), ("images/sub/a.png", "x")],
+            None,
+        );
+        let made = export.others();
+        assert_eq!(made.len(), usize::from(is_open), "{rules}: {made:?}");
+    }
+}
+
+#[test]
+fn own_rules_at_the_top_are_noted() {
+    let pico = "<IfModule mod_rewrite.c>\n    RewriteEngine On\n    #RewriteBase /\n    \
+                RewriteRule ^(config|content|content-sample|lib|vendor)(/|$) index.php [L]\n    \
+                RewriteCond %{REQUEST_FILENAME} !-f\n    RewriteCond %{REQUEST_FILENAME} !-d\n    \
+                RewriteRule ^ index.php [L]\n</IfModule>\nOptions -Indexes -MultiViews\n";
+    let notes = Export::of(&[(".htaccess", pico)], None).notes("left-out");
+    assert_eq!(notes, "");
+    let own = format!("{pico}RewriteRule ^members/ - [F]\n");
+    let notes = Export::of(&[(".htaccess", &own)], None).notes("left-out");
+    assert!(notes.contains("RewriteRule ^members/ - [F]"), "{notes}");
+}
+
+/// The note about them is the one that the owner has to act on.
+#[test]
+fn every_entry_of_the_own_folder_is_named() {
+    let names: Vec<String> = (10..40)
+        .flat_map(|n| [format!("p{n}/a.png"), format!("z{n}.csv")])
+        .collect();
+    let site: Vec<(&str, &str)> = names.iter().map(|name| (&**name, "x")).collect();
+    let notes = Export::of(&site, None).notes("left-out");
+    for n in 10..40 {
+        assert!(notes.contains(&format!("p{n}/ (1 file)")), "{notes}");
+        assert!(notes.contains(&format!("z{n}.csv")), "{notes}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn files_that_cannot_be_read_are_noted_first_or_stop_the_export() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let close = |site: &TempDir, names: &[&str]| {
+        for name in names {
+            let closed = fs::Permissions::from_mode(0o0);
+            fs::set_permissions(site.path().join(name), closed).unwrap();
+        }
+    };
+    let files = [
+        ("themes/default/a.css", "a {}"),
+        ("themes/default/b.css", "a {}"),
+        ("assets/a.png", "x"),
+    ];
+    let site = folder(&files);
+    close(&site, &["themes/default/a.css", "assets/a.png"]);
+    let export = Export::from(site, None);
+    assert_eq!(export.others(), ["themes/default/b.css"]);
+    let first = &export.report.notes[0];
+    assert_eq!(first.kind, "left-out");
+    for name in ["themes/default/a.css", "assets/a.png"] {
+        assert!(first.text.contains(name), "{}", first.text);
+    }
+
+    // None of the theme's, though there is another file.
+    let site = folder(&files);
+    close(&site, &["themes/default/a.css", "themes/default/b.css"]);
+    let out = tempfile::tempdir().unwrap();
+    let report = build(site.path(), out.path(), None);
+    assert!(report.error.unwrap().contains("theme"));
+    assert_eq!(files_of(out.path()), 0);
+}
+
+#[cfg(unix)]
+fn files_of(dir: &Path) -> usize {
+    files(dir).len()
+}
+
+#[test]
+fn links_for_sharing_hold_the_whole_address() {
+    let sources = [
+        r#"<a href="https://share.example/sharer.php?u={{ current_page.url }}">"#,
+        r#"<a href="mailto:?subject=A&amp;body=See {{ current_page.url }}">"#,
+        r#"<a onclick="window.open('https://share.example/?u={{ current_page.url }}')">"#,
+        r#"<a href="//share.example/?u={{ base_url }}">"#,
+    ];
+    let check = |address, wanted: [&str; 4]| {
+        let rows: Vec<(&str, &str)> = sources.into_iter().zip(wanted).collect();
+        becomes("about", "", address, &rows);
+    };
+    check(
+        Some("https://new.example/a"),
+        [
+            r#"<a href="https://share.example/sharer.php?u=https://new.example/a/about/">"#,
+            r#"<a href="mailto:?subject=A&amp;body=See https://new.example/a/about/">"#,
+            r#"<a onclick="window.open('https://share.example/?u=https://new.example/a/about/')">"#,
+            r#"<a href="//share.example/?u=https://new.example/a">"#,
+        ],
+    );
+    let site = [("themes/default/index.twig", sources[0])];
+    let notes = Export::of(&site, None).notes("other");
+    assert!(notes.contains("whole addresses"), "{notes}");
+}
+
+#[test]
+fn a_link_with_only_a_query_can_name_a_page() {
+    becomes(
+        "notes/first",
+        "",
+        None,
+        &[
+            (r#"<a href="?about">"#, r#"<a href="../../about/">"#),
+            (
+                r#"<a href="?notes/two%20words#a">"#,
+                r#"<a href="../../notes/two%20words/#a">"#,
+            ),
+            (r#"<a href="?a=1">"#, r#"<a href="?a=1">"#),
+        ],
+    );
+}
+
+/// Nobody may see the address that the pages are made with.
+#[test]
+fn no_piece_of_the_made_up_address_is_left() {
+    let sources = [
+        "{{ base_url|upper }}/ABOUT",
+        "{{ base_url|title }}",
+        "{{ base_url|slice(0, 18) }}",
+        "{{ base_url|slice(12) }}",
+        "{{ base_url|slice(8) }}",
+        "{{ base_url|replace({'https://': ''}) }}/about",
+        r#"<a href="{{ base_url|slice(0, 4) }}">"#,
+        r#"<a href="{{ base_url|slice(0, 10) }}">"#,
+        "{{ base_url|slice(0, 10) }}...",
+    ];
+    for source in sources {
+        let site = [("themes/default/index.twig", &*format!("({source})"))];
+        for address in [None, Some("https://new.example/a")] {
+            let export = Export::of(&site, address);
+            let host = made_up_host();
+            let page = export.text("index.html").to_lowercase();
+            for length in 6..=host.len() {
+                for start in 0..=host.len() - length {
+                    let piece = &host[start..start + length];
+                    assert!(!page.contains(piece), "{source}: {page}");
+                }
+            }
+            for cut in ["\"http\"", "https://x"] {
+                assert!(!page.contains(cut), "{source}: {page}");
+            }
+            let notes = export.notes("other");
+            assert!(
+                notes.contains("changes the site's address"),
+                "{source}: {notes}"
+            );
+        }
+    }
+    let export = Export::of(
+        &[("themes/default/index.twig", sources[5])],
+        Some("https://new.example/a"),
+    );
+    assert_eq!(export.text("index.html"), "new.example/a/about");
+}
+
+/// The host in the program's own source, as a template can see it.
+fn made_up_host() -> String {
+    let source = include_str!("../src/export/address.rs");
+    let line = source
+        .lines()
+        .find(|line| line.contains("const HOST"))
+        .unwrap();
+    line.split('"').nth(1).unwrap().to_owned()
+}
+
+/// As in feeds, which are read from anywhere.
+#[test]
+fn addresses_that_start_with_a_slash_are_whole_in_feeds() {
+    let data = r#"<script type="application/ld+json">{"url": "/about", "image": "\/assets\/a.png", "name": "/x"}</script>"#;
+    let feed = "<?xml version=\"1.0\"?>\n<!-- made by hand -->\n<?xml-stylesheet href=\"/assets/a.css\"?>\n\
+                <rss><link>/about</link><enclosure url=\"/assets/a.png?a=1&amp;b=2\"/><title>/x</title></rss>";
+    let export = Export::of(
+        &[
+            ("content/about.md", "x"),
+            ("content/feed.md", "---\nTemplate: feed\n---\n"),
+            ("assets/a.png", "x"),
+            ("themes/default/index.twig", data),
+            ("themes/default/feed.twig", feed),
+        ],
+        Some("https://new.example/a"),
+    );
+    let page = export.text("index.html");
+    let wanted = r#"{"url": "https://new.example/a/about/", "image": "https:\/\/new.example\/a\/assets\/a.png", "name": "/x"}"#;
+    assert!(page.contains(wanted), "{page}");
+    let made = export.text("feed/index.html");
+    for wanted in [
+        "<link>https://new.example/a/about/</link>",
+        "url=\"https://new.example/a/assets/a.png?a=1&amp;b=2\"",
+        "<title>/x</title>",
+    ] {
+        assert!(made.contains(wanted), "{made}");
+    }
+    assert!(export.notes("other").contains("this is no HTML"));
+}
+
+#[test]
+fn what_is_round_a_changed_address_stays_as_it_is_written() {
+    becomes(
+        "about",
+        "",
+        None,
+        &[
+            (
+                r#"<a href="{{ base_url }}/about?a=1&b=2&#38;c='&eacute;'#x">"#,
+                r#"<a href="../about/?a=1&b=2&#38;c='&eacute;'#x">"#,
+            ),
+            (
+                r#"<p style="font: 'A &quot;B&quot;'; background: url({{ base_url }}/assets/a.png)">"#,
+                r#"<p style="font: 'A &quot;B&quot;'; background: url(../assets/a.png)">"#,
+            ),
+            (
+                r#"<style>@import "/themes/default/a.css"; @IMPORT url('/themes/default/a.css');</style>"#,
+                r#"<style>@import "../themes/default/a.css"; @IMPORT url('../themes/default/a.css');</style>"#,
+            ),
+        ],
+    );
+}
+
+#[test]
+fn templates_of_old_themes_only_come_along_if_they_are_linked() {
+    let export = Export::of(
+        &[
+            (
+                "themes/default/index.twig",
+                r#"{% include "header.html" %}<a href="{{ theme_url }}/help.html">"#,
+            ),
+            ("themes/default/header.html", "x"),
+            ("themes/default/help.html", "x"),
+        ],
+        None,
+    );
+    let files = export.files();
+    assert_eq!(
+        files,
+        ["404.html", "index.html", "themes/default/help.html"]
+    );
+}
+
+#[test]
+fn a_front_page_that_is_not_made_is_noted_first() {
+    let export = Export::of(
+        &[
+            ("content/index.md", "---\nTitle: [\n---\nx"),
+            ("content/about.md", "x"),
+            ("users.csv", "x"),
+            ("a.png", "x"),
+        ],
+        None,
+    );
+    let first = &export.report.notes[0].text;
+    assert!(first.starts_with("the front page"), "{first}");
+    assert!(first.contains("no index.html at the top"), "{first}");
 }

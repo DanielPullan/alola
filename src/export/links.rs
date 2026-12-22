@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use percent_encoding::percent_decode_str;
 
-use super::address::{Form, HOST, encoded, find};
+use super::address::{Form, HOST, cleaned, encoded, find};
 use super::html::style_addresses;
 use crate::config::url_path;
 use crate::content::{encoded_url, page_url, without_index};
@@ -40,6 +40,8 @@ pub(super) struct Seen {
     pub(super) has_form: bool,
     /// Something needs a whole address, and none was given.
     pub(super) wants_address: bool,
+    /// A template has cut or changed the address of the site.
+    pub(super) has_changed: bool,
     /// Links with a `?` part.
     pub(super) queries: BTreeSet<String>,
     /// Links to `.php` files.
@@ -103,6 +105,40 @@ impl Place {
             }),
         }
     }
+}
+
+impl Place {
+    /// The page's own address in the site, percent-encoded.
+    fn address(&self) -> String {
+        self.id
+            .as_deref()
+            .map_or(String::new(), |id| page_url(id, "", true))
+    }
+
+    /// The way to the front page, as a link.
+    pub(super) fn front(&self) -> &str {
+        match &*self.up {
+            "" => "./",
+            up => up,
+        }
+    }
+}
+
+/// Whether an address after this text is a part of another one, as in links
+/// for sharing.
+fn is_inside_another(before: &str) -> bool {
+    let is_end = |c: char| c.is_whitespace() || "\"'<>()`,".contains(c);
+    let run = before.rsplit(is_end).next().unwrap_or("");
+    run.contains("//") || run.contains(r"\/\/")
+}
+
+/// Whether a link leads to another site, or to something like a mail program.
+pub(super) fn is_elsewhere(link: &str) -> bool {
+    let link = link.trim_start();
+    let is_script = link
+        .get(..11)
+        .is_some_and(|start| start.eq_ignore_ascii_case("javascript:"));
+    (has_scheme(link) || link.starts_with("//")) && !is_script
 }
 
 impl Own {
@@ -286,7 +322,12 @@ impl<'a> Links<'a> {
         {
             return self.inside(after).map(Own::new);
         }
-        if link.is_empty() || link.starts_with(['#', '?']) || link.starts_with("//") {
+        if let Some(query) = link.strip_prefix('?') {
+            // As in Pico without short addresses, `?about` can be a page.
+            let own = Own::new(&format!("{}?{query}", place.address()));
+            return matches!(self.target(&own), Target::Page(_, true)).then_some(own);
+        }
+        if link.is_empty() || link.starts_with('#') || link.starts_with("//") {
             return None;
         }
         // A script is going to fill these in.
@@ -417,12 +458,17 @@ impl<'a> Links<'a> {
         while let Some(found) = find(text, done) {
             out.push_str(&text[done..found.start]);
             done = found.end;
-            let whole = whole || matches!(found.form, Form::Percent | Form::PercentTwice);
+            let whole = whole
+                || matches!(found.form, Form::Percent | Form::PercentTwice)
+                || is_inside_another(&text[..found.start]);
             let link = if found.form == Form::Host {
-                seen.wants_address |= self.address.is_none();
-                let address = self.address.unwrap_or("");
-                let host = address.split('/').nth(2).unwrap_or("");
-                out.push_str(host);
+                seen.has_changed = true;
+                let address = self.address.unwrap_or("").trim_end_matches('/');
+                let address = address.split_once("//").map_or("", |(_, rest)| rest);
+                // An address for mail has no folder.
+                let is_mail = text[..found.start].ends_with('@');
+                let host = address.split('/').next().unwrap_or("");
+                out.push_str(if is_mail { host } else { address });
                 continue;
             } else if found.tail.is_empty() {
                 // The text may go on with a `/` of its own.
@@ -434,6 +480,22 @@ impl<'a> Links<'a> {
         }
         out.push_str(&text[done..]);
         out
+    }
+
+    /// Takes away what `fill` couldn't find in a finished page.
+    pub(super) fn clean(&self, text: String, place: &Place, seen: &mut Seen) -> String {
+        let whole = match self.address {
+            Some(address) => address.trim_end_matches('/'),
+            None if place.up.is_empty() => ".",
+            None => place.up.trim_end_matches('/'),
+        };
+        match cleaned(&text, whole) {
+            Some(text) => {
+                seen.has_changed = true;
+                text
+            }
+            None => text,
+        }
     }
 
     /// The front page without a `/` at the end.

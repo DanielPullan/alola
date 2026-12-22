@@ -2,10 +2,10 @@
 //! to the last byte.
 
 use super::address::HOST;
-use super::links::{Links, Place, Seen};
+use super::links::{Links, Place, Seen, is_elsewhere};
 
 /// Attributes that hold one address.
-const LINK: [&str; 12] = [
+const LINK: [&str; 11] = [
     "action",
     "background",
     "cite",
@@ -16,7 +16,6 @@ const LINK: [&str; 12] = [
     "manifest",
     "poster",
     "src",
-    "srcset",
     "xlink:href",
 ];
 
@@ -52,7 +51,7 @@ struct Attribute {
     has_value: bool,
 }
 
-struct Writer<'a, 'l> {
+struct PageWriter<'a, 'l> {
     links: &'a Links<'l>,
     place: Place,
     seen: Seen,
@@ -64,7 +63,7 @@ struct Writer<'a, 'l> {
 
 /// The page with its links changed, and what was seen in it.
 pub(super) fn write(links: &Links, place: Place, html: &str) -> (String, Seen) {
-    let mut writer = Writer {
+    let mut writer = PageWriter {
         links,
         place,
         seen: Seen::default(),
@@ -76,32 +75,53 @@ pub(super) fn write(links: &Links, place: Place, html: &str) -> (String, Seen) {
         writer.page();
     } else {
         // A feed or a list for scripts, which can be read from anywhere.
-        writer.text(html.len(), true);
+        writer.data(html.len());
     }
-    (writer.out, writer.seen)
+    let PageWriter {
+        out,
+        place,
+        mut seen,
+        ..
+    } = writer;
+    (links.clean(out, &place, &mut seen), seen)
 }
 
 /// Whether this isn't a feed, a site map or JSON.
 pub(super) fn is_html(text: &str) -> bool {
-    let text = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let mut text = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    // A feed can start with comments, and with style sheets of its own.
+    let mut is_xml = false;
+    loop {
+        is_xml |= text
+            .get(..5)
+            .is_some_and(|start| start.eq_ignore_ascii_case("<?xml"));
+        let end = match text {
+            text if text.starts_with("<!--") => "-->",
+            text if text.starts_with("<?") => "?>",
+            _ => break,
+        };
+        let Some((_, rest)) = text.split_once(end) else {
+            break;
+        };
+        text = rest.trim_start();
+    }
     let starts = |start: &str| {
         text.get(..start.len())
             .is_some_and(|head| head.eq_ignore_ascii_case(start))
     };
-    if starts("<?xml") {
-        // Old pages in XHTML start like this too.
-        let head: String = text.chars().take(1000).collect();
-        return head.to_ascii_lowercase().contains("<html");
-    }
     if starts("{") || starts("[") {
         return serde_json::from_str::<serde_json::Value>(text).is_err();
     }
-    !["<rss", "<feed", "<urlset", "<sitemapindex"]
-        .iter()
-        .any(|start| starts(start))
+    let feeds = ["<rss", "<feed", "<rdf:rdf", "<urlset", "<sitemapindex"];
+    if feeds.iter().any(|start| starts(start)) {
+        return false;
+    }
+    // Old pages in XHTML start with `<?xml` too.
+    let head: String = text.chars().take(1000).collect();
+    !is_xml || head.to_ascii_lowercase().contains("<html")
 }
 
-impl Writer<'_, '_> {
+impl PageWriter<'_, '_> {
     /// Copies up to `end`, and changes only the addresses that Alola made.
     fn text(&mut self, end: usize, whole: bool) {
         let text = &self.html[self.done..end];
@@ -111,6 +131,17 @@ impl Writer<'_, '_> {
         } else {
             self.out.push_str(text);
         }
+        self.done = end;
+    }
+
+    /// The same for a feed or JSON, where a link can also start with `/`.
+    fn data(&mut self, end: usize) {
+        let (links, place, seen) = (self.links, &self.place, &mut self.seen);
+        let text = data_links(&self.html[self.done..end], |link| {
+            links.link_if_known(link, place, true, seen)
+        });
+        let text = links.fill(&text, place, true, seen);
+        self.out.push_str(&text);
         self.done = end;
     }
 
@@ -171,10 +202,16 @@ impl Writer<'_, '_> {
                     let changed = self
                         .links
                         .fill(&changed, &self.place, whole, &mut self.seen);
-                    self.out.push_str(&escaped(&changed));
+                    self.out.push_str(&with_change(given, &text, &changed));
                     self.done = attribute.end;
                 }
-                None => self.text(attribute.end, whole),
+                // The page's own address can be a part of a link for sharing.
+                None => {
+                    let is_link =
+                        LINK.contains(&&*attribute.name) || MAYBE_LINK.contains(&&*attribute.name);
+                    let whole = whole || is_link && is_elsewhere(&text);
+                    self.text(attribute.end, whole);
+                }
             }
         }
         self.text(end, false);
@@ -185,8 +222,10 @@ impl Writer<'_, '_> {
                     .is_some_and(|kind| kind.eq_ignore_ascii_case("application/ld+json"));
             if name == "style" {
                 self.style(end);
+            } else if is_data {
+                self.data(end);
             } else {
-                self.text(end, is_data || matches!(&*name, "title" | "textarea"));
+                self.text(end, matches!(&*name, "title" | "textarea"));
             }
         }
     }
@@ -205,6 +244,11 @@ impl Writer<'_, '_> {
             return links.set_base(text, &mut self.place);
         }
         let place = &self.place;
+        // What a template has left of the address `https://…`.
+        if LINK.contains(&name) && matches!(text, "http" | "https" | "https:" | "https:/") {
+            seen.has_changed = true;
+            return Some(place.front().to_owned());
+        }
         if LINKS.contains(&name) {
             return Some(link_list(text, |link| links.link(link, place, whole, seen)));
         }
@@ -366,13 +410,65 @@ fn link_list(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> Stri
     }
 }
 
-/// Changes each `url(…)` in CSS.
+/// Changes each link in a feed or JSON that starts with a single `/`.
+fn data_links(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    for (at, _) in text.match_indices(['"', '\'', '>']) {
+        let start = at + 1;
+        let rest = &text[start..];
+        let is_script = rest.starts_with(r"\/");
+        let is_link = is_script && !rest[2..].starts_with(r"\/")
+            || rest.starts_with('/') && !rest[1..].starts_with(['/', '>']);
+        if at < done || !is_link {
+            continue;
+        }
+        let end = match text.as_bytes()[at] {
+            b'>' => rest.find('<'),
+            quote => rest.find(quote as char),
+        };
+        let Some(given) = end.map(|end| &rest[..end]) else {
+            continue;
+        };
+        // JSON has none of these entities, and XML no `\/`.
+        let link = match is_script {
+            true => given.replace(r"\/", "/"),
+            false => unescaped(given),
+        };
+        if link.contains(char::is_whitespace) {
+            continue;
+        }
+        if let Some(changed) = change(&link) {
+            out.push_str(&text[done..start]);
+            match is_script {
+                true => out.push_str(&changed.replace('/', r"\/")),
+                false => out.push_str(&with_change(given, &link, &changed)),
+            }
+            done = start + given.len();
+        }
+    }
+    out.push_str(&text[done..]);
+    out
+}
+
+/// The first `url(` or `@import` in CSS from `from` on, and where the address
+/// after it starts, with its quotes.
+fn next_style_link(lower: &str, from: usize) -> Option<usize> {
+    let url = lower[from..].find("url(").map(|at| from + at + 4);
+    let mut imports = lower[from..].match_indices("@import").map(|(at, import)| {
+        let after = from + at + import.len();
+        after + lower[after..].len() - lower[after..].trim_start().len()
+    });
+    let import = imports.find(|at| lower[*at..].starts_with(['"', '\'']));
+    url.into_iter().chain(import).min()
+}
+
+/// Changes each address in CSS.
 fn style_links(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> String {
     let mut out = String::with_capacity(text.len());
     let lower = text.to_ascii_lowercase();
     let mut done = 0;
-    while let Some(at) = lower[done..].find("url(") {
-        let start = done + at + 4;
+    while let Some(start) = next_style_link(&lower, done) {
         out.push_str(&text[done..start]);
         done = start;
         let inner = text[start..].trim_start();
@@ -412,16 +508,6 @@ pub(super) fn style_addresses(text: &str) -> Vec<String> {
         found.push(link.to_owned());
         None
     });
-    let lower = bare.to_ascii_lowercase();
-    for (at, import) in lower.match_indices("@import") {
-        let rest = bare[at + import.len()..].trim_start();
-        let quote = rest.chars().next().filter(|c| "\"'".contains(*c));
-        if let Some(quote) = quote
-            && let Some((link, _)) = rest[1..].split_once(quote)
-        {
-            found.push(link.to_owned());
-        }
-    }
     found
 }
 
@@ -434,44 +520,74 @@ pub(super) fn escaped(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// The text of an attribute. Only the entities that can be in an address are
-/// known, and any other stays as it is.
-fn unescaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        rest = &rest[at..];
-        let entity = rest
-            .find(';')
-            .filter(|end| *end <= 10)
-            .map(|end| &rest[1..end]);
-        let c = entity.and_then(|name| match name {
-            "amp" => Some('&'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            _ => {
+/// The value `given` of an attribute, which means `text`, after a change to
+/// `changed`. What is the same at both ends stays as it is written.
+fn with_change(given: &str, text: &str, changed: &str) -> String {
+    let same = |pair: &(char, char)| pair.0 == pair.1;
+    let start: usize = text
+        .chars()
+        .zip(changed.chars())
+        .take_while(same)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    let (rest, changed) = (&text[start..], &changed[start..]);
+    let end: usize = rest
+        .chars()
+        .rev()
+        .zip(changed.chars().rev())
+        .take_while(same)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    // Where these places are in `given`.
+    let place = |wanted: usize| {
+        let (mut at, mut decoded) = (0, 0);
+        while decoded < wanted
+            && let Some((c, length)) = next_char(&given[at..])
+        {
+            at += length;
+            decoded += c.len_utf8();
+        }
+        at
+    };
+    let middle = escaped(&changed[..changed.len() - end]);
+    given[..place(start)].to_owned() + &middle + &given[place(text.len() - end)..]
+}
+
+/// The first character that the text of an attribute means, and its length as
+/// it is written. Only the entities that can be in an address are known, and
+/// any other stays as it is.
+fn next_char(text: &str) -> Option<(char, usize)> {
+    let first = text.chars().next()?;
+    let entity = || {
+        let end = text.find(';').filter(|end| *end <= 10)?;
+        let c = match &text[1..end] {
+            "amp" => '&',
+            "quot" => '"',
+            "apos" => '\'',
+            "lt" => '<',
+            "gt" => '>',
+            name => {
                 let number = name.strip_prefix('#')?;
                 let code = match number.strip_prefix(['x', 'X']) {
                     Some(hex) => u32::from_str_radix(hex, 16),
                     None => number.parse(),
                 };
-                char::from_u32(code.ok()?)
+                char::from_u32(code.ok()?)?
             }
-        });
-        match (c, entity) {
-            (Some(c), Some(name)) => {
-                out.push(c);
-                rest = &rest[name.len() + 2..];
-            }
-            _ => {
-                out.push('&');
-                rest = &rest[1..];
-            }
-        }
+        };
+        Some((c, end + 1))
+    };
+    let found = if first == '&' { entity() } else { None };
+    Some(found.unwrap_or((first, first.len_utf8())))
+}
+
+/// The text of an attribute.
+fn unescaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((c, length)) = next_char(rest) {
+        out.push(c);
+        rest = &rest[length..];
     }
-    out.push_str(rest);
     out
 }

@@ -1,0 +1,726 @@
+//! What goes along from the site's own folder. Pico's web server sends nearly
+//! everything there, also what the owner has forgotten. So only files of the
+//! kinds that a page is made of come along by themselves.
+
+use std::collections::BTreeMap;
+use std::fs::{self, DirEntry};
+use std::io;
+use std::path::Path;
+
+use unicode_normalization::UnicodeNormalization;
+
+use crate::left_out;
+use crate::static_files::Wanted;
+
+/// The endings of files that pages show, or that browsers load for them.
+const WEB: [&str; 47] = [
+    // Pictures.
+    "apng",
+    "avif",
+    "bmp",
+    "gif",
+    "heic",
+    "ico",
+    "jfif",
+    "jpe",
+    "jpeg",
+    "jpg",
+    "jxl",
+    "png",
+    "svg",
+    "tif",
+    "tiff",
+    "webp", // Fonts.
+    "eot",
+    "otf",
+    "ttf",
+    "woff",
+    "woff2", // Styles and scripts.
+    "css",
+    "js",
+    "map",
+    "mjs",
+    "webmanifest",
+    "wasm", // Sound and films.
+    "aac",
+    "aif",
+    "aiff",
+    "avi",
+    "flac",
+    "m4a",
+    "m4v",
+    "mid",
+    "mov",
+    "mp3",
+    "mp4",
+    "mpeg",
+    "mpg",
+    "oga",
+    "ogg",
+    "ogv",
+    "opus",
+    "vtt",
+    "wav",
+    "webm",
+];
+
+/// The same for documents, which are made to be read by others.
+const DOCUMENTS: [&str; 1] = ["pdf"];
+
+/// Files that others look for at the top of a site, by these names.
+const TOP: [&str; 9] = [
+    "BingSiteAuth.xml",
+    "CNAME",
+    "ads.txt",
+    "browserconfig.xml",
+    "humans.txt",
+    "manifest.json",
+    "robots.txt",
+    "site.webmanifest",
+    "sitemap.xml",
+];
+
+/// The one hidden file that is meant for everybody.
+const SECURITY: [&str; 2] = [".well-known", "security.txt"];
+
+/// What is added to the name of a copy, besides numbers.
+const COPY: [&str; 20] = [
+    "alt", "bak", "bkp", "copy", "dist", "example", "kopie", "neu", "new", "old", "orig",
+    "original", "prev", "previous", "sample", "sav", "save", "saved", "temp", "tmp",
+];
+
+/// A folder is private if any word of its name is one of these.
+const PRIVATE_WORD: [&str; 14] = [
+    "backup",
+    "backups",
+    "bak",
+    "baks",
+    "bkp",
+    "config",
+    "configs",
+    "configuration",
+    "passwords",
+    "private",
+    "secret",
+    "secrets",
+    "vendor",
+    "vendors",
+];
+
+/// A folder is private if its name is one of these, or that of a copy.
+const PRIVATE_FOLDER: [&str; 13] = [
+    "cache", "caches", "content", "contents", "lib", "log", "logs", "plugin", "plugins", "temp",
+    "theme", "themes", "tmp",
+];
+
+/// A file with one of these anywhere in its name is private.
+const PRIVATE_PART: [&str; 13] = [
+    "credential",
+    "htaccess",
+    "htpasswd",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+    "id_rsa",
+    "keystore",
+    "passwd",
+    "password",
+    "private_key",
+    "secret",
+    "sqlite",
+];
+
+/// The same, but only as a word of its own, perhaps with a number.
+const PRIVATE_FILE: [&str; 20] = [
+    "backup", "backups", "bak", "config", "configs", "dump", "dumps", "env", "kdbx", "mysql",
+    "pem", "php", "phar", "phps", "phtml", "settings", "sql", "swp", "twig", "yml",
+];
+
+/// These are ordinary words too. They count as an ending, wherever it is, and
+/// at the end of the name proper: `server.key.txt` and `error_log.txt`, but not
+/// `key-stage.docx`.
+const PRIVATE_END: [&str; 66] = [
+    "accdb",
+    "asa",
+    "asax",
+    "asc",
+    "ashx",
+    "asp",
+    "aspx",
+    "bash",
+    "bash_history",
+    "bat",
+    "cer",
+    "cfg",
+    "cfm",
+    "cgi",
+    "cmd",
+    "cnf",
+    "conf",
+    "crt",
+    "csr",
+    "db",
+    "der",
+    "dll",
+    "exe",
+    "frm",
+    "gpg",
+    "history",
+    "ibd",
+    "inc",
+    "ini",
+    "jks",
+    "jsp",
+    "key",
+    "keys",
+    "ldf",
+    "lock",
+    "log",
+    "logs",
+    "lua",
+    "markdown",
+    "md",
+    "mdb",
+    "mdf",
+    "myd",
+    "myi",
+    "p12",
+    "pfx",
+    "pgp",
+    "pid",
+    "pl",
+    "plist",
+    "pm",
+    "ppk",
+    "properties",
+    "ps1",
+    "py",
+    "pyc",
+    "rb",
+    "rdb",
+    "sess",
+    "sh",
+    "so",
+    "swn",
+    "swo",
+    "toml",
+    "tpl",
+    "yaml",
+];
+
+/// Directives of `.htaccess` that keep nothing private. Anything else might.
+const HARMLESS: [&str; 34] = [
+    "addcharset",
+    "adddefaultcharset",
+    "adddescription",
+    "addencoding",
+    "addicon",
+    "addiconbytype",
+    "addlanguage",
+    "addoutputfilter",
+    "addoutputfilterbytype",
+    "addtype",
+    "browsermatch",
+    "browsermatchnocase",
+    "defaulticon",
+    "defaultlanguage",
+    "directoryindex",
+    "directoryslash",
+    "errordocument",
+    "expiresactive",
+    "expiresbytype",
+    "expiresdefault",
+    "fileetag",
+    "forcetype",
+    "header",
+    "indexignore",
+    "indexoptions",
+    "options",
+    "php_flag",
+    "php_value",
+    "removehandler",
+    "removetype",
+    "rewritebase",
+    "rewriteengine",
+    "serversignature",
+    "setenv",
+];
+
+/// The lines of Pico's own `.htaccess`, in its versions.
+const PICO: [&str; 19] = [
+    "<ifmodule mod_rewrite.c>",
+    "</ifmodule>",
+    "<ifmodule mod_env.c>",
+    "rewriteengine on",
+    "rewritebase /",
+    "rewriterule ^(config|content|content-sample|lib|vendor)(/|$) index.php [l]",
+    "rewriterule ^(config|content|content-sample|lib|vendor)/.* - [r=404,l]",
+    "rewriterule ^(changelog\\.md|composer\\.(json|lock|phar))(/|$) index.php [l]",
+    "rewriterule ^(changelog\\.md|composer\\.(json|lock|phar)) - [r=404,l]",
+    "rewriterule (^\\.|/\\.) - [r=404,l]",
+    "rewriterule (^\\.|/\\.)(?!well-known(/|$)) index.php [l]",
+    "rewritecond %{request_filename} !-f",
+    "rewritecond %{request_filename} !-d",
+    "rewriterule ^ index.php [l]",
+    "rewriterule . index.php [l]",
+    "rewriterule ^(.*)$ index.php?$1 [l,qsa]",
+    "setenv pico_url_rewriting 1",
+    "options -indexes -multiviews",
+    "options -indexes",
+];
+
+/// A file that may go along.
+pub(super) struct OwnFile {
+    pub(super) name: String,
+    pub(super) wanted: Wanted,
+    /// Whether it only goes along if a page or a style sheet links to it.
+    pub(super) needs_link: bool,
+}
+
+/// What is in the site's own folder.
+#[derive(Default)]
+pub(super) struct OwnFiles {
+    pub(super) files: Vec<OwnFile>,
+    /// What never goes along, by top-level name.
+    pub(super) left: Left,
+    /// Lines of the site's own `.htaccess` that aren't Pico's.
+    pub(super) rules: Vec<String>,
+}
+
+/// How much is left out of each top-level file or folder. Folders end with `/`.
+/// `None` if it is the whole of it.
+#[derive(Default)]
+pub(super) struct Left(pub(super) BTreeMap<String, Option<usize>>);
+
+impl Left {
+    /// `name` is a path from the site's folder.
+    pub(super) fn add(&mut self, name: &str) {
+        match name.split_once('/') {
+            None => {
+                self.0.insert(name.to_owned(), None);
+            }
+            Some((top, "")) => {
+                self.0.insert(format!("{top}/"), None);
+            }
+            Some((top, _)) => {
+                let count = self.0.entry(format!("{top}/")).or_insert(Some(0));
+                *count = count.map(|count| count + 1);
+            }
+        }
+    }
+}
+
+/// Looks through the names `tops` in the site's folder `root`. `is_page` tells
+/// what the site shows as a page.
+pub(super) fn find(
+    root: &Path,
+    tops: &[String],
+    is_page: impl Fn(&Path) -> bool,
+) -> io::Result<OwnFiles> {
+    let mut found = OwnFiles {
+        rules: own_rules(root),
+        ..OwnFiles::default()
+    };
+    let mut folders = Vec::new();
+    let mut entries = entries(root)?;
+    entries.retain(|entry| {
+        let name = entry.file_name();
+        name.to_str()
+            .is_some_and(|name| name == SECURITY[0] || tops.iter().any(|top| top == name))
+    });
+    found.look(entries, &[], &mut folders, &is_page);
+    while let Some((folder, names)) = folders.pop() {
+        let entries = entries_of(&folder, &names, &mut found.left);
+        found.look(entries, &names, &mut folders, &is_page);
+    }
+    found.files.sort_by(|a, b| a.name.cmp(&b.name));
+    for file in &mut found.files {
+        file.wanted = Wanted::own(root, file.name.split('/').map(str::to_owned).collect());
+    }
+    Ok(found)
+}
+
+fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
+    let mut entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(DirEntry::file_name);
+    Ok(entries)
+}
+
+/// The same for a folder that is left out if it can't be read.
+fn entries_of(folder: &Path, names: &[String], left: &mut Left) -> Vec<DirEntry> {
+    entries(folder).unwrap_or_else(|_| {
+        left.add(&(names.join("/") + "/"));
+        Vec::new()
+    })
+}
+
+impl OwnFiles {
+    fn look(
+        &mut self,
+        entries: Vec<DirEntry>,
+        above: &[String],
+        folders: &mut Vec<(std::path::PathBuf, Vec<String>)>,
+        is_page: &impl Fn(&Path) -> bool,
+    ) {
+        for entry in entries {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_plain = entry.file_name().to_str().is_some() && !name.contains('\\');
+            let mut names = above.to_vec();
+            names.push(name.clone());
+            let full = names.join("/");
+            let kind = entry.file_type().ok();
+            if kind.is_some_and(|kind| kind.is_dir()) {
+                let is_well_known = names == SECURITY[..1];
+                let is_hidden = name.starts_with('.') && !is_well_known;
+                if is_hidden && !above.is_empty() {
+                    // Pico's web server sends nothing hidden either.
+                } else if is_plain && !is_hidden && !is_private_folder(&name) && !is_closed(&path) {
+                    folders.push((path, names));
+                } else {
+                    self.left.add(&(full + "/"));
+                }
+                continue;
+            }
+            let is_in_well_known = above == &SECURITY[..1];
+            if name.starts_with('.') || is_page(&path) {
+                continue;
+            }
+            let fate = match kind.is_some_and(|kind| kind.is_file()) && is_plain {
+                false => Fate::Left,
+                true if is_in_well_known && name == SECURITY[1] => Fate::Taken,
+                true if above.first().is_some_and(|top| top == SECURITY[0]) => Fate::Left,
+                true => fate(&name, above.is_empty()),
+            };
+            let is_marked = names.iter().any(|name| name.starts_with('_'));
+            match fate {
+                Fate::Left => self.left.add(&full),
+                fate => self.files.push(OwnFile {
+                    name: full,
+                    wanted: Wanted::own(Path::new(""), Vec::new()),
+                    needs_link: is_marked || fate == Fate::IfLinked,
+                }),
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Fate {
+    Taken,
+    IfLinked,
+    Left,
+}
+
+/// What becomes of a file with this name.
+fn fate(name: &str, is_top: bool) -> Fate {
+    let lower = folded(name);
+    let ending = lower.rsplit_once('.').map_or("", |(_, ending)| ending);
+    let is_google = lower.starts_with("google")
+        && lower.ends_with(".html")
+        && lower[6..lower.len() - 5]
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit());
+    let is_for_others =
+        is_top && (TOP.contains(&name) || is_google || ["rss", "atom"].contains(&ending));
+    if WEB.contains(&ending) || DOCUMENTS.contains(&ending) || is_for_others {
+        Fate::Taken
+    } else if is_private_file(&lower) {
+        Fate::Left
+    } else {
+        Fate::IfLinked
+    }
+}
+
+fn folded(name: &str) -> String {
+    name.nfc().collect::<String>().to_lowercase()
+}
+
+/// The words in a name, without numbers at their end.
+fn words(name: &str) -> Vec<&str> {
+    name.split(|c: char| !c.is_alphanumeric())
+        .map(|word| word.trim_end_matches(|c: char| c.is_ascii_digit()))
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// `word` without what makes it the name of a copy, as in `configold`.
+fn original(word: &str) -> &str {
+    let cut = COPY.iter().find_map(|copy| {
+        let rest = word
+            .strip_suffix(copy)
+            .or_else(|| word.strip_prefix(copy))?;
+        (rest.len() > 1).then_some(rest)
+    });
+    cut.unwrap_or(word)
+}
+
+/// Whether the name of a folder says that it is private. `name` may have any
+/// case.
+fn is_private_folder(name: &str) -> bool {
+    let name = folded(name);
+    if name.contains("node_modules") || name.contains("backup") {
+        return true;
+    }
+    let words = words(&name);
+    let is_listed =
+        |list: &[&str], word: &str| list.contains(&word) || list.contains(&original(word));
+    if words.iter().any(|word| is_listed(&PRIVATE_WORD, word)) {
+        return true;
+    }
+    let mut rest = words.iter().filter(|word| !is_plain_copy(word)).peekable();
+    // `tmp` alone is both.
+    let is_only = |word: &&str| is_listed(&PRIVATE_FOLDER, word);
+    match rest.peek() {
+        Some(_) => rest.all(is_only),
+        None => words.iter().any(is_only),
+    }
+}
+
+fn is_plain_copy(word: &str) -> bool {
+    COPY.contains(&word) || word == "of"
+}
+
+/// Whether the name of a file, in lower case, says that it is private.
+fn is_private_file(name: &str) -> bool {
+    if PRIVATE_PART.iter().any(|part| name.contains(part)) || name.ends_with(['~', '#']) {
+        return true;
+    }
+    let is_listed = |list: &[&str], word: &str| {
+        let bare = word.trim_end_matches(|c: char| c.is_ascii_digit());
+        [word, bare, original(bare)]
+            .iter()
+            .any(|word| list.contains(word))
+    };
+    if words(name)
+        .iter()
+        .any(|word| is_listed(&PRIVATE_FILE, word))
+    {
+        return true;
+    }
+    let mut parts = name.split('.');
+    let proper = parts.next().unwrap_or("");
+    let parts: Vec<&str> = parts.collect();
+    // What follows a dot says what the file is, and whether it is a copy.
+    let is_private_ending = |part: &&str| {
+        let raw = part.split(|c: char| !c.is_alphanumeric());
+        raw.filter(|word| !word.is_empty())
+            .any(|word| is_listed(&PRIVATE_END, word) || is_plain_copy(word))
+    };
+    parts.iter().any(is_private_ending)
+        || words(proper)
+            .last()
+            .is_some_and(|word| is_listed(&PRIVATE_END, word))
+}
+
+/// The directives in the text of an `.htaccess`, each on one line.
+fn directives(text: &str) -> Vec<String> {
+    let joined = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    let lines = joined.lines().map(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        words.join(" ")
+    });
+    lines
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// Whether a folder has an `.htaccess` that closes it, or may do so.
+fn is_closed(folder: &Path) -> bool {
+    let file = folder.join(".htaccess");
+    match file.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+        Ok(meta) if meta.is_file() => match fs::read(&file) {
+            Ok(text) => closes(&String::from_utf8_lossy(&text)),
+            Err(_) => true,
+        },
+        _ => true,
+    }
+}
+
+fn closes(text: &str) -> bool {
+    let mut allows_all = false;
+    let mut denies_the_rest = false;
+    for line in directives(text) {
+        let line = line.to_lowercase().replace('"', "");
+        let (name, rest) = line.split_once(' ').unwrap_or((&line, ""));
+        let is_fine = match name {
+            "require" => rest == "all granted",
+            "allow" => {
+                allows_all |= rest == "from all";
+                rest == "from all"
+            }
+            // In the other order, everyone is let in unless a line says no.
+            "order" => {
+                denies_the_rest |= rest.replace(' ', "") != "deny,allow";
+                true
+            }
+            "<ifmodule" | "</ifmodule>" | "<files" | "</files>" | "<filesmatch"
+            | "</filesmatch>" | "<requireany>" | "</requireany>" | "<requireall>"
+            | "</requireall>" => true,
+            name => HARMLESS.contains(&name),
+        };
+        if !is_fine {
+            return true;
+        }
+    }
+    denies_the_rest && !allows_all
+}
+
+/// The lines in the `.htaccess` of the site that don't come with Pico.
+fn own_rules(root: &Path) -> Vec<String> {
+    let text = fs::read(root.join(".htaccess")).unwrap_or_default();
+    let mut lines = directives(&String::from_utf8_lossy(&text));
+    lines.retain(|line| !PICO.contains(&&*line.to_lowercase()));
+    lines
+}
+
+/// The names in the site's own folder that Pico has no use for.
+pub(super) fn top_names(root: &Path, site: &crate::site::Site) -> io::Result<Vec<String>> {
+    let holds_pages =
+        crate::real_path::real_path(&site.cfg.content_dir).is_ok_and(|dir| dir == root);
+    let known = left_out::names_in_root(root, &site.cfg);
+    let names = entries(root)?.into_iter().filter_map(|entry| {
+        let name = entry.file_name().into_string().ok()?;
+        // Editors' copies aren't in the other list.
+        let is_copy = name.ends_with(['~', '#']);
+        let is_known = holds_pages || is_copy || known.iter().any(|(known, _)| *known == name);
+        (is_known && !name.starts_with('.') && !left_out::is_own(&name)).then_some(name)
+    });
+    Ok(names.collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_are_private_by_their_name_and_that_of_a_copy() {
+        for name in [
+            "Config",
+            "config.bak",
+            "config2",
+            "configold",
+            "old-config",
+            "content-old",
+            "CONTENT",
+            "content (copy)",
+            "contentbak",
+            "copy of content",
+            "Plugins",
+            "vendor",
+            "lib",
+            "lib_old",
+            "node_modules",
+            "my_node_modules",
+            "themes-2024",
+            "backup",
+            "site-backup",
+            "backups",
+            "bak",
+            "private",
+            "private-files",
+            "log",
+            "Logs",
+            "tmp",
+            "tmp2",
+            "cache",
+            "cache.old",
+        ] {
+            assert!(is_private_folder(name), "{name}");
+        }
+        for name in [
+            "images",
+            "old",
+            "new",
+            "catalogue",
+            "log-cabin",
+            "library",
+            "contents-page",
+            "themepark",
+            "2024",
+            "css",
+            "blog",
+            "configurator-pictures",
+        ] {
+            assert!(!is_private_folder(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn files_have_a_fate() {
+        use Fate::{IfLinked, Left, Taken};
+        for (names, wanted) in [
+            (
+                &[
+                    "a.png",
+                    "house-key.JPG",
+                    "app.min.js",
+                    "app.js.map",
+                    "a.old.css",
+                    "a.pdf",
+                ][..],
+                Taken,
+            ),
+            (
+                &[
+                    "a.html",
+                    "key-stage-2.docx",
+                    "prices-new.xlsx",
+                    "log-cabins.html",
+                    "a.zip",
+                    "monkey.txt",
+                    "users.csv",
+                    "README",
+                    "robots.txt",
+                    "database-lesson.txt",
+                ],
+                IfLinked,
+            ),
+            (
+                &[
+                    "id_rsa",
+                    "ID_RSA.txt",
+                    "server.key",
+                    "server.key.txt",
+                    "server-key.txt",
+                    "keys.txt",
+                    "a.PEM",
+                    "credentials.json",
+                    "my-password.txt",
+                    "a.env",
+                    "env",
+                    "env.txt",
+                    "dump.sql_old",
+                    "dump.sql.gz",
+                    "sql-2024.zip",
+                    "a.sqlite3",
+                    "a.db",
+                    "a.ini",
+                    "a.conf",
+                    "a.php7",
+                    "a.inc",
+                    "error_log",
+                    "error_log.txt",
+                    "a.log.1",
+                    "a.html.swp",
+                    "a.html~",
+                    "a.html.bak",
+                    "a.html_old",
+                    "a.old.html",
+                    "a.sh",
+                    "settings.json",
+                    "backup.zip",
+                    "site-backup-2024.zip",
+                    "a.yml",
+                    "a.p12",
+                ],
+                Left,
+            ),
+        ] {
+            for name in names {
+                assert_eq!(fate(name, false), wanted, "{name}");
+            }
+        }
+    }
+}

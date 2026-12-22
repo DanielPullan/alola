@@ -25,6 +25,17 @@ pub struct Skipped {
     pub(super) id: Option<String>,
 }
 
+impl Skipped {
+    /// The text with its place.
+    pub(super) fn message(&self) -> String {
+        match (&self.file, self.line) {
+            (Some(file), Some(line)) => format!("{file}:{line}: {}", self.text),
+            (Some(file), None) => format!("{file}: {}", self.text),
+            _ => self.text.clone(),
+        }
+    }
+}
+
 /// Something that the owner should know.
 #[derive(Debug)]
 pub struct Note {
@@ -33,6 +44,25 @@ pub struct Note {
     pub text: String,
     pub file: Option<String>,
     pub line: Option<usize>,
+    pub(super) rank: Rank,
+}
+
+/// Which notes come first. Those that the owner has to act on do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Rank {
+    /// About the front page.
+    Front,
+    /// Files that couldn't be read.
+    Unread,
+    /// Links to pages that aren't there.
+    Dead,
+    /// Files that are left out, but linked.
+    Linked,
+    /// The site's own `.htaccess`.
+    Rules,
+    /// What comes from the site's own folder, and what doesn't.
+    Own,
+    Rest,
 }
 
 /// What came of an export.
@@ -79,16 +109,22 @@ impl Report {
     }
 
     pub(super) fn note(&mut self, kind: &'static str, text: impl Into<String>) {
+        self.note_early(Rank::Rest, kind, text);
+    }
+
+    pub(super) fn note_early(&mut self, rank: Rank, kind: &'static str, text: impl Into<String>) {
         self.notes.push(Note {
             kind,
             text: text.into(),
             file: None,
             line: None,
+            rank,
         });
     }
 
-    /// Puts notes with the same text into one, at the place of the first.
-    pub(super) fn join_notes(&mut self) {
+    /// Puts the notes in order, and those with the same text into one.
+    pub(super) fn order_notes(&mut self) {
+        self.notes.sort_by_key(|note| note.rank);
         let mut joined: Vec<(Note, Vec<String>)> = Vec::new();
         for note in self.notes.drain(..) {
             let file = note.file.clone();
@@ -125,6 +161,7 @@ impl Report {
             text,
             file,
             line,
+            rank: Rank::Rest,
         });
     }
 

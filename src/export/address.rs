@@ -11,9 +11,79 @@ pub(super) const HOST: &str = "alolaexport7q2x9k";
 /// The base URL that pages are made with.
 pub(super) const BASE: &str = "https://alolaexport7q2x9k/";
 
-/// Whether something is left of it in a finished page.
-pub(super) fn is_in(text: &str) -> bool {
-    text.contains(HOST) || text.to_ascii_lowercase().contains(HOST)
+/// Each cut or changed piece of the host has one of these in it. Shorter ones
+/// could be ordinary words, such as `export`.
+const PIECES: [&str; 8] = [
+    "alolae",
+    "olaexport",
+    "export7",
+    "xport7q",
+    "port7q2",
+    "ort7q2x",
+    "rt7q2x9",
+    "t7q2x9k",
+];
+
+/// Takes away what is left of the made-up address in a finished page, as a
+/// template can cut it or change its case. `whole` stands for all of it. `None`
+/// if there is nothing.
+pub(super) fn cleaned(text: &str, whole: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut done = 0;
+    while let Some((start, end, is_all)) = piece(&lower, done) {
+        out.push_str(&text[done..start]);
+        if is_all {
+            out.push_str(whole);
+        }
+        done = end;
+    }
+    if done == 0 {
+        return None;
+    }
+    out.push_str(&text[done..]);
+    Some(out)
+}
+
+/// The first piece at or after `from`, with what is in front of the host, and
+/// whether it is the whole host. `lower` is in lower case.
+fn piece(lower: &str, from: usize) -> Option<(usize, usize, bool)> {
+    let (bytes, host) = (lower.as_bytes(), HOST.as_bytes());
+    let long = PIECES.iter().filter_map(|seed| {
+        let at = from + lower[from..].find(seed)?;
+        let in_host = HOST.find(seed)?;
+        let before = (0..in_host)
+            .take_while(|n| at - from > *n && bytes[at - n - 1] == host[in_host - n - 1]);
+        let after = (in_host + seed.len()..host.len())
+            .zip(at + seed.len()..bytes.len())
+            .take_while(|(h, b)| host[*h] == bytes[*b]);
+        let (before, after) = (before.count(), after.count());
+        let is_all = before + seed.len() + after == host.len();
+        let is_start = before == in_host;
+        Some((at - before, at + seed.len() + after, is_all, is_start))
+    });
+    let long = long.min_by_key(|found| found.0);
+    // Only the start of the host, and then the address breaks off.
+    let short = ["https://", r"https:\/\/"].iter().filter_map(|scheme| {
+        lower[from..].match_indices(scheme).find_map(|(at, _)| {
+            let start = from + at + scheme.len();
+            let rest = &bytes[start..];
+            let same = rest.iter().zip(host).take_while(|(a, b)| a == b).count();
+            let goes_on = |b: &u8| b.is_ascii_alphanumeric() || b"-_/:@%\\".contains(b);
+            let next = match rest.get(same) {
+                Some(b'.') => rest.get(same + 1),
+                next => next,
+            };
+            let is_cut = !next.is_some_and(goes_on);
+            ((2..6).contains(&same) && is_cut).then_some((start, start + same, false, true))
+        })
+    });
+    let (start, end, is_all, is_start) = short.chain(long).min_by_key(|found| found.0)?;
+    let scheme = STARTS
+        .iter()
+        .find(|(scheme, _)| is_start && lower[from..start].ends_with(scheme));
+    let length = scheme.map_or(0, |(scheme, _)| scheme.len());
+    Some((start - length, end, is_all))
 }
 
 /// How an address is written.

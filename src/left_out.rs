@@ -46,7 +46,7 @@ const OWN: [&str; 20] = [
 
 /// The names in a folder that aren't hidden, in order, and whether each is a
 /// folder. Empty if it can't be read: most sites need none of these folders.
-pub(crate) fn names_in(folder: &Path) -> Vec<(String, bool)> {
+fn names_in(folder: &Path) -> Vec<(String, bool)> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut names: Vec<(String, bool)> = entries
         .filter(|entry| !is_ignored(entry.file_name().as_encoded_bytes()))

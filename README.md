@@ -45,13 +45,18 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 
     target/release/alola build --root /path/to/your/site --out /path/to/a/new/folder
 
+The new folder can't be inside the site.
+
 - **The new folder works anywhere**, also in a folder of a host. Each page is a folder with an `index.html`, and its links
   start at the page.
 - **Say where it will be**, if you know, with `--address https://example.com/notes/`. Search engines, feeds and previews of
   links want whole addresses, and so does `404.html`.
-- **It takes what your visitors can get now**: the pages, the theme's files, `assets/`, and the other files in the site's own
-  folder, such as `images/` and `favicon.ico`. Settings, templates, PHP, archives and databases stay at home, and so do files
-  in `content/` that aren't pages.
+- **It takes the pages, the theme's files and `assets/`.** Files in `content/` that aren't pages stay at home.
+- **From the site's own folder it takes only what pages are made of**: pictures, fonts, styles, scripts, PDFs, sound and
+  films, and files such as `robots.txt`. Other files, such as `prices.csv`, come along if a page links to them. Keys,
+  settings, databases, logs and copies never do, nor does anything in a folder that is private by its name, such as
+  `backup/`, or that its `.htaccess` closes. The notes name what was taken and what was left out, so read them before you
+  put the export online.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
 

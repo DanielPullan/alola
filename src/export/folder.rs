@@ -1,0 +1,143 @@
+//! The folder that an export goes into.
+
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Component, Path, PathBuf};
+
+use anyhow::{Context, Result, anyhow, bail};
+
+use crate::real_path::real_path;
+
+pub(super) enum Written {
+    Yes,
+    /// Another file has this name, as the system sees it.
+    Taken,
+}
+
+/// Writes files into one folder, and nowhere else.
+pub(super) struct OutFolder {
+    folder: PathBuf,
+    /// What was made, in this order.
+    made: Vec<PathBuf>,
+    folders: HashSet<PathBuf>,
+}
+
+impl OutFolder {
+    pub(super) fn new(out: &Path) -> Result<OutFolder> {
+        fs::create_dir_all(out).with_context(|| format!("cannot make {}", out.display()))?;
+        let folder = real_path(out).with_context(|| format!("cannot use {}", out.display()))?;
+        Ok(OutFolder {
+            folder,
+            made: Vec::new(),
+            folders: HashSet::new(),
+        })
+    }
+
+    /// Writes a new file. It never replaces one, and follows no link.
+    pub(super) fn write(&mut self, name: &str, from: &mut impl Read) -> Result<Written> {
+        let mut path = self.folder.clone();
+        let mut parts = name.split('/').peekable();
+        while let Some(part) = parts.next() {
+            let mut components = Path::new(part).components();
+            let is_plain = matches!(components.next(), Some(Component::Normal(same)) if same == part)
+                && components.next().is_none();
+            if !is_plain {
+                bail!("{name} can't be the name of a file");
+            }
+            path.push(part);
+            if parts.peek().is_some() && !self.folders.contains(&path) {
+                match fs::create_dir(&path) {
+                    Ok(()) => self.made.push(path.clone()),
+                    Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                        // It may be ours, with other capitals.
+                        if !fs::symlink_metadata(&path)?.is_dir() {
+                            return Ok(Written::Taken);
+                        }
+                    }
+                    Err(e) => return Err(cannot_write(name, e)),
+                }
+                self.folders.insert(path.clone());
+            }
+        }
+        let mut file = match File::options().write(true).create_new(true).open(&path) {
+            Ok(file) => file,
+            Err(e) if matches!(e.kind(), ErrorKind::AlreadyExists | ErrorKind::IsADirectory) => {
+                return Ok(Written::Taken);
+            }
+            Err(e) => return Err(cannot_write(name, e)),
+        };
+        self.made.push(path);
+        std::io::copy(from, &mut file)
+            .and_then(|_| file.flush())
+            .map_err(|e| cannot_write(name, e))?;
+        Ok(Written::Yes)
+    }
+
+    /// Takes away what was made, the last first.
+    pub(super) fn undo(&self) {
+        for path in self.made.iter().rev() {
+            // There is no one to tell if this fails, and the first error counts.
+            let _ = fs::remove_file(path).or_else(|_| fs::remove_dir(path));
+        }
+    }
+}
+
+fn cannot_write(name: &str, error: std::io::Error) -> anyhow::Error {
+    anyhow!("cannot write {name}: {error}")
+}
+
+/// Refuses a folder for the export that isn't empty, or that is in the site, as
+/// it would become a part of it.
+pub(super) fn check(root: &Path, out: &Path) -> Result<()> {
+    match fs::read_dir(out) {
+        Ok(mut entries) => {
+            if entries.next().is_some() {
+                bail!(
+                    "{} is not empty (hint: --out needs a new folder)",
+                    out.display()
+                );
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound && !out.is_symlink() => {}
+        Err(e) => return Err(e).with_context(|| format!("cannot use {}", out.display())),
+    }
+    let real = place_to_be(out).with_context(|| format!("cannot use {}", out.display()))?;
+    if real_path(root).is_ok_and(|root| real.starts_with(root)) {
+        bail!(
+            "{} is in the site's own folder (hint: --out needs a folder outside)",
+            out.display()
+        );
+    }
+    Ok(())
+}
+
+/// The real place of a folder that may not be there yet.
+fn place_to_be(path: &Path) -> Result<PathBuf> {
+    let mut missing = Vec::new();
+    let mut there = match path.as_os_str().is_empty() {
+        true => Path::new("."),
+        false => path,
+    };
+    loop {
+        match real_path(there) {
+            Ok(real) => {
+                return Ok(missing
+                    .iter()
+                    .rev()
+                    .fold(real, |path, name| path.join(name)));
+            }
+            Err(e) if e.kind() != ErrorKind::NotFound || there.is_symlink() => return Err(e.into()),
+            Err(_) => {}
+        }
+        let Some(Component::Normal(name)) = there.components().next_back() else {
+            bail!("there is no such folder");
+        };
+        missing.push(name.to_owned());
+        there = match there.parent() {
+            Some(parent) if parent.as_os_str().is_empty() => Path::new("."),
+            Some(parent) => parent,
+            None => bail!("there is no such folder"),
+        };
+    }
+}

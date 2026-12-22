@@ -30,14 +30,6 @@ const COPY: [&str; 10] = [
     "bak", "backup", "copy", "new", "old", "orig", "prev", "save", "temp", "tmp",
 ];
 
-/// Files in the site's own folder which Pico's web server sends, but which are
-/// hardly meant for visitors: programs, archives, databases and settings. These
-/// are the endings of their names.
-const NOT_TAKEN: [&str; 19] = [
-    "7z", "bz2", "db", "dump", "env", "gz", "inc", "ini", "log", "pem", "rar", "sql", "sqlite",
-    "sqlite3", "tar", "tbz", "tgz", "xz", "zip",
-];
-
 /// Where a request leads.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Target {
@@ -61,6 +53,21 @@ pub(crate) struct Wanted {
     names: Vec<String>,
 }
 
+impl Wanted {
+    /// A file in the site's own folder `root`, which has no links in it.
+    pub(crate) fn own(root: &Path, names: Vec<String>) -> Wanted {
+        Wanted {
+            folder: root.to_owned(),
+            names,
+        }
+    }
+
+    /// The one hidden file that is meant for everybody.
+    fn is_security_file(&self) -> bool {
+        self.names == [".well-known", "security.txt"]
+    }
+}
+
 /// A file which may be sent.
 #[derive(Debug)]
 pub(crate) struct StaticFile {
@@ -75,6 +82,7 @@ pub(crate) struct StaticFiles {
     /// The path of the site's base URL, decoded.
     base: Vec<String>,
     folders: Vec<Folder>,
+    theme_dir: PathBuf,
     /// What the names of content files end with, folded.
     content_ext: String,
 }
@@ -147,6 +155,7 @@ impl StaticFiles {
         Ok(StaticFiles {
             base,
             folders,
+            theme_dir: theme_dir.to_owned(),
             content_ext: folded(&cfg.content_ext),
         })
     }
@@ -176,7 +185,7 @@ impl StaticFiles {
     pub(crate) fn all(&self) -> io::Result<BTreeMap<String, Wanted>> {
         let mut all = BTreeMap::new();
         for folder in &self.folders {
-            for names in names_below(&folder.dir, &[])? {
+            for names in names_below(&folder.dir)? {
                 let wanted = Wanted {
                     folder: folder.dir.clone(),
                     names,
@@ -203,35 +212,9 @@ impl StaticFiles {
         Ok(all)
     }
 
-    /// The files at `names` in the folder `dir`, or below it, which Pico's web
-    /// server would send and visitors may have. The names are the address. Those
-    /// that start with `_` are among them.
-    pub(crate) fn taken(&self, dir: &Path, names: &[String]) -> io::Result<Vec<(String, Wanted)>> {
-        let path: PathBuf = std::iter::once(dir)
-            .chain(names.iter().map(Path::new))
-            .collect();
-        let kind = fs::symlink_metadata(&path)?.file_type();
-        let found = if kind.is_dir() {
-            names_below(&path, names)?
-        } else if kind.is_file() {
-            vec![names.to_vec()]
-        } else {
-            Vec::new()
-        };
-        let is_taken = |wanted: &Wanted| {
-            self.may_send(wanted)
-                && !wanted.names.iter().any(|name| name == "node_modules")
-                && wanted.names.last().is_some_and(|name| !is_not_taken(name))
-        };
-        Ok(found
-            .into_iter()
-            .map(|names| Wanted {
-                folder: dir.to_owned(),
-                names,
-            })
-            .filter(is_taken)
-            .map(|wanted| (wanted.names.join("/"), wanted))
-            .collect())
+    /// Whether the file is one of the theme's.
+    pub(crate) fn is_of_theme(&self, wanted: &Wanted) -> bool {
+        wanted.folder == self.theme_dir
     }
 
     /// Whether the names allow it.
@@ -276,8 +259,10 @@ impl StaticFiles {
             .collect();
         // The names as they are on disk. macOS finds `a.yml` as `A.YML` too.
         let real = real_path(&path)?;
-        let Some(name) = self.public_name(&real, &wanted.folder) else {
-            return Ok(None);
+        let name = match self.public_name(&real, &wanted.folder) {
+            Some(name) => name,
+            None if wanted.is_security_file() => "security.txt",
+            None => return Ok(None),
         };
         let content_type = content_type(name);
         let file = match open(&path) {
@@ -342,11 +327,11 @@ fn is_content(name: &str, ext: &str) -> bool {
         })
 }
 
-/// The files below a folder, each as `before` and its own names. Links are left
-/// out, and so are names that aren't UTF-8.
-fn names_below(dir: &Path, before: &[String]) -> io::Result<Vec<Vec<String>>> {
+/// The files below a folder, each as its names. Links are left out, and so are
+/// names that aren't UTF-8.
+fn names_below(dir: &Path) -> io::Result<Vec<Vec<String>>> {
     let mut found = Vec::new();
-    let mut folders = vec![(dir.to_owned(), before.to_vec())];
+    let mut folders = vec![(dir.to_owned(), Vec::<String>::new())];
     while let Some((dir, before)) = folders.pop() {
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
@@ -369,20 +354,6 @@ fn names_below(dir: &Path, before: &[String]) -> io::Result<Vec<Vec<String>>> {
     }
     found.sort();
     Ok(found)
-}
-
-/// Whether a file in the site's own folder stays there, or is a copy.
-fn is_not_taken(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    // As in `dump.sql.2` or `site.zip.2024-05-01`.
-    let is_number = |part: &&str| part.bytes().all(|b| b.is_ascii_digit() || b == b'-');
-    let ending = name
-        .split('.')
-        .skip(1)
-        .filter(|part| !is_number(part))
-        .last();
-    name.ends_with(['~', '#'])
-        || ending.is_some_and(|part| NOT_TAKEN.contains(&part) || COPY.contains(&part))
 }
 
 /// Opens a file without following a link, and without waiting for the other
@@ -448,11 +419,21 @@ pub(crate) fn identity(meta: &Metadata) -> Identity {
     (meta.dev(), meta.ino())
 }
 
+/// Files in a browser have no times that hold still, and nobody else is there
+/// to put one in the place of another.
+#[cfg(target_os = "wasi")]
+pub(crate) type Identity = (u64, bool);
+
+#[cfg(target_os = "wasi")]
+pub(crate) fn identity(meta: &Metadata) -> Identity {
+    (if meta.is_file() { meta.len() } else { 0 }, meta.is_file())
+}
+
 /// The standard library has nothing better on other systems.
-#[cfg(not(unix))]
+#[cfg(not(any(unix, target_os = "wasi")))]
 pub(crate) type Identity = (u64, Option<SystemTime>);
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, target_os = "wasi")))]
 pub(crate) fn identity(meta: &Metadata) -> Identity {
     (meta.len(), meta.created().ok())
 }
@@ -564,6 +545,7 @@ mod tests {
             let files = StaticFiles {
                 base: Vec::new(),
                 folders: Vec::new(),
+                theme_dir: PathBuf::new(),
                 content_ext: ".md".into(),
             };
             let wanted = Wanted {
@@ -604,6 +586,7 @@ mod tests {
         let files = StaticFiles {
             base: Vec::new(),
             folders: Vec::new(),
+            theme_dir: PathBuf::new(),
             content_ext: ".md".into(),
         };
         let wanted = Wanted {

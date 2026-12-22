@@ -14,8 +14,22 @@ const wasi = new WASI({
   preopens: { '/site': resolve(site), '/out': resolve(out), '/report': resolve(reports) },
   returnOnExit: true,
 })
+const imports = wasi.getImportObject()
+if (process.env.CHANGING_TIMES) {
+  // A file system in memory may have no times, or new ones for each question.
+  let now = 1n
+  for (const [name, at] of [['path_filestat_get', 4], ['fd_filestat_get', 1]]) {
+    const ask = imports.wasi_snapshot_preview1[name]
+    imports.wasi_snapshot_preview1[name] = (...given) => {
+      const failed = ask(...given)
+      const view = new DataView(instance.exports.memory.buffer)
+      if (!failed) for (const time of [40, 48, 56]) view.setBigUint64(given[at] + time, now++ * 1000000000n, true)
+      return failed
+    }
+  }
+}
 const module = await WebAssembly.compile(await readFile(program))
-const instance = await WebAssembly.instantiate(module, wasi.getImportObject())
+const instance = await WebAssembly.instantiate(module, imports)
 const start = performance.now()
 process.exitCode = wasi.start(instance)
 if (process.env.TIMES) console.log(`${Math.round(performance.now() - start)} ms`)
