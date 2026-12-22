@@ -15,7 +15,7 @@ use serde_json::{Map, Value as Json};
 use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
 use crate::content::{
     ContentError, ContentTree, Converter, Doubt, MarkdownOptions, MetaOptions, Page, PageFile,
-    Resolution, build_pages, parse_page,
+    Resolution, YamlCount, build_pages, parse_page,
 };
 use crate::date::{self, Basis};
 use crate::left_out;
@@ -246,7 +246,7 @@ impl Site {
                 kept_escapes = keep_theme(&mut cfg, kept.running);
                 kept.running.theme_source.clone()
             }
-            None => ThemeSource::load(root, &cfg.theme, &mut warnings)?,
+            None => ThemeSource::load(root, &cfg.theme, cfg.count, &mut warnings)?,
         };
         let warns_as_old = theme_source.version.is_old() && kept_escapes.is_none();
         if warns_as_old {
@@ -268,6 +268,7 @@ impl Site {
         opts.now = Some(now.as_second());
         opts.date_format = cfg.date_format.clone();
         opts.timezone = cfg.timezone.clone();
+        opts.count = theme_source.count;
         opts.lower_names = theme_source.version.is_before_pico_2();
         let tree = ContentTree::scan(&cfg.content_dir, &cfg.content_ext)?;
         warnings.extend(tree.warnings.iter().cloned());
@@ -829,6 +830,8 @@ struct ThemeSource {
     version: ThemeVersion,
     /// The rest of the file.
     own: Map<String, Json>,
+    /// For the YAML of the pages.
+    count: YamlCount,
 }
 
 /// The theme's settings with those of the site on top.
@@ -838,13 +841,19 @@ struct ThemeSettings {
 }
 
 impl ThemeSource {
-    fn load(root: &Path, name: &str, warnings: &mut Vec<String>) -> Result<ThemeSource> {
+    /// `count` is that of the site's settings, which Pico reads first.
+    fn load(
+        root: &Path,
+        name: &str,
+        mut count: YamlCount,
+        warnings: &mut Vec<String>,
+    ) -> Result<ThemeSource> {
         let dir = theme_folder(root, name)?;
         let file = dir.join("pico-theme.yml");
         let is_there = file.is_file() || file.is_symlink();
         let mut own = if is_there {
             refuse_link_out(&file, &dir)?;
-            read_yaml_map(&file, warnings)?
+            read_yaml_map(&file, &mut count, warnings)?
         } else {
             Map::new()
         };
@@ -863,6 +872,7 @@ impl ThemeSource {
             file,
             version,
             own,
+            count,
         })
     }
 

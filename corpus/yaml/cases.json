@@ -396,5 +396,106 @@
  "-  b: 1e3\n   My Logo  : a,b\n- =\n- ~: http://x.de\n  \"d\": &m\n    b: -5\n    1:ü: ö\n    'q k':\n      ,5\n    c: 1_000\n  <<: # c\n...\n",
  "\"d\": 1 \n'q k': # c\n    1: !x\n      'q k': | x\n      c:  !string\n    1: >\n      x\n      y\n",
  "-\t? x\n-  0x1F\n\n",
- "0x1F\n"
+ "0x1F\n",
+ "- a: |\n    x\n- b",
+ "- a: |\n    x\n  b: 1\n- c: >\n    y\n",
+ "- |\n  x\n-\n  a: |\n    y",
+ "a:\n  - b: |\n      x\n  - c: |\n      y",
+ "<<:\n  a: |\n    x\nb: 1",
+ "a: 1\n<<:\n  b: |\n    x",
+ "a:\n  # c\n  b: |\n    x\n",
+ "a:\n  b: 1\n  # c\n  # c\n  c: |\n    x\n",
+ "a:\n  b:\n    # c\n    c: 1\n    # c\n  d:\n    e: |\n      x\n",
+ "- a: 1\n  # c\n  b: |\n    x\n- |\n  y\n",
+ "- # c\n  a: |\n    x\n  # c\n- b: |\n    x\n",
+ "a:\n  - 1\n  # c\n  - |\n    x\n\n",
+ "---\na:\n  # c\n  b: |\n    x\n",
+ "# c\n# c\na: |\n  x\n",
+ "a: |\n  x\n# c\n",
+ "Title: Foo",
+ "Title: ",
+ "a: \nb: 1",
+ "a:  \nb: 1",
+ "Title:　Foo\nb:  1",
+ "- x\n-᠎x",
+ "-  x",
+ "- ",
+ "- a: 1\n  b: 2",
+ "'a': b",
+ "a:​b",
+ "a:\u000bb",
+ "a:  |\n  x",
+ "a: #c",
+ "---\na: 1\n... ",
+ "---\na: 1\n...\u000b",
+ "a: x # c",
+ "- x\n\u000b",
+ ["a: 1", "b: |\n  x"],
+ ["a: 1\nb: 2\nc: 3", "b: |\n  x"],
+ ["# c\na: 1\nb: 2\nc: 3", "b: |\n  x"],
+ ["a: 1\nb: 2\nc: 3", "# c\n# c\na: 1", "b: |\n  x"],
+ ["a: 1\nb: 2\nc: 3", "---\nb: |\n  x"],
+ ["a: 1\nb: 2\nc: 3\nd: 4\ne: 5", "- a: |\n    x\n- b:\n    # c\n    c: |\n      y"],
+ ["a: 1\nb: 2\nc: 3", "# c\na: [", "b: |\n  x"],
+ ["%YAML 1.2\n---\na: 1\nb: 2\nc: 3\n", "b: |\n  x"],
+ "# c\n# c\n# c\n# c\nb: |2- # c\n\n  a: b\n  - i\n'q': |-\n    w \n    a: b\n    - i\n    y z\n\n",
+ "c: # c\n  -\n    - {a: 1}\n    - >2\n    - >-\n      a: b\n\n    - 2020-01-02\n  \n\"r\":  |\n    in\n  - i\n\n",
+ "g: >\n  k: |\n  a: b\n  y z\n# c",
+ "# c\n# c\n# c\n# c\nb: >-2\n  k: |\n  y z\n  w \n\"r\": {a: 1}\ng: | # c\n\n    y z\n",
+ "- [a, b]\n       # c\n- g: |2-\n       # c\n  <<:\n    m1: |\n      x\n  # c\n- |2\n  a: b\n- |\n",
+ "- d e: |+\n    # no comment\n    w\n    a: b\n  a: > # c\n   a: b\n   y z\n   a: b\n  # c\n  \n# c\n",
+ "g: > # c\n # no comment\n\n x\n |\n # c\nb:\n\n  f: >-\n      # no comment\n      x\n",
+ "- |+\n |\n |\n k: |\n# c\n- 1.5\n# c",
+ "# c\n# c\n# c\n- > # c\n\n      in\n- >\n  \n- some words\n",
+ "f: >\n  |\n\ng: |+ # c\n  a: b\n\n  - i\n\"r\": x\n",
+ "# c\n# c\n# c\ng: true\na: |+\n    in\n    in\n# c\n",
+ "g: ~\n# c\nb: >-2 # c\n'q': \"d\"\nd e: |2\n\n  |\n    in\n# c",
+ "g: &r\n# c\n  c: 1\n  a: |+\n    k: |\n    k: |\n\n    a: b\n  'q': |\n  <<:\n # c\n    m1: |\n      x\nf: >+\n# c",
+ "'q':  x # c\n\"r\": # c\n - x\n  # c\n \nf: |+\n   \nd e: |\n\n  x\n",
+ "- b: |\n    y z\n  d e: |2- # c\n",
+ "f: # c\n # c\n  - g: x # c\n   # c\n  -  x # c\n   # c\nc:  |2-\n\n  y z\n\n\"r\": >2-\n\n   \n  x\n  w \nb: 2020-01-02\n\n",
+ "g:  |\n    k: |\n     \n    x\n\n",
+ "# c\na: | # c\n  w \n'q': |+\n  \n  w \n# c",
+ "'q':  |-2\n\n  # no comment\n\n   \nc:　 \"d\"\n  \nd e: some words",
+ "# c\n# c\n# c\n# c\n- |2 # c\n  - i\n  - i\n    in\n",
+ "# c\n# c\n# c\n# c\n- >-\n  a: b\n  |\n",
+ "f:  \"d\"\nd e: # c\n  - >\n   - i\n  - >\n    k: |\n     \n    |\n# c\n",
+ "---\n'q': >-\n  y z\n  w\n   \n\n\nb: &r\n - |- # c\n       in\n     w \n     |\n\ng: |\n w\nc: >-2\n  x\n# c\n# c",
+ "- >2-\n    in\n  # no comment\n  a: b\n  - i",
+ "f: | # c\n  - i\n  y z\ng: x\na: 2020-01-02\n\"r\": \"d\"\n<<:\n  m1: |\n    x\n\n",
+ "- |\n# c\n- 1\n# c\n",
+ "# c\na: > # c\n    in\n  # no comment\n  y z\ng: |-\n  # no comment\n  w \n   \n  |\n   # c\n",
+ ["# c\n- some words", "c: |\n  w \n  - i\n\n", "# c\nb: | # c\n k: |\n      # c\n\"r\":  >\n    in\n  \n\n"],
+ "- >+\n  # no comment\n\n      # c\n- >2\n\n  |\n# c",
+ "---\n- g:  > # c\n    \n\n  a: |-2 # c\n      in\n    a: b\n\n  f: ~\n# c\n",
+ "a: x # c\nd e:\n  d e: >\n\nc: \"d\"\n# c\n# c\n",
+ "-\n  f: |-2\n    x\n    - i\n    y z\n    - i\n  c: |2\n    a: b\n  # c\n# c\n",
+ "g: | # c\n  \n a: b\n x\n # no comment\n",
+ "d e: |\nb:  |+\ng: |2\n",
+ "b:  |2\n  a: b\na:  >\n  # no comment\n  x\n# c\ng: >\n  y z\n  - i\n  - i\n",
+ "d e: >\n  \n k: |\n a: b\n w \nf: some words\n# c",
+ "-  |\n  - i\n  w \n    # c\n# c\n",
+ "# c\n# c\n\"r\": &r\n  -  >\n  \n  - x\n      # c\n  - true\n# c\n  - 2020-01-02\n# c\n\nd e: |\na: |2-\n  w \n# c\nb: >\n  y z\n",
+ "---\nc: |+ # c\n    w \n\n    w᠎\nb: |\n# c",
+ "# c\n\"r\":\n  g: 1.5\n  'q':\n      b: [a, b]\n     # c\n  a: some words\n  b: >\n        in\n# c\n  \n# c\n",
+ "a:\n  b: | # c\n   k: |\n# c\n  \n  d e: |\n   y z\n   a: b\n   - i\n   w \nd e: true\n",
+ "---\nd e: |+\n\n  x\n  a: b\n  y z\nb:  >-2\n# c\n  \n",
+ "---\na: ~\n# c\nf: |\n# c\nc: |2-\n  \n  w \n\n\n\n",
+ "g:\n # c\n  -  some words\nf:\n  g: |-2\n    y z\n  'q':  |-\n   y z\n   w　\n   - i\n   w　\n# c\n",
+ "'q': |\n        # c\nb:  x\n",
+ "b: |\n  a: b\n  w \n  a: b\n# c\n\"r\": >-\n   \n# c",
+ "g: &r\n  - >+\n      in\n    \n  - d e: |+\n# c\n    \"r\": |+ # c\n        x\n        k: |\n         \n        - i\n  ",
+ "- a: >-2\n    y z\n# c",
+ "# c\n# c\n# c\n---\n\"r\": |\n  |\na:᠎some words\n",
+ "'q': \ng: >-\n      in\n    x\n    |\n# c\n",
+ "---\na: >+\n    y z\n     \n    x\n# c\nb: [a, b]\n\n",
+ "'q': > # c\n y z\ng: |\n  w \n  # no comment\n    # c\nd e: > # c\n\n\n# c\n",
+ "# c\n# c\n# c\nd e: 'q'\nc: >-\n    y z\n     \n",
+ "- |2 # c\n  k: |\n  - i\n  a: b\n  y z\n-  some words\n",
+ "'q': >-\n y z\n x\n k: |\n  \n  \nf: 1.5\n# c\n\n\"r\": >2-\n  w \n  - i\n  # no comment\n  w \nd e: \n        # c",
+ "f: >\n a: b\n |\n  \na: |-2\nb: >+\n\n  \n  x\n",
+ "- >+ # c\n\n   in\n",
+ ["- >\n  \n \n - i\n-  >+\n\n    x\n # c", "---\n- >-\n\n\n"],
+ "- >\n- d e: >2\n    - i\n\n      in\n# c\n  \"r\": >2\n    k: |\n    \n    x\n-  ~ \n- \"r\": >\n      y z\n# c\n\n",
+ "---\nd e: |\n  |\n  k: |\n  k: |\n  a: b\n<<:\n  m1: |\n    x\n"
 ]

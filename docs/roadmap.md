@@ -16,7 +16,6 @@ Also seen, but not in these counts:
 Known before:
 
 - Constructs that the translator refuses. Watch for them in the corpus.
-- How far Pico has counted lines in earlier files, which decides whether a `|` text at the very end of a block ends with a line end.
 - Month names by `locale`.
 - A higher work limit for pages that render many others.
 - A simpler way to charge for work in the Twig helpers.

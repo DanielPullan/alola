@@ -4,7 +4,7 @@
 use serde_json::{Map, Value};
 
 use super::inline::{Inline, key_text};
-use super::{BLANKS, Fault, Put, Shared, check_depth, is_space, unite};
+use super::{BLANKS, Count, Fault, Put, Shared, check_depth, is_space, is_wide_space, unite};
 
 /// A line, without what is before the block it belongs to.
 #[derive(Clone, Copy)]
@@ -14,17 +14,22 @@ pub(super) struct Line<'a> {
     pub(super) number: usize,
 }
 
-pub(super) struct Block<'a> {
-    /// The number that Symfony has for the first line. It counts on from there,
-    /// even if comments are left out.
+/// A block. `'s` is for the lines left out of those it is in.
+pub(super) struct Block<'a, 's> {
+    /// The number that Symfony has for the first line. It counts on from there.
     offset: usize,
     lines: Vec<Line<'a>>,
     /// How many lines the whole text has, without what is cut off before it.
-    /// `None` for the whole text itself, until that is done.
+    /// `None` for the first text of all, until that is done.
     total: Option<usize>,
     depth: usize,
     /// The number of lines already begun. The last of them is the current one.
     begun: usize,
+    /// Symfony's numbers of the comments that were left out of the blocks which
+    /// this one is in, the outermost first. In each part they go up.
+    left_out: Vec<&'s [usize]>,
+    /// Those of the comments left out in this block.
+    own_left_out: Vec<usize>,
 }
 
 /// The parts of `key: value`.
@@ -41,25 +46,34 @@ struct Header {
     indent: usize,
 }
 
-impl<'a> Block<'a> {
+impl<'a, 's> Block<'a, 's> {
     pub(super) fn new(
         offset: usize,
         lines: Vec<Line<'a>>,
         total: Option<usize>,
         depth: usize,
-    ) -> Block<'a> {
+        left_out: Vec<&'s [usize]>,
+    ) -> Block<'a, 's> {
         Block {
             offset,
             lines,
             total,
             depth,
             begun: 0,
+            left_out,
+            own_left_out: Vec::new(),
         }
     }
 
     pub(super) fn parse(mut self, shared: &mut Shared) -> Result<Value, Fault> {
         self.clean_up(shared);
         self.total.get_or_insert(self.lines.len());
+        if self.depth == 0 {
+            shared.count = Count {
+                total: self.total,
+                offset: self.offset,
+            };
+        }
         check_depth(self.depth).map_err(|msg| self.fault(msg))?;
         let mut list = Vec::new();
         let mut map = Map::new();
@@ -91,12 +105,15 @@ impl<'a> Block<'a> {
                 if self.text() == "---" {
                     return Err(self.fault("there can only be one YAML document"));
                 }
-                let is_only = !in_list && !in_map && self.is_one_line();
+                // Also after a list item, if only blanks follow that Symfony takes for
+                // text.
+                let is_only = !in_map && self.is_one_line();
                 if !is_only {
                     return Err(self.fault(self.unreadable()));
                 }
-                let (text, number, depth) = (self.text(), self.number(), self.depth);
-                return Inline::parse(text, number, depth, shared).map_err(|msg| self.fault(msg));
+                let (number, depth) = (self.number(), self.depth);
+                return Inline::parse(self.lines[0].text, number, depth, shared)
+                    .map_err(|msg| self.fault(msg));
             }
         }
         Ok(if in_list {
@@ -120,21 +137,18 @@ impl<'a> Block<'a> {
 
     /// Reads `- …`.
     fn item(&mut self, item: Option<&'a str>, shared: &mut Shared) -> Result<Value, Fault> {
-        let spaces = item.map_or(0, |item| {
-            item.len() - item.trim_start_matches(is_space).len()
-        });
+        let spaces = item.map_or(0, |item| item.len() - after_spaces(item).len());
         let mut value = item.map_or("", |item| &item[spaces..]);
         let mut anchor = None;
         if let Some((name, rest)) = anchored(value) {
             (anchor, value) = (Some(name), rest);
         }
         let found = if is_nothing(value) {
-            let offset = self.number() + 1;
+            let offset = self.real_number() + 1;
             let lines = self.next_block(None, true)?;
             self.inner(offset, lines, shared)?
         } else if entry(value.trim_end_matches(BLANKS)).is_some() {
             // `- key: value`, where more entries can follow.
-            let offset = self.number();
             let mut lines = vec![Line {
                 text: value,
                 number: self.number(),
@@ -145,7 +159,8 @@ impl<'a> Block<'a> {
                 let nothing = || vec![Line { text: "", number }];
                 lines.extend(block.unwrap_or_else(nothing));
             }
-            self.inner(offset, Some(lines), shared)?
+            // Symfony only counts now.
+            self.inner(self.real_number(), Some(lines), shared)?
         } else {
             self.value(value, shared)?
         };
@@ -182,7 +197,7 @@ impl<'a> Block<'a> {
         } else if !self.is_next_indented() && !self.is_next_item() {
             Value::Null
         } else {
-            let offset = self.number() + 1;
+            let offset = self.real_number() + 1;
             let lines = self.next_block(None, false)?;
             let found = self.inner(offset, lines, shared)?;
             if is_merge {
@@ -219,13 +234,13 @@ impl<'a> Block<'a> {
             let united = found.and_then(|found| unite(map, found));
             return united.map_err(|msg| self.fault(msg));
         }
-        let offset = self.number() + 1;
         let number = self.number();
         let lines = match value.filter(|value| !value.is_empty()) {
             Some(text) => Some(vec![Line { text, number }]),
             None => self.next_block(None, false)?,
         };
-        let found = self.inner(offset, lines, shared)?;
+        // Symfony only counts now.
+        let found = self.inner(self.real_number() + 1, lines, shared)?;
         let has_first = match &found {
             Value::Array(list) => !list.is_empty(),
             Value::Object(map) => map.get("0").is_some_and(|first| !first.is_null()),
@@ -251,7 +266,10 @@ impl<'a> Block<'a> {
     ) -> Result<Value, Fault> {
         let number = self.number();
         let lines = lines.unwrap_or_else(|| vec![Line { text: "", number }]);
-        Block::new(offset, lines, self.total, self.depth + 1).parse(shared)
+        let from = self.own_left_out.partition_point(|line| *line < offset);
+        let mut left_out = self.left_out.clone();
+        left_out.push(&self.own_left_out[from..]);
+        Block::new(offset, lines, self.total, self.depth + 1, left_out).parse(shared)
     }
 
     /// Reads what is after `key: ` or `- `.
@@ -379,7 +397,7 @@ impl<'a> Block<'a> {
             if self.is_blank() {
                 lines.push(current(self));
             } else if texts.is_empty() && self.is_comment() {
-                // Left out.
+                self.own_left_out.push(self.real_number());
             } else if now >= indent {
                 lines.push(current(self));
             } else if now == 0 {
@@ -472,6 +490,30 @@ impl<'a> Block<'a> {
         self.line().number
     }
 
+    /// Symfony's `getRealCurrentLineNb`: its number of the current line, with the
+    /// comments that were left out before the block was cut out.
+    fn real_number(&self) -> usize {
+        let mut number = self.offset + self.begun.saturating_sub(1);
+        for part in &self.left_out {
+            // Each comment moves the number on by one, up to the first that comes
+            // after it. As they go up, so does how far each is past its place.
+            let (mut low, mut high) = (0, part.len());
+            while low < high {
+                let at = (low + high) / 2;
+                if part[at] > number + at {
+                    high = at;
+                } else {
+                    low = at + 1;
+                }
+            }
+            number += low;
+            if low < part.len() {
+                break;
+            }
+        }
+        number
+    }
+
     fn fault(&self, msg: impl Into<String>) -> Fault {
         Fault {
             line: self.number() + 1,
@@ -531,13 +573,29 @@ fn item(line: &str) -> Option<Option<&str>> {
     if rest.is_empty() {
         return Some(None);
     }
-    rest.starts_with(is_space).then_some(Some(rest))
+    starts_value(rest).then_some(Some(rest))
+}
+
+/// Whether a text is a space and then something. That can be a space too.
+fn starts_value(text: &str) -> bool {
+    text.starts_with(is_wide_space) && text.chars().nth(1).is_some()
+}
+
+/// The value after its spaces. If there are only spaces, it is the last of them.
+fn after_spaces(text: &str) -> &str {
+    match text.trim_start_matches(is_wide_space) {
+        "" => {
+            let last = text.char_indices().next_back();
+            last.map_or("", |(at, _)| &text[at..])
+        }
+        value => value,
+    }
 }
 
 /// Takes `key: value` apart.
 fn entry(line: &str) -> Option<Entry<'_>> {
     let first = line.chars().next()?;
-    let ends_key = |rest: &str| rest.is_empty() || rest.starts_with(is_space);
+    let ends_key = |rest: &str| rest.is_empty() || starts_value(rest);
     let (key, rest) = match first {
         '"' | '\'' => {
             let (key, rest) = line.split_at(super::inline::quoted_length(line)?);
@@ -553,7 +611,7 @@ fn entry(line: &str) -> Option<Entry<'_>> {
             (key, &line[colon + 1..])
         }
     };
-    let value = rest.trim_start_matches(is_space);
+    let value = after_spaces(rest);
     Some(Entry {
         key,
         value: Some(value).filter(|value| !value.is_empty()),

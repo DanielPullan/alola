@@ -454,14 +454,10 @@ fn in_base(digits: &str, base: u32) -> Value {
     whole.map_or_else(|| float(rounded()), Value::from)
 }
 
-/// PHP writes 1000.0 as `1000`, so a theme sees no difference between a whole
-/// number and a float with the same value. JSON has no endless numbers, so they
-/// are the text that PHP prints for them.
+/// JSON has no endless numbers, so they are the text that PHP prints for them.
 fn float(number: f64) -> Value {
     if number.is_infinite() {
         if number > 0.0 { "INF" } else { "-INF" }.into()
-    } else if number.fract() == 0.0 && number.abs() < 1e15 {
-        (number as i64).into()
     } else {
         number.into()
     }

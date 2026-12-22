@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::date;
 use crate::php;
 use crate::real_path::real_path;
-use crate::yaml::{self, Loaded};
+use crate::yaml::{self, Count, Loaded};
 
 /// The largest settings file read, in bytes.
 const SIZE_LIMIT: usize = 256 * 1024;
@@ -66,6 +66,8 @@ pub struct Config {
     pub date_format: String,
     /// An IANA name, `UTC` if the site sets none.
     pub timezone: String,
+    /// For the YAML read after the settings.
+    pub(crate) count: Count,
 }
 
 impl Config {
@@ -74,10 +76,11 @@ impl Config {
         let defaults = parse_defaults(DEFAULTS)?;
         let mut raw = Map::new();
         let mut warnings = Vec::new();
+        let mut count = Count::default();
 
         // As in Pico, the first file to set a key wins. Maps are not merged.
         for file in config_files(site_root)? {
-            for (key, value) in read_yaml_map(&file, &mut warnings)? {
+            for (key, value) in read_yaml_map(&file, &mut count, &mut warnings)? {
                 if raw.contains_key(&key) {
                     continue;
                 }
@@ -144,6 +147,7 @@ impl Config {
             pages_order: string_or(&raw, "pages_order", "asc")?,
             date_format,
             timezone,
+            count,
             raw: raw.into(),
         };
         Ok((config, warnings))
@@ -231,16 +235,21 @@ pub(crate) fn refuse_link_out(path: &Path, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn read_yaml_map(file: &Path, warnings: &mut Vec<String>) -> Result<Map<String, Value>> {
+pub(crate) fn read_yaml_map(
+    file: &Path,
+    count: &mut Count,
+    warnings: &mut Vec<String>,
+) -> Result<Map<String, Value>> {
     let text =
         fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let place = |line| format!("{}:{line}", file.display());
-    let loaded = yaml::parse(text, SIZE_LIMIT)
+    let mut loaded = yaml::parse(text, SIZE_LIMIT, count)
         .map_err(|fault| anyhow!("{}: invalid YAML: {}", place(fault.line), fault.msg))?;
     for warning in loaded.warnings {
         warnings.push(format!("{}: {}", place(warning.line), warning.msg));
     }
+    yaml::join_floats(&mut loaded.value);
     match loaded.value {
         Value::Object(map) => Ok(map),
         Value::Null => Ok(Map::new()),
@@ -255,7 +264,7 @@ pub(crate) fn read_yaml_map(file: &Path, warnings: &mut Vec<String>) -> Result<M
 }
 
 fn parse_defaults(yaml: &str) -> Result<Map<String, Value>> {
-    match yaml::parse(yaml, SIZE_LIMIT) {
+    match yaml::parse(yaml, SIZE_LIMIT, &mut Count::default()) {
         Ok(Loaded {
             value: Value::Object(map),
             ..

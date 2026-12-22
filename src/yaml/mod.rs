@@ -25,6 +25,8 @@ const DEPTH_LIMIT: usize = 128;
 /// and values, and `NODE` more for each.
 const SIZE_LIMIT: usize = 4 * 1024 * 1024;
 const NODE: usize = 8;
+/// The most warnings a text gets.
+const WARNING_LIMIT: usize = 20;
 
 /// Why a text can't be read.
 #[derive(Debug)]
@@ -42,8 +44,19 @@ pub(crate) struct Loaded {
     pub warnings: Vec<Fault>,
 }
 
-/// Reads YAML of up to `limit` bytes.
-pub(crate) fn parse(text: &str, limit: usize) -> Result<Loaded, Fault> {
+/// How far Pico's parser has counted lines. One reads all files and never counts
+/// from the start again, and by the count it finds out if a long text such as
+/// `|` ends with the file. Then its last line has no line end.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Count {
+    /// The lines of the first file, without what is left out before it.
+    total: Option<usize>,
+    /// How many lines were left out at the start of all files so far.
+    offset: usize,
+}
+
+/// Reads YAML of up to `limit` bytes. `count` is that of the files read before it.
+pub(crate) fn parse(text: &str, limit: usize, count: &mut Count) -> Result<Loaded, Fault> {
     if text.len() > limit {
         let msg = format!("too large: more than {} KiB of YAML", limit / 1024);
         return Err(Fault { line: 1, msg });
@@ -52,11 +65,16 @@ pub(crate) fn parse(text: &str, limit: usize) -> Result<Loaded, Fault> {
     let lines = text.split('\n').enumerate();
     let lines = lines.map(|(number, text)| Line { text, number });
     let mut shared = Shared::default();
-    let value = Block::new(0, lines.collect(), None, 0).parse(&mut shared)?;
-    Ok(Loaded {
-        value,
-        warnings: shared.warnings,
-    })
+    let block = Block::new(count.offset, lines.collect(), count.total, 0, Vec::new());
+    let value = block.parse(&mut shared);
+    *count = shared.count;
+    let value = value?;
+    let mut warnings = shared.warnings;
+    if shared.unnamed > 1 {
+        let more = &mut warnings[WARNING_LIMIT];
+        more.msg = format!("{} more warnings from here on aren't shown", shared.unnamed);
+    }
+    Ok(Loaded { value, warnings })
 }
 
 /// What all parts of a text share.
@@ -66,7 +84,11 @@ struct Shared {
     anchors: HashMap<String, Anchored>,
     /// How much was copied.
     copied: usize,
+    /// Up to `WARNING_LIMIT`, and the first of the others.
     warnings: Vec<Fault>,
+    /// How many more there are.
+    unnamed: usize,
+    count: Count,
 }
 
 struct Anchored {
@@ -79,7 +101,10 @@ struct Anchored {
 impl Shared {
     fn warn(&mut self, line: usize, msg: String) {
         let line = line + 1;
-        self.warnings.push(Fault { line, msg });
+        self.unnamed += usize::from(self.warnings.len() >= WARNING_LIMIT);
+        if self.warnings.len() <= WARNING_LIMIT {
+            self.warnings.push(Fault { line, msg });
+        }
     }
 
     /// Keeps a copy of `value` for aliases.
@@ -177,7 +202,30 @@ fn unite(map: &mut Map<String, Value>, more: Value) -> Result<(), String> {
 /// What PHP's `trim` takes away.
 const BLANKS: [char; 6] = [' ', '\t', '\n', '\r', '\0', '\u{b}'];
 
-/// What `\s` in a regular expression means.
+/// Makes whole numbers of the floats that are whole. PHP writes 1000.0 as `1000`,
+/// so a theme sees no difference.
+pub(crate) fn join_floats(value: &mut Value) {
+    match value {
+        Value::Number(number) => {
+            if let Some(float) = number.as_f64().filter(|_| number.is_f64())
+                && float.fract() == 0.0
+                && float.abs() < 1e15
+            {
+                *value = (float as i64).into();
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(join_floats),
+        Value::Object(map) => map.values_mut().for_each(join_floats),
+        _ => {}
+    }
+}
+
+/// What `\s` means in a regular expression with the flag `u`.
+fn is_wide_space(c: char) -> bool {
+    c.is_whitespace() || c == '\u{180e}'
+}
+
+/// What it means in one without.
 fn is_space(c: char) -> bool {
     c.is_ascii_whitespace() || c == '\u{b}'
 }

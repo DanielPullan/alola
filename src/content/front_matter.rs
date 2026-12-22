@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::config::is_truthy;
 use crate::date::{self, Basis};
 use crate::php;
-use crate::yaml;
+use crate::yaml::{self, Count};
 
 /// The largest block read, in bytes.
 const BLOCK_LIMIT: usize = 64 * 1024;
@@ -52,6 +52,10 @@ pub struct MetaOptions {
     /// The present, in Unix time, for dates such as `7 July`. If it isn't
     /// given, the clock says it.
     pub now: Option<i64>,
+    /// How far Pico's YAML parser has counted when it comes to the page. Pico
+    /// also counts on from one page to the next, so the answer could hang on
+    /// which page was asked for. Here each page is read as when it is shown.
+    pub count: Count,
 }
 
 impl Default for MetaOptions {
@@ -73,6 +77,7 @@ impl Default for MetaOptions {
             timezone: "UTC".into(),
             lower_names: false,
             now: None,
+            count: Count::default(),
         }
     }
 }
@@ -122,7 +127,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
             .map(|(_, key)| (key.clone(), "".into()))
             .collect(),
         Some(block) => {
-            let mut meta = read_block(block, file, &mut warnings)?;
+            let mut meta = read_block(block, file, opts.count, &mut warnings)?;
             rename_headers(&mut meta, &opts.headers);
             let now = opts.now.and_then(|now| Timestamp::from_second(now).ok());
             let now = now.unwrap_or_else(Timestamp::now);
@@ -137,6 +142,7 @@ pub fn parse_page(raw: &str, file: &Path, opts: &MetaOptions) -> Result<ParsedPa
                 warnings.push(format!("{}:{line}: {warning}", file.display()));
             }
             basis = found.basis.unwrap_or(Basis::Fixed);
+            meta.values_mut().for_each(yaml::join_floats);
             if opts.lower_names {
                 for (name, key) in lower_names(&mut meta, &opts.headers) {
                     if ["hidden", "time"].contains(&&*key) && is_truthy(&meta[&key]) {
@@ -220,7 +226,8 @@ fn moves_page(file: &Path, line: usize, name: &str, key: &str) -> String {
 ///
 /// This is Pico's regular expression. A block opens with `---` or `/*` on the
 /// first line and closes with the matching line. A closing line straight after
-/// the opening one only counts if there is no later one.
+/// the opening one only counts if there is no later one, and then there is no
+/// YAML. The YAML comes without its last line end.
 pub(super) fn split(raw: &str) -> (Option<&str>, &str) {
     /// A line without its ending and any blanks before it.
     fn delimiter(line: &str) -> &str {
@@ -250,26 +257,30 @@ pub(super) fn split(raw: &str) -> (Option<&str>, &str) {
         let after = at + line.len();
         if delimiter(line) == close {
             if at > start {
-                return (Some(&text[start..at]), &text[after..]);
+                let block = &text[start..at - 1];
+                let block = block.strip_suffix('\r').unwrap_or(block);
+                return (Some(block), &text[after..]);
             }
             at_once = Some(after);
         }
         at = after;
     }
-    at_once.map_or(none, |after| (Some(""), &text[after..]))
+    at_once.map_or(none, |after| (None, &text[after..]))
 }
 
 fn read_block(
     block: &str,
     file: &Path,
+    mut count: Count,
     warnings: &mut Vec<String>,
 ) -> Result<Map<String, Value>, ContentError> {
     // The block starts on the second line of the file.
-    let loaded = yaml::parse(block, BLOCK_LIMIT).map_err(|fault| ContentError::Yaml {
-        file: file.into(),
-        line: fault.line + 1,
-        msg: format!("invalid YAML: {}", fault.msg),
-    })?;
+    let loaded =
+        yaml::parse(block, BLOCK_LIMIT, &mut count).map_err(|fault| ContentError::Yaml {
+            file: file.into(),
+            line: fault.line + 1,
+            msg: format!("invalid YAML: {}", fault.msg),
+        })?;
     for warning in loaded.warnings {
         let line = warning.line + 1;
         warnings.push(format!("{}:{line}: {}", file.display(), warning.msg));
@@ -372,7 +383,7 @@ fn fill_dates(
                 read.basis = found.as_ref().map(|found| found.basis);
                 read.text = match &date {
                     Value::String(text) => text.clone(),
-                    other => other.to_string(),
+                    other => php::to_text(other).unwrap_or_default(),
                 };
             }
             let seconds = found.map(|found| found.seconds);
@@ -383,12 +394,16 @@ fn fill_dates(
             && let Some(seconds) = unix_time(&time)
             && let Ok(midnight) = date::format("%H:%M:%S", seconds, zone)
         {
-            let shape = if midnight == "00:00:00" {
-                "%Y-%m-%d"
+            let hour = if midnight == "00:00:00" {
+                ""
             } else {
-                "%Y-%m-%d %H:%M:%S"
+                " %H:%M:%S"
             };
-            date = date::format(shape, seconds, zone)?.into();
+            // PHP's `date` writes years with four digits, also those before 0.
+            let year = date::year(seconds, zone)?;
+            let sign = if year < 0 { "-" } else { "" };
+            let shape = format!("{sign}{:04}-%m-%d{hour}", year.unsigned_abs());
+            date = date::format(&shape, seconds, zone)?.into();
         }
     } else {
         date = "".into();

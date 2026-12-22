@@ -225,12 +225,24 @@ after a change to the cases:
 
 `ZONE` names another time zone than `Europe/London`.
 
-`yaml/cases.json` has 398 texts, and `yaml/symfony.json` what Pico's YAML reader makes
-of them. Many were made at random. The tests of `src/yaml` hold Alola to it. After a
-change to the cases:
+`yaml/cases.json` has 499 texts, and `yaml/symfony.json` what Pico's YAML reader makes
+of them. Of a list of texts one reader reads all, and the last answer counts. Many were
+made at random. The tests of `src/yaml` hold Alola to it. After a change to the cases:
 
     docker compose -f corpus/docker-compose.yml run --rm --no-deps -T pico \
         php -r "$(sed 1d corpus/yaml/run.php)" < corpus/yaml/cases.json > corpus/yaml/symfony.json
+
+Pico reads all its files with one YAML reader, which counts lines from file to file.
+By that count it finds out whether a `|` or `>` text at the very end of a block ends
+with a line end. `yaml/sites.json` has small sites for this, and `yaml/sites-pico.json`
+what each page shows in Pico if it is asked for itself:
+
+    docker compose -f corpus/docker-compose.yml run --rm --no-deps -T pico \
+        php -r "$(sed 1d corpus/yaml/sites.php)" < corpus/yaml/sites.json > corpus/yaml/sites-pico.json
+
+In a list of pages Pico has also counted the pages it read before, beginning with the
+one that was asked for. So there the line end could be another one on each page. Alola
+reads a page in the same way everywhere: as Pico does when the page itself is shown.
 
 ## Versions
 

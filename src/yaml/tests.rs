@@ -1,6 +1,10 @@
 //! Compares with what Symfony YAML gave, in `corpus/yaml/symfony.json`.
 
+use std::slice;
+
 use serde_json::Value;
+
+use super::Count;
 
 /// A PHP array knows no difference between a list and a map with the keys 0, 1
 /// and so on, and none between two empty ones.
@@ -32,31 +36,34 @@ fn as_php(value: &Value) -> Value {
     }
 }
 
-/// `is_loose` is for texts at random. Whether a long text at the very end has a
-/// line end depends on how Symfony counts comments, and Pico counts on from one
-/// file to the next, so that doesn't have to be the same.
-fn check(answers: &Value, is_loose: bool) -> Vec<String> {
-    let written = |value: &Value| {
-        let mut text = value.to_string();
-        while is_loose && text.contains("\\n\"") {
-            text = text.replace("\\n\"", "\"");
-        }
-        text
-    };
+/// Of a list of texts the last one counts, read after the others.
+fn check(answers: &Value) -> Vec<String> {
     let mut wrong = Vec::new();
     for answer in answers.as_array().unwrap() {
-        let text = answer["yaml"].as_str().unwrap();
-        let found = super::parse(text, 1 << 20).map(|loaded| as_php(&loaded.value));
+        // `!str` can cut a character in two in Pico, which gives no text here.
+        if answer["error"] == "Malformed UTF-8 characters, possibly incorrectly encoded" {
+            continue;
+        }
+        let text = &answer["yaml"];
+        let files = text.as_array().map_or(slice::from_ref(text), Vec::as_slice);
+        let mut count = Count::default();
+        let read = files
+            .iter()
+            .map(|file| super::parse(file.as_str().unwrap(), 1 << 20, &mut count));
+        let found = read.last().unwrap().map(|loaded| as_php(&loaded.value));
         let is_same = match (&found, answer.get("value")) {
             // The order of the entries counts too.
-            (Ok(found), Some(wanted)) => written(found) == written(&as_php(wanted)),
+            (Ok(found), Some(wanted)) => {
+                let [found, wanted] = [found, &as_php(wanted)].map(Value::to_string);
+                found == wanted
+            }
             (Err(_), None) => true,
             _ => false,
         };
         if !is_same {
             let wanted = answer.get("value").unwrap_or(&answer["error"]);
             let found = found.map_err(|fault| format!("{}: {}", fault.line, fault.msg));
-            wrong.push(format!("{text:?}\n  Pico  {wanted}\n  Alola {found:?}"));
+            wrong.push(format!("{text}\n  Pico  {wanted}\n  Alola {found:?}"));
         }
     }
     wrong
@@ -65,7 +72,7 @@ fn check(answers: &Value, is_loose: bool) -> Vec<String> {
 #[test]
 fn values_are_those_of_symfony() {
     let answers = serde_json::from_str(include_str!("../../corpus/yaml/symfony.json")).unwrap();
-    let wrong = check(&answers, false);
+    let wrong = check(&answers);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -74,8 +81,26 @@ fn values_are_those_of_symfony() {
 fn other_values_are_those_of_symfony() {
     let file = std::env::var("ALOLA_YAML").unwrap();
     let answers = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
-    let wrong = check(&answers, true);
+    let wrong = check(&answers);
     assert!(wrong.is_empty(), "{}\n{}", wrong.join("\n"), wrong.len());
+}
+
+#[test]
+fn only_the_first_warnings_are_named() {
+    let read = |count| {
+        let text = "a: 1\n".repeat(count);
+        let loaded = super::parse(&text, 1 << 20, &mut Count::default()).unwrap();
+        let named = loaded.warnings.into_iter();
+        named
+            .map(|warning| format!("{}: {}", warning.line, warning.msg))
+            .collect::<Vec<_>>()
+    };
+    let twice = "\"a\" is given twice, so only the first is used";
+    assert_eq!(read(22).last(), Some(&format!("22: {twice}")));
+    let named = read(1000);
+    assert_eq!(named.len(), 21);
+    assert_eq!(named[19], format!("21: {twice}"));
+    assert_eq!(named[20], "22: 979 more warnings from here on aren't shown");
 }
 
 /// The largest settings file has this size.
@@ -107,10 +132,17 @@ fn no_text_takes_long() {
         format!("a: x{}y", " ".repeat(SIZE / 2)),
         deep("a:"),
         deep("- a:"),
+        // Each block asks which comments were left out before it.
+        format!(
+            "a:\n b: 1\n{}{}",
+            " #\n".repeat(SIZE / 6),
+            " c:\n  d: 1\n".repeat(SIZE / 24)
+        ),
+        "a:\n b: 1\n #\n c:\n  - d: |\n".repeat(SIZE / 28),
     ];
     for text in texts {
         let start = std::time::Instant::now();
-        let _ = super::parse(&text, SIZE);
+        let _ = super::parse(&text, SIZE, &mut Count::default());
         let took = start.elapsed();
         println!("{took:?} {:?}", &text[..12.min(text.len())]);
         assert!(took.as_secs() < 3, "{took:?}: {:?}", &text[..20]);
