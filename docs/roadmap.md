@@ -9,11 +9,9 @@ What the comparison with real Pico shows, by how many of 36 themes it stops or c
 
 - The seven Markdown test pages: 21 themes, so all that work and show them.
 - `random()`: 2 themes. Pico's own page differs each time then, so the check needs an answer for that too.
-- Arrow functions, such as `filter(p => not p.hidden)`: 2 themes, and 2 more in templates that weren't reached.
-- A loop whose condition reads what the loop sets: 2 themes, in feeds.
-- One theme each: `date()`, a macro before its definition.
+- `date()`: 1 theme.
 - A list where a text is wanted. Pico prints `Array`, and Alola gives an error for the page. 1 theme.
-- `e('html_attr')` and `_context`: 1 theme each.
+- `e('html_attr')`: 1 theme.
 
 Also seen, but not in these counts:
 
@@ -22,7 +20,6 @@ Also seen, but not in these counts:
 Known before:
 
 - The Markdown gaps in `corpus/markdown/result.txt`, and the details of `single_line`. Each one closed takes its warning out of `src/content/markdown_gaps.rs`.
-- Macros and variables share their names, so one can hide the other.
 - Constructs that the translator refuses. Watch for them in the corpus.
 - YAML tags that drop text without a word.
 - YAML that Symfony refuses but Alola accepts.
