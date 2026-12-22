@@ -7,7 +7,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 use xtask::corpus::{Corpus, Status, ThemeFiles, status_name};
-use xtask::known::{Known, parse_known};
+use xtask::known::parse_known;
 use xtask::pico::{Answer, HttpPico, PicoPages, RecordedPico, Versions};
 use xtask::site::{SampleSite, parse_pages};
 
@@ -52,14 +52,14 @@ impl World {
         }
     }
 
-    fn corpus(&self, known: Vec<Known>) -> Corpus {
+    fn corpus(&self) -> Corpus {
         Corpus {
             site: SampleSite {
                 dir: self.root.path().join("site"),
                 pages: parse_pages(PAGES).unwrap(),
             },
             cache: self.root.path().join("cache"),
-            known,
+            known: Vec::new(),
         }
     }
 
@@ -98,7 +98,7 @@ fn a_theme_with_the_same_pages_passes() {
     let world = World::new();
     let theme = world.theme("t", TEMPLATE);
     let pico = world.recorded("t", &good());
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     assert_eq!(report.themes[0].status, Status::Pass, "{}", report.table());
     let json = report.json();
     assert_eq!(json["core"]["pass"], 1);
@@ -119,7 +119,7 @@ fn a_difference_is_counted_and_shown() {
     pages[1].2 = "<title>B</title><main>\n<p><b>Text</b></p>\n</main>";
     pages[2].1 = 200;
     let pico = world.recorded("t", &pages);
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     let json = report.json();
     let theme = &json["themes"][0];
     assert_eq!(
@@ -147,59 +147,24 @@ fn a_theme_can_not_steer_the_terminal() {
     let theme = world.theme("t", "<p id='\u{1b}[2J'>a</p>");
     let pages = good().map(|(url, status, _)| (url, status, "<p id='\u{1b}[2J'>b</p>"));
     let pico = world.recorded("t", &pages);
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     assert!(report.themes[0].detail.contains('\u{1b}'));
     assert!(!report.table().contains('\u{1b}'), "{}", report.table());
 }
 
 #[test]
-fn a_known_difference_is_neither_a_pass_nor_new() {
-    let world = World::new();
-    let themes = [world.theme("t", TEMPLATE)];
-    let mut pages = good();
-    pages[1].2 = "<title>B</title><main>\n<p>Text</p>\n</main>";
-    let pico = world.recorded("t", &pages);
-    let known = |page: &str, alola: &str| {
-        let text = format!(
-            "[{{\"id\": \"k\", \"theme\": \"*\", \"page\": {page:?}, \"pico\": [\"\\\"B\\\"\"], \
-             \"alola\": [{alola:?}], \"reason\": \"We say so\"}}]"
-        );
-        parse_known(&text).unwrap()
-    };
-    let report = world
-        .corpus(known("/a", "\"A\""))
-        .run(&themes, &pico)
-        .unwrap();
-    let json = report.json();
-    assert_eq!(json["themes"][0]["status"], "known_diff");
-    assert_eq!(json["core"]["pass"], 0);
-    assert_eq!(json["core"]["known"], 1);
-    assert_eq!(json["core"]["total"], 1);
-    assert_eq!(json["known"][0]["id"], "k");
-    assert_eq!(json["known"][0]["seen"], 1);
-    assert!(report.table().contains("We say so"), "{}", report.table());
-
-    // Another page, or another text, is not what was agreed to.
-    for (page, alola) in [("/", "\"A\""), ("/a", "\"C\"")] {
-        let report = world
-            .corpus(known(page, alola))
-            .run(&themes, &pico)
-            .unwrap();
-        assert_eq!(report.themes[0].status, Status::Diff);
-        assert_eq!(report.json()["known"][0]["seen"], 0);
-        assert!(report.table().contains("not seen"), "{}", report.table());
-    }
-}
-
-#[test]
-fn a_known_difference_needs_a_reason() {
+fn a_known_difference_needs_a_page_and_a_reason() {
+    let good = r#"{"page": "/", "pico": [], "alola": ["x"], "reason": "x"}"#;
+    assert_eq!(parse_known(&format!("[{good}]")).unwrap()[0].page, "/");
     for text in [
-        r#"[{"id": "k", "theme": "*", "page": "/", "pico": [], "alola": ["x"]}]"#,
-        r#"[{"id": "k", "theme": "*", "page": "/", "pico": [], "alola": ["x"], "reason": " "}]"#,
-        r#"[{"id": "k", "theme": "*", "page": "/", "pico": [], "alola": [], "reason": "x"}]"#,
-        r#"[{"id": "k", "theme": "*", "page": "/", "pico": [], "alola": ["x"], "reason": "x", "pages": 1}]"#,
+        good.replace(r#""x"}"#, r#"" "}"#),
+        good.replace(r#", "reason": "x""#, ""),
+        good.replace(r#""page": "/", "#, ""),
+        good.replace(r#"["x"]"#, "[]"),
+        good.replace('}', r#", "pages": 1}"#),
+        format!("{good}, {good}"),
     ] {
-        assert!(parse_known(text).is_err(), "{text}");
+        assert!(parse_known(&format!("[{text}]")).is_err(), "{text}");
     }
 }
 
@@ -208,7 +173,7 @@ fn a_theme_that_alola_refuses() {
     let world = World::new();
     let theme = world.theme("t", "{{ a");
     let pico = world.recorded("t", &good());
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     let theme = &report.json()["themes"][0];
     assert_eq!(theme["status"], "translate_error");
     let detail = theme["detail"].as_str().unwrap();
@@ -222,7 +187,7 @@ fn a_page_that_only_alola_cannot_make() {
     let mut pages = good();
     (pages[0].2, pages[2].2) = ("<h1>Home</h1>", "<p>Gone</p>");
     let pico = world.recorded("t", &pages);
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     let json = report.json();
     assert_eq!(json["themes"][0]["status"], "translate_error");
     assert_eq!(json["themes"][0]["kinds"]["alola_error"], 1);
@@ -234,7 +199,7 @@ fn a_theme_that_pico_cannot_show_has_no_score() {
     let theme = world.theme("t", TEMPLATE);
     let pages = [("/", 500, "x"), ("/a", 500, "x"), ("/nowhere", 500, "x")];
     let pico = world.recorded("t", &pages);
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     let json = report.json();
     assert_eq!(json["themes"][0]["status"], "not_scored");
     assert_eq!(json["core"]["total"], 0);
@@ -248,7 +213,7 @@ fn a_page_that_pico_cannot_make_is_no_pass() {
     let mut pages = good();
     pages[1] = ("/a", 500, "Twig_Error: x");
     let pico = world.recorded("t", &pages);
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     let json = report.json();
     assert_eq!(json["themes"][0]["status"], "diff");
     assert_eq!(json["themes"][0]["kinds"]["pico_error"], 1);
@@ -260,7 +225,7 @@ fn our_own_theme_is_shown_but_not_scored() {
     let mut theme = world.theme("t", TEMPLATE);
     theme.is_own = true;
     let pico = world.recorded("t", &good());
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     let json = report.json();
     assert_eq!(json["core"]["total"], 0);
     assert_eq!(json["themes"][0]["status"], "pass");
@@ -272,7 +237,7 @@ fn an_answer_that_was_not_recorded_is_an_error() {
     let world = World::new();
     let theme = world.theme("t", TEMPLATE);
     let pico = world.recorded("t", &good()[..1]);
-    let error = world.corpus(Vec::new()).run(&[theme], &pico).unwrap_err();
+    let error = world.corpus().run(&[theme], &pico).unwrap_err();
     assert!(format!("{error:#}").contains("/a"), "{error:#}");
 }
 
@@ -281,7 +246,7 @@ fn without_pico_there_is_no_score() {
     let world = World::new();
     let good = world.theme("t", TEMPLATE);
     let bad = world.theme("bad", "{{ [1] }}");
-    let corpus = world.corpus(Vec::new());
+    let corpus = world.corpus();
     let (text, is_fine) = corpus.alola_only(&[good]).unwrap();
     assert!(is_fine, "{text}");
     assert!(text.contains("not a compatibility score"), "{text}");
@@ -294,7 +259,7 @@ fn without_pico_there_is_no_score() {
 fn a_page_with_the_wrong_status_is_pointed_out() {
     let world = World::new();
     let theme = world.theme("t", TEMPLATE);
-    let mut corpus = world.corpus(Vec::new());
+    let mut corpus = world.corpus();
     corpus.site.pages = parse_pages("404 /a\n200 / other").unwrap();
     let (text, is_fine) = corpus.alola_only(&[theme]).unwrap();
     assert!(!is_fine && text.contains("expected 404"), "{text}");
@@ -452,7 +417,7 @@ fn a_fault_of_the_router_stops_the_run() {
         ),
     ]);
     let pico = HttpPico::new(addr, Versions::default()).unwrap();
-    let error = world.corpus(Vec::new()).run(&[theme], &pico).unwrap_err();
+    let error = world.corpus().run(&[theme], &pico).unwrap_err();
     let error = format!("{error:#}");
     assert!(error.contains("There is no site"), "{error}");
     assert!(error.contains("router"), "{error}");
@@ -472,7 +437,7 @@ fn two_themes_can_not_share_a_name() {
         ..world.theme("Demo", TEMPLATE)
     };
     let themes = [world.theme("demo", TEMPLATE), own];
-    let error = world.corpus(Vec::new()).prepare(&themes).unwrap_err();
+    let error = world.corpus().prepare(&themes).unwrap_err();
     assert!(error.to_string().contains("twice"), "{error}");
     assert!(!world.root.path().join("cache/stage/demo").exists());
 }
@@ -485,7 +450,7 @@ fn a_run_without_a_score_is_a_fault() {
         let mut theme = world.theme(name, TEMPLATE);
         theme.is_own = is_own;
         let pico = world.recorded(name, pages);
-        world.corpus(Vec::new()).run(&[theme], &pico).unwrap()
+        world.corpus().run(&[theme], &pico).unwrap()
     };
     assert_eq!(run("t", &good(), false).fault(), None);
     let fault = run("t", &broken, false).fault().unwrap();
@@ -508,7 +473,7 @@ fn a_run_with_one_theme_says_so() {
     let world = World::new();
     let theme = world.theme("t", TEMPLATE);
     let pico = world.recorded("t", &good());
-    let mut report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let mut report = world.corpus().run(&[theme], &pico).unwrap();
     assert_eq!(report.json()["only_theme"], serde_json::Value::Null);
     report.only_theme = Some("t".into());
     assert_eq!(report.json()["only_theme"], "t");
@@ -527,7 +492,7 @@ fn a_theme_for_an_older_pico_counts_as_a_failure() {
         "api_version: 2",
     );
     let pico = world.recorded("old", &good());
-    let report = world.corpus(Vec::new()).run(&[old], &pico).unwrap();
+    let report = world.corpus().run(&[old], &pico).unwrap();
     let json = report.json();
     assert_eq!(json["themes"][0]["status"], "translate_error");
     assert_eq!(json["core"]["total"], 1);
@@ -562,7 +527,7 @@ fn templates_get_a_page_of_their_own() {
     let mut pages = good().to_vec();
     pages.push((url, 200, "<i>Template blog post</i><b>foot</b>"));
     let pico = world.recorded("t", &pages);
-    let corpus = world.corpus(Vec::new());
+    let corpus = world.corpus();
     let report = corpus.run(std::slice::from_ref(&theme), &pico).unwrap();
     let json = report.json();
     assert_eq!(json["themes"][0]["pages"]["total"], 4, "{}", report.table());
@@ -600,7 +565,7 @@ fn knows_which_templates_were_really_used() {
         "t",
         &good().map(|(url, status, _)| (url, status, "<p>xthere</p>")),
     );
-    let report = world.corpus(Vec::new()).run(&[theme], &pico).unwrap();
+    let report = world.corpus().run(&[theme], &pico).unwrap();
     assert_eq!(
         report.themes[0].unused,
         ["_never.twig"],
@@ -623,10 +588,7 @@ fn counts_pages_and_themes_that_differ_in_markdown_only() {
     world.recorded("own", &good());
     let broken = [("/", 500, "x"), ("/a", 500, "x"), ("/nowhere", 500, "x")];
     let pico = world.recorded("gone", &broken);
-    let report = world
-        .corpus(Vec::new())
-        .run(&[m, n, own, gone], &pico)
-        .unwrap();
+    let report = world.corpus().run(&[m, n, own, gone], &pico).unwrap();
     let core = &report.json()["core"];
     assert_eq!((&core["pass"], &core["total"]), (&0.into(), &2.into()));
     assert_eq!(core["pages_same"], 3);
@@ -645,9 +607,7 @@ fn an_empty_page_from_pico_is_an_error() {
     for empty in ["", " \n", "<html><body></body></html>", "<title>a</title>"] {
         let pages = good().map(|(url, status, _)| (url, status, empty));
         let pico = world.recorded("t", &pages);
-        let report = world
-            .corpus(Vec::new())
-            .run(std::slice::from_ref(&theme), &pico);
+        let report = world.corpus().run(std::slice::from_ref(&theme), &pico);
         let report = report.unwrap();
         assert_eq!(report.themes[0].status, Status::NotScored, "{empty:?}");
         assert!(report.themes[0].detail.contains("empty"), "{empty:?}");
@@ -665,7 +625,7 @@ fn a_broken_page_is_broken_on_both_sides() {
         "---\nTitle: [\n---\nx",
     );
     let theme = world.theme("t", TEMPLATE);
-    let mut corpus = world.corpus(Vec::new());
+    let mut corpus = world.corpus();
     let run = |corpus: &Corpus, answer: (&'static str, u16, &'static str)| {
         let mut pages = good().to_vec();
         pages.push(answer);
@@ -701,79 +661,11 @@ fn a_broken_page_does_not_bring_a_theme_into_the_score() {
         "---\nTitle: [\n---\nx",
     );
     let theme = world.theme("t", TEMPLATE);
-    let mut corpus = world.corpus(Vec::new());
+    let mut corpus = world.corpus();
     corpus.site.pages = parse_pages("200 /\n500 /bad").unwrap();
     let pico = world.recorded("t", &[("/", 500, "x"), ("/bad", 500, "x")]);
     let report = corpus.run(&[theme], &pico).unwrap();
     assert_eq!(report.themes[0].status, Status::NotScored);
-}
-
-const HIDDEN: &str = r#"[{"id": "h", "theme": "*", "page": "*",
-    "cause": "hidden-page-as-current", "reason": "It stays hidden"}]"#;
-
-/// Pico has a hidden page as `current_page` of the 404 page, and Alola doesn't.
-#[test]
-fn a_hidden_page_as_current_page_is_known_in_any_theme() {
-    let world = World::new();
-    let secret = "---\nTitle: Secret\n---\nx";
-    write(world.root.path(), "site/content/_x/plan.md", secret);
-    let theme = world.theme(
-        "t",
-        "<title>{{ current_page.title|default('none') }}</title>\
-         {% if current_page %}<a href='{{ current_page.url }}'>it</a>{% endif %}\
-         <p>{{ meta.title }}</p>{{ content }}",
-    );
-    let known = parse_known(HIDDEN).unwrap();
-    let mut corpus = world.corpus(known);
-    corpus.site.pages = parse_pages("404 /_x/plan\n404 /_x/none\n404 /nowhere").unwrap();
-    let run = |hidden: &str, none: &str| {
-        let nothing = "<title>none</title><p></p><p>Gone</p>";
-        let pages = [
-            ("/_x/plan", 404, hidden),
-            ("/_x/none", 404, none),
-            ("/nowhere", 404, nothing),
-        ];
-        let pico = world.recorded("t", &pages);
-        corpus.run(std::slice::from_ref(&theme), &pico).unwrap()
-    };
-    let link =
-        "<title>Secret</title><a href='http://127.0.0.1:8421/_x/plan'>it</a><p></p><p>Gone</p>";
-    let nothing = "<title>none</title><p></p><p>Gone</p>";
-    let report = run(link, nothing);
-    assert_eq!(
-        report.themes[0].status,
-        Status::KnownDiff,
-        "{}",
-        report.table()
-    );
-
-    for (hidden, none) in [
-        // Another title, another link, and something more on the same page.
-        (link.replace("Secret", "Other").as_str(), nothing),
-        (link.replace("plan'", "plans'").as_str(), nothing),
-        (
-            link.replace("<p>Gone</p>", "<p>Gone</p><b>x</b>").as_str(),
-            nothing,
-        ),
-        // There is no such page, so this has another cause.
-        (nothing, link),
-    ] {
-        let report = run(hidden, none);
-        assert_eq!(report.themes[0].status, Status::Diff, "{hidden} {none}");
-    }
-    // What is the hidden page's doing stays known next to a new difference.
-    let report = run(&link.replace("<p>Gone</p>", "<p>Gone</p><b>x</b>"), nothing);
-    assert!(report.json()["known"][0]["seen"].as_u64() > Some(0));
-}
-
-#[test]
-fn a_known_cause_must_be_one_there_is() {
-    for text in [
-        HIDDEN.replace("hidden-page-as-current", "anything"),
-        HIDDEN.replace("\"reason\"", "\"pico\": [], \"alola\": [\"x\"], \"reason\""),
-    ] {
-        assert!(parse_known(&text).is_err(), "{text}");
-    }
 }
 
 /// iCloud makes copies such as `content 2`. Pico and Alola would read them.
@@ -781,7 +673,7 @@ fn a_known_cause_must_be_one_there_is() {
 fn a_file_that_nobody_wrote_is_an_error() {
     let world = World::new();
     let themes = [world.theme("t", TEMPLATE)];
-    let corpus = world.corpus(Vec::new());
+    let corpus = world.corpus();
     let stage = world.root.path().join("cache/stage");
     let staged = corpus.prepare(&themes).unwrap();
     staged[0].check().unwrap();
@@ -812,7 +704,7 @@ fn a_site_can_be_in_the_order_of_names() {
         "t",
         "{% for page in pages if page.title in ['x', 'y'] %}{{ page.title }}{% endfor %}",
     );
-    let mut corpus = world.corpus(Vec::new());
+    let mut corpus = world.corpus();
     corpus.site.pages = parse_pages("200 /").unwrap();
     for (by_name, wanted) in [(false, "yx"), (true, "xy")] {
         theme.by_name = by_name;

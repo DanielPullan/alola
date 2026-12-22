@@ -5,12 +5,12 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
-use xtask::corpus::{Corpus, ThemeFiles};
+use xtask::corpus::{Corpus, DEFAULT, ThemeFiles};
 use xtask::fetch::{Fetcher, Limits};
 use xtask::known::parse_known;
 use xtask::pico::{HOST, HttpPico, Versions};
 use xtask::site::SampleSite;
-use xtask::themes::parse_themes;
+use xtask::themes::{check_default, parse_themes};
 use xtask::{markdown, twig_cases};
 
 /// Tools for working on Alola.
@@ -97,7 +97,7 @@ fn corpus(args: &CorpusArgs) -> Result<()> {
     if args.alola_only {
         // Pico's default theme, from Alola's own tests.
         themes.push(ThemeFiles {
-            name: "default".into(),
+            name: DEFAULT.into(),
             dir: root().join("tests/fixtures/site_basic/themes/default"),
             commit: None,
             is_own: false,
@@ -169,6 +169,7 @@ fn public_themes(dir: &Path, is_wanted: impl Fn(&str) -> bool) -> Result<Vec<The
         limits: Limits::default(),
     };
     let list = parse_themes(&fs::read_to_string(dir.join("themes.txt"))?)?;
+    check_default(&list)?;
     let list = list.into_iter().filter(|theme| is_wanted(&theme.name));
     list.map(|theme| {
         let fetched = fetcher.fetch(&theme)?;

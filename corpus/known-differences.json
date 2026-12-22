@@ -1,17 +1,20 @@
 [
   {
-    "id": "error-page-by-name",
-    "theme": "*",
     "page": "/404",
     "pico": ["status 200"],
     "alola": ["status 404"],
     "reason": "The page for what isn't there is always sent as such. By its source, Pico sends it as an ordinary page if its own address is asked for."
   },
   {
-    "id": "hidden-page-as-current",
-    "theme": "*",
-    "page": "*",
-    "cause": "hidden-page-as-current",
+    "page": "/_private",
+    "pico": ["<link href=\"http://127.0.0.1:8421/_private\" rel=\"canonical\">"],
+    "alola": [],
     "reason": "A page whose name starts with _ can't be seen, so Alola doesn't say that it is there. By its source, Pico has it as current_page of the 404 page."
+  },
+  {
+    "page": "/_drafts/plan",
+    "pico": ["<link href=\"http://127.0.0.1:8421/_drafts/plan\" rel=\"canonical\">"],
+    "alola": [],
+    "reason": "As for /_private. Here the folder's name starts with _."
   }
 ]

@@ -1,28 +1,32 @@
 //! Makes each page of the sample site with Pico and with Alola, theme by
 //! theme, and compares them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use alola::content::Resolution;
 use alola::site::{PageRequest, Site};
 use anyhow::{Context, Result, bail};
-use minijinja::Value;
 
 use crate::compare::{Difference, Kind, compare, is_empty};
 use crate::known::Known;
-use crate::pico::{HOST, PicoPages};
-use crate::report::{PageResult, Report, ThemeResult};
-use crate::site::{SamplePage, SampleSite, Staged, encode};
+use crate::pico::{Answer, HOST, PicoPages};
+use crate::report::{OnPurpose, PageResult, Report, ThemeResult};
+use crate::site::{SamplePage, SampleSite, Staged};
 
 pub struct Corpus {
     pub site: SampleSite,
     /// The harness's own files. Each theme gets its copy of the site in the
     /// folder `stage` here, which the container sees.
     pub cache: PathBuf,
+    /// Where Alola differs on purpose. These pages are no part of the themes'.
     pub known: Vec<Known>,
 }
+
+/// The name of Pico's default theme.
+pub const DEFAULT: &str = "default";
 
 /// A theme that is ready to use.
 #[derive(Debug, Clone)]
@@ -44,8 +48,6 @@ pub enum Status {
     Pass,
     /// All pages are the same, but no page used some of the templates.
     PartlyTested,
-    /// Some pages differ, but only in ways that are meant to be.
-    KnownDiff,
     Diff,
     /// Alola can't use the theme, or can't make one of the pages.
     TranslateError,
@@ -57,7 +59,6 @@ pub fn status_name(status: Status) -> &'static str {
     match status {
         Status::Pass => "pass",
         Status::PartlyTested => "partly_tested",
-        Status::KnownDiff => "known_diff",
         Status::Diff => "diff",
         Status::TranslateError => "translate_error",
         Status::NotScored => "not_scored",
@@ -114,6 +115,15 @@ fn error(kind: Kind, pico: &str, alola: &str) -> Difference {
     }
 }
 
+/// Whether an error of Alola is about the text of the page itself, and not about
+/// the theme.
+fn is_about_page(reason: &str, site: &Site, url: &str) -> bool {
+    match site.tree.resolve(url) {
+        Resolution::Page(file) => reason.starts_with(&format!("content/{}.md:", file.id)),
+        Resolution::NotFound { .. } => false,
+    }
+}
+
 impl Corpus {
     pub fn stage(&self) -> PathBuf {
         self.cache.join("stage")
@@ -121,7 +131,10 @@ impl Corpus {
 
     /// The pages that a theme can show.
     fn pages(&self, theme: &str, staged: &Staged) -> Vec<SamplePage> {
-        let is_for = |page: &&SamplePage| page.only.as_ref().is_none_or(|only| only == theme);
+        let is_for = |page: &&SamplePage| {
+            page.only.as_ref().is_none_or(|only| only == theme)
+                && self.known.iter().all(|known| known.page != page.url)
+        };
         let own = self.site.pages.iter().filter(is_for);
         own.chain(&staged.templates).cloned().collect()
     }
@@ -171,13 +184,16 @@ impl Corpus {
     pub fn run(&self, themes: &[ThemeFiles], pico: &dyn PicoPages) -> Result<Report> {
         let staged = self.prepare(themes)?;
         let about = pico.about()?;
-        let mut results = Vec::new();
+        let (mut results, mut on_purpose) = (Vec::new(), Vec::new());
         for (theme, staged) in themes.iter().zip(&staged) {
             results.push(self.run_theme(theme, staged, pico)?);
+            if theme.name == DEFAULT {
+                on_purpose = self.check_purpose(staged, pico)?;
+            }
             // Both sides have to have seen the same all the time.
             staged.check()?;
         }
-        Ok(Report::new(about, results, &self.known))
+        Ok(Report::new(about, results, on_purpose))
     }
 
     fn run_theme(
@@ -188,141 +204,109 @@ impl Corpus {
     ) -> Result<ThemeResult> {
         // What it sees is what the container sees.
         let site = Site::load(&staged.root);
-        let pages = self.pages(&theme.name, staged);
         let mut results = Vec::new();
-        for page in &pages {
-            let differences = self.differences(theme, page, &site, pico)?;
+        let mut asked = Vec::new();
+        for page in self.pages(&theme.name, staged) {
+            let wanted = pico.page(&theme.name, &page.url)?;
+            // A template with macros only, for example. There is nothing to
+            // compare, so this is no use of it.
+            if staged.templates.contains(&page)
+                && wanted.status < 500
+                && is_empty(&wanted.body)
+                && let Ok(site) = &site
+                && let got = alola_page(site, &page.url)
+                && got.error.is_none()
+                && is_empty(&got.body)
+            {
+                continue;
+            }
             results.push(PageResult {
                 url: page.url.clone(),
                 is_broken: page.status >= 500,
-                differences,
+                differences: self.differences(&page, &site, &wanted),
             });
+            asked.push(page);
+        }
+        // Alola can't use the theme, so a page that is meant to fail says nothing.
+        let mut whole = results.iter().filter(|page| !page.is_broken);
+        if whole.all(|page| page.has(Kind::AlolaError)) {
+            for page in results.iter_mut().filter(|page| page.is_broken) {
+                page.differences = vec![error(Kind::AlolaError, "", "as on all other pages")];
+            }
         }
         let unused = match &site {
-            Ok(site) => self.unused_templates(theme, staged, site, &pages)?,
+            Ok(site) => self.unused_templates(theme, staged, site, &asked)?,
             Err(_) => Vec::new(),
         };
         Ok(ThemeResult::new(theme, results, unused, site.is_err()))
     }
 
-    /// The differences of one page, each with its place in the list of known
-    /// ones.
-    fn differences(
-        &self,
-        theme: &ThemeFiles,
-        page: &SamplePage,
-        site: &Result<Site>,
-        pico: &dyn PicoPages,
-    ) -> Result<Vec<(Option<usize>, Difference)>> {
-        let url = &page.url;
-        let wanted = pico.page(&theme.name, url)?;
-        let got = site.as_ref().map(|site| (site, alola_page(site, url)));
-        let mut by_hidden_page = Vec::new();
-        let differences = if wanted.status >= 500 {
-            match &got {
-                // Neither can make it, and that is right.
-                Ok((_, got)) if page.status >= 500 && got.error.is_some() => Vec::new(),
-                _ => {
-                    let reason = format!("error {}: {}", wanted.status, wanted.body);
-                    vec![error(Kind::PicoError, &reason, "")]
-                }
-            }
-        } else if is_empty(&wanted.body) {
-            vec![error(Kind::PicoError, "empty page", "")]
-        } else {
-            match &got {
-                Err(e) => vec![error(Kind::AlolaError, "", &format!("{e:#}"))],
-                Ok((site, got)) => {
-                    if let Some(reason) = &got.error {
-                        vec![error(Kind::AlolaError, "", reason)]
-                    } else {
-                        let mut all = Vec::new();
-                        if wanted.status != got.status {
-                            all.push(error(
-                                Kind::Status,
-                                &format!("status {}", wanted.status),
-                                &format!("status {}", got.status),
-                            ));
-                        }
-                        let content = got.content.as_deref();
-                        all.extend(compare(&wanted.body, &got.body, content));
-                        if !all.is_empty()
-                            && got.status == 404
-                            && let Some(html) = self.with_hidden_page(theme, site, url)?
-                        {
-                            by_hidden_page = compare(&html, &got.body, content);
-                        }
-                        all
-                    }
-                }
-            }
+    /// Looks whether Pico's default theme differs where it is meant to, and only
+    /// in that way.
+    fn check_purpose(&self, staged: &Staged, pico: &dyn PicoPages) -> Result<Vec<OnPurpose>> {
+        let site = Site::load(&staged.root);
+        let check = |known: &Known| {
+            let mut pages = self.site.pages.iter();
+            let page = pages.find(|page| page.url == known.page);
+            let page = page.with_context(|| format!("pages.txt has no {}", known.page))?;
+            let wanted = pico.page(DEFAULT, &page.url)?;
+            Ok(OnPurpose {
+                known: known.clone(),
+                found: self.differences(page, &site, &wanted),
+            })
         };
-        let known = |difference: &Difference| {
-            let by_hidden_page = by_hidden_page.contains(difference);
-            let covers = |known: &Known| known.covers(&theme.name, url, difference, by_hidden_page);
-            self.known.iter().position(covers)
-        };
-        Ok(differences
-            .into_iter()
-            .map(|difference| (known(&difference), difference))
-            .collect())
+        self.known.iter().map(check).collect()
     }
 
-    /// Alola's 404 page for a hidden page, with that page as `current_page`, as
-    /// Pico has it. `None` if the address is not that of a hidden page. What
-    /// differs from Alola's real page has this one cause.
-    fn with_hidden_page(
+    /// The differences of one page.
+    fn differences(
         &self,
-        theme: &ThemeFiles,
-        site: &Site,
-        url: &str,
-    ) -> Result<Option<String>> {
-        let id = url.trim_matches('/');
-        let file = site.root.join("content").join(format!("{id}.md"));
-        if !id.split('/').any(|part| part.starts_with('_')) || !file.is_file() {
-            return Ok(None);
-        }
-        // Alola never gives a hidden page to templates. So it is taken from a
-        // copy of the site, in which it can be seen.
-        let probe = self.probe(theme, &site.root)?;
-        fs::copy(&file, probe.0.join("content/corpus-hidden.md"))?;
-        let twin = Site::load(&probe.0)?.context(&request("/corpus-hidden"))?;
-        let twin = twin.get_attr("current_page")?;
-        let request = request(url);
-        let mut page: BTreeMap<&str, Value> = BTreeMap::new();
-        for name in [
-            "title",
-            "description",
-            "author",
-            "time",
-            "date",
-            "date_formatted",
-            "raw_content",
-            "meta",
-        ] {
-            page.insert(name, twin.get_attr(name)?);
-        }
-        let address = format!("http://{HOST}/{}", encode(id));
-        page.insert("id", id.into());
-        page.insert("url", address.into());
-        page.insert("hidden", true.into());
-        page.insert("previous_page", ().into());
-        page.insert("next_page", ().into());
-
-        let context = site.context(&request)?;
-        let template = context.get_attr("meta")?.get_attr("template")?;
-        let template = match template.as_str() {
-            Some(name) if !name.is_empty() => format!("{name}.twig"),
-            _ => "index.twig".into(),
+        page: &SamplePage,
+        site: &Result<Site>,
+        wanted: &Answer,
+    ) -> Vec<Difference> {
+        let got = match site {
+            Ok(site) => Ok(alola_page(site, &page.url)),
+            Err(e) => Err(format!("{e:#}")),
         };
-        let mut variables: BTreeMap<String, Value> = BTreeMap::new();
-        for name in context.try_iter()? {
-            variables.insert(name.to_string(), context.get_item(&name)?);
+        let reason = match &got {
+            Ok(got) => got.error.as_ref(),
+            Err(reason) => Some(reason),
+        };
+        if wanted.status >= 500 {
+            if page.status >= 500
+                && let Some(reason) = reason
+            {
+                // Neither can make it, and that is right.
+                let site = site.as_ref();
+                if site.is_ok_and(|site| is_about_page(reason, site, &page.url)) {
+                    return Vec::new();
+                }
+                return vec![error(Kind::AlolaError, "", reason)];
+            }
+            let reason = format!("error {}: {}", wanted.status, wanted.body);
+            return vec![error(Kind::PicoError, &reason, "")];
         }
-        variables.insert("current_page".into(), Value::from_pairs(page));
-        // If this fails, nothing is known.
-        let html = site.theme.render(&template, Value::from_pairs(variables));
-        Ok(html.ok())
+        if is_empty(&wanted.body) {
+            return vec![error(Kind::PicoError, "empty page", "")];
+        }
+        let got = match (&got, reason) {
+            (Ok(got), None) => got,
+            (_, reason) => {
+                let reason = reason.map_or("", String::as_str);
+                return vec![error(Kind::AlolaError, "", reason)];
+            }
+        };
+        let mut all = Vec::new();
+        if wanted.status != got.status {
+            all.push(error(
+                Kind::Status,
+                &format!("status {}", wanted.status),
+                &format!("status {}", got.status),
+            ));
+        }
+        all.extend(compare(&wanted.body, &got.body, got.content.as_deref()));
+        all
     }
 
     /// Templates that none of the pages used. An `include` can depend on
@@ -338,6 +322,9 @@ impl Corpus {
         let mut unused = staged.theme_templates(&theme.name);
         let works = |page: &&SamplePage| site.handle(&request(&page.url)).error.is_none();
         let pages: Vec<&SamplePage> = pages.iter().filter(works).collect();
+        if pages.is_empty() {
+            return Ok(Vec::new());
+        }
         let probe = self.probe(theme, &staged.root)?;
         let folder = probe.0.join("themes").join(&theme.name);
         let mut failed = None;

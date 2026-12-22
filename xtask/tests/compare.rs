@@ -111,3 +111,65 @@ fn differences_inside_the_page_text_are_markdown() {
     let kinds: Vec<Kind> = found.iter().map(|d| d.kind).collect();
     assert_eq!(kinds, [Kind::Other, Kind::Markdown]);
 }
+
+/// A part which Alola lacks can be next to the page's text. That is no Markdown,
+/// also if the search for differences could just as well put it inside.
+#[test]
+fn a_missing_part_next_to_the_page_text_is_no_markdown() {
+    let content = "<p>a</p>\n<p>b</p>";
+    for (before, after) in [
+        ("<nav>N</nav>", ""),
+        ("<nav>N</nav>\n", ""),
+        ("<p>N</p>", ""),
+        ("", "<footer>F</footer>"),
+        ("", "\n<footer>F</footer>"),
+        ("", "<p>F</p>"),
+        ("<nav>N</nav>", "<footer>F</footer>"),
+    ] {
+        let page = |before: &str, after: &str| format!("<main>{before}{content}{after}</main>");
+        let found = compare(&page(before, after), &page("", ""), Some(content));
+        assert!(!found.is_empty());
+        for difference in found {
+            assert_ne!(difference.kind, Kind::Markdown, "{difference}");
+        }
+    }
+    // With another first element it can't be known.
+    let found = compare(
+        "<main><nav>N</nav><h2>a</h2><p>b</p></main>",
+        "<main><h1>a</h1><p>b</p></main>",
+        Some("<h1>a</h1><p>b</p>"),
+    );
+    assert_ne!(found[0].kind, Kind::Markdown, "{}", found[0]);
+    // The same elements with other attributes are the text's own.
+    let found = compare(
+        "<main><h1 id=\"a\">a</h1><p>b</p></main>",
+        "<main><h1>a</h1><p>b</p></main>",
+        Some("<h1>a</h1><p>b</p>"),
+    );
+    assert_eq!(found[0].kind, Kind::Markdown, "{}", found[0]);
+}
+
+/// An HTML parser takes parts of a feed for comments.
+#[test]
+fn a_feed_is_compared_as_it_is() {
+    let feed = |text: &str| {
+        format!(
+            "<?xml version=\"1.0\"?>\n<rss><item><title><![CDATA[{text}]]></title></item></rss>"
+        )
+    };
+    assert_eq!(kinds(&feed("a"), &feed("a")), []);
+    for (pico, alola) in [
+        ("a", "b"),
+        ("a > b &amp; c", "a > b & c"),
+        ("<!-- a -->", ""),
+    ] {
+        assert_eq!(kinds(&feed(pico), &feed(alola)).len(), 1, "{pico} {alola}");
+        let without = |text: &str| feed(text).replace("<?xml version=\"1.0\"?>", "");
+        assert_eq!(kinds(&without(pico), &without(alola)).len(), 1);
+    }
+    // Old pages have this in their scripts. They are HTML all the same.
+    let page = |text: &str| {
+        format!("<html><body>{text}<script>//<![CDATA[\nx\n//]]></script></body></html>")
+    };
+    assert_eq!(kinds(&page("<p>é</p>"), &page("<p>&eacute;</p>")), []);
+}

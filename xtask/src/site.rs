@@ -148,11 +148,12 @@ impl Staged {
             }
             // With a word before it, as a page can't be called `404`.
             let page = format!("{TEMPLATE_PAGES}/template-{name}");
-            // YAML reads JSON's texts.
+            // Older than all pages of the sample site, so that it pushes none
+            // of them out of a list of the newest. YAML reads JSON's texts.
             let quoted = serde_json::to_string(name)?;
             let title = serde_json::to_string(&format!("Template {name}"))?;
             let text = format!(
-                "---\nTitle: {title}\nDescription: A page for one template\nDate: 2024-02-03\n\
+                "---\nTitle: {title}\nDescription: A page for one template\nDate: 2000-01-01\n\
                  Template: {quoted}\n---\n\n# One template\n\nThis page shows a *template* of \
                  the theme.\n"
             );
@@ -198,7 +199,7 @@ fn list(root: &Path, at: &Path, out: &mut BTreeSet<PathBuf>) -> Result<()> {
 }
 
 /// A page's name as a browser sends it.
-pub fn encode(name: &str) -> String {
+fn encode(name: &str) -> String {
     let mut out = String::new();
     for byte in name.bytes() {
         if byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte) {

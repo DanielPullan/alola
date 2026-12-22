@@ -105,7 +105,12 @@ fn short(side: &[String]) -> String {
 /// All differences between two pages, in the order of Pico's. `content` is the
 /// page's own text, as Alola made it.
 pub fn compare(pico: &str, alola: &str, content: Option<&str>) -> Vec<Difference> {
-    let (pico, alola) = (tokens(pico), tokens(alola));
+    let read = if is_xml(pico) || is_xml(alola) {
+        lines
+    } else {
+        tokens
+    };
+    let (pico, alola) = (read(pico), read(alola));
     let content = content.and_then(|html| find_content(&alola, html));
     let deadline = Some(Instant::now() + TIME);
     let steps = capture_diff_slices_deadline(Algorithm::Myers, &pico, &alola, deadline);
@@ -117,7 +122,7 @@ pub fn compare(pico: &str, alola: &str, content: Option<&str>) -> Vec<Difference
         let (old, new) = (step.old_range(), step.new_range());
         let is_content = content
             .as_ref()
-            .is_some_and(|content| content.start <= new.start && new.end <= content.end);
+            .is_some_and(|content| is_inside(content, &pico, &alola, &old, &new));
         found.push(Difference {
             kind: kind(&pico[old.clone()], &alola[new.clone()], is_content),
             place: place(&pico[..old.start]),
@@ -126,6 +131,66 @@ pub fn compare(pico: &str, alola: &str, content: Option<&str>) -> Vec<Difference
         });
     }
     found
+}
+
+/// Whether it is a feed or the like. An HTML parser takes parts of these for
+/// comments. HTML can have CDATA too, in its scripts.
+fn is_xml(page: &str) -> bool {
+    let cdata = page.find("<![CDATA[");
+    let head = page[..cdata.unwrap_or(page.len())].to_ascii_lowercase();
+    !head.contains("<html") && (cdata.is_some() || head.trim_start().starts_with("<?xml"))
+}
+
+fn lines(page: &str) -> Vec<Token> {
+    let line = |line: &str| Token::Verbatim(line.to_owned());
+    page.split('\n').map(line).collect()
+}
+
+/// Whether a difference belongs to the page's own text, which is at `content` in
+/// Alola's page. If it could also be a part of the theme next to it, it doesn't.
+fn is_inside(
+    content: &Range<usize>,
+    pico: &[Token],
+    alola: &[Token],
+    old: &Range<usize>,
+    new: &Range<usize>,
+) -> bool {
+    if new.start < content.start || content.end < new.end {
+        return false;
+    }
+    // The same elements, so no part is missing.
+    let is_alike = |(a, b): (&Token, &Token)| match (a, b) {
+        (Token::Open { name: a, .. }, Token::Open { name: b, .. }) => a == b,
+        _ => std::mem::discriminant(a) == std::mem::discriminant(b),
+    };
+    if old.len() == new.len()
+        && pico[old.clone()]
+            .iter()
+            .zip(&alola[new.clone()])
+            .all(is_alike)
+    {
+        return true;
+    }
+    // Where only one side has something, it can often be moved: `<p>a</p>`
+    // before a `<p>` is also `a</p><p>` after it.
+    let (before, after) = match (old.is_empty(), new.is_empty()) {
+        (false, true) => room(pico, old),
+        (true, false) => room(alola, new),
+        _ => (0, 0),
+    };
+    content.start + before < new.start && new.end + after < content.end
+}
+
+/// How far a part can be moved to the front and to the back, and the page stays
+/// the same.
+fn room(page: &[Token], part: &Range<usize>) -> (usize, usize) {
+    let front = page[..part.start].iter().rev();
+    let before = front.zip(page[..part.end].iter().rev());
+    let after = page[part.start..].iter().zip(&page[part.end..]);
+    (
+        before.take_while(|(a, b)| a == b).count(),
+        after.take_while(|(a, b)| a == b).count(),
+    )
 }
 
 /// Whether there is nothing at all in the page's `body`.

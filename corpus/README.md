@@ -18,7 +18,10 @@ page for each template at the top of the theme, such as
 starts with `_`, hidden ones and those in folders are parts of others, and get
 none. Then the harness looks for templates that no page used: it puts an error
 into one after the other, and sees whether a page has it. An `include` that is
-never reached is no use.
+never reached is no use. If a template's own page is empty on both sides, as with
+one that only has macros, that page is left out and is no use either. These pages
+are older than all others with a date, so they don't push any out of a list of the
+newest.
 
 The theme in `sites/demo/themes/demo/` is ours. It uses everything that Pico
 gives to themes. It is shown twice, for a site in the order of dates and for one
@@ -31,21 +34,22 @@ No two themes may have the same name, also not in another case.
 |---|---|
 | `pass` | Every page is the same, and every template was used |
 | `partly_tested` | Every page is the same, but no page used some templates. The report names them. Not a pass |
-| `known_diff` | Pages differ, but only as `known-differences.json` says. Not a pass |
 | `diff` | At least one page differs, or Pico could not make it, or it was empty |
 | `translate_error` | Alola can't use the theme, or can't make a page that Pico can |
 | `not_scored` | Pico can't make any page with it. Not in the total |
 
 The score is the number of `pass` out of all but `not_scored`. Two numbers next to
 it say how far off the rest is, and are never part of it: the pages that are the
-same out of all pages, and the themes whose only new differences are in the
+same out of all pages, and the themes that differ only in the
 Markdown. In `report.json` they are `pages_same`, `pages_total` and
 `markdown_only` in `core`.
 
 A page with 500 in `pages.txt` can't be made, as its front matter is broken. If
-both sides fail there, it counts as the same. Their messages are not compared. If
-only one fails, that is `alola_error` or `pico_error`. On all other pages it is
-always `pico_error` if Pico fails, also if Alola does too.
+both sides fail there, it counts as the same. Their messages are not compared, but
+Alola's has to be about that front matter. If it is about the theme, or if no
+other page works either, it is `alola_error`. If only one side fails, that is
+`alola_error` or `pico_error`. On all other pages it is always `pico_error` if
+Pico fails, also if Alola does too.
 
 `report.json` has every difference with its place and its kind:
 
@@ -53,7 +57,7 @@ always `pico_error` if Pico fails, also if Alola does too.
 |---|---|
 | `alola_error`, `pico_error` | One of them can't make the page |
 | `status` | Another status code |
-| `markdown` | Inside the page's own text |
+| `markdown` | Inside the page's own text. What could also be a part of the theme next to it is not |
 | `escaping` | The same characters, escaped more or less often |
 | `urls` | Only addresses |
 | `missing_part` | Something that only one of them has |
@@ -81,23 +85,25 @@ difference. These don't count either:
 Everything else is a difference, also if few would see it. Whether there is a
 space between two tags counts, as a style sheet can make it visible, such as
 between the links of a menu. These have the kind `spacing`, so they are easy to
-set apart. Two things can still be missed: runs of spaces that only a style
+set apart.
+
+A feed is not read as HTML, as a browser takes parts of it for comments. A page
+without `<html` that starts with `<?xml` or has CDATA is compared as plain text,
+line by line. There every character counts.
+
+Two things can still be missed: runs of spaces that only a style
 sheet makes visible, and what scripts do with comments.
 
-## Known differences
+## Different on purpose
 
-`known-differences.json` lists what is meant to be different, and why. An entry
-only covers a difference if both sides are exactly as it says. `report.json`
-writes them in the same form, so they can be copied. `*` stands for any theme
-or page. The table shows how often each was seen. The entries so far come from
-reading Pico's source.
+`known-differences.json` lists the pages on which Alola is meant to differ, and
+why. They are no pages of the themes, so they have no part in the score. They are
+checked once, with Pico's default theme. The report shows them under the score. An
+entry has the one difference that has to be there, with both sides exactly as
+`report.json` would write them. Nothing at all, or anything more, is `UNEXPECTED`,
+and the run ends with an error. The entries so far come from reading Pico's source.
 
-One entry has a `cause` instead of two sides: `hidden-page-as-current`. If
-`/_private` is asked for, Pico shows the 404 page, but has the hidden page as its
-`current_page`. What a theme does with that can be anything. So the harness makes
-Alola's 404 page once more with the hidden page as `current_page`. Only what
-changes in exactly the same way as on Pico's page is known. Anything else on
-these pages is a new difference.
+Pages that aren't there, such as `/nowhere`, still show each theme's 404 page.
 
 ## How to run it
 
@@ -116,7 +122,11 @@ nothing about Alola:
 - the router in the container fails, or something else answers,
 - the container has other versions or settings than expected,
 - Pico can't show its own default theme,
+- a page on which Alola differs on purpose has another result than expected,
 - or no theme has a score.
+
+It doesn't start if `themes.txt` lacks Pico's default theme, or has it under
+another name than `default`.
 
 It also stops if there is a file in a staged site that it didn't write. iCloud
 makes such copies. That is why the harness's files are in `cache.nosync/`, which

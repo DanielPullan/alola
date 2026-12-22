@@ -62,3 +62,17 @@ fn is_url(url: &str) -> bool {
                 .all(|b| b.is_ascii_alphanumeric() || b"._-/~".contains(&b))
     })
 }
+
+/// Where Pico's default theme comes from.
+const DEFAULT_URL: &str = "https://github.com/picocms/pico-theme.git";
+
+/// The run checks Pico itself with its default theme, so that has to be there.
+pub fn check_default(themes: &[Theme]) -> Result<()> {
+    let is_default = |theme: &Theme| theme.name == "default" && theme.url == DEFAULT_URL;
+    if !themes.iter().any(is_default) {
+        bail!(
+            "themes.txt must have Pico's default theme, {DEFAULT_URL}, with the name \"default\""
+        );
+    }
+    Ok(())
+}

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use crate::compare::{Difference, Kind};
-use crate::corpus::{Status, ThemeFiles, status_name};
+use crate::corpus::{DEFAULT, Status, ThemeFiles, status_name};
 use crate::known::Known;
 
 /// How many differences of one theme the report writes out.
@@ -19,8 +19,7 @@ pub struct PageResult {
     pub url: String,
     /// Whether neither side should be able to make it.
     pub is_broken: bool,
-    /// The first value is the place of a known difference in the list of them.
-    pub differences: Vec<(Option<usize>, Difference)>,
+    pub differences: Vec<Difference>,
 }
 
 impl PageResult {
@@ -28,13 +27,8 @@ impl PageResult {
         self.differences.is_empty()
     }
 
-    fn new_differences(&self) -> impl Iterator<Item = &Difference> {
-        let is_new = |(known, _): &&(Option<usize>, Difference)| known.is_none();
-        self.differences.iter().filter(is_new).map(|(_, d)| d)
-    }
-
-    fn has(&self, kind: Kind) -> bool {
-        self.differences.iter().any(|(_, d)| d.kind == kind)
+    pub fn has(&self, kind: Kind) -> bool {
+        self.differences.iter().any(|d| d.kind == kind)
     }
 }
 
@@ -45,7 +39,7 @@ pub struct ThemeResult {
     pub is_own: bool,
     pub notes: Vec<String>,
     pub status: Status,
-    /// The first difference that isn't known, or an empty text.
+    /// The first difference, or an empty text.
     pub detail: String,
     pub pages: Vec<PageResult>,
     /// Templates that no page used.
@@ -61,28 +55,25 @@ impl ThemeResult {
         unused: Vec<String>,
         is_refused: bool,
     ) -> ThemeResult {
-        let is_new = |page: &&PageResult| page.new_differences().next().is_some();
         let mut whole = pages.iter().filter(|page| !page.is_broken);
         let status = if whole.all(|page| page.has(Kind::PicoError)) {
             Status::NotScored
         } else if pages.iter().any(|page| page.has(Kind::AlolaError)) {
             Status::TranslateError
-        } else if pages.iter().any(|page| is_new(&page)) {
-            Status::Diff
         } else if pages.iter().any(|page| !page.is_same()) {
-            Status::KnownDiff
+            Status::Diff
         } else if !unused.is_empty() {
             Status::PartlyTested
         } else {
             Status::Pass
         };
         let all = || {
-            let new = |page: &'_ PageResult| {
+            let of_page = |page: &'_ PageResult| {
                 let url = page.url.clone();
-                let new: Vec<Difference> = page.new_differences().cloned().collect();
-                new.into_iter().map(move |d| (url.clone(), d))
+                let all = page.differences.clone();
+                all.into_iter().map(move |d| (url.clone(), d))
             };
-            pages.iter().flat_map(new)
+            pages.iter().flat_map(of_page)
         };
         // What stops a theme comes before what only looks different.
         let first = all()
@@ -106,44 +97,38 @@ impl ThemeResult {
         }
     }
 
-    /// Whether the differences in the Markdown are all that is new.
+    /// Whether only the Markdown differs.
     fn is_markdown_only(&self) -> bool {
         self.status != Status::NotScored && self.kinds().keys().eq([&Kind::Markdown])
     }
 
-    /// How many differences of each kind there are, without the known ones.
+    /// How many differences of each kind there are.
     fn kinds(&self) -> BTreeMap<Kind, usize> {
         let mut kinds = BTreeMap::new();
-        for difference in self.pages.iter().flat_map(PageResult::new_differences) {
+        for difference in self.pages.iter().flat_map(|page| &page.differences) {
             *kinds.entry(difference.kind).or_default() += 1;
         }
         kinds
     }
 
-    /// Pages that are the same, that differ in known ways only, and others.
-    fn counts(&self) -> (usize, usize, usize) {
-        let same = self.pages.iter().filter(|page| page.is_same()).count();
-        let is_different = |page: &&PageResult| page.new_differences().next().is_some();
-        let different = self.pages.iter().filter(is_different).count();
-        (same, self.pages.len() - same - different, different)
+    fn same(&self) -> usize {
+        self.pages.iter().filter(|page| page.is_same()).count()
     }
 
-    fn json(&self, known: &[(Known, usize)]) -> Value {
+    fn json(&self) -> Value {
         let kinds: Map<String, Value> = self
             .kinds()
             .into_iter()
             .map(|(kind, count)| (kind.name().to_owned(), count.into()))
             .collect();
-        let (same, known_pages, different) = self.counts();
         let all: Vec<Value> = self
             .pages
             .iter()
             .flat_map(|page| page.differences.iter().map(move |found| (page, found)))
-            .map(|(page, (at, difference))| {
+            .map(|(page, difference)| {
                 json!({
                     "page": page.url,
                     "kind": difference.kind.name(),
-                    "known": at.map(|at| known[at].0.id.as_str()),
                     "place": difference.place,
                     "pico": difference.pico,
                     "alola": difference.alola,
@@ -160,9 +145,8 @@ impl ThemeResult {
             "unused_templates": self.unused,
             "pages": {
                 "total": self.pages.len(),
-                "same": same,
-                "known": known_pages,
-                "different": different,
+                "same": self.same(),
+                "different": self.pages.len() - self.same(),
             },
             "kinds": kinds,
             "differences_not_listed": all.len().saturating_sub(WRITTEN_OUT),
@@ -176,24 +160,36 @@ pub struct Report {
     /// What Pico runs on.
     pub pico: Value,
     pub themes: Vec<ThemeResult>,
-    /// With how often each was seen.
-    known: Vec<(Known, usize)>,
+    /// Only checked if Pico's default theme was in the run.
+    on_purpose: Vec<OnPurpose>,
     /// If the run was about one theme, which is not the score.
     pub only_theme: Option<String>,
 }
 
+/// A page where Alola differs on purpose.
+#[derive(Debug)]
+pub struct OnPurpose {
+    pub known: Known,
+    pub found: Vec<Difference>,
+}
+
+impl OnPurpose {
+    /// What is wrong, or nothing if only the known difference is there.
+    fn unexpected(&self) -> Option<String> {
+        let found: Vec<String> = self.found.iter().map(Difference::to_string).collect();
+        (!self.known.is_all_of(&self.found)).then(|| match &*found.join("; ") {
+            "" => "there is no difference".into(),
+            found => found.replace(char::is_control, " "),
+        })
+    }
+}
+
 impl Report {
-    pub fn new(pico: Value, themes: Vec<ThemeResult>, known: &[Known]) -> Report {
-        let seen = |at: usize| {
-            let pages = themes.iter().flat_map(|theme| &theme.pages);
-            let found = pages.flat_map(|page| &page.differences);
-            found.filter(|(known, _)| *known == Some(at)).count()
-        };
-        let known = known.iter().cloned().enumerate();
+    pub fn new(pico: Value, themes: Vec<ThemeResult>, on_purpose: Vec<OnPurpose>) -> Report {
         Report {
-            known: known.map(|(at, known)| (known, seen(at))).collect(),
             pico,
             themes,
+            on_purpose,
             only_theme: None,
         }
     }
@@ -216,7 +212,7 @@ impl Report {
 
     /// The pages of these themes that are the same, and all of them.
     fn pages(&self) -> (usize, usize) {
-        let same = self.scored().map(|theme| theme.counts().0).sum();
+        let same = self.scored().map(|theme| theme.same()).sum();
         (same, self.scored().map(|theme| theme.pages.len()).sum())
     }
 
@@ -232,19 +228,24 @@ impl Report {
     /// Why this run says nothing about Alola, if so. Then something is wrong
     /// with the harness or the container.
     pub fn fault(&self) -> Option<String> {
-        let default = self
-            .themes
-            .iter()
-            .find(|t| t.name == "default" && !t.is_own);
+        let default = self.themes.iter().find(|t| t.name == DEFAULT && !t.is_own);
         let errors = default.iter().flat_map(|theme| &theme.pages);
         let mut errors = errors.filter(|page| page.has(Kind::PicoError));
         if let Some(page) = errors.next() {
-            let reason = page.differences.iter().map(|(_, d)| d.pico.join(" "));
+            let reason = page.differences.iter().map(|d| d.pico.join(" "));
             let reason: String = reason.collect::<Vec<_>>().join(" ");
             return Some(format!(
                 "Pico can't show its own default theme at {}: {}",
                 page.url,
                 reason.replace(char::is_control, " ")
+            ));
+        }
+        let wrong = self.on_purpose.iter().filter(|p| p.unexpected().is_some());
+        let wrong: Vec<&str> = wrong.map(|p| p.known.page.as_str()).collect();
+        if !wrong.is_empty() {
+            return Some(format!(
+                "where Alola differs on purpose, the result is not as expected: {}",
+                wrong.join(", ")
             ));
         }
         let is_own_alone = self.only_theme.is_some() && self.themes.iter().all(|t| t.is_own);
@@ -255,12 +256,15 @@ impl Report {
     }
 
     pub fn json(&self) -> Value {
-        let themes: Vec<Value> = self.themes.iter().map(|t| t.json(&self.known)).collect();
-        let known: Vec<Value> = self
-            .known
-            .iter()
-            .map(|(known, seen)| json!({"id": known.id, "reason": known.reason, "seen": seen}))
-            .collect();
+        let themes: Vec<Value> = self.themes.iter().map(ThemeResult::json).collect();
+        let on_purpose = self.on_purpose.iter().map(|p| {
+            json!({
+                "page": p.known.page,
+                "reason": p.known.reason,
+                "as_expected": p.unexpected().is_none(),
+                "found": p.unexpected(),
+            })
+        });
         let (pages_same, pages_total) = self.pages();
         json!({
             "only_theme": self.only_theme,
@@ -268,7 +272,6 @@ impl Report {
                 "pass": self.count(Status::Pass),
                 "total": self.total(),
                 "partly_tested": self.count(Status::PartlyTested),
-                "known": self.count(Status::KnownDiff),
                 "not_scored": self.count(Status::NotScored),
                 "pages_same": pages_same,
                 "pages_total": pages_total,
@@ -277,7 +280,7 @@ impl Report {
             },
             "pico": self.pico,
             "themes": themes,
-            "known": known,
+            "on_purpose": on_purpose.collect::<Vec<_>>(),
         })
     }
 
@@ -288,14 +291,12 @@ impl Report {
                 "result",
                 "pages",
                 "same",
-                "known",
                 "differ",
                 "first difference",
             ]
             .map(str::to_owned),
         ];
         for theme in &self.themes {
-            let (same, known, different) = theme.counts();
             let own = if theme.is_own { " (ours)" } else { "" };
             // A theme can put anything here, and a terminal obeys some of it.
             let mut detail: String = theme.detail.replace(char::is_control, " ");
@@ -307,14 +308,13 @@ impl Report {
                 format!("{}{own}", theme.name),
                 status_name(theme.status).into(),
                 theme.pages.len().to_string(),
-                same.to_string(),
-                known.to_string(),
-                different.to_string(),
+                theme.same().to_string(),
+                (theme.pages.len() - theme.same()).to_string(),
                 detail,
             ]);
         }
         let width = |at: usize| rows.iter().map(|row| row[at].chars().count()).max();
-        let widths: Vec<usize> = (0..7).map(|at| width(at).unwrap_or(0)).collect();
+        let widths: Vec<usize> = (0..6).map(|at| width(at).unwrap_or(0)).collect();
         let mut out = String::new();
         for row in &rows {
             let cells = row.iter().zip(&widths);
@@ -335,16 +335,6 @@ impl Report {
                 .map(|(kind, count)| format!("{} {count}", kind.name()))
                 .collect();
             out += &format!("\nDifferences by kind: {}\n", kinds.join(", "));
-        }
-        if !self.known.is_empty() {
-            out += "\nKnown differences:\n";
-            for (known, seen) in &self.known {
-                let seen = match seen {
-                    0 => "not seen in this run".into(),
-                    seen => format!("seen {seen} times"),
-                };
-                out += &format!("  {}, {seen}: {}\n", known.id, known.reason);
-            }
         }
         if self.themes.iter().any(|theme| !theme.unused.is_empty()) {
             out += "\nTemplates that no page used:\n";
@@ -370,14 +360,23 @@ impl Report {
         };
         out += &format!(
             "\nCore score: {} of {} themes are the same as in Pico. {} more are the same, but have \
-             templates that no page used. {} more differ only in known ways. {} have no score, as \
-             Pico can't show them. {pages_same} of {pages_total} pages are the same. {markdown}.\n",
+             templates that no page used. {} have no score, as Pico can't show them. {pages_same} of {pages_total} pages are the same. {markdown}.\n",
             self.count(Status::Pass),
             self.total(),
             self.count(Status::PartlyTested),
-            self.count(Status::KnownDiff),
             self.count(Status::NotScored),
         );
+        if !self.on_purpose.is_empty() {
+            out +=
+                "\nDifferent on purpose, checked with Pico's default theme and not in the score:\n";
+            for page in &self.on_purpose {
+                let result = match page.unexpected() {
+                    None => "as expected".into(),
+                    Some(found) => format!("UNEXPECTED, {found}"),
+                };
+                out += &format!("  {}: {result}. {}\n", page.known.page, page.known.reason);
+            }
+        }
         out
     }
 }
