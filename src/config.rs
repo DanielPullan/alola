@@ -84,7 +84,10 @@ impl Config {
                 if raw.contains_key(&key) {
                     continue;
                 }
-                if !defaults.contains_key(&key) {
+                // Alola does what these say.
+                let is_known = key == "PicoDeprecated.enabled"
+                    || key == "PicoDeprecated" && !value["enabled"].is_null();
+                if !is_known && !defaults.contains_key(&key) {
                     warnings.push(format!(
                         "{}: unknown setting \"{key}\", kept for themes",
                         file.display()

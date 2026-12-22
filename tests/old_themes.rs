@@ -530,7 +530,7 @@ fn a_running_theme_that_becomes_an_old_one_says_that_it_stops_escaping() {
 #[test]
 fn without_pico_deprecated_no_theme_is_an_old_one() {
     let template = "{{ meta.title }},{{ meta.Foo }},{{ meta.foo }},{{ prev_page is defined ? 1 }},\
-                    {{ base_dir ? 1 }},{{ rewrite_url ? 1 }}";
+                    {{ base_dir ? 1 }},{{ rewrite_url ? 1 }},{{ is_front_page is defined ? 1 }}";
     let files = |config| {
         [
             (THEME, "api_version: 0"),
@@ -539,7 +539,7 @@ fn without_pico_deprecated_no_theme_is_an_old_one() {
             ("config/config.yml", config),
         ]
     };
-    let (old, new) = ("<b>,x,x,1,1,1", "&lt;b&gt;,x,,,,");
+    let (old, new) = ("<b>,x,x,1,1,1,1", "&lt;b&gt;,x,,,,,");
     for (config, wanted) in [
         ("PicoDeprecated.enabled: false", new),
         ("PicoDeprecated: {enabled: false}", new),
@@ -555,6 +555,7 @@ fn without_pico_deprecated_no_theme_is_an_old_one() {
         assert_eq!(get(&site, "/").body, wanted, "{config}");
         let warnings = site.warnings.join("\n");
         assert_eq!(warnings.contains("base_dir"), wanted == old, "{warnings}");
+        assert!(!warnings.contains("unknown setting"), "{warnings}");
     }
 
     // There are no `.html` templates either.
@@ -577,7 +578,7 @@ fn without_pico_deprecated_no_theme_is_an_old_one() {
 #[test]
 fn version_3_is_unchanged() {
     let template = "{{ meta.title }},{{ meta.Thumbnail }},{{ meta.thumbnail }},{{ prev_page is defined ? 1 }}\
-                    {{ base_dir }}{{ theme_dir }}{{ rewrite_url }}";
+                    {{ base_dir }}{{ theme_dir }}{{ rewrite_url }}{{ is_front_page is defined ? 1 }}";
     let site = site(&[
         (INDEX, template),
         (

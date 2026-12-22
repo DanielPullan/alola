@@ -119,7 +119,7 @@ fn built_in_error_page() {
         page.body,
         "Error 404|noindex,nofollow|<h1>Error 404</h1>\n<p>Woops. Looks like this page doesn't exist.</p>|none"
     );
-    assert_eq!(get(&site, "/").body, "Home||<p>Welcome</p>|front");
+    assert_eq!(get(&site, "/").body, "Home||<p>Welcome</p>|");
 }
 
 #[test]

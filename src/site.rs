@@ -648,7 +648,7 @@ impl Site {
     }
 
     /// Pico's `getTwigVariables`, and what its plugin PicoDeprecated adds for
-    /// old themes. Those for Pico 2.1 get `is_front_page` as well.
+    /// old themes.
     fn variables(&self, shown: &Shown, request: &Arc<Request>) -> Result<Value> {
         let html = match shown.at {
             Some(at) => request.content(at),
@@ -676,9 +676,6 @@ impl Site {
                 ("base_dir", self.folders.base_dir.as_str().into()),
                 ("theme_dir", self.folders.theme_dir.as_str().into()),
             ]);
-        } else {
-            let is_front = shown.at.is_some() && shown.is_front;
-            own.push(("is_front_page", is_front.into()));
         }
         if version.is_before_pico_2() {
             let rewrites = self.cfg.rewrite_url.unwrap_or(true);
