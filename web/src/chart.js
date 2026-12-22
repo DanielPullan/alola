@@ -103,19 +103,30 @@ function terrain(random, x, y, radius, places) {
     return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
   };
   const reach = radius * (places.length > 0 ? 0.42 : 1);
+  const ground = Math.max(14, Math.min(24, radius * 0.075));
   return (px, py) => {
     const [u, v] = [(px - x) / radius, (py - y) / radius];
     const rough = noise(u * 1.7 + 20, v * 1.7 + 20) * 0.34 + noise(u * 4.1 + 40, v * 4.1 + 40) * 0.15 + noise(u * 9 + 30, v * 9 + 30) * 0.07;
     const away = Math.hypot(u / 1.12, v / 0.9);
     let height = places.length > 0 ? 0.56 - away * 1.1 : 0.92 - away;
+    let nearest = Infinity;
     if (places.length > 0) {
       // Each place lifts the ground round it, and neighbours grow together.
       let sum = Math.exp(height / BLEND);
-      for (const place of places) sum += Math.exp(Math.min(0.12, 0.2 - Math.hypot(px - place.x, py - place.y) / reach) / BLEND);
+      for (const place of places) {
+        const far = Math.hypot(px - place.x, py - place.y);
+        // One without a name has no dot either.
+        if (place.name) nearest = Math.min(nearest, far);
+        sum += Math.exp(Math.min(0.12, 0.2 - far / reach) / BLEND);
+      }
       height = Math.min(BLEND * Math.log(sum), Math.max(height, 0.2));
     }
     // Rougher out at sea, where nobody has to live.
-    return height + rough * (height > 0 ? 0.45 : Math.min(1.6, 0.45 - height));
+    const found = height + rough * (height > 0 ? 0.45 : Math.min(1.6, 0.45 - height));
+    // No dot is in the water, however rough it is there. Further out this ends
+    // soon, so that the sea stays as it is.
+    const near = 1 - nearest / ground;
+    return Math.max(found, near > 0 ? near * 0.06 + rough * 0.03 : near * 1.2 + rough * 0.03);
   };
 }
 
