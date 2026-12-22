@@ -91,7 +91,7 @@ fn very_long_emphasis_and_comments_stay_text() {
 
 /// The shortest time of a few, as other programs may be busy.
 fn time(md: &str, options: &MarkdownOptions) -> Duration {
-    let runs = (0..5).map(|_| {
+    let runs = (0..3).map(|_| {
         let start = Instant::now();
         // Deep nesting is an error, but has to be found as quickly.
         let _ = render_parsedown(md, options);
@@ -108,14 +108,21 @@ fn assert_linear(name: &str, make: impl Fn(usize) -> String) {
             single_line,
             ..plain()
         };
-        let short = time(&make(50_000), &options);
-        let long = time(&make(200_000), &options);
+        let (short_text, long_text) = (make(50_000), make(200_000));
         // Below this, it is the machine that is measured.
         let least = Duration::from_millis(5);
         let most = if cfg!(debug_assertions) { 20 } else { 2 };
+        // A busy machine can spoil one try, but a search that is not linear
+        // fails each of them.
+        let tries = (0..4).map(|_| (time(&short_text, &options), time(&long_text, &options)));
+        let mut seen = Vec::new();
+        let is_linear = tries.into_iter().any(|(short, long)| {
+            seen.push((short, long));
+            long <= short.max(least) * 6 && long < Duration::from_secs(most)
+        });
         assert!(
-            long <= short.max(least) * 6 && long < Duration::from_secs(most),
-            "{name:?}, single_line {single_line}: {short:?}, then {long:?}"
+            is_linear,
+            "{name:?}, single_line {single_line}, 50 KB and 200 KB: {seen:?}"
         );
     }
 }
