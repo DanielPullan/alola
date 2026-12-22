@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-15-engine-design.md`
 
-**Later plans (not this one):** 2 Markdown Extra + translator gaps driven by corpus results · 3 built-in plugin replacements (§7) · 4 multi-site mode + operator config + limits (§9) · 5 CLI `init`/`build` (Pico site → static HTML, spec §10)/`convert`/`check` + release builds. `Site::handle` (Task 6) is the single render path `build` will reuse, so keep it free of HTTP types.
+**Later plans (not this one):** 2 Markdown Extra + translator gaps driven by corpus results · 3 CLI `init`/`build` (Pico site → static HTML, spec §10)/`convert`/`check` + release builds · 4 built-in plugin replacements (§7) · 5 multi-site mode + operator config + limits (§9). (The static build moved up from 5 on 22 December.) `Site::handle` (Task 6) is the single render path `build` will reuse, so keep it free of HTTP types.
 
 ## Global Constraints
 

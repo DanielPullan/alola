@@ -16,7 +16,11 @@ What the first stage left out, by the stage that should take it up. `CLAUDE.md` 
 - A higher work limit for pages that render many others.
 - A simpler way to charge for work in the Twig helpers.
 
-## Stage 4: Vimto
+## Stage 3: Ribena
+
+- `alola build`, which writes a Pico site as plain HTML, CSS and JS: section 10 of the design has the details. Sitemaps and feeds join it in stage 4, with the plugin replacements.
+
+## Stage 5: Vimto
 
 These come before any document suggests a public address.
 
