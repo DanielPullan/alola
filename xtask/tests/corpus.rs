@@ -115,13 +115,14 @@ fn a_theme_with_the_same_pages_passes() {
 #[test]
 fn the_files_of_a_page_are_compared_too() {
     let world = World::new();
-    let template =
-        "<link rel=\"stylesheet\" href=\"{{ theme_url }}/a.css\"><main>\n{{ content }}\n</main>";
+    let template = "<link rel=\"stylesheet\" href=\"{{ theme_url }}/a.css\"><a href=\"{{ theme_url }}\">t</a>\
+                    <iframe src=\"/a\"></iframe><main>\n{{ content }}\n</main>";
     let theme = world.theme("t", template);
     write(world.root.path(), "themes/t/a.css", "a { b: url(c.png) }");
-    let address = "http://127.0.0.1:8421/themes/t/a.css";
-    let page =
-        |text: &str| format!("<link rel=\"stylesheet\" href=\"{address}\"><main>\n{text}\n</main>");
+    let page = |text: &str| {
+        let page = template.replace("{{ theme_url }}", "http://127.0.0.1:8421/themes/t");
+        page.replace("{{ content }}", text)
+    };
     let [home, a, gone] = ["<h1>Home</h1>", "<p>Text</p>", "<p>Gone</p>"].map(page);
     let run = |status| {
         let pages = [
@@ -142,6 +143,23 @@ fn the_files_of_a_page_are_compared_too() {
     let files = &report.json()["themes"][0]["files"];
     assert_eq!(files["there"], 1);
     assert_eq!(files["missing_in_both"][0], "/themes/t/c.png");
+
+    // The home page links to the theme's folder too. A web server refuses to list
+    // it, and Alola says that there is nothing.
+    assert_eq!(files["folders"][0], "/themes/t");
+    assert_eq!(files["linked"], 4);
+    // Pico answers for a page, and so does Alola. The page is compared elsewhere.
+    assert_eq!(files["pages"], 1);
+    let core = &report.json()["core"];
+    assert_eq!(core["files_there"], 1);
+    assert_eq!(core["files_pages"], 1);
+    assert_eq!(core["files_missing_in_both"], 1);
+    assert_eq!(core["files_folders"], 1);
+    assert!(
+        report.table().contains("1 is a folder"),
+        "{}",
+        report.table()
+    );
 
     // The same pages, but Alola lacks a file.
     let report = run(200);
@@ -556,8 +574,8 @@ impl PicoPages for Lottery {
 
     fn page(&self, theme: &str, url: &str) -> anyhow::Result<Answer> {
         let mut answer = self.pico.page(theme, url)?;
-        self.asked.set(self.asked.get() + 1);
         if url == self.url {
+            self.asked.set(self.asked.get() + 1);
             // As a die does, it can give the same a few times.
             let number = self.asked.get() / 3;
             answer.body = answer.body.replace("<main>", &format!("<main>{number}"));
@@ -651,6 +669,36 @@ fn a_random_page_is_counted_apart() {
     // Without `random` it is a difference like any other.
     let json = run(TEMPLATE, &good()).json();
     assert_eq!(json["themes"][0]["status"], "diff");
+}
+
+/// With a choice of two, eight equal answers come up now and then. The score mustn't
+/// hang on that.
+#[test]
+fn equal_answers_of_a_random_page_are_no_proof() {
+    struct Late(RecordedPico, Cell<usize>);
+    impl PicoPages for Late {
+        fn page(&self, theme: &str, url: &str) -> anyhow::Result<Answer> {
+            let mut answer = self.0.page(theme, url)?;
+            if url == "/a" {
+                self.1.set(self.1.get() + 1);
+                if self.1.get() > 12 {
+                    answer.body = answer.body.replace("Text", "Other");
+                }
+            }
+            Ok(answer)
+        }
+
+        fn about(&self) -> anyhow::Result<serde_json::Value> {
+            self.0.about()
+        }
+    }
+    let world = World::new();
+    let random = TEMPLATE.to_owned() + "{% if false %}{{ random(['a']) }}{% endif %}";
+    let theme = world.theme("t", &random);
+    let pico = Late(world.recorded("t", &good()), Cell::new(0));
+    let json = world.corpus().run(&[theme], &pico).unwrap().json();
+    assert_eq!(json["core"]["pages_random"], 1);
+    assert_eq!(json["core"]["pages_same"], 2);
 }
 
 /// Pico takes this setting, and Alola doesn't.

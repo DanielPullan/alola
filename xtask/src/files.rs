@@ -71,10 +71,17 @@ pub struct FileDifference {
 /// What one theme's pages link to on the site.
 #[derive(Debug, Default)]
 pub struct Files {
-    /// Sent by both, with the same bytes.
+    /// Files that both send, with the same bytes.
     pub there: usize,
+    /// No files, but pages that both make, with the same status. The pages themselves
+    /// aren't compared here.
+    pub pages: usize,
     /// Neither has them. Mostly the theme wants something the sample site lacks.
     pub missing: BTreeSet<String>,
+    /// Folders without an `index.html`. A web server refuses to list them, with 403,
+    /// and Alola says 404.
+    pub folders: BTreeSet<String>,
+    /// All other differences.
     pub different: Vec<FileDifference>,
     /// Whether the theme picks some at random, so that the counts are up to chance.
     pub is_random: bool,
@@ -82,7 +89,15 @@ pub struct Files {
 
 impl Files {
     pub fn linked(&self) -> usize {
-        self.there + self.missing.len() + self.different.len()
+        [
+            self.there,
+            self.pages,
+            self.missing.len(),
+            self.folders.len(),
+            self.different.len(),
+        ]
+        .iter()
+        .sum()
     }
 }
 
@@ -186,16 +201,19 @@ impl Linked {
                         }
                     }
                 }
-                // 403 there, 404 here. It is no file, so it isn't counted.
-                Rule::Folder if status == 403 || status == 404 => {}
+                Rule::Folder if status == 404 => {
+                    files.folders.insert(file);
+                }
+                Rule::Folder if status == 403 => {
+                    files.missing.insert(file);
+                }
                 Rule::Folder => differs("status 403".into(), got),
                 Rule::Pico => {
                     let wanted = pico.page(theme, &file)?.status;
                     if wanted != status {
                         differs(format!("status {wanted}"), got);
                     } else if status == 200 {
-                        // A page after all.
-                        files.there += 1;
+                        files.pages += 1;
                     } else {
                         files.missing.insert(file);
                     }

@@ -9,6 +9,16 @@ use crate::corpus::{DEFAULT, Status, ThemeFiles, status_name};
 use crate::files::Files;
 use crate::known::Known;
 
+/// See `Files`.
+#[derive(Default)]
+struct FileCounts {
+    there: usize,
+    pages: usize,
+    missing: usize,
+    folders: usize,
+    different: usize,
+}
+
 /// How many differences of one theme the report writes out.
 const WRITTEN_OUT: usize = 200;
 
@@ -210,12 +220,18 @@ impl ThemeResult {
             },
             // The report has to be the same each time.
             "files": if self.files.is_random {
-                json!({"random": true, "different": files})
+                json!({
+                    "random": true,
+                    "folders": self.files.folders,
+                    "different": files,
+                })
             } else {
                 json!({
                     "linked": self.files.linked(),
                     "there": self.files.there,
+                    "pages": self.files.pages,
                     "missing_in_both": self.files.missing,
+                    "folders": self.files.folders,
                     "different": files,
                 })
             },
@@ -297,25 +313,20 @@ impl Report {
         self.scored().filter(|t| t.is_markdown_only()).count()
     }
 
-    /// The files that the pages of these themes link to: those that both send,
-    /// those that neither has, and those that differ. Themes that pick some at
-    /// random only count for the last.
-    fn files(&self) -> (usize, usize, usize) {
-        let sum = |count: fn(&Files) -> usize| {
-            let files = self.scored().map(|theme| &theme.files);
-            files.map(count).sum()
-        };
-        (
-            sum(|files| if files.is_random { 0 } else { files.there }),
-            sum(|files| {
-                if files.is_random {
-                    0
-                } else {
-                    files.missing.len()
-                }
-            }),
-            sum(|files| files.different.len()),
-        )
+    /// What the pages of these themes link to, by what comes of it. Themes that pick
+    /// some at random only count for what differs, which has to be told in any case.
+    fn files(&self) -> FileCounts {
+        let mut counts = FileCounts::default();
+        for files in self.scored().map(|theme| &theme.files) {
+            if !files.is_random {
+                counts.there += files.there;
+                counts.pages += files.pages;
+                counts.missing += files.missing.len();
+            }
+            counts.folders += files.folders.len();
+            counts.different += files.different.len();
+        }
+        counts
     }
 
     /// Themes that work, but show the whole text of no page.
@@ -371,7 +382,7 @@ impl Report {
             })
         });
         let (pages_same, pages_total) = self.pages();
-        let (files_there, files_missing, files_different) = self.files();
+        let files = self.files();
         json!({
             "only_theme": self.only_theme,
             "core": {
@@ -385,9 +396,11 @@ impl Report {
                 "markdown_only": self.markdown_only(),
                 "refused": self.refused(),
                 "without_own_text": self.without_text(),
-                "files_there": files_there,
-                "files_missing_in_both": files_missing,
-                "files_different": files_different,
+                "files_there": files.there,
+                "files_pages": files.pages,
+                "files_missing_in_both": files.missing,
+                "files_folders": files.folders,
+                "files_different": files.different,
             },
             "pico": self.pico,
             "themes": themes,
@@ -494,10 +507,20 @@ impl Report {
         if let Some(theme) = &self.only_theme {
             out += &format!("\nThis run had only the theme {theme}. It is not the score.\n");
         }
-        let (there, missing, different) = self.files();
+        let files = self.files();
+        let are = |count: usize, what: &str| match count {
+            1 => format!("1 is a {what}"),
+            count => format!("{count} are {what}s"),
+        };
         out += &format!(
-            "\nOf the files that these pages link to on the site, both have {there}, neither has \
-             {missing}, and {different} differ.\n"
+            "\nOf the addresses on the site that these pages name as files, both send {} with the \
+             same bytes, {} that both make, and neither has {}. {}, which is 403 by a web \
+             server's rules and 404 in Alola. {} more differ.\n",
+            files.there,
+            are(files.pages, "page"),
+            files.missing,
+            are(files.folders, "folder"),
+            files.different,
         );
         let (pages_same, pages_total) = self.pages();
         let markdown = match self.markdown_only() {

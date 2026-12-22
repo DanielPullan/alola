@@ -32,6 +32,11 @@ pub const DEFAULT: &str = "default";
 /// How often Pico is asked for a page whose theme uses `random`.
 pub const TRIES: usize = 8;
 
+/// The same if all these answers are equal. A theme with 48 pages that pick one of two
+/// things often has one that gives eight equal answers by chance, and the score would
+/// change from run to run.
+pub const MOST_TRIES: usize = 24;
+
 /// A theme that is ready to use.
 #[derive(Debug, Clone)]
 pub struct ThemeFiles {
@@ -319,7 +324,10 @@ impl Corpus {
         pico: &dyn PicoPages,
     ) -> Result<Vec<Answer>> {
         let mut others = Vec::new();
-        for _ in 1..TRIES {
+        for asked in 1..MOST_TRIES {
+            if asked >= TRIES && !others.is_empty() {
+                break;
+            }
             let answer = pico.page(theme, &page.url)?;
             if answer != *first && !others.contains(&answer) {
                 others.push(answer);
