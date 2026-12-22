@@ -36,4 +36,4 @@ program, make the list of notices anew:
 
     python3 scripts/third_party_licenses.py
 
-For ported code, add the program to `FOLLOWED` in that script, and its licence to `licenses/`.
+For ported code, add the program to `FOLLOWED` in that script, and its licence to `licences/`.

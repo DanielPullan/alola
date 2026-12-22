@@ -1,4 +1,4 @@
-//! Fetches themes. They are made by strangers, so nothing of them is run, and
+//! Fetches themes. They are other people's code, so nothing of them is run, and
 //! git never writes their files: it only hands out what is in the commit.
 
 use std::collections::HashMap;
