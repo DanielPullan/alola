@@ -213,7 +213,7 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
             continue;
         }
         let last = name.rsplit('/').next().unwrap_or("");
-        if at_top.file(last) != Access::Open {
+        if at_top.file(last) == Access::Closed {
             has_lost_theme |= !file.is_template && site.files.is_of_theme(&file.wanted);
             files.left.add_for(&name, CLOSED_AT_TOP);
             continue;

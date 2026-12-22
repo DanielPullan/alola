@@ -174,6 +174,19 @@ impl Parser {
             if matches!(c, '|' | ')') {
                 break;
             }
+            if !parts.is_empty() && (self.next_is(".*") || self.next_is(".+")) {
+                // Only between two parts, so that the pattern still says
+                // something about both ends.
+                if matches!(
+                    self.text.get(self.at),
+                    None | Some('|' | ')' | '$' | '?' | '+')
+                ) {
+                    return None;
+                }
+                let least = usize::from(self.text[self.at - 1] == '+');
+                parts.push(Part::Repeat(Box::new(Part::Any), least, true));
+                continue;
+            }
             self.at += 1;
             let part = match c {
                 '^' => Part::Start,

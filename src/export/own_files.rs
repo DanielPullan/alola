@@ -454,7 +454,8 @@ impl OwnFiles {
             if name.starts_with('.') || is_page(&path) {
                 continue;
             }
-            if self.at_top.file(&name) != Access::Open {
+            // The note on the rules covers what isn't clear.
+            if self.at_top.file(&name) == Access::Closed {
                 self.left.add_for(&full, CLOSED_AT_TOP);
                 continue;
             }

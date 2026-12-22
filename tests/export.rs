@@ -1095,6 +1095,10 @@ fn folders_that_their_htaccess_closes_stay_closed() {
         "Order allow,deny\n<IfModule a.c>\n<Files b>\nAllow from all\n</Files>\n</IfModule>",
         "RewriteEngine On\nRewriteRule .* - [F]",
         "SomethingNew yes",
+        "SetEnvIf Referer x ok\nOrder deny,allow\nDeny from all\nAllow from env=ok",
+        "SetEnvIf Referer x ok\nOrder allow,deny\nAllow from env=ok",
+        "SetEnvIfNoCase User-Agent x bad\nAllow from all\nDeny from env=bad",
+        "SetEnvIf Referer x ok\nRequire env ok",
         "<If \"true\">\n</If>",
     ];
     let open = [
@@ -1105,6 +1109,7 @@ fn folders_that_their_htaccess_closes_stay_closed() {
         "Order allow,deny\nAllow from all",
         "<IfModule mod_expires.c>\nExpiresActive On\nExpiresDefault \"access plus 1 week\"\n</IfModule>",
         "php_flag engine off",
+        "SetEnvIf Origin x cors\nRequestHeader unset Proxy\nSetOutputFilter DEFLATE\nCharsetDefault utf-8",
         "<Files logo.png>\nOrder allow,deny\n</Files>\nAllow from all",
         "<IfModule !mod_authz_core.c>\nOrder allow,deny\nAllow from all\n</IfModule>",
         // The usual lines against scripts in a folder for pictures.
@@ -1842,6 +1847,14 @@ fn rules_for_some_files_close_only_those() {
         ("<FilesMatch \"^logo\\d+\\.\">", &["logo2.png"]),
         ("<Files logo*>", &["logo.png", "logo2.png"]),
         ("<FilesMatch \"^(a+)+$\">", &[]),
+        (
+            "<FilesMatch \"(^#.*#|\\.(bak|conf|dist|fla|in[ci]|log|orig|psd|sh|sql|sw[op])|~)$\">",
+            &[],
+        ),
+        ("<FilesMatch \"^l.*o\\.png$\">", &["logo.png"]),
+        ("<FilesMatch \"^l.+2\\.png$\">", &["logo2.png"]),
+        ("<FilesMatch \"\\.png.*$\">", everything),
+        ("<FilesMatch \"(.*png)$\">", everything),
         // Not understood, or all.
         ("<FilesMatch \"\\.p..$\">", everything),
         ("<FilesMatch \"\\.php|.*\">", everything),
@@ -1928,4 +1941,29 @@ fn a_theme_that_is_left_out_as_a_whole_is_an_error() {
     let site = folder(&[("themes/default/.htaccess", "Deny from all")]);
     let out = tempfile::tempdir().unwrap();
     assert_eq!(build(site.path(), out.path(), None).error, None);
+}
+
+/// A usual rule for sending files in a shorter form.
+#[test]
+fn rules_that_close_nothing_leave_nothing_out() {
+    let shorter = "<FilesMatch \"\\.(js|css|html)$\">\nSetOutputFilter DEFLATE\n</FilesMatch>\n";
+    // At the top, the note on the rules covers what isn't clear.
+    let unclear = "<FilesMatch \"\\.(js|css|html)$\">\nSomethingNew yes\n</FilesMatch>\n";
+    for (place, rules) in [
+        (".htaccess", shorter),
+        ("themes/default/.htaccess", shorter),
+        (".htaccess", unclear),
+    ] {
+        let export = Export::of(
+            &[
+                (place, rules),
+                ("themes/default/a.css", "a {}"),
+                ("assets/a.js", "x"),
+                ("js/a.js", "x"),
+            ],
+            None,
+        );
+        let wanted = ["assets/a.js", "js/a.js", "themes/default/a.css"];
+        assert_eq!(export.others(), wanted, "{place}: {rules}");
+    }
 }

@@ -32,6 +32,9 @@ Known before:
 - `alola build` is there. Sitemaps and feeds join it later, with built-in replacements for popular plugins. Left for later:
   - Addresses that start with `/` in style sheets stay as they are, with a note.
   - Addresses in JSON that is encoded twice, such as JSON in a string of other JSON.
+  - An `.htaccess` with `Deny from all` and then `Allow` for some files, such as pictures, should open those. Now the whole
+    folder counts as closed, in `alola serve` too.
+  - The error "none of the theme's files" should only come if a page links to one of them.
   - `404.html` in folders of their own, which few hosts know.
   - Old themes that print `base_dir` or `theme_dir` show the folder on the computer that made the export, with a note.
 
