@@ -2,3 +2,5 @@
 /corpus/cache.nosync
 .DS_Store
 /web/dist
+/CLAUDE.md
+/.superpowers/
