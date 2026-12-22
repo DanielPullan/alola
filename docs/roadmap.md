@@ -1,8 +1,8 @@
-# Put off until later
+# Roadmap
 
-What the first stage left out, by the stage that should take it up. `CLAUDE.md` has the stages.
+What isn't done yet, in the order in which it should come.
 
-## Stage 2: DrPepper
+## Next: Twig that is still missing
 
 What the comparison with real Pico shows, by how many of 36 themes it stops or changes
 (`corpus/README.md` has the score):
@@ -23,28 +23,30 @@ Known before:
   gives an error, unless some tag names the file in full.
 - The tag `use`.
 
-## Stage 3: Ribena
+## Then: static export and releases
 
-- Release archives need the folder `licences` next to Alola's own `LICENSE`: the notices of the programs that parts of Alola are ports of.
-- `alola build`, which writes a Pico site as plain HTML, CSS and JS: section 10 of the design has the details. Sitemaps and feeds join it in stage 4, with the plugin replacements.
+- Release archives need `LICENSE` and `THIRD-PARTY-LICENSES.txt`, and `share/doc/rust/COPYRIGHT-library.html` of the Rust compiler that built them.
+- **A web page that turns a Pico site into plain files in the browser.** This is what the project is for first of all. Nothing is uploaded, and visitors can check that.
+- **Leaving Pico behind:** a command that makes a clean copy of a site with only `content/`, `config/`, `themes/`, `assets/` and its own files, and names the plugins that are lost.
+- Sitemaps and feeds join `alola build` later, with built-in replacements for popular plugins.
 
-## Stage 5: Vimto
+## Later: several sites in one program
 
-These come before any document suggests a public address.
+These come before the README calls Alola ready for a public address.
 
 - Linked `themes`.
-- Splitting `site.rs`, when multi-site starts.
+- Splitting `src/site.rs` first.
 - Range requests.
 - `X-Forwarded-Proto`, from a trusted proxy only.
 - A time limit for headers, a cap on connections, and a limit for visitors who read slowly.
 - Hiding the details of errors from the public.
 
-## User documentation
+## To be written down for users
 
 - Pages that start with `_` have no `current_page`.
 - The macros of a file can be seen by the files it includes.
 
-## When next in the file
+## Small things
 
 - Settings of the wrong type give an error that doesn't name the file.
 - Better wording for settings that aren't UTF-8.
