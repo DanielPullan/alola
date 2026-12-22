@@ -1,0 +1,252 @@
+//! Finds and sorts the differences between two pages.
+
+use std::fmt;
+use std::ops::Range;
+use std::time::{Duration, Instant};
+
+use similar::{Algorithm, DiffTag, capture_diff_slices_deadline};
+
+use crate::normalise::{Token, tokens};
+
+/// How long the search for the smallest set of differences may take. After
+/// that they are larger than they have to be, but none is left out.
+const TIME: Duration = Duration::from_secs(10);
+
+/// Attributes that hold an address.
+const URL_ATTRS: &[&str] = &[
+    "action",
+    "cite",
+    "data",
+    "formaction",
+    "href",
+    "poster",
+    "src",
+    "srcset",
+    "xlink:href",
+];
+
+/// How much of a difference messages show, in characters.
+const SHOWN: usize = 120;
+
+/// Which part of Alola a difference points to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// Alola can't make the page.
+    AlolaError,
+    /// Pico can't make the page.
+    PicoError,
+    /// The pages have different status codes.
+    Status,
+    /// Inside the page's own text.
+    Markdown,
+    /// The same characters, but escaped more or less often.
+    Escaping,
+    /// Only addresses.
+    Urls,
+    /// Something that only one of the pages has.
+    MissingPart,
+    /// Only white space next to a tag. It can be seen in some places, such as
+    /// between links, and not in others.
+    Spacing,
+    Other,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::AlolaError => "alola_error",
+            Kind::PicoError => "pico_error",
+            Kind::Status => "status",
+            Kind::Markdown => "markdown",
+            Kind::Escaping => "escaping",
+            Kind::Urls => "urls",
+            Kind::MissingPart => "missing_part",
+            Kind::Spacing => "spacing",
+            Kind::Other => "other",
+        }
+    }
+}
+
+/// One difference. A side which has nothing here is empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Difference {
+    pub kind: Kind,
+    /// The elements around it, such as `html > body > div#main`.
+    pub place: String,
+    pub pico: Vec<String>,
+    pub alola: Vec<String>,
+}
+
+impl fmt::Display for Difference {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if !self.place.is_empty() {
+            write!(f, "in {}: ", self.place)?;
+        }
+        write!(
+            f,
+            "Pico {}, Alola {}",
+            short(&self.pico),
+            short(&self.alola)
+        )
+    }
+}
+
+fn short(side: &[String]) -> String {
+    if side.is_empty() {
+        return "has nothing".into();
+    }
+    let text = side.join(" ");
+    match text.char_indices().nth(SHOWN) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
+    }
+}
+
+/// All differences between two pages, in the order of Pico's. `content` is the
+/// page's own text, as Alola made it.
+pub fn compare(pico: &str, alola: &str, content: Option<&str>) -> Vec<Difference> {
+    let (pico, alola) = (tokens(pico), tokens(alola));
+    let content = content.and_then(|html| find_content(&alola, html));
+    let deadline = Some(Instant::now() + TIME);
+    let steps = capture_diff_slices_deadline(Algorithm::Myers, &pico, &alola, deadline);
+    let mut found = Vec::new();
+    for step in steps {
+        if step.tag() == DiffTag::Equal {
+            continue;
+        }
+        let (old, new) = (step.old_range(), step.new_range());
+        let is_content = content
+            .as_ref()
+            .is_some_and(|content| content.start <= new.start && new.end <= content.end);
+        found.push(Difference {
+            kind: kind(&pico[old.clone()], &alola[new.clone()], is_content),
+            place: place(&pico[..old.start]),
+            pico: pico[old].iter().map(Token::to_string).collect(),
+            alola: alola[new].iter().map(Token::to_string).collect(),
+        });
+    }
+    found
+}
+
+/// Where the page's own text is among the pieces of the page. `None` if the
+/// theme changed it, or it holds nothing but text.
+fn find_content(page: &[Token], html: &str) -> Option<Range<usize>> {
+    let all = tokens(&format!("<!DOCTYPE html><body>{html}"));
+    let is_body = |token: &Token| matches!(token, Token::Open { name, .. } if name == "body");
+    let start = all.iter().position(is_body)? + 1;
+    // Without `</body></html>`.
+    let content = all.get(start..all.len().checked_sub(2)?)?;
+    if !matches!(content.first(), Some(Token::Open { .. })) {
+        return None;
+    }
+    let at = page
+        .windows(content.len())
+        .position(|part| part == content)?;
+    Some(at..at + content.len())
+}
+
+/// The elements that are open after these pieces.
+fn place(before: &[Token]) -> String {
+    let mut open: Vec<String> = Vec::new();
+    for token in before {
+        match token {
+            Token::Open { is_void: true, .. } => {}
+            Token::Open { name, attrs, .. } => {
+                let value = |wanted: &str| {
+                    let found = attrs.iter().find(|(name, _)| name == wanted);
+                    found.map_or("", |(_, value)| value.as_str())
+                };
+                let mut label = name.clone();
+                if !value("id").is_empty() {
+                    label += &format!("#{}", value("id"));
+                } else {
+                    for class in value("class").split_whitespace() {
+                        label += &format!(".{class}");
+                    }
+                }
+                open.push(label);
+            }
+            Token::Close(_) => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open.join(" > ")
+}
+
+fn kind(pico: &[Token], alola: &[Token], is_content: bool) -> Kind {
+    if without_edge_space(pico) == without_edge_space(alola) {
+        Kind::Spacing
+    } else if is_content {
+        Kind::Markdown
+    } else if unescaped(pico) == unescaped(alola) {
+        Kind::Escaping
+    } else if without_urls(pico) == without_urls(alola) {
+        Kind::Urls
+    } else if pico.is_empty() || alola.is_empty() {
+        Kind::MissingPart
+    } else {
+        Kind::Other
+    }
+}
+
+fn without_edge_space(tokens: &[Token]) -> Vec<Token> {
+    let trimmed = tokens.iter().map(|token| match token {
+        Token::Text(text) => Token::Text(text.trim_matches(' ').to_owned()),
+        other => other.clone(),
+    });
+    trimmed
+        .filter(|token| *token != Token::Text(String::new()))
+        .collect()
+}
+
+/// The pieces as a text in which nothing is escaped any more, so that `<b>`
+/// and `&lt;b&gt;` are the same.
+fn unescaped(tokens: &[Token]) -> String {
+    let mut out = String::new();
+    for token in tokens {
+        match token {
+            Token::Open { name, attrs, .. } => {
+                out += &format!("<{name}");
+                for (name, value) in attrs {
+                    out += &format!(" {name}=\"{value}\"");
+                }
+                out += ">";
+            }
+            Token::Close(name) => out += &format!("</{name}>"),
+            Token::Text(text) | Token::Verbatim(text) => out += text,
+            Token::Doctype(name) => out += &format!("<!DOCTYPE {name}>"),
+        }
+    }
+    // Some text is escaped twice, and the browser has undone it once.
+    for _ in 0..2 {
+        for (entity, character) in [
+            ("&lt;", "<"),
+            ("&gt;", ">"),
+            ("&quot;", "\""),
+            ("&#039;", "'"),
+            ("&#39;", "'"),
+            ("&amp;", "&"),
+        ] {
+            out = out.replace(entity, character);
+        }
+    }
+    out
+}
+
+fn without_urls(tokens: &[Token]) -> Vec<Token> {
+    let mut tokens = tokens.to_vec();
+    for token in &mut tokens {
+        if let Token::Open { attrs, .. } = token {
+            for (name, value) in attrs {
+                let is_url = URL_ATTRS.contains(&name.as_str())
+                    || name == "content" && value.contains("://");
+                if is_url {
+                    *value = "address".into();
+                }
+            }
+        }
+    }
+    tokens
+}

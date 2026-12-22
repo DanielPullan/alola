@@ -1,3 +1,8 @@
+[workspace]
+members = ["xtask"]
+# So that plain `cargo test` and `cargo clippy` take in both.
+default-members = [".", "xtask"]
+
 [package]
 name = "alola"
 version = "0.1.4"

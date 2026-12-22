@@ -1,0 +1,22 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2024"
+description = "Tools for working on Alola. Never part of a release"
+license = "MIT"
+publish = false
+
+[dependencies]
+alola = { path = ".." }
+anyhow = "1.0.105"
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# Reads HTML as browsers do. It is built on html5ever, and gives an ego-tree.
+scraper = { version = "0.29.0", default-features = false }
+ego-tree = "0.11.1"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+similar = "3.3.0"
+# Only ever talks to the Pico container, so it has no TLS.
+ureq = { version = "3.6.0", default-features = false }
+
+[dev-dependencies]
+tempfile = "3.27.0"
