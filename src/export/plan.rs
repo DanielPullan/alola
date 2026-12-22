@@ -1,12 +1,12 @@
 //! Which pages and files an export has.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use anyhow::{Context, Result, bail};
 
 use super::links::folder_of;
 use super::names::{Claim, Names, fits_windows};
-use super::own_files::{self, Left};
+use super::own_files::{self, CLOSED, CLOSED_AT_TOP, Fate, Left, UNREAD};
 use super::report::{Rank, Report};
 use super::{FRONT, NOT_FOUND};
 use crate::content::{Page, page_url};
@@ -119,8 +119,11 @@ fn note_alike(file: &str, other: &str, report: &mut Report) {
 /// A file that goes with the pages.
 pub(super) struct PlannedFile {
     pub(super) wanted: Wanted,
-    /// Whether it only goes along if something links to it.
-    pub(super) needs_link: bool,
+    pub(super) fate: Fate,
+    /// The folder that only goes along if something links into it.
+    folder: Option<String>,
+    /// Whether the note about what is left out needn't name it.
+    is_template: bool,
     /// Whether `alola serve` doesn't send it, but Pico's web server does.
     pub(super) is_own: bool,
 }
@@ -128,10 +131,8 @@ pub(super) struct PlannedFile {
 /// The files of an export, by their address.
 pub(super) struct Files {
     pub(super) all: BTreeMap<String, PlannedFile>,
-    /// What stays in the site's own folder.
+    /// What stays at home.
     pub(super) left: Left,
-    /// The names in the site's own folder that were looked at.
-    pub(super) tops: Vec<String>,
 }
 
 /// The files that go with the pages: those that `alola serve` sends, and some
@@ -163,14 +164,27 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
     let mut files = Files {
         all: BTreeMap::new(),
         left: own.left,
-        tops,
     };
-    let served = served.into_iter().map(|(name, wanted)| {
+    for (folder, access) in &served.closed {
+        let why = if access.is_some() { CLOSED } else { UNREAD };
+        files.left.add_for(folder, why);
+    }
+    let closed = own_files::closed_at_top(&root);
+    let served = served.files.into_iter().map(|(name, wanted)| {
         // Old themes have their templates in such files.
         let lower = name.to_ascii_lowercase();
         let is_template = lower.ends_with(".html") || lower.ends_with(".htm");
+        let is_template = is_template && site.files.is_of_theme(&wanted);
+        let last = name.rsplit('/').next().unwrap_or("");
+        // Pico's web server sends them too, but nobody may know of them.
+        let is_private = own_files::fate(last, false) == Fate::Left;
         let file = PlannedFile {
-            needs_link: is_template && site.files.is_of_theme(&wanted),
+            fate: match is_template || is_private {
+                true => Fate::IfLinked,
+                false => Fate::Taken,
+            },
+            folder: None,
+            is_template,
             wanted,
             is_own: false,
         };
@@ -179,15 +193,22 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
     let own = own.files.into_iter().map(|file| {
         let planned = PlannedFile {
             wanted: file.wanted,
-            needs_link: file.needs_link,
+            fate: file.fate,
+            folder: file.folder,
+            is_template: false,
             is_own: true,
         };
         (file.name, planned)
     });
     let mut unread = Vec::new();
-    let mut unread_theme = false;
+    let mut unread_theme = Vec::new();
     for (name, file) in served.chain(own) {
         if files.all.contains_key(&name) {
+            continue;
+        }
+        let last = name.rsplit('/').next().unwrap_or("").to_lowercase();
+        if closed.contains(&last) {
+            files.left.add_for(&name, CLOSED_AT_TOP);
             continue;
         }
         // Now, as a page can only link to what is there.
@@ -198,7 +219,9 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
             continue;
         }
         if !matches!(opened, Ok(Some(_))) {
-            unread_theme |= site.files.is_of_theme(&file.wanted);
+            if site.files.is_of_theme(&file.wanted) {
+                unread_theme.push(name.clone());
+            }
             unread.push(name);
             continue;
         }
@@ -224,8 +247,9 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
         if files.all.is_empty() {
             bail!("none of the site's files can be read: {}", listed(&unread));
         }
-        if unread_theme && !has_theme {
-            bail!("none of the theme's files can be read: {}", listed(&unread));
+        if !unread_theme.is_empty() && !has_theme {
+            let names = listed(&unread_theme);
+            bail!("none of the theme's files can be read: {names}");
         }
         report.note_early(Rank::Unread, "left-out", text);
     }
@@ -239,17 +263,32 @@ impl Files {
 
     /// Those that only go along if something links to them.
     pub(super) fn optional(&self) -> HashSet<String> {
-        let optional = self.all.iter().filter(|(_, file)| file.needs_link);
+        let optional = self.all.iter().filter(|(_, file)| file.fate.needs_link());
         optional.map(|(name, _)| name.clone()).collect()
     }
 
     /// Leaves out what needed a link and has none.
     pub(super) fn keep_linked(&mut self, is_linked: impl Fn(&str) -> bool) {
+        let stays = |name: &str, file: &PlannedFile| !file.fate.needs_link() || is_linked(name);
+        // A folder with nothing that is linked is one entry in the note.
+        let used: HashSet<String> = self
+            .all
+            .iter()
+            .filter(|(name, file)| stays(name, file))
+            .filter_map(|(_, file)| file.folder.clone())
+            .collect();
         let left = &mut self.left;
         self.all.retain(|name, file| {
-            let stays = !file.needs_link || is_linked(name);
-            if !stays && file.is_own {
-                left.add(name);
+            let stays = stays(name, file);
+            if !stays && !file.is_template {
+                match file
+                    .folder
+                    .as_ref()
+                    .filter(|folder| !used.contains(*folder))
+                {
+                    Some(folder) => left.add(folder),
+                    None => left.add(name),
+                }
             }
             stays
         });
@@ -257,11 +296,20 @@ impl Files {
 
     /// Names what comes from the site's own folder, all of it, as it may not be
     /// meant for everybody.
-    pub(super) fn note_taken(&self, report: &mut Report) {
+    pub(super) fn note_taken(&self, is_linked: impl Fn(&str) -> bool, report: &mut Report) {
         let mut tops: BTreeMap<String, usize> = BTreeMap::new();
-        for (name, _) in self.all.iter().filter(|(_, file)| file.is_own) {
+        let mut odd = Left::default();
+        for (name, file) in self.all.iter().filter(|(_, file)| file.is_own) {
             let top = name.split_once('/').map(|(top, _)| format!("{top}/"));
             *tops.entry(top.unwrap_or_else(|| name.clone())).or_default() += 1;
+            let is_odd = match file.fate {
+                Fate::IfLinkedNamed => true,
+                Fate::Script => !is_linked(name),
+                _ => false,
+            };
+            if is_odd {
+                odd.add(name);
+            }
         }
         let tops: Vec<String> = tops
             .into_iter()
@@ -271,16 +319,25 @@ impl Files {
                 (true, count) => format!("{top} ({count} files)"),
             })
             .collect();
-        if !tops.is_empty() {
-            report.note_early(
-                Rank::Own,
-                "left-out",
-                format!(
-                    "taken from the site's own folder: {}: check that they may be public",
-                    tops.join(", ")
-                ),
-            );
+        if tops.is_empty() {
+            return;
         }
+        let odd = odd.texts(&BTreeSet::new());
+        let look = match odd.is_empty() {
+            true => String::new(),
+            false => format!(
+                ". Look at these first, for their names or as nothing links to them: {}",
+                odd.join("; ")
+            ),
+        };
+        report.note_early(
+            Rank::Own,
+            "left-out",
+            format!(
+                "taken from the site's own folder: {}: check that they may be public{look}",
+                tops.join(", ")
+            ),
+        );
     }
 }
 

@@ -18,6 +18,7 @@ use crate::content::{
     Resolution, YamlCount, build_pages, parse_page,
 };
 use crate::date::{self, Basis};
+use crate::htaccess::Access;
 use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
@@ -375,6 +376,9 @@ impl Site {
         let theme_folder = (&*theme_source.dir, &*theme_url);
         let files = StaticFiles::new(root, &cfg, theme_folder, &assets_url, &mut warnings)
             .with_context(|| format!("cannot read {}", root.display()))?;
+        if export.is_none() {
+            warnings.extend(closed_warnings(&files, root));
+        }
         Ok(Site {
             files,
             markdown_warnings,
@@ -725,6 +729,35 @@ fn doubts<'p>(pages: impl Iterator<Item = &'p Page>, cfg: &Config) -> Vec<(&'p P
         Some((page, doubt))
     };
     pages.filter_map(doubt).collect()
+}
+
+/// What the `.htaccess` files in the served folders do.
+fn closed_warnings(files: &StaticFiles, root: &Path) -> Vec<String> {
+    let found = files.closed(root);
+    let named = |wanted: Access| -> Vec<String> {
+        let folders = found.iter().filter(|(_, access)| *access == wanted);
+        folders.map(|(folder, _)| folder.clone()).collect()
+    };
+    let (closed, unclear) = (named(Access::Closed), named(Access::Unclear));
+    let mut warnings = Vec::new();
+    if !closed.is_empty() {
+        warnings.push(format!(
+            "not served, as an .htaccess closes these folders: {}",
+            left_out::listed(&closed)
+        ));
+    }
+    if !unclear.is_empty() {
+        let files: Vec<String> = unclear
+            .iter()
+            .map(|dir| format!("{dir}/.htaccess"))
+            .collect();
+        warnings.push(format!(
+            "these have lines that Alola doesn't know, so their folders are served all the same. \
+             Check whether they keep something private: {}",
+            left_out::listed(&files)
+        ));
+    }
+    warnings
 }
 
 /// The files which make the theme in the folder `dir` and which don't end with

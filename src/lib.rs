@@ -5,6 +5,7 @@ pub mod config;
 pub mod content;
 mod date;
 pub mod export;
+mod htaccess;
 mod left_out;
 #[cfg(feature = "server")]
 mod log;

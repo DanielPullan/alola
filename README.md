@@ -52,11 +52,13 @@ The new folder can't be inside the site.
 - **Say where it will be**, if you know, with `--address https://example.com/notes/`. Search engines, feeds and previews of
   links want whole addresses, and so does `404.html`.
 - **It takes the pages, the theme's files and `assets/`.** Files in `content/` that aren't pages stay at home.
-- **From the site's own folder it takes only what pages are made of**: pictures, fonts, styles, scripts, PDFs, sound and
-  films, and files such as `robots.txt`. Other files, such as `prices.csv`, come along if a page links to them. Keys,
-  settings, databases, logs and copies never do, nor does anything in a folder that is private by its name, such as
-  `backup/`, or that its `.htaccess` closes. The notes name what was taken and what was left out, so read them before you
-  put the export online.
+- **From the site's own folder it takes only what pages are made of**: pictures, fonts, styles, scripts, sound and films, and
+  files such as `robots.txt`. Others, such as PDFs, `prices.csv` or what is in `js/vendor/`, come along if a page or a style
+  sheet links to them. Keys, settings, databases, logs and copies never do, nor does anything in a folder that is private by
+  its name, such as `backup/` or `drafts/`.
+- **It leaves out folders that their `.htaccess` closes**, also in `assets/` and in the theme. Keys, databases and
+  settings there only come along if they are linked.
+- **The notes name what was taken and what was left out.** Read them before you put the export online.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
 

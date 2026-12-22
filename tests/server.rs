@@ -837,3 +837,35 @@ async fn a_broken_page_is_a_500_and_others_work() {
     assert!(bad.text().contains("content/bad.md:"), "{}", bad.text());
     assert_eq!(fetch(&app, "/").await.status, 200);
 }
+
+/// Pico on Apache doesn't send them either.
+#[tokio::test]
+async fn folders_that_their_htaccess_closes_are_not_served() {
+    let site = folder(&[
+        ("assets/a.png", "x"),
+        ("assets/closed/.htaccess", "Require all denied"),
+        ("assets/closed/deep/a.csv", "SECRET"),
+        ("assets/odd/.htaccess", "RewriteRule .* - [F]"),
+        ("assets/odd/a.png", "x"),
+        ("themes/default/docs/.htaccess", "Deny from all"),
+        ("themes/default/docs/a.png", "SECRET"),
+    ]);
+    let app = open(site.path());
+    for (url, status) in [
+        ("/assets/a.png", 200),
+        ("/assets/closed/deep/a.csv", 404),
+        ("/themes/default/docs/a.png", 404),
+        // Alola doesn't know what these lines do.
+        ("/assets/odd/a.png", 200),
+    ] {
+        assert_eq!(fetch(&app, url).await.status, status, "{url}");
+    }
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    let closed =
+        "not served, as an .htaccess closes these folders: themes/default/docs, assets/closed";
+    assert!(warnings.contains(closed), "{warnings}");
+    assert!(warnings.contains("assets/odd/.htaccess"), "{warnings}");
+    // It counts at once, without a restart.
+    write(site.path(), "assets/.htaccess", "Deny from all");
+    assert_eq!(fetch(&app, "/assets/a.png").await.status, 404);
+}

@@ -969,8 +969,11 @@ fn what_may_be_private_in_the_own_folder_is_never_taken() {
         "private/a.png",
         "logs/a.png",
         "tmp/a.png",
-        "images/cache/a.png",
-        "images/node_modules/a.png",
+        "images/Backup/a.png",
+        "images/drafts/a.png",
+        "js/private/lib/a.js",
+        "css/internal/a.css",
+        "Confidential/a.png",
         "themes_old/a.png",
         "closed/deep/a.png",
     ];
@@ -1003,7 +1006,6 @@ fn only_known_kinds_come_along_by_themselves() {
         "BingSiteAuth.xml",
         "CNAME",
         "ads.txt",
-        "docs/a.PDF",
         "favicon.ico",
         "feed.rss",
         "films/a.mp4",
@@ -1022,6 +1024,7 @@ fn only_known_kinds_come_along_by_themselves() {
     ];
     let left = [
         ".well-known/other.txt",
+        "docs/a.PDF",
         "docs/a.docx",
         "docs/robots.txt",
         "googled.html.txt",
@@ -1036,7 +1039,7 @@ fn only_known_kinds_come_along_by_themselves() {
     made.retain(|name| !["index.html", "404.html"].contains(&&**name));
     assert_eq!(made, taken);
     let notes = export.notes("left-out");
-    for part in ["docs/ (1 file)", "films/ (2 files)", "style/ (3 files)"] {
+    for part in ["images/ (2 files)", "films/ (2 files)", "style/ (3 files)"] {
         assert!(notes.contains(part), "{part}: {notes}");
     }
     let line = notes
@@ -1045,7 +1048,7 @@ fn only_known_kinds_come_along_by_themselves() {
         .unwrap();
     for part in [
         ".well-known/",
-        "docs/a.docx, docs/robots.txt",
+        "docs/a.PDF, docs/a.docx, docs/robots.txt",
         "old.html",
         "users.csv",
         "data.json",
@@ -1087,6 +1090,10 @@ fn folders_that_their_htaccess_closes_stay_closed() {
         "AuthType Basic",
         "<IfModule mod_authz_core.c>\n  Require \\\n all denied\n</IfModule>",
         "<Files \"*.png\">\nRequire all denied\n</Files>",
+        // What one file is allowed doesn't count for the others.
+        "Order allow,deny\n<Files \"logo.png\">\nAllow from all\n</Files>",
+        "Order allow,deny\n<IfModule a.c>\n<Files b>\nAllow from all\n</Files>\n</IfModule>",
+        "<Files logo.png>\nOrder allow,deny\n</Files>\nAllow from all",
         "RewriteEngine On\nRewriteRule .* - [F]",
         "SomethingNew yes",
         "<If \"true\">\n</If>",
@@ -1099,6 +1106,10 @@ fn folders_that_their_htaccess_closes_stay_closed() {
         "Order allow,deny\nAllow from all",
         "<IfModule mod_expires.c>\nExpiresActive On\nExpiresDefault \"access plus 1 week\"\n</IfModule>",
         "php_flag engine off",
+        "<IfModule !mod_authz_core.c>\nOrder allow,deny\nAllow from all\n</IfModule>",
+        // The usual lines against scripts in a folder for pictures.
+        "<FilesMatch \"\\.(?i:php|php\\d|phtml)$\">\nRequire all denied\n</FilesMatch>",
+        "<Files *.php>\nDeny from all\n</Files>\nRemoveHandler .php\nSetHandler none",
     ];
     for (rules, is_open) in closed
         .iter()
@@ -1270,11 +1281,8 @@ fn no_piece_of_the_made_up_address_is_left() {
 /// The host in the program's own source, as a template can see it.
 fn made_up_host() -> String {
     let source = include_str!("../src/export/address.rs");
-    let line = source
-        .lines()
-        .find(|line| line.contains("const HOST"))
-        .unwrap();
-    line.split('"').nth(1).unwrap().to_owned()
+    let list = source.split_once("const HOSTS").unwrap().1;
+    list.split('"').nth(1).unwrap().to_owned()
 }
 
 /// As in feeds, which are read from anywhere.
@@ -1442,4 +1450,300 @@ fn what_is_left_out_is_named() {
                   .htaccess (hint: ";
     let notes = export.notes("left-out");
     assert!(notes.contains(wanted), "{notes}");
+}
+
+/// Pico on Apache doesn't send them either.
+#[test]
+fn an_htaccess_counts_in_assets_and_themes_too() {
+    let export = Export::of(
+        &[
+            ("assets/a.png", "x"),
+            ("assets/closed/.htaccess", "Deny from all"),
+            ("assets/closed/members.csv", "SECRET"),
+            ("assets/closed/deep/a.png", "SECRET"),
+            (
+                "assets/uploads/.htaccess",
+                "<FilesMatch \"\\.php$\">\nDeny from all\n</FilesMatch>",
+            ),
+            ("assets/uploads/a.png", "x"),
+            ("themes/default/a.css", "a {}"),
+            ("themes/default/docs/.htaccess", "Require valid-user"),
+            ("themes/default/docs/a.png", "SECRET"),
+            (
+                "themes/default/index.twig",
+                "<a href='/assets/closed/members.csv'>",
+            ),
+        ],
+        None,
+    );
+    let wanted = [
+        "assets/a.png",
+        "assets/uploads/a.png",
+        "themes/default/a.css",
+    ];
+    assert_eq!(export.others(), wanted);
+    let notes = export.notes("left-out");
+    for part in [
+        "assets/closed/members.csv (linked from /, 404); ",
+        "assets/closed/, closed by its .htaccess",
+        "themes/default/docs/, closed by its .htaccess",
+    ] {
+        assert!(notes.contains(part), "{part}: {notes}");
+    }
+}
+
+#[test]
+fn private_kinds_in_assets_and_themes_need_a_link() {
+    let export = Export::of(
+        &[
+            ("assets/dump.sql", "SECRET"),
+            ("assets/server.key", "SECRET"),
+            ("assets/linked.key", "x"),
+            ("assets/prices.csv", "x"),
+            ("assets/a.docx", "x"),
+            ("themes/default/settings.json", "SECRET"),
+            ("themes/default/deploy.sh", "SECRET"),
+            ("themes/default/a.svg", "x"),
+            ("themes/default/header.html", "x"),
+            ("themes/default/index.twig", "<a href='/assets/linked.key'>"),
+        ],
+        None,
+    );
+    let wanted = [
+        "assets/a.docx",
+        "assets/linked.key",
+        "assets/prices.csv",
+        "themes/default/a.svg",
+    ];
+    assert_eq!(export.others(), wanted);
+    let left = "assets/dump.sql, assets/server.key; themes/default/deploy.sh, \
+                themes/default/settings.json";
+    let notes = export.notes("left-out");
+    assert!(notes.contains(left), "{notes}");
+}
+
+#[test]
+fn a_file_that_the_top_htaccess_closes_stays_at_home() {
+    let rules = "<Files \"Members.csv\">\nRequire all denied\n</Files>\n<Files open.csv>\nRequire all granted\n</Files>\n";
+    let export = Export::of(
+        &[
+            (".htaccess", rules),
+            ("members.csv", "SECRET"),
+            ("open.csv", "x"),
+            ("assets/members.csv", "SECRET"),
+            (
+                "themes/default/index.twig",
+                "<a href='/members.csv'><a href='/open.csv'>",
+            ),
+        ],
+        None,
+    );
+    assert_eq!(export.others(), ["open.csv"]);
+    let notes = export.notes("left-out");
+    assert!(
+        notes.contains("members.csv (linked from /, 404)"),
+        "{notes}"
+    );
+    assert!(
+        notes.contains("assets/members.csv, closed by the site's .htaccess"),
+        "{notes}"
+    );
+}
+
+/// Only what can be no word of the author's is taken for a piece of the address.
+#[test]
+fn the_words_of_the_author_stay() {
+    let host = made_up_host();
+    let own = format!(
+        "alolaexport7q2x9k ALOLAE [export7](/files/export7.xlsx) {} https://{} {{{{ base_url }}}}",
+        host.to_uppercase(),
+        &host[..4]
+    );
+    let site = [
+        ("content/words.md", &*own),
+        ("files/export7.xlsx", "x"),
+        (
+            "themes/default/index.twig",
+            "{{ content }}{{ base_url|slice(0, 14) }}!",
+        ),
+    ];
+    let export = Export::of(&site, None);
+    let page = export.text("words/index.html");
+    for wanted in [
+        "alolaexport7q2x9k ALOLAE",
+        "href=\"../files/export7.xlsx\"",
+        &host.to_uppercase(),
+        &format!("https://{}<", &host[..4]),
+    ] {
+        assert!(page.contains(wanted), "{wanted}: {page}");
+    }
+    assert!(page.ends_with("</p>!"), "{page}");
+    assert_eq!(export.others(), ["files/export7.xlsx"]);
+}
+
+#[test]
+fn technical_folders_below_the_top_come_along_if_they_are_linked() {
+    let export = Export::of(
+        &[
+            (
+                "themes/default/index.twig",
+                "<script src='/js/vendor/a.js'></script><link rel=stylesheet href='/css/themes/a.css'>
+                 <img src='/images/content/a.png'><script src='/js/lib/deep/a.js'></script>",
+            ),
+            ("js/vendor/a.js", "x"),
+            ("js/vendor/b.js", "x"),
+            ("js/lib/deep/a.js", "x"),
+            ("js/plugins/a.js", "x"),
+            ("js/plugins/deep/b.js", "x"),
+            ("css/themes/a.css", "@import '../cache/a.css'; a { b: url(tmp/a.png) }"),
+            ("css/themes/tmp/a.png", "x"),
+            ("css/cache/a.css", "a {}"),
+            ("images/content/a.png", "x"),
+            ("images/node_modules/a.png", "x"),
+            ("vendor/a.png", "x"),
+        ],
+        None,
+    );
+    let wanted = [
+        "css/cache/a.css",
+        "css/themes/a.css",
+        "css/themes/tmp/a.png",
+        "images/content/a.png",
+        "js/lib/deep/a.js",
+        "js/vendor/a.js",
+    ];
+    assert_eq!(export.others(), wanted);
+    let notes = export.notes("left-out");
+    assert!(
+        notes.contains("them: images/node_modules/; js/plugins/, js/vendor/b.js\n"),
+        "{notes}"
+    );
+}
+
+#[test]
+fn what_deserves_a_look_is_named() {
+    let export = Export::of(
+        &[
+            (
+                "themes/default/index.twig",
+                "<a href='/docs/password-policy.docx'><a href='/docs/config-guide.html'>
+                 <a href='/docs/settings.docx'><a href='/docs/a.pdf'><a href='/docs/a.docx'>
+                 <a href='/images/password-reset.png'><a href='/docs/passwords.csv'>
+                 <a href='/docs/settings.json'><script src='/js/app.js'></script>",
+            ),
+            ("docs/password-policy.docx", "x"),
+            ("docs/config-guide.html", "x"),
+            ("docs/settings.docx", "x"),
+            ("docs/a.pdf", "x"),
+            ("docs/a.docx", "x"),
+            ("docs/passwords.csv", "SECRET"),
+            ("docs/settings.json", "SECRET"),
+            ("docs/unlinked.pdf", "SECRET"),
+            ("docs/passwords.pdf", "SECRET"),
+            ("images/password-reset.png", "x"),
+            ("images/credentials.png", "SECRET"),
+            ("images/b.png", "x"),
+            ("js/app.js", "x"),
+            ("js/app.js.map", "x"),
+            ("js/1.js", "x"),
+            ("js/2.js", "x"),
+            ("js/3.js", "x"),
+            ("js/4.js", "x"),
+            ("js/5.mjs", "x"),
+            ("server.js", "SECRET"),
+            ("gulpfile.js", "SECRET"),
+            ("webpack.config.js", "SECRET"),
+            ("js/config.js", "SECRET"),
+            ("sw.js", "x"),
+        ],
+        None,
+    );
+    let secret = |name: &String| export.files().contains(name) && export.text(name) == "SECRET";
+    let got: Vec<String> = export.files().into_iter().filter(secret).collect();
+    assert_eq!(got, Vec::<String>::new());
+    assert!(
+        export
+            .files()
+            .contains(&"docs/config-guide.html".to_owned())
+    );
+    let notes = export.notes("left-out");
+    let taken = "taken from the site's own folder: docs/ (5 files), images/ (2 files), js/ (7 files), \
+                 sw.js: check that they may be public. Look at these first, for their names or as \
+                 nothing links to them: docs/config-guide.html, docs/password-policy.docx, \
+                 docs/settings.docx; images/password-reset.png; js/1.js, js/2.js, js/3.js, js/4.js, \
+                 js/5.mjs and 1 more in js/; sw.js\n";
+    assert!(notes.contains(taken), "{notes}");
+}
+
+#[test]
+fn the_report_cannot_be_in_the_export() {
+    let site = folder(&[]);
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    for is_there in [false, true] {
+        if is_there {
+            fs::create_dir(&out).unwrap();
+        }
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_alola"));
+        command.arg("build").arg("--root").arg(site.path());
+        command.arg("--out").arg(&out);
+        let run = command.arg("--report").arg(out.join("report.json"));
+        let run = run.output().unwrap();
+        assert!(!run.status.success());
+        let error = String::from_utf8_lossy(&run.stderr);
+        assert!(
+            error.contains("the report can't be in the folder of the export"),
+            "{error}"
+        );
+        assert_eq!(files(dir.path()), Vec::<String>::new());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_error_on_the_files_of_the_theme_names_only_those() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let site = folder(&[
+        ("themes/default/a.css", "a {}"),
+        ("assets/a.png", "x"),
+        ("assets/b.png", "x"),
+    ]);
+    for name in ["themes/default/a.css", "assets/a.png"] {
+        let closed = fs::Permissions::from_mode(0o0);
+        fs::set_permissions(site.path().join(name), closed).unwrap();
+    }
+    let out = tempfile::tempdir().unwrap();
+    let error = build(site.path(), out.path(), None).error.unwrap();
+    assert!(
+        error.ends_with("can be read: themes/default/a.css"),
+        "{error}"
+    );
+}
+
+#[test]
+fn notes_do_not_hold_the_made_up_address() {
+    let export = Export::of(
+        &[
+            ("content/about.md", "x"),
+            ("content/bad.md", "---\nTemplate: bad\n---\n"),
+            (
+                "themes/default/bad.twig",
+                "{{ include(base_url ~ '/none') }}",
+            ),
+            (
+                "themes/default/index.twig",
+                "<a href='{{ base_url }}/about?u={{ base_url|url_encode }}&v={{ base_url }}'>
+                 <a href='/none/{{ base_url|url_encode }}'><a href='/gone?{{ base_url|upper }}'>
+                 <a href='/{{ base_url|slice(8, 9) }}.png'>",
+            ),
+        ],
+        None,
+    );
+    let json = export.report.to_json().to_lowercase();
+    let host = made_up_host();
+    for start in 0..host.len() - 6 {
+        assert!(!json.contains(&host[start..start + 6]), "{json}");
+    }
+    assert!(json.contains("about/?u="), "{json}");
 }

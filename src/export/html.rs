@@ -1,7 +1,6 @@
 //! Changes the links in the HTML of a page. Everything else stays as it is,
 //! to the last byte.
 
-use super::address::HOST;
 use super::links::{Links, Place, Seen, is_elsewhere};
 
 /// Attributes that hold one address.
@@ -125,7 +124,7 @@ impl PageWriter<'_, '_> {
     /// Copies up to `end`, and changes only the addresses that Alola made.
     fn text(&mut self, end: usize, whole: bool) {
         let text = &self.html[self.done..end];
-        if text.contains(HOST) {
+        if text.contains(self.links.host) {
             let text = self.links.fill(text, &self.place, whole, &mut self.seen);
             self.out.push_str(&text);
         } else {

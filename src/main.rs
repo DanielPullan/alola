@@ -103,6 +103,13 @@ fn build(
     report_file: Option<&Path>,
 ) -> anyhow::Result<()> {
     let cannot = |file: &Path| format!("cannot write {}", file.display());
+    if let Some(file) = report_file.filter(|file| alola::export::is_inside(file, out)) {
+        bail!(
+            "{}: the report can't be in the folder of the export, which others are going to see \
+             (hint: --report needs a file elsewhere)",
+            file.display()
+        );
+    }
     // Before anything is made, as an export without its report is half a one.
     let report_file = report_file
         .map(|file| {

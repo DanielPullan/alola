@@ -236,7 +236,6 @@ impl AllSeen {
             let path = link.trim_end_matches('/');
             let from = format!("linked from {}", listed(on));
             let is_at_root = is_there(&site.root, path);
-            let top = path.split('/').next().unwrap_or("");
             if is_there(content, path) || is_at_root && site.root.join(path).starts_with(content) {
                 report.note_early(
                     Rank::Linked,
@@ -247,9 +246,7 @@ impl AllSeen {
                          link)"
                     ),
                 );
-            } else if is_at_root
-                && (top == ".well-known" || files.tops.iter().any(|name| name == top))
-            {
+            } else if is_at_root && files.left.has(path) {
                 own.push(format!("{path} ({from})"));
                 named.insert(path);
             } else if is_at_root {
@@ -292,8 +289,7 @@ impl AllSeen {
                 rank,
                 "left-out",
                 format!(
-                    "left out from the site's own folder, as they may be private or nothing links \
-                     to them: {}{hint}",
+                    "left out, as they may be private or nothing links to them: {}{hint}",
                     own.join("; ")
                 ),
             );

@@ -126,7 +126,7 @@ pub(super) fn check(root: &Path, out: &Path) -> Result<()> {
 }
 
 /// The real place of a folder that may not be there yet.
-fn place_to_be(path: &Path) -> Result<PathBuf> {
+pub(super) fn place_to_be(path: &Path) -> Result<PathBuf> {
     let mut missing = Vec::new();
     let mut there = match path.as_os_str().is_empty() {
         true => Path::new("."),

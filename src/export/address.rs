@@ -5,85 +5,101 @@ use percent_encoding::utf8_percent_encode;
 
 use crate::content::URL_ENCODED;
 
-/// The host in the addresses of an export. No site has it.
-pub(super) const HOST: &str = "alolaexport7q2x9k";
+/// What can be the host in the addresses of an export. They are fixed, so that
+/// two exports of one site are the same. No letter comes twice in one, so each
+/// piece of it is in one place only.
+pub(super) const HOSTS: [&str; 4] = [
+    "qkm3gh9wpv7tb5x4c86r",
+    "fg5rpw2z8ch7bk964njm",
+    "vh8tng3rqd2km9xj7w6c",
+    "hz96q5fmw2pb3x8t7c4j",
+];
 
 /// The base URL that pages are made with.
-pub(super) const BASE: &str = "https://alolaexport7q2x9k/";
+pub(super) fn base(host: &str) -> String {
+    format!("https://{host}/")
+}
 
-/// Each cut or changed piece of the host has one of these in it. Shorter ones
-/// could be ordinary words, such as `export`.
-const PIECES: [&str; 8] = [
-    "alolae",
-    "olaexport",
-    "export7",
-    "xport7q",
-    "port7q2",
-    "ort7q2x",
-    "rt7q2x9",
-    "t7q2x9k",
-];
+/// So many characters of the host in a row are a piece of it.
+const PIECE: usize = 6;
+
+/// Whether a text of the site has something that would be taken for a piece of
+/// this host. `text` may be in any case.
+pub(super) fn is_in(text: &str, host: &str) -> bool {
+    !pieces(&text.to_ascii_lowercase(), host).is_empty()
+}
 
 /// Takes away what is left of the made-up address in a finished page, as a
 /// template can cut it or change its case. `whole` stands for all of it. `None`
 /// if there is nothing.
-pub(super) fn cleaned(text: &str, whole: &str) -> Option<String> {
-    let lower = text.to_ascii_lowercase();
+pub(super) fn cleaned(text: &str, host: &str, whole: &str) -> Option<String> {
+    let pieces = pieces(&text.to_ascii_lowercase(), host);
+    if pieces.is_empty() {
+        return None;
+    }
     let mut out = String::new();
     let mut done = 0;
-    while let Some((start, end, is_all)) = piece(&lower, done) {
-        out.push_str(&text[done..start]);
-        if is_all {
+    for piece in pieces {
+        out.push_str(&text[done..piece.start]);
+        if piece.is_all {
             out.push_str(whole);
         }
-        done = end;
-    }
-    if done == 0 {
-        return None;
+        done = piece.end;
     }
     out.push_str(&text[done..]);
     Some(out)
 }
 
-/// The first piece at or after `from`, with what is in front of the host, and
-/// whether it is the whole host. `lower` is in lower case.
-fn piece(lower: &str, from: usize) -> Option<(usize, usize, bool)> {
-    let (bytes, host) = (lower.as_bytes(), HOST.as_bytes());
-    let long = PIECES.iter().filter_map(|seed| {
-        let at = from + lower[from..].find(seed)?;
-        let in_host = HOST.find(seed)?;
-        let before = (0..in_host)
-            .take_while(|n| at - from > *n && bytes[at - n - 1] == host[in_host - n - 1]);
-        let after = (in_host + seed.len()..host.len())
-            .zip(at + seed.len()..bytes.len())
-            .take_while(|(h, b)| host[*h] == bytes[*b]);
-        let (before, after) = (before.count(), after.count());
-        let is_all = before + seed.len() + after == host.len();
-        let is_start = before == in_host;
-        Some((at - before, at + seed.len() + after, is_all, is_start))
-    });
-    let long = long.min_by_key(|found| found.0);
-    // Only the start of the host, and then the address breaks off.
-    let short = ["https://", r"https:\/\/"].iter().filter_map(|scheme| {
-        lower[from..].match_indices(scheme).find_map(|(at, _)| {
-            let start = from + at + scheme.len();
-            let rest = &bytes[start..];
-            let same = rest.iter().zip(host).take_while(|(a, b)| a == b).count();
-            let goes_on = |b: &u8| b.is_ascii_alphanumeric() || b"-_/:@%\\".contains(b);
-            let next = match rest.get(same) {
-                Some(b'.') => rest.get(same + 1),
-                next => next,
-            };
-            let is_cut = !next.is_some_and(goes_on);
-            ((2..6).contains(&same) && is_cut).then_some((start, start + same, false, true))
-        })
-    });
-    let (start, end, is_all, is_start) = short.chain(long).min_by_key(|found| found.0)?;
-    let scheme = STARTS
-        .iter()
-        .find(|(scheme, _)| is_start && lower[from..start].ends_with(scheme));
-    let length = scheme.map_or(0, |(scheme, _)| scheme.len());
-    Some((start - length, end, is_all))
+/// A part of a text.
+struct Piece {
+    /// With what is in front of the host.
+    start: usize,
+    end: usize,
+    /// Whether it has the whole host.
+    is_all: bool,
+}
+
+/// `text` is in lower case. Any run of the host's characters counts if it is
+/// long enough, and its start also after `https://`.
+fn pieces(text: &str, host: &str) -> Vec<Piece> {
+    let (bytes, host) = (text.as_bytes(), host.as_bytes());
+    let mut places = [None; 256];
+    for (place, b) in host.iter().enumerate() {
+        places[usize::from(*b)] = Some(place);
+    }
+    let mut found = Vec::new();
+    let (mut at, mut done) = (0, 0);
+    while let Some(b) = bytes.get(at) {
+        let Some(place) = places[usize::from(*b)] else {
+            at += 1;
+            continue;
+        };
+        let same = bytes[at..].iter().zip(&host[place..]);
+        let length = same.take_while(|(a, b)| a == b).count();
+        let (start, end) = (at, at + length);
+        at = end;
+        let before = &text[done..start];
+        let scheme = STARTS
+            .iter()
+            .find(|(scheme, _)| place == 0 && before.ends_with(scheme));
+        // One letter alone only counts if the address breaks off after it.
+        let next = match bytes.get(end) {
+            Some(b'.') => bytes.get(end + 1),
+            next => next,
+        };
+        let goes_on = |b: &u8| b.is_ascii_alphanumeric() || b"-_/:@%\\".contains(b);
+        let is_short = scheme.is_some() && (length > 1 || !next.is_some_and(goes_on));
+        if length < PIECE && !is_short {
+            continue;
+        }
+        found.push(Piece {
+            start: start - scheme.map_or(0, |(scheme, _)| scheme.len()),
+            end,
+            is_all: length == host.len(),
+        });
+        done = end;
+    }
+    found
 }
 
 /// How an address is written.
@@ -129,9 +145,9 @@ pub(super) struct Found {
     pub(super) tail: String,
 }
 
-/// The first address at or after `from`.
-pub(super) fn find(text: &str, from: usize) -> Option<Found> {
-    let host = from + text[from..].find(HOST)?;
+/// The first address with the host `name` at or after `from`.
+pub(super) fn find(text: &str, from: usize, name: &str) -> Option<Found> {
+    let host = from + text[from..].find(name)?;
     let before = &text.as_bytes()[from..host];
     let start = STARTS.iter().find(|(start, _)| {
         before
@@ -140,7 +156,7 @@ pub(super) fn find(text: &str, from: usize) -> Option<Found> {
             .is_some_and(|at| before[at..].eq_ignore_ascii_case(start.as_bytes()))
     });
     let (length, form) = start.map_or((0, Form::Host), |(start, form)| (start.len(), *form));
-    let after = host + HOST.len();
+    let after = host + name.len();
     let (tail, taken) = match form {
         Form::Host => (String::new(), 0),
         form => tail(&text[after..], form),

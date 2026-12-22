@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use percent_encoding::percent_decode_str;
 
-use super::address::{Form, HOST, cleaned, encoded, find};
+use super::address::{Form, cleaned, encoded, find};
 use super::html::style_addresses;
 use crate::config::url_path;
 use crate::content::{encoded_url, page_url, without_index};
@@ -18,6 +18,8 @@ pub(super) struct Links<'a> {
     files: &'a HashSet<String>,
     /// Those of `files` which only come along if something links to them.
     pub(super) optional: &'a HashSet<String>,
+    /// The made-up host that the pages have.
+    pub(super) host: &'static str,
     /// Where the export will be, with a `/` at the end, if that is known.
     pub(super) address: Option<&'a str>,
     targets: RefCell<HashMap<String, Target<'a>>>,
@@ -48,7 +50,7 @@ pub(super) struct Seen {
     pub(super) scripts: BTreeSet<String>,
     /// The ids of pages that are linked. They may turn out to have an error.
     pub(super) pages: BTreeSet<String>,
-    /// Links to files that only come along if something links to them.
+    /// The files that are linked.
     pub(super) used: BTreeSet<String>,
     /// Links to what isn't in the export, as decoded addresses.
     pub(super) missing: BTreeSet<String>,
@@ -210,12 +212,14 @@ impl<'a> Links<'a> {
         site: &'a Site,
         files: &'a HashSet<String>,
         optional: &'a HashSet<String>,
+        host: &'static str,
         address: Option<&'a str>,
     ) -> Links<'a> {
         Links {
             site,
             files,
             optional,
+            host,
             address,
             targets: RefCell::default(),
         }
@@ -285,7 +289,7 @@ impl<'a> Links<'a> {
 
     fn note_used(&self, own: &Own, seen: &mut Seen) {
         let name = own.decoded();
-        if self.optional.contains(&name) {
+        if self.files.contains(&name) {
             seen.used.insert(name);
         }
     }
@@ -314,7 +318,7 @@ impl<'a> Links<'a> {
 
     /// `None` if the link leads elsewhere, or isn't one that needs a change.
     fn own(&self, link: &str, place: &Place) -> Option<Own> {
-        if let Some(after) = after_host(link, HOST) {
+        if let Some(after) = after_host(link, self.host) {
             return Some(Own::new(after));
         }
         if let Some((host, _)) = self.own_host()
@@ -380,7 +384,11 @@ impl<'a> Links<'a> {
             return None;
         };
         // It is a whole address already, and perhaps the right one.
-        if whole && self.address.is_none() && after_host(link, HOST).is_none() && has_scheme(link) {
+        if whole
+            && self.address.is_none()
+            && after_host(link, self.host).is_none()
+            && has_scheme(link)
+        {
             return None;
         }
         self.look(&own, seen);
@@ -455,7 +463,7 @@ impl<'a> Links<'a> {
     pub(super) fn fill(&self, text: &str, place: &Place, whole: bool, seen: &mut Seen) -> String {
         let mut out = String::with_capacity(text.len());
         let mut done = 0;
-        while let Some(found) = find(text, done) {
+        while let Some(found) = find(text, done, self.host) {
             out.push_str(&text[done..found.start]);
             done = found.end;
             let whole = whole
@@ -489,7 +497,7 @@ impl<'a> Links<'a> {
             None if place.up.is_empty() => ".",
             None => place.up.trim_end_matches('/'),
         };
-        match cleaned(&text, whole) {
+        match cleaned(&text, self.host, whole) {
             Some(text) => {
                 seen.has_changed = true;
                 text

@@ -16,7 +16,7 @@ mod report;
 
 use std::collections::HashSet;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
@@ -72,7 +72,8 @@ pub fn build(root: &Path, out: &Path, address: Option<&str>) -> Report {
 
 fn build_within(limits: &Limits, root: &Path, out: &Path, address: Option<&str>) -> Report {
     let mut report = Report::default();
-    if let Err(e) = build_into(limits, root, out, address, &mut report) {
+    let mut host = address::HOSTS[0];
+    if let Err(e) = build_into(limits, root, out, address, &mut host, &mut report) {
         report.error = Some(without_root(&format!("{e:#}"), root));
         report.pages.clear();
         report.assets = 0;
@@ -84,7 +85,10 @@ fn build_within(limits: &Limits, root: &Path, out: &Path, address: Option<&str>)
         .map(|note| &mut note.text)
         .chain(report.skipped.iter_mut().map(|page| &mut page.text))
     {
-        *text = without_root(text, root);
+        *text = without_host(&without_root(text, root), host);
+    }
+    if let Some(error) = &mut report.error {
+        *error = without_host(error, host);
     }
     report
 }
@@ -94,10 +98,11 @@ fn build_into(
     root: &Path,
     out: &Path,
     address: Option<&str>,
+    host: &mut &'static str,
     report: &mut Report,
 ) -> Result<()> {
     let address = address.map(whole_address).transpose()?;
-    let site = Site::load_for_export(root, address::BASE)?;
+    let site = load(root, address.as_deref(), host)?;
     report.title = Some(site.cfg.site_title.clone());
     report.theme = Some(site.cfg.theme.clone());
     folder::check(root, out)?;
@@ -107,7 +112,7 @@ fn build_into(
     let planned = plan::pages(&site, &mut names, report);
     let mut files = plan::files(&site, &mut names, report)?;
     let (known, optional) = (files.names(), files.optional());
-    let links = Links::new(&site, &known, &optional, address.as_deref());
+    let links = Links::new(&site, &known, &optional, host, address.as_deref());
     let mut folder = OutFolder::new(out, limits.output)?;
     let result = write_all(
         limits,
@@ -122,6 +127,66 @@ fn build_into(
         folder.undo();
     }
     result
+}
+
+/// Loads the site with a made-up host that none of its own texts has a piece
+/// of. So what looks like a piece of it in a finished page is one.
+fn load(root: &Path, address: Option<&str>, host: &mut &'static str) -> Result<Site> {
+    for next in address::HOSTS {
+        *host = next;
+        let site = Site::load_for_export(root, &address::base(next))?;
+        if !address.is_some_and(|address| address::is_in(address, next)) && !holds(&site, next) {
+            return Ok(site);
+        }
+    }
+    bail!("the site's texts hold the addresses that Alola makes its pages with")
+}
+
+/// Whether a page, a template, a setting or a name of the site has a piece of
+/// the host.
+fn holds(site: &Site, host: &str) -> bool {
+    let settings = site.root.join("config");
+    let theme = site.root.join("themes").join(&site.cfg.theme);
+    let pages = site.tree.files.iter().map(|file| {
+        let name = format!("{}{}", file.id, site.cfg.content_ext);
+        (site.tree.root.join(&name), name)
+    });
+    let mut files: Vec<(PathBuf, String)> = pages.collect();
+    let mut folders = vec![settings, theme];
+    while let Some(folder) = folders.pop() {
+        // What can't be read can't be in a page either.
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let lower = name.to_ascii_lowercase();
+            if entry.path().is_dir() && !entry.path().is_symlink() {
+                folders.push(entry.path());
+            } else if [".yml", ".yaml", ".twig", ".html", ".htm"]
+                .iter()
+                .any(|ending| lower.ends_with(ending))
+            {
+                files.push((entry.path(), name));
+            }
+        }
+    }
+    files.into_iter().any(|(path, name)| {
+        address::is_in(&name, host)
+            || std::fs::read(path)
+                .is_ok_and(|text| address::is_in(&String::from_utf8_lossy(&text), host))
+    })
+}
+
+/// The report never names the made-up address.
+fn without_host(text: &str, host: &str) -> String {
+    address::cleaned(text, host, "").unwrap_or_else(|| text.to_owned())
+}
+
+/// Whether a file would be in the folder `out`, which may not be there yet.
+pub fn is_inside(file: &Path, out: &Path) -> bool {
+    let place = |path| folder::place_to_be(path).ok();
+    match (place(file), place(out)) {
+        (Some(file), Some(out)) => file.starts_with(out),
+        _ => false,
+    }
 }
 
 fn write_all(
@@ -166,7 +231,7 @@ fn write_all(
     }
     look_in_styles(site, links, files, &mut seen);
     files.keep_linked(|name| seen.used.contains(name));
-    files.note_taken(report);
+    files.note_taken(|name| seen.used.contains(name), report);
     plan::note_names(planned, files, report);
     for (name, file) in &files.all {
         // It could be read when the files were planned.
