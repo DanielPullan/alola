@@ -589,7 +589,11 @@ impl Site {
 
     /// The file of a page as messages name it.
     pub(crate) fn file_name(&self, page: &Page) -> String {
-        self.data.file_name(&page.id)
+        self.id_file_name(&page.id)
+    }
+
+    pub(crate) fn id_file_name(&self, id: &str) -> String {
+        self.data.file_name(id)
     }
 
     fn show(&self, shown: &Shown, request: &Arc<Request>) -> Result<String> {

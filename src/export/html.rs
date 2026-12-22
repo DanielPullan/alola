@@ -93,7 +93,10 @@ pub(super) fn is_html(text: &str) -> bool {
         let head: String = text.chars().take(1000).collect();
         return head.to_ascii_lowercase().contains("<html");
     }
-    !["<rss", "<feed", "<urlset", "<sitemapindex", "{", "["]
+    if starts("{") || starts("[") {
+        return serde_json::from_str::<serde_json::Value>(text).is_err();
+    }
+    !["<rss", "<feed", "<urlset", "<sitemapindex"]
         .iter()
         .any(|start| starts(start))
 }
@@ -364,7 +367,7 @@ fn link_list(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> Stri
 }
 
 /// Changes each `url(…)` in CSS.
-pub(super) fn style_links(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> String {
+fn style_links(text: &str, mut change: impl FnMut(&str) -> Option<String>) -> String {
     let mut out = String::with_capacity(text.len());
     let lower = text.to_ascii_lowercase();
     let mut done = 0;
@@ -394,6 +397,32 @@ pub(super) fn style_links(text: &str, mut change: impl FnMut(&str) -> Option<Str
     }
     out.push_str(&text[done..]);
     out
+}
+
+/// Every address in a style sheet, but not those in its comments.
+pub(super) fn style_addresses(text: &str) -> Vec<String> {
+    let mut parts = text.split("/*");
+    let mut bare = parts.next().unwrap_or("").to_owned();
+    for part in parts {
+        bare.push(' ');
+        bare.push_str(part.split_once("*/").map_or("", |(_, after)| after));
+    }
+    let mut found = Vec::new();
+    style_links(&bare, |link| {
+        found.push(link.to_owned());
+        None
+    });
+    let lower = bare.to_ascii_lowercase();
+    for (at, import) in lower.match_indices("@import") {
+        let rest = bare[at + import.len()..].trim_start();
+        let quote = rest.chars().next().filter(|c| "\"'".contains(*c));
+        if let Some(quote) = quote
+            && let Some((link, _)) = rest[1..].split_once(quote)
+        {
+            found.push(link.to_owned());
+        }
+    }
+    found
 }
 
 /// Text for an attribute, whichever quotes it has.

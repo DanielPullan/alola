@@ -17,7 +17,7 @@ use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
 
-use crate::content::page_url;
+use crate::content::{Page, page_url};
 use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
@@ -30,6 +30,9 @@ pub use report::{MadePage, Note, Report, Skipped};
 /// The page for what isn't there.
 const NOT_FOUND: &str = "404.html";
 
+const NO_ADDRESS: &str =
+    "another page or a folder has the address of this page, so visitors can't see it";
+
 /// Writes the site in `root` into the folder `out`, which must be empty or not
 /// there yet. `address` is where the export is going to be, if that is known.
 ///
@@ -41,6 +44,7 @@ pub fn build(root: &Path, out: &Path, address: Option<&str>) -> Report {
         report.pages.clear();
         report.assets = 0;
     }
+    report.join_notes();
     for text in report
         .notes
         .iter_mut()
@@ -62,17 +66,23 @@ fn build_into(root: &Path, out: &Path, address: Option<&str>, report: &mut Repor
 
     let mut names = Names::default();
     let planned = plan_pages(&site, &mut names, report);
-    let files = plan_files(&site, &out_real, &mut names, report)?;
-    note_names(&planned, &files, report);
+    let mut files = plan_files(&site, &out_real, &mut names, report)?;
 
     let known: HashSet<String> = files.keys().cloned().collect();
+    // Taken from the site's own folder, but with a name that hides a page.
+    let optional: HashSet<String> = files
+        .iter()
+        .filter(|(name, file)| file.is_taken && name.split('/').any(|name| name.starts_with('_')))
+        .map(|(name, _)| name.clone())
+        .collect();
     let links = Links {
         site: &site,
         files: &known,
+        optional: &optional,
         address: address.as_deref(),
     };
     let mut writer = Writer::new(out)?;
-    let result = write_all(&site, &links, &planned, &files, &mut writer, report);
+    let result = write_all(&site, &links, &planned, &mut files, &mut writer, report);
     if result.is_err() {
         writer.undo();
     }
@@ -83,7 +93,7 @@ fn write_all(
     site: &Site,
     links: &Links,
     planned: &[Planned],
-    files: &BTreeMap<String, Wanted>,
+    files: &mut BTreeMap<String, PlannedFile>,
     writer: &mut Writer,
     report: &mut Report,
 ) -> Result<()> {
@@ -103,8 +113,24 @@ fn write_all(
         });
         bail!("no page could be made; {reason}");
     }
-    for (name, wanted) in files {
-        let opened = site.files.open(wanted);
+    look_in_styles(site, links, files, &mut seen);
+    let is_left = |name: &String| links.optional.contains(name) && !seen.used.contains(name);
+    let left: Vec<String> = files.keys().filter(|name| is_left(name)).cloned().collect();
+    files.retain(|name, _| !is_left(name));
+    if !left.is_empty() {
+        report.note(
+            "left-out",
+            format!(
+                "left out from the site's own folder, as their names start with `_` and nothing \
+                 links to them: {}",
+                listed(&left)
+            ),
+        );
+    }
+    note_taken(files, report);
+    note_names(planned, files, report);
+    for (name, file) in &*files {
+        let opened = site.files.open(&file.wanted);
         let mut file = match opened {
             Ok(Some(found)) => found.file,
             Ok(None) => {
@@ -119,9 +145,6 @@ fn write_all(
                 continue;
             }
         };
-        if name.to_ascii_lowercase().ends_with(".css") {
-            seen.note_style(name, &mut file, site, wanted);
-        }
         match writer.write(name, &mut file)? {
             Written::Yes => report.assets += 1,
             Written::Taken => report.skip(
@@ -133,6 +156,70 @@ fn write_all(
     }
     seen.report(site, links, report);
     Ok(())
+}
+
+/// Looks at the links in the style sheets that are in the export. Those can
+/// bring in others.
+fn look_in_styles(
+    site: &Site,
+    links: &Links,
+    files: &BTreeMap<String, PlannedFile>,
+    seen: &mut AllSeen,
+) {
+    let mut done = HashSet::new();
+    loop {
+        let is_next = |name: &&String| {
+            name.to_ascii_lowercase().ends_with(".css")
+                && !done.contains(*name)
+                && (!links.optional.contains(*name) || seen.used.contains(*name))
+        };
+        let next: Vec<&String> = files.keys().filter(is_next).collect();
+        if next.is_empty() {
+            return;
+        }
+        for name in next {
+            done.insert(name.clone());
+            let mut text = Vec::new();
+            // If it can't be read, writing it says so.
+            if let Ok(Some(mut found)) = site.files.open(&files[name].wanted)
+                && found.file.read_to_end(&mut text).is_ok()
+            {
+                let style = links.look_in_style(name, &String::from_utf8_lossy(&text));
+                if style.needs_top {
+                    seen.styles.push(name.clone());
+                }
+                seen.add(name, style.seen, false);
+            }
+        }
+    }
+}
+
+/// A file that goes with the pages.
+struct PlannedFile {
+    wanted: Wanted,
+    /// Whether `alola serve` doesn't send it, but Pico's web server does.
+    is_taken: bool,
+}
+
+/// Names what comes from the site's own folder.
+fn note_taken(files: &BTreeMap<String, PlannedFile>, report: &mut Report) {
+    let taken = files.iter().filter(|(_, file)| file.is_taken);
+    let mut tops: Vec<String> = taken
+        .map(|(name, _)| match name.split_once('/') {
+            Some((top, _)) => format!("{top}/"),
+            None => name.clone(),
+        })
+        .collect();
+    tops.dedup();
+    if !tops.is_empty() {
+        report.note(
+            "left-out",
+            format!(
+                "taken from the site's own folder: {}: check that they may be public",
+                listed(&tops)
+            ),
+        );
+    }
 }
 
 /// A page to make.
@@ -157,8 +244,7 @@ fn plan_pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<Planne
         }
         let url = page_url(id, "/", true);
         if site.leads_to(&url, None).map(|(found, _)| found) != Some(id) {
-            let text = "something else has the address of this page, so visitors can't see it";
-            report.skip(id, "no-address", &format!("{file_name}: {text}"));
+            report.skip(id, "no-address", &format!("{file_name}: {NO_ADDRESS}"));
             continue;
         }
         let folder = folder_of(id);
@@ -175,7 +261,13 @@ fn plan_pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<Planne
             file,
         });
     }
-    // Pages that are there have the first choice.
+    for file in &site.tree.files {
+        let is_shown = |page: &Page| page.id == file.id;
+        if !site.pages.iter().chain(&site.error_pages).any(is_shown) {
+            let name = site.id_file_name(&file.id);
+            report.skip(&file.id, "no-address", &format!("{name}: {NO_ADDRESS}"));
+        }
+    }
     planned.push(Planned {
         id: None,
         name: "404".into(),
@@ -200,6 +292,8 @@ fn plan_pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<Planne
             "the site has no front page (index.md), so the export has no index.html at the top",
         );
     }
+    // Web hosts look for these two, so no other page may take their names.
+    planned.sort_by_key(|page| !is_front(page) && page.file != NOT_FOUND);
     planned.retain(|page| match names.claim(&page.file) {
         Claim::Free => true,
         Claim::Alike(other) => {
@@ -232,10 +326,9 @@ fn plan_files(
     out: &Path,
     names: &mut Names,
     report: &mut Report,
-) -> Result<BTreeMap<String, Wanted>> {
+) -> Result<BTreeMap<String, PlannedFile>> {
     let served = site.files.all().context("cannot read the site's files")?;
     let mut taken = Vec::new();
-    let mut tops = Vec::new();
     let mut scripts = Vec::new();
     let root = real_path(&site.root)?;
     for (name, is_folder) in top_names(site, &root, out) {
@@ -243,27 +336,13 @@ fn plan_files(
             scripts.push(name);
             continue;
         }
-        let path: Vec<String> = name.split('/').map(str::to_owned).collect();
-        match site.files.taken(&root, &path) {
-            Ok(found) if found.is_empty() => {}
-            Ok(found) => {
-                tops.push(if is_folder { name + "/" } else { name });
-                taken.extend(found);
-            }
+        match site.files.taken(&root, std::slice::from_ref(&name)) {
+            Ok(found) => taken.extend(found),
             Err(e) => report.note(
                 "other",
                 format!("{name} is left out, as it can't be read: {e}"),
             ),
         }
-    }
-    if !tops.is_empty() {
-        report.note(
-            "left-out",
-            format!(
-                "taken from the site's own folder: {}: check that they may be public",
-                listed(&tops)
-            ),
-        );
     }
     if !scripts.is_empty() {
         report.note(
@@ -275,7 +354,11 @@ fn plan_files(
         );
     }
     let mut files = BTreeMap::new();
-    for (name, wanted) in served.into_iter().chain(taken) {
+    let served = served
+        .into_iter()
+        .map(|(name, wanted)| (name, wanted, false));
+    let taken = taken.into_iter().map(|(name, wanted)| (name, wanted, true));
+    for (name, wanted, is_taken) in served.chain(taken) {
         if files.contains_key(&name) {
             continue;
         }
@@ -290,19 +373,15 @@ fn plan_files(
                 continue;
             }
         }
-        files.insert(name, wanted);
+        files.insert(name, PlannedFile { wanted, is_taken });
     }
     Ok(files)
 }
 
-/// What to take from the site's own folder: the names there, and the content
-/// folder with its path from there. Each with whether it is a folder.
+/// What to take from the site's own folder, each with whether it is a folder.
+/// Pico's web server sends nothing from the content folder, so that isn't here.
 fn top_names(site: &Site, root: &Path, out: &Path) -> Vec<(String, bool)> {
-    let content = real_path(&site.cfg.content_dir).ok();
-    let content = content
-        .as_deref()
-        .and_then(|dir| dir.strip_prefix(root).ok());
-    let holds_pages = content.is_some_and(|dir| dir.as_os_str().is_empty());
+    let holds_pages = real_path(&site.cfg.content_dir).is_ok_and(|dir| dir == root);
     let mut tops = if holds_pages {
         left_out::names_in(root)
     } else {
@@ -310,16 +389,11 @@ fn top_names(site: &Site, root: &Path, out: &Path) -> Vec<(String, bool)> {
     };
     // An export inside the site isn't a part of it.
     tops.retain(|(name, _)| !left_out::is_own(name) && !out.starts_with(root.join(name)));
-    if let Some(dir) = content.filter(|_| !holds_pages)
-        && let Some(dir) = dir.to_str()
-    {
-        tops.push((dir.replace('\\', "/"), true));
-    }
     tops
 }
 
 /// Names that Windows can't have.
-fn note_names(planned: &[Planned], files: &BTreeMap<String, Wanted>, report: &mut Report) {
+fn note_names(planned: &[Planned], files: &BTreeMap<String, PlannedFile>, report: &mut Report) {
     let all = planned.iter().map(|page| &page.file).chain(files.keys());
     let odd: Vec<String> = all.filter(|name| !fits_windows(name)).cloned().collect();
     if !odd.is_empty() {
@@ -376,6 +450,9 @@ fn write_page(
         Ok(body) => body,
         Err(reason) => {
             report.skip(&page.name, "error", &without_root(&reason, &site.root));
+            if let Some(skipped) = report.skipped.last_mut() {
+                skipped.id = page.id.clone();
+            }
             return Ok(());
         }
     };
@@ -415,6 +492,10 @@ struct AllSeen {
     queries: BTreeMap<String, Vec<String>>,
     scripts: BTreeMap<String, Vec<String>>,
     missing: BTreeMap<String, Vec<String>>,
+    used: BTreeSet<String>,
+    /// Each linked page, with the first of the pages that link to it, and how
+    /// many there are. A large site has very many of these links.
+    linked: BTreeMap<String, (Vec<String>, usize)>,
     /// Style sheets with links that start at the host's top folder.
     styles: Vec<String>,
 }
@@ -430,6 +511,14 @@ impl AllSeen {
                 list.push(page.to_owned());
             }
         }
+        self.used.extend(seen.used);
+        for id in seen.pages {
+            let (first, count) = self.linked.entry(id).or_default();
+            *count += 1;
+            if first.len() < LISTED {
+                first.push(page.to_owned());
+            }
+        }
         for (map, links) in [
             (&mut self.queries, seen.queries),
             (&mut self.scripts, seen.scripts),
@@ -438,25 +527,6 @@ impl AllSeen {
             for link in links {
                 map.entry(link).or_default().push(page.to_owned());
             }
-        }
-    }
-
-    /// Style sheets are sent as they are.
-    fn note_style(&mut self, name: &str, file: &mut File, site: &Site, wanted: &Wanted) {
-        let mut text = Vec::new();
-        if file.read_to_end(&mut text).is_ok() {
-            let mut has_it = false;
-            html::style_links(&String::from_utf8_lossy(&text), |link| {
-                has_it |= link.starts_with('/') && !link.starts_with("//");
-                None
-            });
-            if has_it {
-                self.styles.push(name.to_owned());
-            }
-        }
-        // From the start again.
-        if let Ok(Some(found)) = site.files.open(wanted) {
-            *file = found.file;
         }
     }
 
@@ -496,27 +566,15 @@ impl AllSeen {
             report.note(
                 "php",
                 format!(
-                    "PHP can't work on a static site, but there is a link to {link}: on {}",
-                    pages(on)
+                    "{link} can't work on a static site, as it is PHP, but it is linked from {}",
+                    listed(on)
                 ),
             );
         }
-        for (link, on) in few(&self.missing) {
-            let is_there = site
-                .root
-                .join(link.trim_end_matches('/'))
-                .symlink_metadata()
-                .is_ok();
-            let (kind, what) = match is_there && !link.split('/').any(|name| name == "..") {
-                true => ("left-out", "is left out, but there is a link to it"),
-                false => ("other", "isn't there, but there is a link to it"),
-            };
-            report.note(kind, format!("{link} {what}: on {}", pages(on)));
-        }
+        self.note_missing(site, report);
         for (count, what) in [
             (self.queries.len(), "links with a `?`"),
             (self.scripts.len(), "links to PHP files"),
-            (self.missing.len(), "links to what isn't there"),
         ] {
             if count > NAMED {
                 report.note("other", format!("{} more {what}", count - NAMED));
@@ -574,8 +632,100 @@ impl AllSeen {
     }
 }
 
+impl AllSeen {
+    /// Links to files that the export lacks. Those that the site has come first
+    /// of all notes, as the owner can do something about them.
+    fn note_missing(&self, site: &Site, report: &mut Report) {
+        let mut first = Vec::new();
+        for page in report.skipped.iter().filter(|page| page.why == "error") {
+            let id = page.id.as_deref().unwrap_or("");
+            if let Some((on, count)) = self.linked.get(id) {
+                let more = match count - on.len() {
+                    0 => String::new(),
+                    more => format!(" and {more} more"),
+                };
+                first.push(format!(
+                    "The page {} isn't in the export, as it gave an error, but its title may show, \
+                     with a dead link, on: {}{more}",
+                    site.id_file_name(id),
+                    on.join(", ")
+                ));
+            }
+        }
+        let is_draft = |link: &str| {
+            let id = link.trim_matches('/');
+            let has_file = |id: &str| site.tree.files.iter().any(|file| file.id == id);
+            [id.to_owned(), format!("{id}/index")]
+                .into_iter()
+                .find(|id| has_file(id))
+        };
+        for (link, on) in &self.missing {
+            if let Some(id) = is_draft(link) {
+                first.push(format!(
+                    "The draft {} isn't in the export, but its title may show, with a dead link, \
+                     on: {}",
+                    site.id_file_name(&id),
+                    listed(on)
+                ));
+            }
+        }
+        let missing = self
+            .missing
+            .iter()
+            .filter(|(link, _)| is_draft(link).is_none());
+        for (link, on) in missing.take(NAMED) {
+            let path = link.trim_matches('/');
+            let is_there = |dir: &Path| {
+                !path.is_empty()
+                    && path.split('/').all(|name| name != "..")
+                    && dir.join(path).symlink_metadata().is_ok()
+            };
+            let content = &site.cfg.content_dir;
+            let is_content = is_there(content)
+                || is_there(&site.root) && site.root.join(path).starts_with(content);
+            let from = format!("linked from {}", listed(on));
+            if is_content {
+                first.push(format!(
+                    "{path} is left out, but it is {from}. It is in the content folder, which \
+                     Pico's web server keeps private (hint: move it to assets/, and change the link)"
+                ));
+            } else if is_there(&site.root) {
+                first.push(format!(
+                    "{path} is left out, but it is {from}. Files with such a name or place stay \
+                     private (hint: if it may be public, move it to assets/ under another name, \
+                     and change the link)"
+                ));
+            } else {
+                report.note("other", format!("{link} isn't there, but it is {from}"));
+            }
+        }
+        let count = self
+            .missing
+            .keys()
+            .filter(|link| is_draft(link).is_none())
+            .count();
+        if count > NAMED {
+            let more = count - NAMED;
+            report.note(
+                "other",
+                format!("{more} more links to what isn't in the export"),
+            );
+        }
+        let first = first.into_iter().map(|text| Note {
+            kind: "left-out",
+            text,
+            file: None,
+            line: None,
+        });
+        report.notes.splice(0..0, first);
+    }
+}
+
 /// How many links of a kind have a note of their own.
 const NAMED: usize = 25;
+
+/// How many pages a note about a dead link names.
+const LISTED: usize = 10;
 
 fn few(links: &BTreeMap<String, Vec<String>>) -> impl Iterator<Item = (&String, &Vec<String>)> {
     links.iter().take(NAMED)

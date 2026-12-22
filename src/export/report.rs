@@ -21,6 +21,8 @@ pub struct Skipped {
     pub text: String,
     pub file: Option<String>,
     pub line: Option<usize>,
+    /// The page, for the notes about links to it.
+    pub(super) id: Option<String>,
 }
 
 /// Something that the owner should know.
@@ -85,6 +87,36 @@ impl Report {
         });
     }
 
+    /// Puts notes with the same text into one, at the place of the first.
+    pub(super) fn join_notes(&mut self) {
+        let mut joined: Vec<(Note, Vec<String>)> = Vec::new();
+        for note in self.notes.drain(..) {
+            let file = note.file.clone();
+            let same = joined
+                .iter_mut()
+                .find(|(other, _)| other.kind == note.kind && other.text == note.text);
+            match same {
+                Some((_, files)) => files.extend(file),
+                None => joined.push((note, file.into_iter().collect())),
+            }
+        }
+        self.notes
+            .extend(joined.into_iter().map(|(mut note, mut files)| {
+                files.dedup();
+                if files.len() > 1 {
+                    note.text = format!(
+                        "{} (in {} files: {})",
+                        note.text,
+                        files.len(),
+                        listed(&files)
+                    );
+                    note.file = None;
+                    note.line = None;
+                }
+                note
+            }));
+    }
+
     /// A note for a message that starts with a file, and perhaps a line.
     pub(super) fn note_at(&mut self, kind: &'static str, message: &str) {
         let (file, line, text) = place_of(message);
@@ -104,6 +136,7 @@ impl Report {
             text,
             file,
             line,
+            id: None,
         });
     }
 }

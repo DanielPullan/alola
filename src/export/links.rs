@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 use percent_encoding::percent_decode_str;
 
 use super::address::{Form, HOST, encoded, find};
+use super::html::style_addresses;
 use crate::config::url_path;
 use crate::content::{encoded_url, page_url, without_index};
 use crate::site::Site;
@@ -14,6 +15,8 @@ pub(super) struct Links<'a> {
     pub(super) site: &'a Site,
     /// The other files of the export, by their address.
     pub(super) files: &'a HashSet<String>,
+    /// Those of `files` which only come along if something links to them.
+    pub(super) optional: &'a HashSet<String>,
     /// Where the export will be, with a `/` at the end, if that is known.
     pub(super) address: Option<&'a str>,
 }
@@ -39,8 +42,20 @@ pub(super) struct Seen {
     pub(super) queries: BTreeSet<String>,
     /// Links to `.php` files.
     pub(super) scripts: BTreeSet<String>,
+    /// The ids of pages that are linked. They may turn out to have an error.
+    pub(super) pages: BTreeSet<String>,
+    /// Links to files that only come along if something links to them.
+    pub(super) used: BTreeSet<String>,
     /// Links to what isn't in the export, as decoded addresses.
     pub(super) missing: BTreeSet<String>,
+}
+
+/// What was seen in a style sheet.
+#[derive(Default)]
+pub(super) struct StyleSeen {
+    pub(super) seen: Seen,
+    /// It has an address that starts at the top folder of the host.
+    pub(super) needs_top: bool,
 }
 
 /// A link to somewhere in the site.
@@ -166,6 +181,50 @@ impl Links<'_> {
         }
     }
 
+    /// Whether some file is below this address.
+    fn is_folder(&self, own: &Own) -> bool {
+        let folder = own.decoded();
+        let folder = format!("{}/", folder.trim_end_matches('/'));
+        self.files.iter().any(|file| file.starts_with(&folder))
+    }
+
+    /// Notes where a link leads, if that is a file which the export lacks.
+    fn look(&self, own: &Own, seen: &mut Seen) {
+        if own.path.is_empty() || self.is_known(own) || self.is_folder(own) {
+            return;
+        }
+        let (scripts, missing) = (&mut seen.scripts, &mut seen.missing);
+        let list = if own.is_script() { scripts } else { missing };
+        list.insert(own.decoded());
+    }
+
+    /// Looks where the links in a style sheet lead. It is sent as it is.
+    pub(super) fn look_in_style(&self, name: &str, text: &str) -> StyleSeen {
+        let mut folder: Vec<String> = name.split('/').map(str::to_owned).collect();
+        folder.pop();
+        let place = Place {
+            id: None,
+            up: String::new(),
+            folders: Some(vec![folder]),
+        };
+        let mut found = StyleSeen::default();
+        for link in style_addresses(text) {
+            found.needs_top |= link.starts_with('/') && !link.starts_with("//");
+            if let Some(own) = self.own(link.trim(), &place) {
+                self.look(&own, &mut found.seen);
+                self.note_used(&own, &mut found.seen);
+            }
+        }
+        found
+    }
+
+    fn note_used(&self, own: &Own, seen: &mut Seen) {
+        let name = own.decoded();
+        if self.optional.contains(&name) {
+            seen.used.insert(name);
+        }
+    }
+
     fn is_known(&self, own: &Own) -> bool {
         !matches!(self.target(own), Target::Nothing)
     }
@@ -203,6 +262,15 @@ impl Links<'_> {
         }
         // A script is going to fill these in.
         if has_scheme(link) || link.contains(['{', '}', '<', '>', '$', '\\']) {
+            return None;
+        }
+        // A placeholder such as `%base_url%` that nothing has filled in.
+        let path = link.split(['?', '#']).next().unwrap_or("");
+        let is_encoded = path.split('%').skip(1).all(|part| {
+            part.get(..2)
+                .is_some_and(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        });
+        if !is_encoded {
             return None;
         }
         if link.starts_with('/') {
@@ -245,13 +313,7 @@ impl Links<'_> {
         if whole && self.address.is_none() && after_host(link, HOST).is_none() && has_scheme(link) {
             return None;
         }
-        if !self.is_known(&own) && !(own.path.is_empty()) {
-            if own.is_script() {
-                seen.scripts.insert(own.decoded());
-            } else {
-                seen.missing.insert(own.decoded());
-            }
-        }
+        self.look(&own, seen);
         Some(self.written(&own, place, whole, seen))
     }
 
@@ -273,12 +335,14 @@ impl Links<'_> {
         let mut query = own.query.clone();
         let mut path = own.path.clone();
         let mut is_same = false;
+        self.note_used(own, seen);
         if let Target::Page(id) = self.target(own) {
             path = page_url(id, "", true);
             if !path.is_empty() {
                 path.push('/');
             }
             is_same = place.id.as_deref() == Some(id);
+            seen.pages.insert(id.to_owned());
             let by_path = Own {
                 path: format!("/{}", own.path),
                 query: None,

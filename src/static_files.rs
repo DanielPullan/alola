@@ -130,7 +130,7 @@ impl StaticFiles {
             } else if real("themes").starts_with(&dir) {
                 Some("holds the site's themes")
             } else if is_hidden(given) || is_hidden(inside) {
-                Some("has a part that starts with `.` or `_`")
+                Some("has a part that starts with `.`")
             } else {
                 None
             };
@@ -204,7 +204,8 @@ impl StaticFiles {
     }
 
     /// The files at `names` in the folder `dir`, or below it, which Pico's web
-    /// server would send and visitors may have. The names are the address.
+    /// server would send and visitors may have. The names are the address. Those
+    /// that start with `_` are among them.
     pub(crate) fn taken(&self, dir: &Path, names: &[String]) -> io::Result<Vec<(String, Wanted)>> {
         let path: PathBuf = std::iter::once(dir)
             .chain(names.iter().map(Path::new))
@@ -302,7 +303,7 @@ impl StaticFiles {
         let mut last = None;
         for name in inside {
             let name = name.to_str()?;
-            if name.starts_with(['.', '_']) {
+            if name.starts_with('.') {
                 return None;
             }
             last = Some(name);
@@ -354,7 +355,7 @@ fn names_below(dir: &Path, before: &[String]) -> io::Result<Vec<Vec<String>>> {
             };
             let kind = entry.file_type()?;
             // What is in them is hidden too, and `.git` holds many files.
-            if name.starts_with(['.', '_']) || kind.is_symlink() {
+            if name.starts_with('.') || kind.is_symlink() {
                 continue;
             }
             let mut names = before.clone();
@@ -412,13 +413,10 @@ fn is_link_error(_: &io::Error) -> bool {
     false
 }
 
-/// Whether one of the names in a path starts with `.` or `_`.
+/// Whether one of the names in a path starts with `.`.
 fn is_hidden(path: &Path) -> bool {
     path.components().any(|part| match part {
-        Component::Normal(name) => {
-            let name = name.as_encoded_bytes();
-            name.starts_with(b".") || name.starts_with(b"_")
-        }
+        Component::Normal(name) => name.as_encoded_bytes().starts_with(b"."),
         _ => false,
     })
 }
