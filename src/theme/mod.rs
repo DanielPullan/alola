@@ -9,5 +9,5 @@ pub mod translate;
 mod twig_api;
 
 pub use env::{RenderError, ThemeEnv};
-pub(crate) use env::{Use, normal_name};
+pub(crate) use env::{never_loaded, no_template, normal_name};
 pub(crate) use twig_api::value::{Content, escape};

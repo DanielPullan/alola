@@ -1,5 +1,6 @@
 //! A site: its settings, pages and theme, and how it answers a request.
 
+use std::io;
 use std::net::Ipv6Addr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use crate::content::{
 use crate::php;
 use crate::static_files::StaticFiles;
 use crate::theme::request::{Request, SiteData, meta_value};
-use crate::theme::{Content, RenderError, ThemeEnv, escape};
+use crate::theme::{Content, RenderError, ThemeEnv, escape, no_template};
 use crate::theme_choice::{self, Kept};
 
 /// What a page is always sent as.
@@ -46,7 +47,7 @@ pub struct Site {
     /// Where `theme` comes from.
     theme_source: ThemeSource,
     keeps_theme: bool,
-    has_unread: bool,
+    needs_retry: bool,
     data: Arc<SiteData>,
     /// The `404` files, which aren't in `pages`.
     pub(crate) error_pages: Vec<Page>,
@@ -63,6 +64,18 @@ pub struct PageRequest {
     /// The `Host` header, such as `example.com:8080`. It can be anything.
     pub host: String,
     pub https: bool,
+}
+
+impl PageRequest {
+    /// For something that isn't there, on any site.
+    fn nowhere() -> PageRequest {
+        PageRequest {
+            // No page can have this path, and a query could name one.
+            path: "/..".into(),
+            query: None,
+            ..PageRequest::default()
+        }
+    }
 }
 
 /// What the visitor gets.
@@ -107,9 +120,10 @@ impl Site {
         self.keeps_theme
     }
 
-    /// Whether a page or template could not be read. That may be over soon.
-    pub(crate) fn has_unread(&self) -> bool {
-        self.has_unread
+    /// Whether something failed that may be over soon, such as reading a page
+    /// or template.
+    pub(crate) fn needs_retry(&self) -> bool {
+        self.needs_retry
     }
 
     fn build(root: &Path, kept: Option<&Kept>) -> Result<Site> {
@@ -163,7 +177,7 @@ impl Site {
         }
 
         let is_unread = |page: &Page| matches!(page.error, Some(ContentError::Read { .. }));
-        let has_unread = kept.map_or(theme.has_unread, |kept| kept.has_unread)
+        let needs_retry = kept.map_or(theme.has_unread, |kept| kept.needs_retry)
             || pages.iter().chain(&error_pages).any(is_unread);
 
         let pages = Arc::new(pages);
@@ -181,7 +195,7 @@ impl Site {
             files,
             theme_source,
             keeps_theme: kept.is_some(),
-            has_unread,
+            needs_retry,
             not_found: built_in_page(&opts)?,
             data: Arc::new(data),
             root: root.to_owned(),
@@ -223,10 +237,10 @@ impl Site {
     /// The page for something that isn't there, whatever the visitor asked
     /// for. Its status is 404, unless that page has an error.
     pub(crate) fn not_found(&self, req: PageRequest) -> PageResponse {
+        let nowhere = PageRequest::nowhere();
         self.handle(&PageRequest {
-            // No page can have this path, and a query could name one.
-            path: "/..".into(),
-            query: None,
+            path: nowhere.path,
+            query: nowhere.query,
             ..req
         })
     }
@@ -319,26 +333,40 @@ impl Site {
         Some(php::to_text(name).map(|name| format!("{name}.twig")))
     }
 
-    /// The page with this id, also if it is an error page.
-    pub(crate) fn page(&self, id: &str) -> Option<&Page> {
-        match self.data.find(id) {
-            Some(at) => self.pages.get(at),
-            None => self.error_pages.iter().find(|page| page.id == id),
-        }
+    /// The page with this id, also if it is an error page. Without an id, the
+    /// one for what isn't there.
+    pub(crate) fn page(&self, id: Option<&str>) -> Option<&Page> {
+        self.shown(id).map(|shown| shown.page)
     }
 
-    /// Whether the page with this id can be made.
-    pub(crate) fn can_show(&self, id: &str) -> bool {
-        let Some(page) = self.page(id) else {
-            return false;
+    fn shown(&self, id: Option<&str>) -> Option<Shown<'_>> {
+        let Some(id) = id else {
+            return Some(self.find(&PageRequest::nowhere()));
         };
-        let shown = Shown {
-            page,
-            at: self.data.find(id),
-            status: 200,
+        let at = self.data.find(id);
+        let page = match at {
+            Some(at) => self.pages.get(at),
+            None => self.error_pages.iter().find(|page| page.id == id),
+        };
+        Some(Shown {
+            page: page?,
+            at,
+            status: if at.is_some() { 200 } else { 404 },
+        })
+    }
+
+    /// Whether this page can be made, named as for `page`. `None` if the server
+    /// is too busy to tell.
+    pub(crate) fn can_show(&self, id: Option<&str>) -> Option<bool> {
+        let Some(shown) = self.shown(id) else {
+            return Some(false);
         };
         let request = self.request(&PageRequest::default(), &shown);
-        self.show(&shown, &request).is_ok()
+        match self.show(&shown, &request) {
+            Ok(_) => Some(true),
+            Err(e) if matches!(e.downcast_ref(), Some(RenderError::Busy(_))) => None,
+            Err(_) => Some(false),
+        }
     }
 
     /// The file of a page as messages name it.
@@ -359,7 +387,7 @@ impl Site {
             None => "index.twig".into(),
         };
         if !self.theme.has(&template) {
-            bail!("{file}: the theme has no template \"{template}\"");
+            bail!("{file}: {}", no_template(&[template]));
         }
         let context = self.variables(shown, request)?;
         self.theme
@@ -403,9 +431,29 @@ impl Site {
 }
 
 fn load_theme(root: &Path, name: &str) -> Result<ThemeEnv> {
-    ThemeEnv::load_lenient(&root.join("themes").join(name)).map_err(|errors| {
-        let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
-        anyhow!("the theme \"{name}\" can't be used:\n{}", errors.join("\n"))
+    ThemeEnv::load_lenient(&root.join("themes").join(name)).map_err(|unusable| {
+        let errors: Vec<String> = unusable.errors.iter().map(ToString::to_string).collect();
+        let msg = format!("the theme \"{name}\" can't be used:\n{}", errors.join("\n"));
+        if unusable.has_unread {
+            Unread(msg).into()
+        } else {
+            anyhow!(msg)
+        }
+    })
+}
+
+/// Something could not be read, for which there is no `io::Error` any more.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct Unread(String);
+
+/// Whether a site can't be used because the system failed to read something.
+/// That may be over soon, but a mistake in a file won't be.
+pub(crate) fn is_unread(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        // Text which isn't UTF-8 is such a mistake.
+        let is_failure = |e: &io::Error| e.kind() != io::ErrorKind::InvalidData;
+        cause.is::<Unread>() || cause.downcast_ref().is_some_and(is_failure)
     })
 }
 
@@ -598,9 +646,13 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
         bail!("setting \"theme\": \"{name}\" is not the name of a theme");
     }
     let dir = themes.join(name);
-    let real = dir
-        .canonicalize()
-        .with_context(|| format!("setting \"theme\": there is no folder {}", dir.display()))?;
+    let real = match dir.canonicalize() {
+        // A mistake in the settings, so nothing that may be over soon.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            bail!("setting \"theme\": there is no folder {}", dir.display())
+        }
+        real => real.with_context(|| format!("cannot read {}", dir.display()))?,
+    };
     let real_themes = themes
         .canonicalize()
         .with_context(|| format!("cannot read {}", themes.display()))?;

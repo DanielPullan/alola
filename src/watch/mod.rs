@@ -5,7 +5,8 @@
 //! also looked at once a second, and so are settings files which are links.
 //!
 //! What can't be read is tried again after a while, as it may only be that the
-//! server has too many files open.
+//! server has too many files open. A mistake in a file is not, as only an edit
+//! can mend it.
 //!
 //! Limits:
 //! - On a network or shared disk, the system only tells of changes made on this
@@ -106,7 +107,7 @@ impl Prepared {
     }
 
     fn reloader(self, site: Arc<ArcSwap<Site>>) -> Reloader {
-        let is_fine = self.problems.is_empty() && !site.load().has_unread();
+        let is_fine = self.problems.is_empty() && !site.load().needs_retry();
         Reloader {
             warnings: site.load().warnings.clone(),
             site,

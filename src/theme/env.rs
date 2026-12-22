@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
@@ -20,6 +20,7 @@ use super::twig_api::value::{
 };
 use super::twig_api::{self, Args, Helper, function};
 use crate::config::leads_out;
+use crate::content::is_ignored;
 
 /// How much work one page may take. One is about one step of a template, or
 /// 64 bytes of text. Large sites need far less than this.
@@ -115,26 +116,32 @@ impl std::fmt::Debug for ThemeEnv {
 }
 
 impl ThemeEnv {
-    /// Loads every `.twig` file under `theme_dir`, with escaping on. It is
-    /// strict: one bad template is an error, and all of them are given.
+    /// Loads every `.twig` file under `theme_dir` which isn't hidden, with
+    /// escaping on. It is strict: one bad template is an error, and all of them
+    /// are given.
     pub fn load(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
-        ThemeEnv::load_lenient(theme_dir)?.strict()
+        ThemeEnv::load_lenient(theme_dir)
+            .map_err(|unusable| unusable.errors)?
+            .strict()
     }
 
     /// Loads a theme which may have bad templates. They are in `errors`. It
     /// only fails if the folder can't be read or has no templates.
-    pub fn load_lenient(theme_dir: &Path) -> Result<ThemeEnv, Vec<TranslateError>> {
+    pub(crate) fn load_lenient(theme_dir: &Path) -> Result<ThemeEnv, Unusable> {
         let mut files = Files::default();
         match fs::canonicalize(theme_dir) {
             Ok(root) if root.is_dir() => files.scan(&root, theme_dir, "", 0),
             Ok(_) => files.fail(theme_dir, "the theme is not a folder"),
-            Err(e) => files.fail(theme_dir, format!("cannot read the theme folder: {e}")),
+            Err(e) => files.cannot_read(theme_dir, "the theme folder", &e),
         }
         if files.errors.is_empty() && files.found.is_empty() {
             files.fail(theme_dir, "the theme has no templates");
         }
         if !files.errors.is_empty() {
-            return Err(files.errors);
+            return Err(Unusable {
+                errors: files.errors,
+                has_unread: files.has_unread,
+            });
         }
         let sources = files.found.iter().map(|(name, (path, source))| {
             let source = source.as_deref().map_err(Clone::clone);
@@ -258,16 +265,65 @@ impl ThemeEnv {
                 .spawn_scoped(scope, move || {
                     pico_api::enter(&ctx);
                     start_clock(self.time_limit);
-                    let template = self.env.get_template(&name).map_err(|_| {
-                        RenderError::Other(format!("the theme has no template \"{template}\""))
-                    })?;
-                    template.render(ctx).map_err(|e| describe(&e))
+                    let template = self
+                        .env
+                        .get_template(&name)
+                        .map_err(|_| RenderError::Other(no_template(&[template])))?;
+                    template.render(ctx).map_err(|e| self.describe(&e))
                 })
                 .map_err(RenderError::Busy)?;
             let failed =
                 |_| RenderError::Other(format!("the template engine failed on \"{template}\""));
             Ok(thread.join().map_err(failed)??)
         })
+    }
+
+    /// The tags for which no file is there.
+    pub(crate) fn lost(&self) -> impl Iterator<Item = &Use> {
+        self.uses
+            .iter()
+            .filter(|tag| tag.named.is_needed && !tag.named.files.iter().any(|name| self.has(name)))
+    }
+
+    /// The one of them that `error`, which says `detail`, is about.
+    fn lost_at(&self, error: &Error, detail: &str) -> Option<&Use> {
+        self.lost().find(|tag| {
+            Some(&*tag.template) == error.name()
+                && Some(tag.named.line) == error.line()
+                && tag.named.files.iter().any(|name| detail.contains(name))
+        })
+    }
+
+    /// The file, line and reason of an error. minijinja wraps errors in included
+    /// files, so the innermost is the one to show.
+    fn describe(&self, error: &Error) -> RenderError {
+        let mut place = error;
+        let mut next = std::error::Error::source(error);
+        while let Some(inner) = next.and_then(|inner| inner.downcast_ref::<Error>()) {
+            if inner.name().is_some() {
+                place = inner;
+            }
+            next = inner.source_of();
+        }
+        let msg = match (place.kind(), place.detail()) {
+            (ErrorKind::OutOfFuel, _) => {
+                "the page takes too much work; a loop may be too long".to_owned()
+            }
+            (_, Some("recursion limit exceeded")) => {
+                "includes, macros or blocks are nested too deep, or use themselves without end"
+                    .to_owned()
+            }
+            (ErrorKind::TemplateNotFound, Some(detail)) => self
+                .lost_at(place, detail)
+                .map_or_else(|| detail.to_owned(), |tag| no_template(&tag.named.files)),
+            (_, Some(detail)) => detail.to_owned(),
+            (kind, None) => kind.to_string(),
+        };
+        match (place.name(), place.line()) {
+            (Some(name), Some(line)) => RenderError::Template(format!("{name}:{line}: {msg}")),
+            (Some(name), None) => RenderError::Template(format!("{name}: {msg}")),
+            _ => RenderError::Other(msg),
+        }
     }
 
     /// The names from `required_names` which are not there.
@@ -359,33 +415,44 @@ pub(crate) fn normal_name(name: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// The file, line and reason of an error. minijinja wraps errors in included
-/// files, so the innermost is the one to show.
-fn describe(error: &Error) -> RenderError {
-    let mut place = error;
-    let mut next = std::error::Error::source(error);
-    while let Some(inner) = next.and_then(|inner| inner.downcast_ref::<Error>()) {
-        if inner.name().is_some() {
-            place = inner;
-        }
-        next = inner.source_of();
+/// Why a theme never has a template with this name, whatever its files are.
+pub(crate) fn never_loaded(name: &str) -> Option<&'static str> {
+    if !name.ends_with(".twig") {
+        return Some("only `.twig` files can be templates");
     }
-    let msg = match (place.kind(), place.detail()) {
-        (ErrorKind::OutOfFuel, _) => {
-            "the page takes too much work; a loop may be too long".to_owned()
-        }
-        (_, Some("recursion limit exceeded")) => {
-            "includes, macros or blocks are nested too deep, or use themselves without end"
-                .to_owned()
-        }
-        (_, Some(detail)) => detail.to_owned(),
-        (kind, None) => kind.to_string(),
-    };
-    match (place.name(), place.line()) {
-        (Some(name), Some(line)) => RenderError::Template(format!("{name}:{line}: {msg}")),
-        (Some(name), None) => RenderError::Template(format!("{name}: {msg}")),
-        _ => RenderError::Other(msg),
+    let is_hidden = normal_name(name)?
+        .split('/')
+        .any(|part| is_ignored(part.as_bytes()));
+    is_hidden.then_some(
+        "hidden files are not loaded: no part of the name may start with a dot, or end with `~` or \
+         `#`",
+    )
+}
+
+/// What to say if the theme has none of these templates.
+pub(crate) fn no_template(names: &[impl AsRef<str>]) -> String {
+    let names: Vec<_> = names.iter().map(|name| missing(name.as_ref())).collect();
+    none_of(&names)
+}
+
+/// The start of a name, and why it is never there. It is short, as a template
+/// can make very long names.
+fn missing(name: &str) -> (String, Option<&'static str>) {
+    (start_of(name), never_loaded(name))
+}
+
+fn none_of(names: &[(String, Option<&str>)]) -> String {
+    let quoted: Vec<String> = names
+        .iter()
+        .map(|(name, _)| format!("\"{name}\""))
+        .collect();
+    let mut msg = format!("the theme has no template {}", quoted.join(" or "));
+    let reasons: BTreeSet<&str> = names.iter().filter_map(|(_, reason)| *reason).collect();
+    for reason in reasons {
+        msg += "; ";
+        msg += reason;
     }
+    msg
 }
 
 trait SourceOf {
@@ -450,14 +517,13 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
         if found.is_some() {
             break;
         }
-        wanted.push(format!("\"{}\"", start_of(&name)));
+        wanted.push(missing(&name));
     }
     let Some(name) = found else {
         if truth(args.get(2)) {
             return Ok("".into());
         }
-        let msg = format!("the theme has no template {}", wanted.join(" or "));
-        return Err(Error::new(ErrorKind::TemplateNotFound, msg));
+        return Err(Error::new(ErrorKind::TemplateNotFound, none_of(&wanted)));
     };
     let pages = item(vars, &"pages".into());
     if !pages.is_undefined() && !pico_api::is_pages(&pages) {
@@ -488,6 +554,14 @@ fn twig_include(state: &State, args: &Args) -> Result<Value, Error> {
     Ok(Value::from_safe_string(captured.into_output()))
 }
 
+/// Why a theme can't be used at all.
+#[derive(Debug)]
+pub(crate) struct Unusable {
+    pub(crate) errors: Vec<TranslateError>,
+    /// Whether something could not be read. That may be over soon.
+    pub(crate) has_unread: bool,
+}
+
 /// The templates in a theme's folder.
 #[derive(Default)]
 struct Files {
@@ -514,6 +588,11 @@ impl Files {
         self.errors.push(unreadable(file, 1, msg));
     }
 
+    fn cannot_read(&mut self, file: &Path, what: &str, error: &std::io::Error) {
+        self.has_unread = true;
+        self.fail(file, format!("cannot read {what}: {error}"));
+    }
+
     /// `root` is the real path of the theme. `prefix` goes before the names.
     fn scan(&mut self, root: &Path, folder: &Path, prefix: &str, depth: usize) {
         if depth > FOLDER_LIMIT {
@@ -522,18 +601,22 @@ impl Files {
         let entries = fs::read_dir(folder).and_then(|all| all.collect::<Result<Vec<_>, _>>());
         let entries = match entries {
             Ok(entries) => entries,
-            Err(e) => return self.fail(folder, format!("cannot read the folder: {e}")),
+            Err(e) => return self.cannot_read(folder, "the folder", &e),
         };
         for entry in entries {
             let path = entry.path();
             let kind = match entry.file_type() {
                 Ok(kind) => kind,
                 Err(e) => {
-                    self.fail(&path, format!("cannot read it: {e}"));
+                    self.cannot_read(&path, "it", &e);
                     continue;
                 }
             };
             let file_name = entry.file_name();
+            // Changes to these go unnoticed, so they can't be used at all.
+            if is_ignored(file_name.as_encoded_bytes()) {
+                continue;
+            }
             let is_template = file_name.as_encoded_bytes().ends_with(b".twig");
             if !kind.is_dir() && !is_template {
                 if kind.is_symlink() && path.is_dir() {

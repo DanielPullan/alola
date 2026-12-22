@@ -20,6 +20,11 @@ const LIMIT: Duration = Duration::from_secs(30);
 /// Longer than a change normally takes, to show that nothing happens.
 const PAUSE: Duration = Duration::from_millis(1500);
 
+/// How to get a theme which is held back.
+const HINT: &str = "a restart takes the new theme as it is";
+
+const BROKEN: &str = "{{ a matches 'x' }}";
+
 struct Watched {
     dir: TempDir,
     site: Arc<ArcSwap<Site>>,
@@ -505,7 +510,7 @@ fn a_new_include_waits_for_its_file() {
         "index.twig:2: ",
         "\"new.twig\"",
         "until the file is there or this tag is gone",
-        "a restart takes the new theme as it is",
+        HINT,
     ] {
         assert!(warnings.contains(part), "no {part} in {warnings}");
     }
@@ -596,6 +601,7 @@ fn a_theme_without_an_index_does_not_replace_one_which_has_it() {
     assert_eq!(get(&site, "/").body, "<p>Edited</p>");
     let warnings = site.warnings.join("\n");
     assert!(warnings.contains("index.twig"), "{warnings}");
+    assert!(warnings.contains(HINT), "{warnings}");
 
     // A theme which never had one is no worse without it.
     let site = Site::load(root).unwrap();
@@ -620,6 +626,7 @@ fn a_missing_template_of_a_page_keeps_the_theme_unless_the_page_changed() {
     let warnings = site.warnings.join("\n");
     assert!(warnings.contains("content/a.md"), "{warnings}");
     assert!(warnings.contains("post.twig"), "{warnings}");
+    assert!(warnings.contains(HINT), "{warnings}");
 
     // The 404 page alone counts as well.
     remove(root, "content/a.md");
@@ -651,12 +658,14 @@ fn a_theme_which_never_worked_only_stays_if_the_new_one_is_worse() {
     assert!(!site.keeps_theme());
     assert_eq!(get(&site, "/").body, "<p>Welcome</p>");
 
-    // More than before.
+    // Two for one, but every page works now.
     let (root, site) = start();
     write(root.path(), &name("index"), "{{ content }}");
     write(root.path(), &name("new"), broken);
     write(root.path(), &name("new2"), broken);
-    assert!(site.reload().unwrap().keeps_theme());
+    let site = site.reload().unwrap();
+    assert!(!site.keeps_theme());
+    assert_eq!(get(&site, "/").body, "<p>Welcome</p>");
 
     // The old one is still there, so the new one is only worse.
     let (root, site) = start();
@@ -665,6 +674,7 @@ fn a_theme_which_never_worked_only_stays_if_the_new_one_is_worse() {
     assert!(site.keeps_theme());
     let warnings = site.warnings.join("\n");
     assert!(warnings.contains("stays in use"), "{warnings}");
+    assert!(warnings.contains(HINT), "{warnings}");
     assert!(!warnings.contains("working"), "{warnings}");
 }
 
@@ -674,8 +684,8 @@ fn a_broken_template_with_another_name_is_not_new_unless_it_is_used() {
     for (index, page, is_kept) in [
         ("{{ content }}", "Welcome", false),
         ("{% include 'new.twig' ignore missing %}", "Welcome", true),
-        // This page fails with either theme.
-        ("{{ content }}", "---\nTemplate: new\n---\n", false),
+        // This page fails with either theme, so nothing is won.
+        ("{{ content }}", "---\nTemplate: new\n---\n", true),
     ] {
         let root = folder(&[
             ("themes/default/index.twig", "{{ content }}"),
@@ -738,5 +748,129 @@ async fn a_kept_theme_keeps_its_files() {
             assert_eq!(body, wanted, "{url}");
         }
         site = Site::load(root.path()).unwrap();
+    }
+}
+
+/// Each of these has more wrong with it than the running one, but nothing that
+/// a page shows.
+#[test]
+fn a_theme_which_mends_the_site_is_taken() {
+    let index = "themes/default/index.twig";
+    let gone = "{% include 'gone.twig' %}";
+    let hidden = "{% if false %}{% include 'gone.twig' %}{% endif %}{{ content }}";
+    for (old, files) in [
+        (
+            BROKEN,
+            vec![
+                ("config/config.yml", "theme: b"),
+                ("themes/b/pico-theme.yml", "api_version: 3"),
+                ("themes/b/index.twig", "{{ content }}"),
+                ("themes/b/one.twig", BROKEN),
+                ("themes/b/two.twig", BROKEN),
+            ],
+        ),
+        (
+            BROKEN,
+            vec![
+                (index, "{{ content }}"),
+                ("themes/default/one.twig", gone),
+                ("themes/default/two.twig", gone),
+            ],
+        ),
+        // It only fails when a page is made.
+        ("{{ [1] }}", vec![(index, hidden)]),
+    ] {
+        let root = folder(&[(index, old)]);
+        let site = Site::load(root.path()).unwrap();
+        assert_eq!(get(&site, "/").status, 500);
+        for (name, text) in &files {
+            write(root.path(), name, text);
+        }
+        let site = site.reload().unwrap();
+        assert!(!site.keeps_theme(), "{files:?}");
+        assert_eq!(get(&site, "/").body, "<p>Welcome</p>", "{files:?}");
+    }
+}
+
+/// `/` is mended each time, and another page would break.
+#[test]
+fn a_theme_which_mends_one_page_and_breaks_another_is_not_taken() {
+    let gone = "{% include 'gone.twig' %}";
+    let own = "---\nTemplate: other\n---\nOwn";
+    for (name, text, url) in [
+        ("content/a.md", own, "/a"),
+        ("content/404.md", own, "/nowhere"),
+        ("content/sub/404.md", own, "/sub/nowhere"),
+        // Pico's own page uses the index.
+        (
+            "content/index.md",
+            "---\nTemplate: other\n---\n",
+            "/nowhere",
+        ),
+    ] {
+        let is_built_in = name == "content/index.md";
+        let (mended, breaks) = if is_built_in {
+            ("themes/default/other.twig", "themes/default/index.twig")
+        } else {
+            ("themes/default/index.twig", "themes/default/other.twig")
+        };
+        let root = folder(&[(mended, BROKEN), (breaks, "{{ content }}"), (name, text)]);
+        let root = root.path();
+        let site = Site::load(root).unwrap();
+        assert_eq!(get(&site, "/").status, 500, "{name}");
+        let before = get(&site, url);
+        assert_ne!(before.status, 500, "{name}");
+
+        write(root, mended, "{{ content }}");
+        write(root, breaks, gone);
+        let site = site.reload().unwrap();
+        assert!(site.keeps_theme(), "{name}");
+        assert_eq!(get(&site, url).body, before.body, "{name}");
+        write(root, breaks, "new");
+        let site = site.reload().unwrap();
+        assert_eq!(get(&site, url).body, "new", "{name}");
+    }
+}
+
+/// One page for each template is enough, however many there are.
+#[test]
+fn a_site_with_many_pages_gets_its_mended_theme() {
+    let index = "themes/default/index.twig";
+    let root = folder(&[(index, BROKEN)]);
+    let root = root.path();
+    for n in 0..3000 {
+        write(root, &format!("content/p{n}.md"), "Page");
+    }
+    let site = Site::load(root).unwrap();
+    let text = "{% for page in pages %}{{ page.id }} {{ page.url }} {% endfor %}";
+    write(root, index, &text.repeat(5));
+    write(root, "themes/default/unused.twig", BROKEN);
+    let site = site.reload().unwrap();
+    assert!(!site.keeps_theme(), "{}", site.warnings.join("\n"));
+    assert_eq!(get(&site, "/").status, 200);
+}
+
+#[test]
+fn a_file_which_is_never_loaded_is_named_as_such() {
+    for (name, part) in [
+        ("logo.svg", "only `.twig` files can be"),
+        (".part.twig", "hidden"),
+        (".parts/a.twig", "hidden"),
+    ] {
+        let root = folder(&[]);
+        let root = root.path();
+        let site = Site::load(root).unwrap();
+        write(root, &format!("themes/default/{name}"), "x");
+        let index = format!("{{% include '{name}' %}}");
+        write(root, "themes/default/index.twig", &index);
+        let site = site.reload().unwrap();
+        assert!(site.keeps_theme(), "{name}");
+        let warnings = site.warnings.join("\n");
+        assert!(warnings.contains(part), "{name}: {warnings}");
+        assert!(!warnings.contains("until the file is there"), "{warnings}");
+        assert!(warnings.contains(HINT), "{name}: {warnings}");
+        // The page says so too.
+        let body = get(&Site::load(root).unwrap(), "/").body;
+        assert!(body.contains(part), "{name}: {body}");
     }
 }
