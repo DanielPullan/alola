@@ -51,6 +51,7 @@ try {
     $pico = new Pico($site, 'config/', 'plugins/', 'themes/');
     echo $pico->run();
 } catch (Throwable $e) {
-    http_response_code(500);
+    // Pico sends the line for 404 itself, and only another line replaces it.
+    header('HTTP/1.1 500 Internal Server Error', true, 500);
     echo get_class($e) . ': ' . $e->getMessage();
 }

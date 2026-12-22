@@ -163,6 +163,10 @@ struct AsPico {
     has_its_ways: bool,
 }
 
+/// What Alola says about the page that can't be read, and what Pico says.
+const OWN_WORDS: &str = "invalid YAML: invalid indentation in quoted scalar";
+const PICO_WORDS: &str = "Malformed inline YAML string: \"No end\".";
+
 impl PicoPages for AsPico {
     fn about(&self) -> anyhow::Result<serde_json::Value> {
         Ok(serde_json::Value::Null)
@@ -182,6 +186,12 @@ impl PicoPages for AsPico {
             status: got.status,
             body: got.body,
         };
+        if self.has_its_ways && url == "/broken" {
+            answer.body = format!("Symfony\\Component\\Yaml\\ParseException: {PICO_WORDS}");
+        } else if self.has_its_ways {
+            let escaped = PICO_WORDS.replace('"', "&quot;");
+            answer.body = answer.body.replace(OWN_WORDS, &escaped);
+        }
         if self.has_its_ways && url == "/404" {
             answer.status = 200;
         } else if self.has_its_ways && url.contains("/_") {
@@ -368,6 +378,42 @@ fn a_theme_with_a_missing_part_does_not_differ_in_markdown_only() {
             report.table()
         );
         assert!(json["themes"][0]["kinds"]["markdown"].is_null(), "{pico}");
+    }
+}
+
+/// Pico can make the page of one template, but none of the site.
+#[test]
+fn a_theme_that_pico_only_shows_a_template_of_has_no_score() {
+    let world = World::new();
+    let files = [("index.twig", "{{ [1] }}"), ("feed.twig", "<p>x</p>")];
+    let report = world.run("t", &files, &files);
+    let json = report.json();
+    let status = &json["themes"][0]["status"];
+    assert_eq!(status, "not_scored", "{}", report.table());
+}
+
+/// The messages about the broken page are not compared, also where a theme shows
+/// them. But both have to show one.
+#[test]
+fn the_words_about_a_broken_page_are_no_difference() {
+    let world = World::new();
+    let index = |shown: &str| {
+        format!(
+            "<!DOCTYPE html><title>t</title><body>{{% for page in pages %}}\
+             {{% if page.meta.YAML_ParseError %}}<p title=\"{shown}\">In {{{{ page.id }}}}, {shown}</p>\
+             {{% endif %}}{{% endfor %}}{{{{ content }}}}"
+        )
+    };
+    let words = index("{{ page.meta.YAML_ParseError }}");
+    let report = world.run("t", &[("index.twig", &words)], &[("index.twig", &words)]);
+    assert_eq!(report.themes[0].status, Status::Pass, "{}", report.table());
+    for (pico, alola) in [
+        (&words, &index("")),
+        (&index(""), &words),
+        (&words, &index("no")),
+    ] {
+        let report = world.run("t", &[("index.twig", pico)], &[("index.twig", alola)]);
+        assert_eq!(report.themes[0].status, Status::Diff, "{}", report.table());
     }
 }
 

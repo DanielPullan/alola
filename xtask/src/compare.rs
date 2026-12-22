@@ -45,7 +45,7 @@ pub enum Kind {
     Urls,
     /// Something that only one of the pages has.
     MissingPart,
-    /// Only white space next to a tag. It can be seen in some places, such as
+    /// Only white space next to a tag, outside of the page's own text. It can be seen in some places, such as
     /// between links, and not in others.
     Spacing,
     Other,
@@ -102,16 +102,33 @@ fn short(side: &[String]) -> String {
     }
 }
 
+/// How each side says that the front matter of a page can't be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Words {
+    pub pico: String,
+    pub alola: String,
+}
+
 /// All differences between two pages, in the order of Pico's. `content` is the
-/// page's own text, as Alola made it.
-pub fn compare(pico: &str, alola: &str, content: Option<&str>) -> Vec<Difference> {
+/// page's own text, as Alola made it. `words` say the same.
+pub fn compare(
+    pico: &str,
+    alola: &str,
+    content: Option<&str>,
+    words: Option<&Words>,
+) -> Vec<Difference> {
     let read = if is_xml(pico) || is_xml(alola) {
         lines
     } else {
         tokens
     };
-    let (pico, alola) = (read(pico), read(alola));
+    let (mut pico, mut alola) = (read(pico), read(alola));
     let content = content.and_then(|html| find_content(&alola, html));
+    if let Some(words) = words {
+        // Only the messages themselves. If one side has none, that differs.
+        hide(&mut pico, &words.pico);
+        hide(&mut alola, &words.alola);
+    }
     let deadline = Some(Instant::now() + TIME);
     let steps = capture_diff_slices_deadline(Algorithm::Myers, &pico, &alola, deadline);
     let mut found = Vec::new();
@@ -131,6 +148,22 @@ pub fn compare(pico: &str, alola: &str, content: Option<&str>) -> Vec<Difference
         });
     }
     found
+}
+
+/// Puts the same words in the place of a message, which may not be empty.
+fn hide(page: &mut [Token], message: &str) {
+    const SAME: &str = "(what is wrong with the front matter)";
+    for token in page {
+        match token {
+            Token::Text(text) | Token::Verbatim(text) => *text = text.replace(message, SAME),
+            Token::Open { attrs, .. } => {
+                for (_, value) in attrs {
+                    *value = value.replace(message, SAME);
+                }
+            }
+            Token::Close(_) | Token::Doctype(_) => {}
+        }
+    }
 }
 
 /// Whether it is a feed or the like. An HTML parser takes parts of these for
@@ -255,10 +288,10 @@ fn place(before: &[Token]) -> String {
 }
 
 fn kind(pico: &[Token], alola: &[Token], is_content: bool) -> Kind {
-    if without_edge_space(pico) == without_edge_space(alola) {
-        Kind::Spacing
-    } else if is_content {
+    if is_content {
         Kind::Markdown
+    } else if without_edge_space(pico) == without_edge_space(alola) {
+        Kind::Spacing
     } else if unescaped(pico) == unescaped(alola) {
         Kind::Escaping
     } else if without_urls(pico) == without_urls(alola) {

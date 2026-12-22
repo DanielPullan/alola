@@ -1,7 +1,7 @@
 use xtask::compare::{Difference, Kind, compare};
 
 fn differences(pico: &str, alola: &str) -> Vec<Difference> {
-    compare(pico, alola, None)
+    compare(pico, alola, None, None)
 }
 
 fn kinds(pico: &str, alola: &str) -> Vec<Kind> {
@@ -107,9 +107,25 @@ fn differences_inside_the_page_text_are_markdown() {
         &page("x", "<h1>a</h1>\n<p>b</p>"),
         &page("y", content),
         Some(content),
+        None,
     );
     let kinds: Vec<Kind> = found.iter().map(|d| d.kind).collect();
     assert_eq!(kinds, [Kind::Other, Kind::Markdown]);
+}
+
+/// Markdown decides about the white space in the page's text, and not the theme.
+#[test]
+fn white_space_inside_the_page_text_is_markdown() {
+    let page = |text: &str| format!("<nav>x</nav><main><p>a</p>{text}<p>b</p></main>");
+    let content = "<p>a</p><ul><li>c <b>d</b></li></ul><p>b</p>";
+    let found = compare(
+        &page("<ul><li>c<b>d</b></li></ul>"),
+        &page("<ul><li>c <b>d</b></li></ul>"),
+        Some(content),
+        None,
+    );
+    let kinds: Vec<Kind> = found.iter().map(|d| d.kind).collect();
+    assert_eq!(kinds, [Kind::Markdown]);
 }
 
 /// A part which Alola lacks can be next to the page's text. That is no Markdown,
@@ -127,7 +143,7 @@ fn a_missing_part_next_to_the_page_text_is_no_markdown() {
         ("<nav>N</nav>", "<footer>F</footer>"),
     ] {
         let page = |before: &str, after: &str| format!("<main>{before}{content}{after}</main>");
-        let found = compare(&page(before, after), &page("", ""), Some(content));
+        let found = compare(&page(before, after), &page("", ""), Some(content), None);
         assert!(!found.is_empty());
         for difference in found {
             assert_ne!(difference.kind, Kind::Markdown, "{difference}");
@@ -138,6 +154,7 @@ fn a_missing_part_next_to_the_page_text_is_no_markdown() {
         "<main><nav>N</nav><h2>a</h2><p>b</p></main>",
         "<main><h1>a</h1><p>b</p></main>",
         Some("<h1>a</h1><p>b</p>"),
+        None,
     );
     assert_ne!(found[0].kind, Kind::Markdown, "{}", found[0]);
     // The same elements with other attributes are the text's own.
@@ -145,6 +162,7 @@ fn a_missing_part_next_to_the_page_text_is_no_markdown() {
         "<main><h1 id=\"a\">a</h1><p>b</p></main>",
         "<main><h1>a</h1><p>b</p></main>",
         Some("<h1>a</h1><p>b</p>"),
+        None,
     );
     assert_eq!(found[0].kind, Kind::Markdown, "{}", found[0]);
 }

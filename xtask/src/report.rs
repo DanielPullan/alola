@@ -19,6 +19,8 @@ pub struct PageResult {
     pub url: String,
     /// Whether neither side should be able to make it.
     pub is_broken: bool,
+    /// Whether the harness made it for one of the theme's templates.
+    pub is_added: bool,
     pub differences: Vec<Difference>,
 }
 
@@ -55,8 +57,10 @@ impl ThemeResult {
         unused: Vec<String>,
         is_refused: bool,
     ) -> ThemeResult {
-        let mut whole = pages.iter().filter(|page| !page.is_broken);
-        let status = if whole.all(|page| page.has(Kind::PicoError)) {
+        // A theme that only shows a page made for a template, such as its feed,
+        // can't show a site.
+        let mut own = pages.iter().filter(|p| !p.is_broken && !p.is_added);
+        let status = if own.all(|page| page.has(Kind::PicoError)) {
             Status::NotScored
         } else if pages.iter().any(|page| page.has(Kind::AlolaError)) {
             Status::TranslateError

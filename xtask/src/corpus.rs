@@ -10,7 +10,7 @@ use alola::content::Resolution;
 use alola::site::{PageRequest, Site};
 use anyhow::{Context, Result, bail};
 
-use crate::compare::{Difference, Kind, compare, is_empty};
+use crate::compare::{Difference, Kind, Words, compare, is_empty};
 use crate::known::Known;
 use crate::pico::{Answer, HOST, PicoPages};
 use crate::report::{OnPurpose, PageResult, Report, ThemeResult};
@@ -206,10 +206,11 @@ impl Corpus {
         let site = Site::load(&staged.root);
         let mut results = Vec::new();
         let mut asked = Vec::new();
+        let words = self.words(&theme.name, &site, pico)?;
         for page in self.pages(&theme.name, staged) {
             let wanted = pico.page(&theme.name, &page.url)?;
             let is_added = staged.templates.contains(&page);
-            let differences = self.differences(&page, &site, &wanted, is_added);
+            let differences = self.differences(&page, &site, &wanted, is_added, words.as_ref());
             // A template with macros only, for example. This is no use of it.
             if is_added && differences.is_empty() && is_empty(&wanted.body) {
                 continue;
@@ -217,6 +218,7 @@ impl Corpus {
             results.push(PageResult {
                 url: page.url.clone(),
                 is_broken: page.status >= 500,
+                is_added,
                 differences,
             });
             asked.push(page);
@@ -249,10 +251,42 @@ impl Corpus {
             let wanted = pico.page(DEFAULT, &page.url)?;
             Ok(OnPurpose {
                 known: known.clone(),
-                found: self.differences(page, &site, &wanted, false),
+                found: self.differences(page, &site, &wanted, false, None),
             })
         };
         self.known.iter().map(check).collect()
+    }
+
+    /// What each side says about the page that can't be made. A theme can show
+    /// it on any page, and it is not compared there either. `None` if one of
+    /// them says nothing of the kind.
+    fn words(
+        &self,
+        theme: &str,
+        site: &Result<Site>,
+        pico: &dyn PicoPages,
+    ) -> Result<Option<Words>> {
+        let broken = self.site.pages.iter().find(|page| page.status >= 500);
+        let (Some(page), Ok(site)) = (broken, site) else {
+            return Ok(None);
+        };
+        let wanted = pico.page(theme, &page.url)?;
+        let Some(error) = alola_page(site, &page.url).error else {
+            return Ok(None);
+        };
+        if wanted.status < 500 || !is_about_page(&error, site, &page.url) {
+            return Ok(None);
+        }
+        // `Name\Of\ParseException: message`, and `content/broken.md:2: message`.
+        let pico = wanted.body.split_once("ParseException: ");
+        let alola = error.split_once(": ");
+        Ok(pico.zip(alola).and_then(|((_, pico), (_, alola))| {
+            let is_message = !pico.is_empty() && !alola.is_empty();
+            is_message.then(|| Words {
+                pico: pico.into(),
+                alola: alola.into(),
+            })
+        }))
     }
 
     /// The differences of one page. If it `may_be_empty`, that is no error of
@@ -263,6 +297,7 @@ impl Corpus {
         site: &Result<Site>,
         wanted: &Answer,
         may_be_empty: bool,
+        words: Option<&Words>,
     ) -> Vec<Difference> {
         let got = match site {
             Ok(site) => Ok(alola_page(site, &page.url)),
@@ -304,7 +339,12 @@ impl Corpus {
                 &format!("status {}", got.status),
             ));
         }
-        all.extend(compare(&wanted.body, &got.body, got.content.as_deref()));
+        all.extend(compare(
+            &wanted.body,
+            &got.body,
+            got.content.as_deref(),
+            words,
+        ));
         all
     }
 

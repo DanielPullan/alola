@@ -21,7 +21,7 @@
 # Pico's own default theme, version 2.1.4
 default  https://github.com/picocms/pico-theme.git  d4ec8df28356f1e034a97d37327b9aecb3129eed
 
-# Themes for Pico 1 and 2, in no order
+# Themes with .twig templates, in no order
 Bits-and-Pieces-Theme-for-Pico  https://github.com/lostkeys/Bits-and-Pieces-Theme-for-Pico.git  fe0866b7863bd21042a5f11de97d37c5ca29d2e0  bitsandpieces
 clean-blog  https://github.com/BesrourMS/clean-blog.git  c7e3b243005ab03a9feea9d5f7050a85030fdca1  clean-blog
 dimension  https://github.com/BesrourMS/dimension.git  3d343740f3f7bbacbf3d67b9e7f17e9f143976af  dimension
@@ -59,7 +59,7 @@ picocms_learn2  https://github.com/dcrobertson01/picocms_learn2.git  f2c974971a9
 share-fccn-theme  https://github.com/fccn/share-fccn-theme.git  a8c32227848ddb7ade69934f36b42d5fa39d2444
 piconic  https://github.com/mesinkasir/piconic.git  44f6807db42a31f0f0248d45355ca8e00cfb155d  themes/piconic
 
-# For Pico 0 only, with .html templates
+# For Pico 0.x, with .html templates
 pico-pure  https://github.com/narcis-radu/pico-pure.git  3a60101a04087369c291c6e2222100b24474fd32
 skull  https://github.com/bananana/skull.git  5bb9bdca472365a34160c3b224ab716d8cca7aeb
 yoctophoto  https://github.com/xionluhnis/yoctophoto.git  674a8b54a22e238cd030153a07812dd3aa2953cd
