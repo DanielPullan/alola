@@ -354,6 +354,7 @@ impl Emitter {
         if matches!(&node.kind, Kind::Name(name) if name == "loop") {
             return self.loop_value(key);
         }
+        self.may_read_outer_loop(key);
         if matches!(&node.kind, Kind::Name(name) if name == "_context") {
             return match &key.kind {
                 Kind::Str(name) if is_identifier(name) => Ok(atom(self.name(name, key.at)?)),
@@ -553,6 +554,7 @@ impl Emitter {
                 let hint = "it works in a block of a file which extends another";
                 return Err(Fail::new(at, "`parent()` has no parent here", hint));
             }
+            self.shows_loop_to_parent(at);
             return Ok(atom("super()"));
         }
         match args.as_slice() {
@@ -564,7 +566,10 @@ impl Emitter {
                         ..
                     },
                 ),
-            ] if is_identifier(block) => Ok(atom(format!("self.{block}()"))),
+            ] if is_identifier(block) => {
+                self.shows_loop(at, false);
+                Ok(atom(format!("self.{block}()")))
+            }
             _ => {
                 let hint = "write one fixed name, as in `block('title')`";
                 Err(Fail::new(at, "`block()` with these arguments", hint))

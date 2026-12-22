@@ -14,7 +14,7 @@ use minijinja::{AutoEscape, Environment, Error, ErrorKind, Output, State, Undefi
 
 use super::pico_api;
 use super::translate::{
-    NameKind, NamedFiles, TranslateError, required_names, syntax, translate_and_list,
+    NameKind, NamedFiles, OddLoop, TranslateError, required_names, syntax, translate_and_list,
 };
 #[cfg(target_family = "wasm")]
 use super::twig_api::value::stop_clock;
@@ -52,6 +52,9 @@ const FOLDER_LIMIT: usize = 32;
 
 /// The longest name a template can have, in bytes. No file has a longer one.
 const NAME_LIMIT: usize = 4096;
+
+/// How many places with another `loop` than Pico's are named.
+const LOOP_WARNINGS: usize = 10;
 
 /// Why some links are not used.
 const OUTSIDE: &str = "left out, as it is a link to outside the theme";
@@ -227,6 +230,7 @@ impl ThemeEnv {
             refused: Arc::new(files.refused),
             named: Arc::new(all_named),
         };
+        files.warnings.append(&mut theme.warnings);
         theme.warnings = files.warnings;
         theme.has_unread = files.has_unread;
         theme.links = files.links;
@@ -434,6 +438,9 @@ struct Builder {
     theme: ThemeEnv,
     /// What is wrong with each broken template.
     reasons: HashMap<String, String>,
+    /// The first place where a template reads `loop` without a loop of its own.
+    reads_loop: Option<String>,
+    odd_loops: Vec<(String, OddLoop)>,
 }
 
 impl Builder {
@@ -453,6 +460,8 @@ impl Builder {
         Builder {
             theme,
             reasons: HashMap::new(),
+            reads_loop: None,
+            odd_loops: Vec::new(),
         }
     }
 
@@ -470,6 +479,13 @@ impl Builder {
             let place = file.clone();
             added
                 .map(|()| {
+                    let line = translated.reads_loop.filter(|_| self.reads_loop.is_none());
+                    if let Some(line) = line {
+                        self.reads_loop = Some(format!("{place}:{line}"));
+                    }
+                    let odd = translated.odd_loops.into_iter();
+                    let odd = odd.map(|(line, kind)| (format!("{place}:{line}"), kind));
+                    self.odd_loops.extend(odd);
                     uses.extend(translated.named.into_iter().map(|named| Use {
                         template: name.to_owned(),
                         place: format!("{place}:{}", named.line),
@@ -497,8 +513,45 @@ impl Builder {
         }
     }
 
+    /// The places where a page can have another `loop` than in Pico. For most of
+    /// them that only matters if some block or file reads it.
+    fn loop_warnings(&self) -> Vec<String> {
+        let reader = self.reads_loop.as_deref();
+        let warning = |(place, kind): &(String, OddLoop)| match (kind, reader) {
+            (OddLoop::Parent, Some(reader)) => Some(format!(
+                "{place}: `parent()` in a loop which doesn't use `loop`: the parent's block can read \
+                 it here, but not in Pico, and {reader} reads `loop` (hint: \
+                 `{{% set n = loop.index %}}` before it makes both the same)"
+            )),
+            (OddLoop::Else, Some(reader)) => Some(format!(
+                "{place}: a block or an include in the `else` of a loop: in Pico it can still read \
+                 `loop` there, but not here, and {reader} reads `loop` (hint: keep it out of the \
+                 `else`)"
+            )),
+            (OddLoop::List, _) => Some(format!(
+                "{place}: `loop` in the list of an inner loop: Pico only has it if the outer loop \
+                 uses it in another place too (hint: `{{% set n = loop.index %}}` before the inner \
+                 loop makes both the same)"
+            )),
+            (_, None) => None,
+        };
+        let mut warnings: Vec<String> = self.odd_loops.iter().filter_map(warning).collect();
+        if warnings.len() > LOOP_WARNINGS {
+            let more = warnings.len() - LOOP_WARNINGS;
+            warnings.truncate(LOOP_WARNINGS);
+            warnings.push(format!(
+                "{more} more places where `loop` differs from Pico's"
+            ));
+        }
+        warnings
+    }
+
     fn finish(self) -> ThemeEnv {
-        let Builder { mut theme, reasons } = self;
+        let warnings = self.loop_warnings();
+        let Builder {
+            mut theme, reasons, ..
+        } = self;
+        theme.warnings = warnings;
         let broken = move |state: &State| -> Result<Value, Error> {
             let reason = reasons.get(state.name()).cloned();
             Err(fail(reason.unwrap_or_default()))

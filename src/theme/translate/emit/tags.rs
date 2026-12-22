@@ -200,6 +200,7 @@ impl Emitter {
             let hint = "each block needs its own name";
             return Err(Fail::new(at, format!("a second block `{name}`"), hint));
         }
+        self.shows_loop(tag.start, false);
         self.push(tag, Block::Named(name.clone()))?;
         self.scopes.push(Scope::default());
         if p.is_done() {
@@ -318,6 +319,7 @@ impl Emitter {
             return Err(Fail::new(tag.start, msg, hint));
         }
         self.reads_all();
+        self.shows_loop(tag.start, true);
         if self.in_checked_loop() {
             // The file could read `loop`, and minijinja's has other numbers.
             let hint = "add `only`, or put an `{% if %}` in the loop instead of its condition";

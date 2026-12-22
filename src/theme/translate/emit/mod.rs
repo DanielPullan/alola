@@ -13,8 +13,8 @@ mod values;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use super::Fail;
 use super::lexer::{Piece, Tag, Tok, Token, is_space};
+use super::{Fail, OddLoop};
 use tags::outside_blocks;
 use values::ATOM;
 
@@ -28,9 +28,17 @@ const MAX_DEPTH: usize = 140;
 /// Undefined, as a value.
 const UNDEFINED: &str = "('' if false)";
 
-/// The template as minijinja source, and the files it names. `code` is what
-/// `pieces` were read from.
-pub(super) fn emit(code: &str, pieces: &[Piece]) -> Result<(String, Vec<FileTag>), Fail> {
+/// What became of a template. The places are bytes of the source.
+pub(super) struct Emitted {
+    pub(super) source: String,
+    pub(super) named: Vec<FileTag>,
+    /// The first place where it reads `loop` without a loop of its own.
+    pub(super) reads_loop: Option<usize>,
+    pub(super) odd_loops: Vec<(usize, OddLoop)>,
+}
+
+/// The template as minijinja source. `code` is what `pieces` were read from.
+pub(super) fn emit(code: &str, pieces: &[Piece]) -> Result<Emitted, Fail> {
     let child = pieces
         .iter()
         .any(|piece| tag_name(piece) == Some("extends"));
@@ -55,7 +63,13 @@ pub(super) fn emit(code: &str, pieces: &[Piece]) -> Result<(String, Vec<FileTag>
         emitter.check_closed()?;
         let next = emitter.next_plan();
         if next == plan {
-            return Ok((emitter.out.concat(), emitter.named));
+            emitter.odd_loops.sort_unstable();
+            return Ok(Emitted {
+                source: emitter.out.concat(),
+                named: emitter.named,
+                reads_loop: emitter.reads_loop,
+                odd_loops: emitter.odd_loops,
+            });
         }
         // It only ever grows, and one pass finds all there is.
         plan = next;
@@ -205,6 +219,15 @@ struct Loop {
     /// The variables which the condition reads.
     condition: Option<BTreeSet<String>>,
     is_checked: bool,
+    /// Whether Twig makes the variable `loop`. It only does so for a loop where
+    /// it finds a use of that. Without it, there still is that of a loop around
+    /// this one, if that has one.
+    has_loop: bool,
+    /// The places with `parent()`, and whether that is in the `else`.
+    parents: Vec<(usize, bool)>,
+    /// Where the list of an inner loop reads `loop`. Twig takes that for a use
+    /// of the inner one.
+    in_lists: Vec<usize>,
 }
 
 impl Loop {
@@ -293,6 +316,10 @@ struct Emitter {
     checked_loops: BTreeSet<usize>,
     arrows: Vec<Arrow>,
     named: Vec<FileTag>,
+    /// Whether the list of a `for` tag reads `loop`, while that is written.
+    in_list: Option<bool>,
+    reads_loop: Option<usize>,
+    odd_loops: Vec<(usize, OddLoop)>,
 }
 
 /// Text, comments and the outside of tags.

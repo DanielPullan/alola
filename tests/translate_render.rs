@@ -487,6 +487,106 @@ fn a_name_which_is_no_import_any_more_stops_the_page() {
     assert_eq!(render(&with_parent(&later), true), "G1");
 }
 
+/// Pages where `loop` has another value than in Pico. What each prints was
+/// compared with the real Twig.
+#[test]
+fn a_loop_which_differs_is_warned_about() {
+    const READER: &str = "{% block x %}\n{{ loop.index }}{% endblock %}";
+    let warnings = |body: &str, parent: &str| {
+        let child = format!("{{% extends 'p' %}}{{% block x %}}\n\n{body}{{% endblock %}}");
+        let part = ("i", "{{ word }}");
+        ThemeEnv::from_sources(&[("c", &child), ("p", parent), part], true)
+            .unwrap()
+            .warnings
+    };
+    let differs = [
+        (
+            "{% for a in 5..6 %}{{ parent() }}{% endfor %}",
+            "parent's block",
+        ),
+        (
+            "{% for a in 5..6 %}{{ parent() }}{% include 'i' only %}{% endfor %}",
+            "parent's block",
+        ),
+        (
+            "{% for a in 5..6 %}{{ parent() }}{% for b in 1..1 %}{{ loop.index }}{% endfor %}{% endfor %}",
+            "parent's block",
+        ),
+        (
+            "{% for a in 5..6 %}{{ loop.index }}{% for b in 1..2 %}{% if t %}{{ parent() }}{% endif %}{% endfor %}{% endfor %}",
+            "parent's block",
+        ),
+        (
+            "{% for q in 5..6 %}{% for a in [] %}{% else %}{{ parent() }}{% endfor %}{% endfor %}",
+            "parent's block",
+        ),
+        (
+            "{% for a in [] %}{{ loop.index }}{% else %}{{ parent() }}{% endfor %}",
+            "`else`",
+        ),
+        (
+            "{% for a in [] %}{% else %}{% include 'i' %}{% endfor %}",
+            "`else`",
+        ),
+        (
+            "{% for a in [] %}{% else %}{{ include('i') }}{% endfor %}",
+            "`else`",
+        ),
+        (
+            "{% for a in [] %}{% else %}{% block y %}{% endblock %}{% endfor %}",
+            "`else`",
+        ),
+        (
+            "{% for a in [] %}{% else %}{{ block('x') }}{% endfor %}",
+            "`else`",
+        ),
+    ];
+    for (body, part) in differs {
+        let found = warnings(body, READER);
+        let [warning] = &found[..] else {
+            panic!("{body}: {found:?}");
+        };
+        assert!(warning.starts_with("c:3: "), "{warning}");
+        assert!(
+            warning.contains(part) && warning.contains("p:2 reads"),
+            "{warning}"
+        );
+        // Nothing reads it.
+        let other = "{% block x %}{% for a in 1..2 %}{{ loop.index }}{% endfor %}{% endblock %}";
+        assert_eq!(warnings(body, other), [""; 0], "{body}");
+    }
+    for body in [
+        "{{ parent() }}{% include 'i' %}{{ block('x') }}",
+        "{% for a in 5..6 %}{{ loop.index }}{{ parent() }}{% endfor %}",
+        "{% for a in 5..6 %}{{ parent() }}{% include 'i' %}{% endfor %}",
+        "{% for a in 5..6 %}{{ parent() }}{{ include('i') }}{% endfor %}",
+        "{% for a in 5..6 %}{{ parent() }}{% for b in 1..1 %}{% include 'i' %}{% endfor %}{% endfor %}",
+        "{% for a in 5..6 %}{{ parent() }}{% for b in 1..1 %}{{ loop.index }}{{ map[a] }}{% endfor %}{% endfor %}",
+        "{% for a in 5..6 %}{{ parent() }}{% block y %}{% endblock %}{% endfor %}",
+        "{% for a in 5..6 %}{{ parent() }}{{ block('x') }}{% endfor %}",
+        "{% for a in [] %}{% else %}{{ parent() }}{% endfor %}",
+        "{% for q in 5..6 %}{{ loop.index }}{% for a in [] %}{% else %}{{ parent() }}{% endfor %}{% endfor %}",
+        "{% for a in [] %}{% else %}{% include 'i' only %}{% endfor %}",
+        "{% for a in [] %}{% else %}{% for z in 7..8 %}{% include 'i' %}{% endfor %}{% endfor %}",
+    ] {
+        assert_eq!(warnings(body, READER), [""; 0], "{body}");
+    }
+    // This one needs no other template.
+    let list = "{% for a in 5..6 %}{% for b in 1..loop.index %}{{ b }}{% endfor %}{% endfor %}";
+    let found = warnings(list, "");
+    assert!(
+        found.len() == 1 && found[0].starts_with("c:3: "),
+        "{found:?}"
+    );
+    let list = "{% for a in 5..6 %}{{ loop.first }}{% for b in 1..loop.index %}{{ b }}{% endfor %}{% endfor %}";
+    assert_eq!(warnings(list, READER), [""; 0]);
+
+    let many = "{% for a in 5..6 %}{{ parent() }}{% endfor %}\n".repeat(30);
+    let found = warnings(&many, READER);
+    assert_eq!(found.len(), 11);
+    assert!(found[10].starts_with("20 more places"), "{found:?}");
+}
+
 #[test]
 fn some_names_of_a_date_stop_the_page() {
     for name in ["date", "timezone_type"] {

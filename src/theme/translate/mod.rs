@@ -49,6 +49,21 @@ impl Fail {
 pub(crate) struct Translated {
     pub(crate) source: String,
     pub(crate) named: Vec<NamedFiles>,
+    /// The first line where it reads `loop` without a loop of its own.
+    pub(crate) reads_loop: Option<usize>,
+    /// With their lines.
+    pub(crate) odd_loops: Vec<(usize, OddLoop)>,
+}
+
+/// How `loop` differs from Twig's in some place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum OddLoop {
+    /// The parent's block sees that of this loop, which Twig hides.
+    Parent,
+    /// Twig still has that of the loop whose `else` this is.
+    Else,
+    /// Twig has none in the list of an inner loop.
+    List,
 }
 
 /// The files which one tag or `source()` of a template names, not with a
@@ -74,9 +89,16 @@ pub(crate) fn translate_and_list(src: &str, file: &str) -> Result<Translated, Tr
     let code = src.replace("\r\n", "\n").replace('\r', "\n");
     let translated = lexer::lex(&code).and_then(|pieces| emit::emit(&code, &pieces));
     let line_at = |at: usize| code[..at.min(code.len())].matches('\n').count() + 1;
-    let translated = translated.map(|(source, named)| Translated {
-        source,
-        named: named
+    let translated = translated.map(|emitted| Translated {
+        source: emitted.source,
+        reads_loop: emitted.reads_loop.map(line_at),
+        odd_loops: emitted
+            .odd_loops
+            .into_iter()
+            .map(|(at, kind)| (line_at(at), kind))
+            .collect(),
+        named: emitted
+            .named
             .into_iter()
             .map(|tag| NamedFiles {
                 line: line_at(tag.at),
