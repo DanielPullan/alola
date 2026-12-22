@@ -323,6 +323,33 @@ fn a_site_which_cannot_load_is_an_error() {
 }
 
 #[test]
+fn a_missing_site_folder_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "file", "a");
+    for (root, part) in [("nowhere", "there is no folder"), ("file", "not a folder")] {
+        let args = ["serve", "--root", root, "--listen", "127.0.0.1:0"];
+        let error = error_of(alola(dir.path(), &args).output().unwrap());
+        for part in [root, part, "--root"] {
+            assert!(error.contains(part), "no {part} in {error}");
+        }
+        assert!(!error.contains("themes"), "{error}");
+    }
+}
+
+#[test]
+fn a_folder_without_root_gets_a_hint() {
+    let stderr = |args: &[&str]| {
+        let output = alola(Path::new("."), args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let error = stderr(&["serve", "my site"]);
+    assert!(error.contains("--root 'my site'"), "{error}");
+    let error = stderr(&["serve", "--rot", "a"]);
+    assert!(!error.contains("--root '"), "{error}");
+}
+
+#[test]
 fn a_port_in_use_is_an_error() {
     let taken = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = taken.local_addr().unwrap().to_string();

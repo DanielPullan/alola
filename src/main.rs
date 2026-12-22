@@ -3,6 +3,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Parser, Subcommand};
 
 /// Serves existing Pico 2.x sites.
@@ -35,8 +36,22 @@ fn folder(name: &str) -> Result<PathBuf, Infallible> {
     Ok(if name.is_empty() { "." } else { name }.into())
 }
 
+/// For someone who gives the folder without `--root`.
+fn with_hint(mut error: clap::Error) -> clap::Error {
+    if error.kind() == ErrorKind::UnknownArgument
+        && let Some(ContextValue::String(given)) = error.get(ContextKind::InvalidArg)
+        && !given.starts_with('-')
+    {
+        let hint = format!("to serve the site in this folder, use --root '{given}'");
+        let hint = ContextValue::StyledStrs(vec![hint.into()]);
+        error.insert(ContextKind::Suggested, hint);
+    }
+    error
+}
+
 fn main() -> ExitCode {
-    let Command::Serve { root, listen } = Cli::parse().command;
+    let cli = Cli::try_parse().unwrap_or_else(|e| with_hint(e).exit());
+    let Command::Serve { root, listen } = cli.command;
     match alola::server::run(&root, listen) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -1,5 +1,6 @@
 //! A site: its settings, pages and theme, and how it answers a request.
 
+use std::io::ErrorKind;
 use std::net::Ipv6Addr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -128,6 +129,7 @@ impl Site {
     }
 
     fn build(root: &Path, kept: Option<&Kept>) -> Result<Site> {
+        check_folder(root)?;
         let (mut cfg, mut warnings) = Config::load(root)?;
         warnings.extend(left_out::plugins(root, &cfg.raw));
         warnings.extend(left_out::files_in_root(root, &cfg));
@@ -441,6 +443,19 @@ impl Site {
         Ok(Value::from_pairs(
             request.variables().into_iter().chain(own),
         ))
+    }
+}
+
+/// Without this, the first thing that is missing would be the theme.
+fn check_folder(root: &Path) -> Result<()> {
+    let hint = "(hint: --root gives the folder of the site)";
+    match root.metadata() {
+        Ok(meta) if meta.is_dir() => Ok(()),
+        Ok(_) => bail!("{} is not a folder {hint}", root.display()),
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            bail!("there is no folder {} {hint}", root.display())
+        }
+        Err(e) => Err(e).with_context(|| format!("cannot read {}", root.display())),
     }
 }
 
