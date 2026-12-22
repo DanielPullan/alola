@@ -1,0 +1,66 @@
+# Alola
+
+Alola serves websites made with [Pico CMS](https://github.com/picocms/Pico) 2.x. It is written in Rust and needs no PHP.
+It reads the folders you already have: `content/`, `config/`, `themes/` and `assets/`.
+
+It is an early version. Try it on your own computer first, and compare the pages with your old site.
+
+## Build it
+
+You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux and macOS. In Alola's folder:
+
+    cargo build --locked --release
+
+The program is then `target/release/alola`.
+
+## Run it
+
+    target/release/alola serve --root /path/to/your/site
+
+Open <http://127.0.0.1:8080/>. To use another port, add `--listen`:
+
+    target/release/alola serve --root /path/to/your/site --listen 127.0.0.1:9000
+
+Ctrl-C stops it. `alola serve --help` shows the options.
+
+- **It never changes your site's files.** It only reads them.
+- **Edits show at once.** Change a page, a setting or a template and load the page again.
+- **Read what it prints at the start.** It names what it can't use, with the file and line where there is one.
+  A page or template that can't be used gives an error page, not a wrong one.
+
+## What isn't there yet
+
+- **Plugins.** None are run. The ones you have are named at the start.
+- **Some Markdown.** These look different from Pico, and you get a warning for them:
+  - `markdown="1"` on an HTML element, and abbreviations (`*[X]: ...`)
+  - `{.class}` or `{#id}` after a link or image. After a heading it works.
+  - `#Heading` without a space, a heading that ends with `#` as in `# C#`, `~one~`, and `\` at the end of a line
+  - a table straight after a line of text, and addresses such as `www.example.com` or `me@example.com`
+  - blank lines inside an HTML element, and text straight after one
+- **Some Markdown without a warning:**
+  - Footnotes have other ids and classes, so a theme's CSS may miss them. One that is never used is left out.
+  - Tables are aligned with `align`, not with `style`. Rows that are too short get empty cells.
+  - HTML elements that are never closed, or end in the middle of a line, can end in another place.
+- **Old themes.** A theme needs `api_version: 3` in its `pico-theme.yml`, as in Pico 2.1. Lower versions are refused.
+- **Some of Twig.** A template with something Alola doesn't know gives an error with the file and line.
+- **Files in the site's own folder**, such as `favicon.ico`, `robots.txt` or `images/`. Move them to `assets/`,
+  or let a web server in front send them.
+- **Links in `content/`.** Linked files and folders are skipped, with a warning.
+- **More than one site.** Each site needs a program of its own.
+
+There is no compatibility score yet. The check against real Pico is written but hasn't been run:
+see [corpus/README.md](corpus/README.md).
+
+## Before others can see it
+
+Don't put it on a public address yet. Slow visitors and the number of connections aren't limited, and
+error pages show the names of your files and what is wrong in them.
+
+If a proxy in front does HTTPS, set `base_url` in `config/config.yml`. Without it, the links in your pages start
+with `http://`:
+
+    base_url: https://example.com/
+
+## More
+
+What was put off, and until when, is in [docs/roadmap.md](docs/roadmap.md). Alola has the [MIT licence](LICENSE).
