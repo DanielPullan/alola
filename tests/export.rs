@@ -1354,6 +1354,7 @@ fn the_usual_rules_at_the_top_leave_the_files() {
         "<FilesMatch \\.php$>\nSetHandler \"proxy:unix:/run/php/php8.2-fpm.sock|fcgi://localhost\"\n\
          </FilesMatch>",
         "<Files *.php>\nSetHandler php82-fcgi\n</Files>",
+        "<FilesMatch \\.php$>\nSetHandler \"proxy:fcgi://127.0.0.1:9000\"\n</FilesMatch>",
         "<IfModule mod_proxy_fcgi.c>\n<FilesMatch \"\\.(?:php|phtml)$\">\n\
          SetHandler proxy:unix:/run/php-fpm/www.sock|fcgi://php-fpm\n</FilesMatch>\n</IfModule>",
         "<FilesMatch \"\\.(php4|php5|php3|php2|php|phtml)$\">\n\

@@ -672,8 +672,12 @@ fn is_php_handler(line: &str) -> bool {
         || rest.starts_with("x-httpd-")
         || rest.starts_with("php")
         || rest.starts_with("proxy:") && rest.contains("fcgi://");
+    // PHP on the same computer is often named by its port alone.
+    let is_here = ["proxy:fcgi://127.0.0.1:", "proxy:fcgi://localhost:"]
+        .iter()
+        .any(|start| rest.starts_with(start));
     // One that ends like this is a program itself.
-    name == "sethandler" && is_usual && rest.contains("php") && !rest.ends_with(".php")
+    name == "sethandler" && (is_usual && rest.contains("php") || is_here) && !rest.ends_with(".php")
 }
 
 /// Whether a status leads somewhere else. Others are for errors.
