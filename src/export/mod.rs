@@ -443,7 +443,7 @@ mod tests {
         );
         let error = run(None, Some(Duration::ZERO)).unwrap();
         assert!(error.contains("stopped at the page /"), "{error}");
-        assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+        assert!(!out.exists());
         assert_eq!(run(Some(20_000), Some(Duration::from_secs(60))), None);
     }
 }

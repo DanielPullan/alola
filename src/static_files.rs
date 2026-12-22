@@ -9,28 +9,12 @@ use std::rc::Rc;
 use std::time::SystemTime;
 
 use percent_encoding::utf8_percent_encode;
-use unicode_normalization::UnicodeNormalization;
 
 use crate::config::Config;
 use crate::content::{URL_ENCODED, safe_url_segments};
 use crate::htaccess::{Access, Rules, Top, by_folder};
+use crate::private_names::{folded, is_never_sent};
 use crate::real_path::real_path;
-
-/// Never sent, whatever the site says. Nor is a name which goes on after one
-/// of these, such as `index.twig.bak` or `a.yml2`, as it is a copy.
-const PRIVATE: [&str; 6] = [".twig", ".yml", ".yaml", ".php", ".phtml", ".phar"];
-
-/// Composer's own files, which name what a site has installed. The last one
-/// holds passwords. Copies of them count too.
-const COMPOSER: [&str; 3] = ["composer.json", "composer.lock", "auth.json"];
-
-/// The usual ending of content. A file with checksums ends with `.md5`.
-const MARKDOWN: &str = ".md";
-
-/// What people add to the name of a copy, besides numbers.
-const COPY: [&str; 10] = [
-    "bak", "backup", "copy", "new", "old", "orig", "prev", "save", "temp", "tmp",
-];
 
 /// Where a request leads.
 #[derive(Debug, PartialEq)]
@@ -424,15 +408,7 @@ impl StaticFiles {
             }
             last = Some(name);
         }
-        last.filter(|name| !self.is_private(name))
-    }
-
-    fn is_private(&self, name: &str) -> bool {
-        let name = folded(name);
-        PRIVATE.iter().any(|part| name.contains(part))
-            || COMPOSER.iter().any(|own| name.starts_with(own))
-            || is_content(&name, MARKDOWN)
-            || is_content(&name, &self.content_ext)
+        last.filter(|name| !is_never_sent(name, &self.content_ext))
     }
 }
 
@@ -440,28 +416,6 @@ impl StaticFiles {
 pub(crate) fn is_html(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name.ends_with(".html") || name.ends_with(".htm")
-}
-
-/// In lower case, and with each accent as a character of its own. Then equal
-/// names are equal text, and an accent after `.yml` doesn't hide it.
-fn folded(name: &str) -> String {
-    name.to_lowercase().nfd().collect()
-}
-
-/// Whether this is a content file or a copy of one. Endings of content can be
-/// the start of other words, so not everything that follows makes a copy.
-fn is_content(name: &str, ext: &str) -> bool {
-    !ext.is_empty()
-        && name.match_indices(ext).any(|(at, _)| {
-            let rest = &name[at + ext.len()..];
-            let is_checksum = ext == MARKDOWN
-                && rest
-                    .strip_prefix('5')
-                    .is_some_and(|rest| !rest.starts_with(char::is_numeric));
-            let is_word = rest.starts_with(char::is_alphabetic)
-                && !COPY.iter().any(|copy| rest.starts_with(copy));
-            !is_checksum && !is_word
-        })
 }
 
 /// What is below a folder.

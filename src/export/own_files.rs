@@ -1,6 +1,28 @@
 //! What goes along from the site's own folder. Pico's web server sends nearly
 //! everything there, also what the owner has forgotten. So only files of the
 //! kinds that a page is made of come along by themselves.
+//!
+//! The first of these rules that fits a file or folder counts:
+//!
+//! 1. What Pico has a use for isn't looked at: its own folders and files, and the
+//!    settings. Nor is what systems leave in folders.
+//! 2. An `.htaccess` in a folder closes it, or some files in it. It also counts
+//!    as closed if Alola doesn't understand all of it.
+//! 3. A folder with a private name stays at home. So does one with a technical
+//!    name (`vendor`) at the top. Further down, it needs a link.
+//! 4. Hidden files, pages and links stay at home.
+//! 5. The site's own `.htaccess` closes files by their address or their name.
+//! 6. The kind of file, by its name (`fate`): pictures, fonts and styles are taken.
+//!    Scripts too, but a note names those without a link. Documents and unknown
+//!    kinds need a link. Copies, keys, settings and the like stay at home.
+//! 7. What would be taken needs a link after all if a part of its path starts with
+//!    `_`, if it is in a technical folder, or if a line in the site's own
+//!    `.htaccess` isn't clear.
+//!
+//! Whether something links to a file is only known when the pages are made. Rules
+//! 2, 5 and the last sentence of 6 count for linked files too, and a note names
+//! those. The files in `assets/` and the theme have rules of their own, in
+//! `static_files`: there, only 2 and 5 are the same.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, DirEntry};
@@ -8,10 +30,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use unicode_normalization::UnicodeNormalization;
-
 use crate::htaccess::{self, Access, Rules, Top};
 use crate::left_out;
+use crate::private_names::{FolderKind, folded, folder_kind, has_private_part, is_private_file};
 use crate::static_files::Wanted;
 
 /// The endings of files that pages show, or that browsers load for them.
@@ -103,137 +124,6 @@ const TOP: [&str; 9] = [
 
 /// The one hidden file that is meant for everybody.
 const SECURITY: [&str; 2] = [".well-known", "security.txt"];
-
-/// What is added to the name of a copy, besides numbers.
-const COPY: [&str; 20] = [
-    "alt", "bak", "bkp", "copy", "dist", "example", "kopie", "neu", "new", "old", "orig",
-    "original", "prev", "previous", "sample", "sav", "save", "saved", "temp", "tmp",
-];
-
-/// A folder is private if any word of its name is one of these.
-const PRIVATE_WORD: [&str; 16] = [
-    "backup",
-    "backups",
-    "bak",
-    "baks",
-    "bkp",
-    "confidential",
-    "config",
-    "configs",
-    "configuration",
-    "draft",
-    "drafts",
-    "internal",
-    "passwords",
-    "private",
-    "secret",
-    "secrets",
-];
-
-/// A folder is private if its name is one of these, or that of a copy.
-const PRIVATE_FOLDER: [&str; 2] = ["log", "logs"];
-
-/// The same for folders of Pico and other programs. Below others, these are
-/// ordinary: `js/vendor/`.
-const TECHNICAL: [&str; 13] = [
-    "cache", "caches", "content", "contents", "lib", "plugin", "plugins", "temp", "theme",
-    "themes", "tmp", "vendor", "vendors",
-];
-
-/// A file with one of these anywhere in its name is private.
-const PRIVATE_PART: [&str; 13] = [
-    "credential",
-    "htaccess",
-    "htpasswd",
-    "id_dsa",
-    "id_ecdsa",
-    "id_ed25519",
-    "id_rsa",
-    "keystore",
-    "passwd",
-    "password",
-    "private_key",
-    "secret",
-    "sqlite",
-];
-
-/// The same, but only as a word of its own, perhaps with a number.
-const PRIVATE_FILE: [&str; 20] = [
-    "backup", "backups", "bak", "config", "configs", "dump", "dumps", "env", "kdbx", "mysql",
-    "pem", "php", "phar", "phps", "phtml", "settings", "sql", "swp", "twig", "yml",
-];
-
-/// These are ordinary words too. They count as an ending, wherever it is, and
-/// at the end of the name proper: `server.key.txt` and `error_log.txt`, but not
-/// `key-stage.docx`.
-const PRIVATE_END: [&str; 66] = [
-    "accdb",
-    "asa",
-    "asax",
-    "asc",
-    "ashx",
-    "asp",
-    "aspx",
-    "bash",
-    "bash_history",
-    "bat",
-    "cer",
-    "cfg",
-    "cfm",
-    "cgi",
-    "cmd",
-    "cnf",
-    "conf",
-    "crt",
-    "csr",
-    "db",
-    "der",
-    "dll",
-    "exe",
-    "frm",
-    "gpg",
-    "history",
-    "ibd",
-    "inc",
-    "ini",
-    "jks",
-    "jsp",
-    "key",
-    "keys",
-    "ldf",
-    "lock",
-    "log",
-    "logs",
-    "lua",
-    "markdown",
-    "md",
-    "mdb",
-    "mdf",
-    "myd",
-    "myi",
-    "p12",
-    "pfx",
-    "pgp",
-    "pid",
-    "pl",
-    "plist",
-    "pm",
-    "ppk",
-    "properties",
-    "ps1",
-    "py",
-    "pyc",
-    "rb",
-    "rdb",
-    "sess",
-    "sh",
-    "so",
-    "swn",
-    "swo",
-    "toml",
-    "tpl",
-    "yaml",
-];
 
 /// The lines of Pico's own `.htaccess`, in its versions.
 const PICO: [&str; 19] = [
@@ -414,11 +304,23 @@ fn entries_of(folder: &Folder, left: &mut Left) -> Vec<DirEntry> {
 
 /// Follows the name of a folder in the note.
 pub(super) const UNREAD: &str = ", which can't be read";
-pub(super) const CLOSED: &str = ", closed by its .htaccess";
+const CLOSED: &str = ", closed by its .htaccess";
+const UNCLEAR: &str = ", as Alola doesn't understand all of its .htaccess";
 
 /// The same for a file.
-pub(super) const CLOSED_FILE: &str = ", closed by an .htaccess";
+const CLOSED_FILE: &str = ", closed by an .htaccess";
+const UNCLEAR_FILE: &str = ", as Alola doesn't understand all of an .htaccess";
 const CLOSED_AT_TOP: &str = ", closed by the site's .htaccess";
+
+/// What follows the name of something that an `.htaccess` keeps at home.
+pub(super) fn why(access: Access, is_folder: bool) -> &'static str {
+    match (access, is_folder) {
+        (Access::Closed, true) => CLOSED,
+        (Access::Closed, false) => CLOSED_FILE,
+        (_, true) => UNCLEAR,
+        (_, false) => UNCLEAR_FILE,
+    }
+}
 
 /// A folder to look through.
 #[derive(Default)]
@@ -458,7 +360,7 @@ impl OwnFiles {
                 if is_hidden && !above.is_empty() {
                     // Pico's web server sends nothing hidden either.
                 } else if rules.folder != Access::Open {
-                    self.left.add_for(&(full + "/"), CLOSED);
+                    self.left.add_for(&(full + "/"), why(rules.folder, true));
                 } else {
                     let kind = folder_kind(&name);
                     let is_open = kind == FolderKind::Plain
@@ -489,8 +391,9 @@ impl OwnFiles {
                 }
                 continue;
             }
-            if folder.rules.file(&name) != Access::Open {
-                self.left.add_for(&full, CLOSED_FILE);
+            let access = folder.rules.file(&name);
+            if access != Access::Open {
+                self.left.add_for(&full, why(access, false));
                 continue;
             }
             let fate = match kind.is_some_and(|kind| kind.is_file()) && is_plain {
@@ -552,7 +455,7 @@ pub(super) fn fate(name: &str, is_top: bool) -> Fate {
     let is_google = proper
         .strip_prefix("google")
         .is_some_and(|rest| ending == "html" && rest.bytes().all(|b| b.is_ascii_hexdigit()));
-    let has_private_part = PRIVATE_PART.iter().any(|part| lower.contains(part));
+    let has_private_part = has_private_part(&lower);
     if is_top && (TOP.contains(&name) || is_google || ["rss", "atom"].contains(&ending)) {
         Fate::Taken
     } else if DOCUMENT.contains(&ending) {
@@ -585,103 +488,6 @@ fn is_tool(name: &str) -> bool {
         || parts.next().is_some_and(|first| TOOL.contains(&first))
 }
 
-fn folded(name: &str) -> String {
-    name.nfc().collect::<String>().to_lowercase()
-}
-
-/// The words in a name, without numbers at their end.
-fn words(name: &str) -> Vec<&str> {
-    name.split(|c: char| !c.is_alphanumeric())
-        .map(|word| word.trim_end_matches(|c: char| c.is_ascii_digit()))
-        .filter(|word| !word.is_empty())
-        .collect()
-}
-
-/// `word` without what makes it the name of a copy, as in `configold`.
-fn original(word: &str) -> &str {
-    let cut = COPY.iter().find_map(|copy| {
-        let rest = word
-            .strip_suffix(copy)
-            .or_else(|| word.strip_prefix(copy))?;
-        (rest.len() > 1).then_some(rest)
-    });
-    cut.unwrap_or(word)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum FolderKind {
-    Plain,
-    /// Private at the top of the site. Below, it goes along if it is linked.
-    Technical,
-    Private,
-}
-
-/// What the name of a folder says. `name` may have any case.
-fn folder_kind(name: &str) -> FolderKind {
-    let name = folded(name);
-    let words = words(&name);
-    let is_listed =
-        |list: &[&str], word: &str| list.contains(&word) || list.contains(&original(word));
-    if name.contains("backup") || words.iter().any(|word| is_listed(&PRIVATE_WORD, word)) {
-        return FolderKind::Private;
-    }
-    if name.contains("node_modules") || words.iter().any(|word| word.starts_with("vendor")) {
-        return FolderKind::Technical;
-    }
-    // Without what makes it a copy. `tmp` alone is both.
-    let bare: Vec<&str> = words
-        .iter()
-        .filter(|word| !is_plain_copy(word))
-        .copied()
-        .collect();
-    let words = if bare.is_empty() { words } else { bare };
-    let is_only =
-        |list: &[&str]| !words.is_empty() && words.iter().all(|word| is_listed(list, word));
-    if is_only(&PRIVATE_FOLDER) {
-        FolderKind::Private
-    } else if is_only(&TECHNICAL) {
-        FolderKind::Technical
-    } else {
-        FolderKind::Plain
-    }
-}
-
-fn is_plain_copy(word: &str) -> bool {
-    COPY.contains(&word) || word == "of"
-}
-
-/// Whether the name of a file, in lower case, says that it is private.
-fn is_private_file(name: &str) -> bool {
-    if PRIVATE_PART.iter().any(|part| name.contains(part)) || name.ends_with(['~', '#']) {
-        return true;
-    }
-    let is_listed = |list: &[&str], word: &str| {
-        let bare = word.trim_end_matches(|c: char| c.is_ascii_digit());
-        [word, bare, original(bare)]
-            .iter()
-            .any(|word| list.contains(word))
-    };
-    if words(name)
-        .iter()
-        .any(|word| is_listed(&PRIVATE_FILE, word))
-    {
-        return true;
-    }
-    let mut parts = name.split('.');
-    let proper = parts.next().unwrap_or("");
-    let parts: Vec<&str> = parts.collect();
-    // What follows a dot says what the file is, and whether it is a copy.
-    let is_private_ending = |part: &&str| {
-        let raw = part.split(|c: char| !c.is_alphanumeric());
-        raw.filter(|word| !word.is_empty())
-            .any(|word| is_listed(&PRIVATE_END, word) || is_plain_copy(word))
-    };
-    parts.iter().any(is_private_ending)
-        || words(proper)
-            .last()
-            .is_some_and(|word| is_listed(&PRIVATE_END, word))
-}
-
 fn lines_at_top(root: &Path) -> Vec<String> {
     let text = fs::read(root.join(".htaccess")).unwrap_or_default();
     htaccess::directives(&String::from_utf8_lossy(&text))
@@ -712,34 +518,6 @@ pub(super) fn top_names(root: &Path, site: &crate::site::Site) -> io::Result<Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn folders_have_a_kind_by_their_name_and_that_of_a_copy() {
-        use FolderKind::{Plain, Private, Technical};
-        for (names, wanted) in [
-            (
-                "Config|config.bak|config2|configold|old-config|backup|site-backup|backups|bak|private|\
-                 private-files|log|Logs|internal|Internal-Docs|drafts|draft|confidential|secrets|\
-                 content.bak",
-                Private,
-            ),
-            (
-                "content-old|CONTENT|content (copy)|contentold|copy of content|Plugins|vendor|\
-                 vendor-files|lib|lib_old|node_modules|my_node_modules|themes-2024|tmp|tmp2|cache|\
-                 cache.old",
-                Technical,
-            ),
-            (
-                "images|old|new|catalogue|log-cabin|library|contents-page|themepark|2024|css|blog|\
-                 configurator-pictures|international|draftsman",
-                Plain,
-            ),
-        ] {
-            for name in names.split('|') {
-                assert_eq!(folder_kind(name), wanted, "{name}");
-            }
-        }
-    }
 
     #[test]
     fn files_have_a_fate() {

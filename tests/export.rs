@@ -2236,3 +2236,107 @@ fn many_addresses_in_one_text_take_no_long_time() {
         assert!(took.as_secs() < 10, "{before}: {took:?}");
     }
 }
+
+/// Old themes print these. They are places on somebody's computer.
+#[test]
+fn no_folder_of_the_computer_is_in_a_page_of_an_old_theme() {
+    let site = folder(&[
+        ("themes/default/pico-theme.yml", "api_version: 1"),
+        (
+            "themes/default/index.twig",
+            "{{ base_dir }},{{ theme_dir }},{{ _context['base_dir'] }}",
+        ),
+    ]);
+    let real = site.path().canonicalize().unwrap();
+    let export = Export::from(site, None);
+    let page = export.text("index.html");
+    assert!(page.starts_with("/site,/site/themes/default,"), "{page}");
+    for place in [export.site.path(), &real] {
+        let name = place.file_name().unwrap().to_str().unwrap();
+        assert!(!page.contains(name), "{page}");
+    }
+    let notes = export.notes("other");
+    assert!(
+        notes.contains("base_dir") && notes.contains("/site"),
+        "{notes}"
+    );
+    assert!(!notes.contains("visitors can see them"), "{notes}");
+}
+
+#[test]
+fn a_failed_build_leaves_no_folder() {
+    let site = folder(&[("themes/default/index.twig", "{{ nothing.at.all() }}")]);
+    let place = tempfile::tempdir().unwrap();
+    let out = place.path().join("new/deep/out");
+    let report = build(site.path(), &out, None);
+    assert!(report.error.is_some());
+    assert_eq!(fs::read_dir(place.path()).unwrap().count(), 0);
+
+    // One that was there stays.
+    let out = place.path().join("mine");
+    fs::create_dir(&out).unwrap();
+    assert!(build(site.path(), &out, None).error.is_some());
+    assert!(out.is_dir());
+}
+
+/// Its old text goes only when the new one is there.
+#[test]
+fn the_report_is_not_emptied_before_the_site_is_read() {
+    let site = folder(&[("content/index.md", "Front page")]);
+    let place = tempfile::tempdir().unwrap();
+    let run = |out: &Path, report: &Path| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_alola"));
+        command.arg("build").arg("--root").arg(site.path());
+        let run = command.arg("--out").arg(out).arg("--report").arg(report);
+        run.output().unwrap()
+    };
+    let out = place.path().join("out");
+    let page = site.path().join("content/index.md");
+    run(&out, &page);
+    let made = fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(made.contains("Front page"), "{made}");
+    // A longer text from before leaves nothing behind.
+    let report = place.path().join("report.json");
+    fs::write(&report, "x".repeat(100_000)).unwrap();
+    run(&place.path().join("out2"), &report);
+    let text = fs::read_to_string(&report).unwrap();
+    serde_json::from_str::<Json>(&text).expect(&text);
+}
+
+#[test]
+fn an_htaccess_that_is_not_clear_is_not_said_to_close() {
+    let odd = "SomethingNew yes";
+    let export = Export::of(
+        &[
+            ("assets/odd/.htaccess", odd),
+            ("assets/odd/a.png", "x"),
+            (
+                "assets/part/.htaccess",
+                "<Files a.png>\nSomethingNew yes\n</Files>",
+            ),
+            ("assets/part/a.png", "x"),
+            ("images/.htaccess", odd),
+            ("images/a.png", "x"),
+            ("pictures/a.png", "x"),
+            (
+                "pictures/.htaccess",
+                "<Files a.png>\nSomethingNew yes\n</Files>",
+            ),
+            ("closed/.htaccess", "Deny from all"),
+            ("closed/a.png", "x"),
+        ],
+        None,
+    );
+    assert_eq!(export.others(), Vec::<String>::new());
+    let notes = export.notes("left-out");
+    for part in [
+        "assets/odd/, as Alola doesn't understand all of its .htaccess",
+        "assets/part/a.png, as Alola doesn't understand all of an .htaccess",
+        "images/, as Alola doesn't understand all of its .htaccess",
+        "pictures/a.png, as Alola doesn't understand all of an .htaccess",
+        "closed/, closed by its .htaccess",
+    ] {
+        assert!(notes.contains(part), "{part}: {notes}");
+    }
+    assert_eq!(notes.matches("closed by").count(), 1, "{notes}");
+}

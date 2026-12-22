@@ -25,6 +25,8 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/theme/` | Translates the templates, and gives them the variables, filters and functions of Pico and Twig |
 | `src/site.rs` | Turns a request into a page |
 | `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
+| `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the export and for the server |
+| `src/private_names.rs` | Which names of files and folders say that they are private |
 | `web/` | The web page that does the same in a browser |
 | `src/server.rs`, `src/static_files.rs`, `src/watch/` | The server, the files it sends as they are, and reading the site again after a change |
 | `xtask/` | Tools for working on Alola. Never part of the program |
@@ -47,6 +49,50 @@ minijinja point to the right place too. What the translator doesn't know, it ref
 
 Templates can only use what Alola gives them. Time, size and depth are limited, so a loop without end stops one page
 and not the server.
+
+## How the export works
+
+`alola build --root DIR --out DIR [--address URL] [--report FILE]` writes each page as a folder with an `index.html`, and
+the files that pages need next to them. The web page runs the same command. `--out` has to be a new or empty folder
+outside the site. If the export fails, everything that was made is taken away again.
+
+**Links.** Links in Pico are whole addresses, but nobody knows yet where the export is going to be. So Alola makes the
+pages for a made-up host with a long random name. Afterwards it looks for this name in the finished pages, and turns each
+address into a link that starts from the page itself, or at `--address` where a link has to be whole. The name is one of a
+few in `src/export/address.rs`, and Alola takes the first of which the site has no piece. If a filter of the theme has cut
+an address up, the rest of it goes, with a note.
+
+**Folders on the server.** Old themes can print `base_dir` and `theme_dir`. In an export these are `/site` and
+`/site/themes/NAME`, and not the folders of the computer that made it.
+
+**Private files.** An export is for everybody, so if in doubt, a file stays at home and a note names it.
+
+- Nothing comes from `content/`, `config/` or the folders of plugins.
+- From `assets/` and the theme comes what `alola serve` sends. Files with a private name need a link.
+- In the site's own folder, only pictures, fonts, styles and scripts come along by themselves. The comment at the top of
+  `src/export/own_files.rs` has all rules, in their order.
+- What an `.htaccess` closes stays out, linked or not. This counts for one in a folder, and for the rules in the site's
+  own one that end at `index.php`, at another address, or with an error such as 403 or 404. `alola serve` doesn't send
+  those files either.
+- If a line in the site's own `.htaccess` isn't clear, nothing comes from the site's own folder without a link, and the
+  first note says why. A line isn't clear if Alola can't read it, or if it depends on something that nobody can know
+  here, such as the visitor's browser. The rules that come with Pico, and the usual ones for `https`, `www` and nice
+  addresses, are clear.
+
+**The report.** `--report` writes a JSON file, which can't be inside `--out`:
+
+| Name | What it has |
+|---|---|
+| `alola` | The version |
+| `title`, `theme` | From the site's settings, or `null` |
+| `pages` | For each page its address in Pico, `url`, and its `file` |
+| `assets` | How many other files there are |
+| `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address` or `clash`), `text`, `file` and `line` |
+| `notes` | What the owner should know, the most urgent first: `kind` (`plugin`, `form`, `query`, `php`, `left-out`, `markdown` or `other`), `text`, `file` and `line` |
+| `error` | Why there is no export, or `null` |
+
+**Exit codes.** 0 means that there is an export, also if some pages are missing: the notes and the report name them. 1 means
+that there is none, or that the report couldn't be written. 2 means that the command itself was wrong.
 
 ## How it is checked against real Pico
 

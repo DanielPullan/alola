@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 
 use super::links::folder_of;
 use super::names::{Claim, Names, fits_windows};
-use super::own_files::{self, CLOSED, CLOSED_FILE, Fate, Left, UNREAD};
+use super::own_files::{self, Fate, Left, UNREAD};
 use super::report::{Rank, Report};
 use super::{FRONT, NOT_FOUND};
 use crate::content::{Page, page_url};
@@ -180,8 +180,7 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
     for (folder, access) in &served.closed {
         let why = match access {
             None => UNREAD,
-            Some(_) if folder.ends_with('/') => CLOSED,
-            Some(_) => CLOSED_FILE,
+            Some(access) => own_files::why(*access, folder.ends_with('/')),
         };
         files.left.add_for(folder, why);
     }
