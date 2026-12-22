@@ -11,7 +11,7 @@ use xtask::pico::{HttpPico, Versions};
 use xtask::relay::Relay;
 use xtask::site::SampleSite;
 use xtask::themes::{check_default, parse_themes};
-use xtask::{markdown, twig_cases};
+use xtask::{markdown, markdown_fuzz, twig_cases};
 
 /// Tools for working on Alola.
 #[derive(Parser)]
@@ -29,6 +29,11 @@ enum Command {
     Corpus(CorpusArgs),
     /// Compare Alola's Markdown with what Pico made of the same texts
     Markdown,
+    /// Compare Alola's Markdown with Pico's for random texts
+    ///
+    /// Pico has to run in its container. The first difference is cut down to a
+    /// small text and printed.
+    MarkdownFuzz(FuzzArgs),
     /// Write the templates of Alola's tests to corpus/twig/cases.json
     TwigCases,
 }
@@ -53,10 +58,26 @@ struct CorpusArgs {
     without_pico_deprecated: bool,
 }
 
+#[derive(Args)]
+struct FuzzArgs {
+    /// Where the random numbers start. The same seed gives the same texts
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// How many texts to try
+    #[arg(long, default_value_t = 5000)]
+    cases: usize,
+    /// With Markdown Extra
+    #[arg(long)]
+    extra: bool,
+}
+
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Corpus(args) => corpus(&args),
         Command::Markdown => markdown::write(&root()),
+        Command::MarkdownFuzz(args) => {
+            markdown_fuzz::run(&root(), args.seed, args.cases, args.extra)
+        }
         Command::TwigCases => twig_cases::write(&root()),
     };
     match result {

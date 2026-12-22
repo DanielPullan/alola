@@ -5,6 +5,7 @@ pub mod corpus;
 pub mod fetch;
 pub mod known;
 pub mod markdown;
+pub mod markdown_fuzz;
 pub mod normalise;
 pub mod pico;
 pub mod relay;

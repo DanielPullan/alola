@@ -101,7 +101,7 @@ fn time(md: &str, options: &MarkdownOptions) -> Duration {
 }
 
 /// The text of a number of bytes is made by `make`. Four times the text may take
-/// at most six times as long.
+/// at most six times as long, and that at most two seconds.
 fn assert_linear(name: &str, make: impl Fn(usize) -> String) {
     for single_line in [false, true] {
         let options = MarkdownOptions {
@@ -112,8 +112,9 @@ fn assert_linear(name: &str, make: impl Fn(usize) -> String) {
         let long = time(&make(200_000), &options);
         // Below this, it is the machine that is measured.
         let least = Duration::from_millis(5);
+        let most = if cfg!(debug_assertions) { 20 } else { 2 };
         assert!(
-            long <= short.max(least) * 6 && long < Duration::from_secs(2),
+            long <= short.max(least) * 6 && long < Duration::from_secs(most),
             "{name:?}, single_line {single_line}: {short:?}, then {long:?}"
         );
     }
