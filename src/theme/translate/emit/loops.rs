@@ -83,17 +83,46 @@ impl Emitter {
         Ok(())
     }
 
-    /// Whether the innermost loop here is a checked one, so that `loop` in
-    /// another file or block would be wrong.
+    /// Whether `loop` in another file or block would be that of a checked loop,
+    /// which has other numbers.
     pub(super) fn in_checked_loop(&self) -> bool {
         let mut blocks = self.open.iter().rev().map(|open| &open.block);
         blocks
             .find_map(|block| match block {
-                Block::For(this) => Some(this.is_checked && this.part == LoopPart::Body),
+                Block::For(this) if this.part == LoopPart::Body => Some(this.is_checked),
                 Block::Named(_) => Some(false),
                 _ => None,
             })
             .unwrap_or(false)
+    }
+
+    /// Whether a `for` or `with` here gives this name a value of its own.
+    pub(super) fn is_bound(&self, name: &str) -> bool {
+        self.open.iter().any(|open| match &open.block {
+            Block::For(this) => {
+                this.part != LoopPart::Else && this.targets.iter().any(|t| t == name)
+            }
+            Block::With(names) => names.iter().any(|n| n == name),
+            _ => false,
+        })
+    }
+
+    /// Notes that any variable could be read here.
+    pub(super) fn reads_all(&mut self) {
+        for open in &mut self.open {
+            let Block::For(this) = &mut open.block else {
+                continue;
+            };
+            match (&this.part, &mut this.condition) {
+                (LoopPart::Condition, Some(read)) => {
+                    read.insert("_context".into());
+                }
+                (LoopPart::Else, Some(_)) => {
+                    self.checked_loops.insert(this.id);
+                }
+                _ => {}
+            }
+        }
     }
 
     pub(super) fn start_loop_else(&mut self, tag: &Tag) {

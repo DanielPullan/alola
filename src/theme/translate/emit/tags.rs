@@ -133,7 +133,7 @@ impl Emitter {
     /// Checks a variable which gets a value here, and notes its name.
     pub(super) fn bind(&mut self, name: &str, at: usize) -> Result<(), Fail> {
         check_target(name, at)?;
-        self.note_known(name);
+        self.hide_file(name);
         Ok(())
     }
 
@@ -190,6 +190,8 @@ impl Emitter {
             let hint = "move the `extends` tag to the top";
             return Err(Fail::new(tag.start, "a block before `extends`", hint));
         }
+        // A child's block could stand here.
+        self.reads_all();
         if self.in_checked_loop() {
             let hint = "take the block out, or put an `{% if %}` in the loop instead of its \
                         condition";
@@ -531,7 +533,6 @@ impl Emitter {
         let Some(open) = self.open.pop() else {
             return Ok(());
         };
-        self.forget_known(&open);
         match open.block {
             Block::If { .. } => self.write(tag, "endif"),
             Block::For(this) => self.end_for(tag, this)?,

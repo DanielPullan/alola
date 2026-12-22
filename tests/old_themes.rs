@@ -387,20 +387,13 @@ fn old_variables_are_there() {
 /// It holds the folders too, whatever name is asked for.
 #[test]
 fn all_variables_have_the_folders() {
-    for (index, wanted) in [
-        ("{{ _context['base_' ~ 'dir'] ? 1 }}", "1"),
-        (
-            "{{ _context|keys|slice(14)|join(',') }}",
-            "prev_page,base_dir,theme_dir,rewrite_url,is_front_page",
-        ),
-    ] {
-        let site = site(&[(THEME, "api_version: 1"), (INDEX, index)]);
-        assert_eq!(get(&site, "/").body, wanted);
-        let [warning] = &site.warnings[..] else {
-            panic!("{:?}", site.warnings);
-        };
-        assert!(warning.contains("base_dir and theme_dir"), "{warning}");
-    }
+    let index = "{{ _context['base_' ~ 'dir'] ? 1 }}";
+    let site = site(&[(THEME, "api_version: 1"), (INDEX, index)]);
+    assert_eq!(get(&site, "/").body, "1");
+    let [warning] = &site.warnings[..] else {
+        panic!("{:?}", site.warnings);
+    };
+    assert!(warning.contains("base_dir and theme_dir"), "{warning}");
 }
 
 #[test]

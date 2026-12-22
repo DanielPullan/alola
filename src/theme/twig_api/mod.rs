@@ -16,7 +16,7 @@ pub(crate) mod value;
 use minijinja::value::{Kwargs, Rest, Value, ValueOrKwargs};
 use minijinja::{Environment, Error, ErrorKind, State};
 
-use super::translate::NameKind;
+use super::translate::{MACRO, NameKind};
 use value::{Php, charge, check_depth, check_length, entries, fail, is_array, php};
 
 pub(crate) use json::form_query;
@@ -202,6 +202,18 @@ pub(crate) fn register(env: &mut Environment, helper: &'static Helper) {
     }
 }
 
+/// Why this value has no macro to call. minijinja asks before it looks for one.
+fn no_macro(value: &Value, name: &str) -> Error {
+    let shown = &name[MACRO.len()..];
+    match value.get_attr(name) {
+        Ok(found) if !found.is_undefined() => ErrorKind::UnknownMethod.into(),
+        _ if value.is_undefined() => fail(format!(
+            "`{shown}()` is called, but its `import` tag was not reached"
+        )),
+        _ => fail(format!("there is no macro `{shown}` in this file")),
+    }
+}
+
 /// `x starts with y` and `x ends with y`, which are translated to methods.
 pub(crate) fn unknown_method(
     state: &mut State,
@@ -212,6 +224,7 @@ pub(crate) fn unknown_method(
     let test: fn(&str, &str) -> bool = match name {
         "startswith" => |a, b| a.starts_with(b),
         "endswith" => |a, b| a.ends_with(b),
+        _ if name.starts_with(MACRO) => return Err(no_macro(value, name)),
         // minijinja then looks for a macro with this name.
         _ => return Err(ErrorKind::UnknownMethod.into()),
     };

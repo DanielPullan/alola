@@ -491,10 +491,6 @@ pub const PRINTS: &[(&str, &str)] = &[
         "{% set a = 9 %}{% for a in list if a == 'q' %}{% else %}[{{ a }}]{% endfor %}{{ a }}{% for k, v in map if false %}{% else %}[{{ k }}{{ v }}]{% endfor %}{% for a in [] if a %}{% else %}[{{ a }}]{% endfor %}",
         "[c]9[k2v2][9]",
     ),
-    (
-        "{% block b %}{{ a ?? '-' }}{% endblock %}{% for a in list if false %}{% else %}{{ block('b') }}{% endfor %}{% block c %}{{ done ?? 1 }}{% endblock %}{% for x in list if block('c') %}{{ x }}{% set done = '' %}{% endfor %}",
-        "-c1a",
-    ),
     // Macros before their definition, and those which call each other.
     (
         "\n{{ _self.m(1) }}{% macro m(a) %}[{{ a }}]{% endmacro %}\n{{ _self.m(2) }}",
@@ -548,28 +544,51 @@ pub const PRINTS: &[(&str, &str)] = &[
         "wordwordnonenope-",
     ),
     (
-        "{% set zz %}x{% endset %}{% if missing %}{% set b2 = 1 %}{% endif %}{% set a2 = 1 %}{% set word = 2 %}{{ _context|keys|join(',') }}",
-        "config,base_url,plugins_url,themes_url,assets_url,theme_url,site_title,meta,content,pages,previous_page,current_page,next_page,version,t,f,n,nothing,two,word,html,lines,zero,text0,list,map,deep,o,zz,a2",
-    ),
-    (
-        "{% set b, a = 1, 2 %}{% for q in 1..2 %}{% set y = 1 %}{% set a = 5 %}{% endfor %}{{ _context|keys|slice(-3)|join(',') }}{{ _context.a }}",
-        "o,b,a5",
-    ),
-    (
-        "{{ _context is defined ? 1 }}{{ _context.word is defined ? 2 }}{{ _context.nope is defined ? 3 }}{{ attribute(_context, 'word') }}{{ 'word' in _context|keys ? 4 }}",
-        "12word4",
-    ),
-    (
-        "{% for k, v in _context if k == 'word' %}{{ v }}{% endfor %}{{ _context|length }}{% set c = _context %}{{ c.word }}{% set m2 = missing %}{{ _context['m2'] is defined ? 'd' }}",
-        "word28wordd",
-    ),
-    (
-        "{% block b %}{% set q = 2 %}{{ _context['q' ~ ''] }}{{ _context['word'] }}{{ _context|keys|last }}{% endblock %}{% with {a: 1} %}{{ _context['a' ~ ''] }}{% endwith %}{{ _context|keys|last }}",
-        "2wordq1o",
-    ),
-    (
         "{% macro m(a) %}{{ _context['a'] }}{{ _context.word ?? '-' }}{% endmacro %}{{ _self.m(3) }}",
         "3-",
+    ),
+    // Of nested loops with an `else`, each keeps its own last item.
+    (
+        "{% for a in list if false %}{% else %}{% for a in [1, 2] if false %}{% else %}{{ a }}{% endfor %}{{ a }}{% endfor %}{% for a in list if false %}{% else %}{% for a in [] if false %}{% else %}{{ a }}{% endfor %}{% for a in [5] %}{{ a }}{% endfor %}{% endfor %}",
+        "2cc5",
+    ),
+    // The names of macros ignore case, but only that of ASCII letters.
+    (
+        "{% macro nav(a) %}N{{ a }}{% endmacro %}{{ _self.Nav(1) }}{% import _self as m %}{{ m.NAV(2) }}{% from _self import Nav %}{{ Nav(3) }}{% from _self import nav as q %}{{ q(4) }}",
+        "N1N2N3N4",
+    ),
+    // Only `_self` takes a macro which isn't there as nothing.
+    (
+        "{{ _self.nope is defined ? 1 : 0 }}{{ _self.Late is defined ? 1 : 0 }}{{ _self.nope is not defined ? 1 : 0 }}{{ _self.nope ?? 'q' }}{{ _self.late ?? 'q' }}{% macro late() %}M{% endmacro %}{{ _self.late|default('d') }}{{ _self.nope|default('d') }}{{ _self.nope()|default('e') }}",
+        "011qMMde",
+    ),
+    (
+        "{% if false %}{% import _self as h %}{{ h.nope() }}{% endif %}{% from _self import nope %}x{{ attribute(_self, 'nope') }}{{ attribute(_self, 'm') }}{% macro m() %}M{% endmacro %}",
+        "xM",
+    ),
+    (
+        "{% import _self as h %}{% macro m() %}{% from _self import n as x %}{% import _self as s %}{{ x() }}{{ s.n() }}{% endmacro %}{% macro n() %}n{% endmacro %}{{ h.m() }}{% block b %}{{ h.m() }}{% import _self as i %}{{ i.n() }}{% endblock %}{% for i in 1..2 %}{% import _self as j %}{{ j.n() }}{% endfor %}",
+        "nnnnnnn",
+    ),
+    (
+        "{% import _self as h %}{% macro m() %}M{% endmacro %}{{ h.m() }}{% set h = 'v' %}{{ h }}{% for i in 1..2 %}{{ _self.m() }}{% endfor %}",
+        "MvMM",
+    ),
+    (
+        "{{ _context.word is defined ? 2 }}{{ _context.nope is defined ? 3 }}{{ attribute(_context, 'word') }}{% set m2 = missing %}{{ _context['m' ~ 2] is defined ? 'd' }}",
+        "2wordd",
+    ),
+    (
+        "{% block b %}{% set q = 2 %}{{ _context['q' ~ ''] }}{{ _context['word'] }}{% endblock %}{% with {a: 1} %}{{ _context['a' ~ ''] }}{% endwith %}{{ _context['a' ~ ''] is defined ? 1 : 0 }}",
+        "2word10",
+    ),
+    (
+        "{% block b %}{{ a ?? '-' }}{% endblock %}{% for a in list if false %}{% else %}{{ block('b') }}{% for x in [] %}{% else %}{{ block('b') }}{% endfor %}{% endfor %}",
+        "-cc",
+    ),
+    (
+        "{% import _self as m %}{{ _context['q' ~ ''] is defined ? 1 : 0 }}{% for m in [3] %}{{ _context['m' ~ ''] }}{% endfor %}{% set m = 4 %}{{ _context['m' ~ ''] }}",
+        "034",
     ),
 ];
 
@@ -835,23 +854,6 @@ pub const FILES: &[(&[(&str, &str)], &str)] = &[
         &[
             (
                 "a",
-                "{% include 'b' %}{% set zz = 1 %}{% for i in 1..2 %}{% include 'c' with {yy: 2} %}{% endfor %}",
-            ),
-            (
-                "b",
-                "{% set q = 1 %}{{ _context|keys|slice(-2)|join(',') }}{{ _context['q'] }}",
-            ),
-            (
-                "c",
-                "{{ _context['y' ~ 'y'] }}{{ _context['z' ~ 'z'] }}{{ _context['i' ~ ''] }}",
-            ),
-        ],
-        "o,q1211212",
-    ),
-    (
-        &[
-            (
-                "a",
                 "{% for a in list if false %}{% else %}{% include 'b' %}{% endfor %}{% include 'b' %}",
             ),
             ("b", "{{ a ?? '-' }}"),
@@ -874,5 +876,109 @@ pub const FILES: &[(&[(&str, &str)], &str)] = &[
             ),
         ],
         "[mn]mnmnmn[mn]OP",
+    ),
+    // An `import` is a variable, so the parent's can replace the child's.
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% import _self as h %}{% macro m() %}C{% endmacro %}{% block x %}{{ h.m() }}{% endblock %}",
+            ),
+            (
+                "b",
+                "{% macro m() %}P{% endmacro %}{% import _self as h %}{% block x %}{% endblock %}{{ h.m() }}",
+            ),
+        ],
+        "PP",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% import _self as h %}{% macro m() %}C{% endmacro %}{% block x %}{% import _self as h %}{{ h.m() }}{% endblock %}",
+            ),
+            (
+                "b",
+                "{% import _self as h %}{% macro m() %}P{% endmacro %}{% block x %}{% endblock %}{{ h.m() }}",
+            ),
+        ],
+        "CP",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import 'f' as f %}{% import _self as h %}{% include 'b' %}{% for f in 1..2 %}{% include 'b' %}{% endfor %}",
+            ),
+            (
+                "b",
+                "{{ f ? 1 : 0 }}{{ h is defined ? 1 : 0 }}{% if g %}bad{% endif %}",
+            ),
+            ("f", "x"),
+        ],
+        "111111",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% import 'f' as f %}{{ f.Nav(1) }}{% from 'f' import NAV as n, nope %}{{ n(2) }}",
+            ),
+            ("f", "{% macro nav(a) %}N{{ a }}{% endmacro %}"),
+        ],
+        "N1N2",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% from 'f' import m %}{% for i in 1..2 %}{{ m() }}{% endfor %}{% set m = 'v' %}{{ m }}{{ m() }}{% from 'g' import m %}{{ m() }}",
+            ),
+            ("f", "{% macro m() %}F{% endmacro %}"),
+            ("g", "{% macro m() %}G{% endmacro %}"),
+        ],
+        "FFvFG",
+    ),
+    (
+        &[
+            (
+                "a",
+                "{% include 'b' %}{% set zz = 1 %}{% for i in 1..2 %}{% include 'c' with {yy: 2} %}{% endfor %}",
+            ),
+            (
+                "b",
+                "{% set q = 1 %}{{ _context['q'] }}{{ _context['q' ~ ''] }}",
+            ),
+            (
+                "c",
+                "{{ _context['y' ~ 'y'] }}{{ _context['z' ~ 'z'] }}{{ _context['i' ~ ''] }}",
+            ),
+        ],
+        "11211212",
+    ),
+    // A child's block can read what the parent's didn't.
+    (
+        &[
+            (
+                "a",
+                "{% extends 'b' %}{% block x %}{{ c ?? '-' }}{% endblock %}",
+            ),
+            (
+                "b",
+                "{% for c in 1..3 if false %}{% else %}{% block x %}{% endblock %}{% endfor %}{{ c ?? '-' }}",
+            ),
+        ],
+        "3-",
+    ),
+    // An import in a loop is still there in the next round, but not after it.
+    (
+        &[
+            (
+                "a",
+                "{% for i in 1..2 %}{{ m is defined ? 1 : 0 }}{% include 'b' %}{% import _self as m %}{% endfor %}{% include 'b' %}",
+            ),
+            ("b", "{{ m ? 'y' : 'n' }}"),
+        ],
+        "0n1yn",
     ),
 ];

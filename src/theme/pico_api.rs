@@ -1,7 +1,7 @@
 //! What Pico gives to themes: its pages, filters and functions.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use minijinja::value::{Enumerator, Object, ObjectRepr, Value};
@@ -12,8 +12,8 @@ use super::filter_var;
 use super::page_tree::{base_name, folder_name};
 use super::request::Request;
 use super::twig_api::value::{
-    Php, array, charge, check_length, entries as items, fail, is_array, item, key, note,
-    null_if_missing, php, text, text_key, truth, whole,
+    Php, charge, check_length, entries as items, fail, is_array, item, key, note, null_if_missing,
+    php, text, text_key, truth, whole,
 };
 use super::twig_api::{Args, Helper, filter, form_query, function};
 use crate::config::is_truthy;
@@ -58,16 +58,8 @@ pub(crate) const HELPERS: &[Helper] = &[
     function("twig_variable", &[""], |state, args| {
         variable(state, &text(args.get(0))?)
     }),
-    function("twig_context", &["", ""], context),
-    function("twig_has_others", &[], |state, _| {
-        note(NAMES.with_borrow(Vec::len) * URL_BYTES);
-        let given: HashSet<_> = NAMES.with_borrow(|names| names.iter().cloned().collect());
-        for name in state.known_variables() {
-            if !given.contains(&*name) && !variable(state, &name)?.is_undefined() {
-                return Ok(true.into());
-            }
-        }
-        Ok(false.into())
+    function("twig_import", &[""], |_, args| {
+        Ok(Value::from_object(Import(text(args.get(0))?.into_owned())))
     }),
     // Alola takes no forms, so there never is such a parameter.
     function("form_param", PARAM_PARAMS, |_, args| {
@@ -89,8 +81,6 @@ thread_local! {
     /// The request this thread renders for. Each render has its own thread.
     /// Macros can't see the template's variables, so it isn't looked up there.
     static CURRENT: RefCell<Option<Arc<Request>>> = const { RefCell::new(None) };
-    /// The names of the variables it was given, in order.
-    static NAMES: RefCell<Vec<Arc<str>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Makes the request in these variables the one of this thread.
@@ -99,31 +89,31 @@ pub(crate) fn enter(variables: &Value) {
     let request =
         request.and_then(|value| Some(value.downcast_object_ref::<RequestObject>()?.0.clone()));
     CURRENT.set(request);
-    let names = variables.try_iter().into_iter().flatten();
-    NAMES.set(
-        names
-            .filter_map(|name| name.as_str().map(Arc::from))
-            .collect(),
-    );
 }
 
-/// Pico's variables, in the order of its `getTwigVariables`.
-const VARIABLES: [&str; 14] = [
-    "config",
-    "base_url",
-    "plugins_url",
-    "themes_url",
-    "assets_url",
-    "theme_url",
-    "site_title",
-    "meta",
-    "content",
-    "pages",
-    "previous_page",
-    "current_page",
-    "next_page",
-    "version",
-];
+/// What the variable of an `import` tag holds. To Twig it is a file, which can
+/// be printed and has macros.
+#[derive(Debug)]
+struct Import(String);
+
+impl Import {
+    fn error(&self) -> Error {
+        let name = &self.0;
+        fail(format!(
+            "`{name}` is an import, which only works in the file with the `import` tag"
+        ))
+    }
+}
+
+impl Object for Import {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Plain
+    }
+
+    fn get_value(self: &Arc<Self>, _: &Value) -> Option<Value> {
+        Some(self.error().into())
+    }
+}
 
 /// What Twig keeps in `_context` besides variables.
 const TWIG_OWN: [&str; 7] = [
@@ -147,68 +137,14 @@ fn variable(state: &State, name: &str) -> Result<Value, Error> {
         return Ok(Value::UNDEFINED);
     }
     let found = state.lookup(name).unwrap_or_default();
+    if let Some(import) = found.downcast_object_ref::<Import>() {
+        return Err(import.error());
+    }
     // Functions are looked up in the same way.
     Ok(match php(&found) {
         Php::Other => Value::UNDEFINED,
         _ => found,
     })
-}
-
-/// All variables, in the order in which they were set. The argument has the
-/// names of those which the file itself has set.
-fn context(state: &State, args: &Args) -> Result<Value, Error> {
-    let mut left: BTreeSet<String> = state
-        .known_variables()
-        .into_iter()
-        .map(|name| name.into_owned())
-        .collect();
-    note(left.len() * URL_BYTES);
-    // With `include … only` a file has other variables, in an order of its own.
-    let is_whole = left.contains(REQUEST);
-    let has_import = left
-        .iter()
-        .any(|name| name.starts_with("twig_file_") || name.starts_with("twig_import_"));
-    if !is_whole || has_import || left.contains("loop") {
-        return Err(fail(
-            "all of `_context` is not supported here: with `import`, in a loop, or in a file \
-             included with `only`; `_context[name]` works",
-        ));
-    }
-    // Pico has it only for themes which also get `rewrite_url`.
-    if !left.contains("rewrite_url") {
-        left.remove("is_front_page");
-    }
-    let set = items(args.get(0));
-    let set = set.iter().filter_map(|(_, name)| name.as_str());
-    let given = NAMES.with_borrow(Clone::clone);
-    let names = VARIABLES
-        .into_iter()
-        .chain(given.iter().map(|name| &**name))
-        .chain(set);
-    let mut all = Vec::new();
-    for name in names {
-        if left.remove(name) {
-            let value = variable(state, name)?;
-            if !value.is_undefined() {
-                all.push((name.into(), value));
-            }
-        }
-    }
-    for name in &left {
-        if !variable(state, name)?.is_undefined() {
-            return Err(fail(format!(
-                "all of `_context` is not supported here, as another file has set `{name}`; \
-                 `_context[name]` works"
-            )));
-        }
-    }
-    if truth(args.get(1)) {
-        return Err(fail(
-            "all of `_context` is not supported here, as another file has set variables before \
-             this one; `_context[name]` works",
-        ));
-    }
-    Ok(array(all))
 }
 
 /// The request a template is rendered for.

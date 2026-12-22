@@ -25,11 +25,32 @@ pub(super) fn is_identifier(name: &str) -> bool {
 /// Refuses names which can't be a macro. Those of minijinja's own words can,
 /// as macros get another name in the output.
 pub(super) fn check_macro(name: &str, at: usize) -> Result<(), Fail> {
-    if is_identifier(name) {
-        return Ok(());
+    let msg = format!("`{name}` is Twig's own name for something else");
+    match name.to_ascii_lowercase().as_str() {
+        "attribute" | "blocknames" | "blocks" | "context" | "debuginfo" | "environment"
+        | "parent" | "source" | "sourcecontext" | "templatename" => {
+            return Err(Fail::new(at, msg, "give the macro another name"));
+        }
+        _ if is_identifier(name) => return Ok(()),
+        _ => {}
     }
     let msg = format!("the macro name `{name}`");
     let hint = "use a name with only the letters a to z, numbers and `_`";
+    Err(Fail::new(at, msg, hint))
+}
+
+/// Refuses what `_self` has besides macros: the methods of Twig's template.
+/// `getName` would be another way to call the macro `name`.
+pub(super) fn check_own(name: &str, at: usize) -> Result<(), Fail> {
+    match name.to_ascii_lowercase().as_str() {
+        "__construct" | "__tostring" | "display" | "displayblock" | "displayparentblock"
+        | "hasblock" | "istraitable" | "render" | "renderblock" | "renderparentblock"
+        | "traitable" | "unwrap" => {}
+        lower if lower.starts_with("get") => {}
+        _ => return Ok(()),
+    }
+    let msg = format!("`_self.{name}` has another meaning in Twig");
+    let hint = "to call a macro of this name, use `{% import _self as … %}`";
     Err(Fail::new(at, msg, hint))
 }
 

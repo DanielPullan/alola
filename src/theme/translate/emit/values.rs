@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use super::context::is_context;
 use super::names::{
-    check_target, check_variable, filter_rule, is_identifier, match_arguments, unknown_function,
+    check_target, check_variable, filter_rule, is_identifier, is_self, match_arguments,
+    unknown_function,
 };
-use super::{Arrow, Block, Emitter, Escape, Import, Level, LoopPart, Out, UNDEFINED, atom};
+use super::{Arrow, Block, Emitter, Escape, Level, LoopPart, Open, Out, UNDEFINED, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind};
 use crate::theme::translate::{FILTERS, FUNCTIONS, Fail, Rule};
 
@@ -107,7 +107,12 @@ impl Emitter {
             Kind::Float(number) => number_out(format!("{number:?}")),
             Kind::Str(text) => atom(quote(text)),
             Kind::Name(name) => atom(self.name(name, expr.at)?),
-            Kind::Attr { node, key, args } => self.attribute(node, key, args.as_ref())?,
+            Kind::Attr {
+                node, key, args, ..
+            } => {
+                self.check_brackets(expr)?;
+                self.attribute(node, key, args.as_ref())?
+            }
             Kind::Filter { node, name, args } => self.filter(node, name, args, expr.at)?,
             Kind::Call { name, args } => self.call(name, args, expr.at)?,
             Kind::Not(_) => self.truth(expr)?,
@@ -197,6 +202,7 @@ impl Emitter {
             let hint = "Twig allows only a variable or an attribute before `??`";
             return Err(Fail::new(expr.at, "`??` after this", hint));
         }
+        self.check_defined(test)?;
         let value = self.expr(test)?.at_least(FILTER);
         Ok(format!("{value} is defined and {value} is not none"))
     }
@@ -226,7 +232,8 @@ impl Emitter {
 
     fn name(&mut self, name: &str, at: usize) -> Result<String, Fail> {
         if name == "_context" {
-            return Ok(self.whole_context(at)?.text);
+            let hint = "name the variable, as in `_context.title` or `_context[name]`";
+            return Err(Fail::new(at, "all of `_context` as a value", hint));
         }
         if name == "loop" {
             let hint = "use one of its values, such as `loop.index`";
@@ -236,30 +243,33 @@ impl Emitter {
         if self.capture(name) {
             return Ok(name.into());
         }
-        let mut bound = false;
-        let mut checked = None;
+        let bound = self.is_bound(name);
+        let mut checked = Vec::new();
         for open in self.open.iter_mut().rev() {
-            match &mut open.block {
-                Block::For(this) => {
-                    let is_target = this.targets.iter().any(|t| t == name);
-                    match (&this.part, &mut this.condition) {
-                        (LoopPart::Condition, Some(read)) => {
-                            read.insert(name.into());
-                        }
-                        // Twig still has the last item there, if there was one
-                        // and the condition was false for all.
-                        (LoopPart::Else, Some(_)) if is_target => checked = Some(this.id),
-                        _ => {}
-                    }
-                    bound |= this.part != LoopPart::Else && is_target;
+            let Block::For(this) = &mut open.block else {
+                if matches!(&open.block, Block::With(names) if names.iter().any(|n| n == name)) {
+                    break;
                 }
-                Block::With(names) => bound |= names.iter().any(|n| n == name),
+                continue;
+            };
+            let is_target = this.targets.iter().any(|t| t == name);
+            match (&this.part, &mut this.condition) {
+                (LoopPart::Condition, Some(read)) => {
+                    read.insert(name.into());
+                }
+                // Twig still has the last item there, if there was one and the
+                // condition was false for all. If there was none, it has what
+                // the loops around this one gave.
+                (LoopPart::Else, Some(_)) if is_target => checked.push(this.id),
                 _ => {}
+            }
+            if is_target && this.part != LoopPart::Else {
+                break;
             }
         }
         self.checked_loops.extend(checked);
         if !bound {
-            if self.files(name).is_some() {
+            if self.is_file(name) {
                 let hint = "only its macros can be used, such as `name.macro()`";
                 return Err(Fail::new(at, format!("`{name}` is an import"), hint));
             }
@@ -330,7 +340,7 @@ impl Emitter {
         if matches!(&node.kind, Kind::Name(name) if name == "loop") {
             return self.loop_value(key);
         }
-        if is_context(node) {
+        if matches!(&node.kind, Kind::Name(name) if name == "_context") {
             return match &key.kind {
                 Kind::Str(name) if is_identifier(name) => Ok(atom(self.name(name, key.at)?)),
                 // No variable has such a name.
@@ -352,6 +362,20 @@ impl Emitter {
         };
         let node = self.expr(node)?.text;
         Ok(atom(format!("twig_get({node}, {key})")))
+    }
+
+    /// `_context[key]`, where the name is only known later.
+    fn context_value(&mut self, key: &Expr) -> Result<Out, Fail> {
+        let hint = "`_context.name` with a fixed name works here";
+        if !self.arrows.is_empty() {
+            return Err(Fail::new(key.at, "`_context` in an arrow function", hint));
+        }
+        if self.macro_mut().is_some() {
+            return Err(Fail::new(key.at, "`_context` in a macro", hint));
+        }
+        self.reads_all();
+        let key = self.expr(key)?.text;
+        Ok(atom(format!("twig_variable({key})")))
     }
 
     fn filter(&mut self, node: &Expr, name: &str, args: &Args, at: usize) -> Result<Out, Fail> {
@@ -437,13 +461,8 @@ impl Emitter {
     }
 
     fn call(&mut self, name: &str, args: &Args, at: usize) -> Result<Out, Fail> {
-        match self.imported(name).cloned() {
-            Some((Import::Own, target)) => return self.own_macro(&target, Some(args), at),
-            Some((Import::File(output), _)) => {
-                let args = self.macro_arguments(Some(args), at)?;
-                return Ok(atom(format!("{output}({args})")));
-            }
-            None => {}
+        if let Some((variable, target)) = self.imported(name).cloned() {
+            return self.imported_macro(&variable, &target, Some(args), at);
         }
         if name == "include" {
             let hint = "capture it with `{% set nav %}{% include … %}{% endset %}`";
@@ -488,6 +507,17 @@ impl Emitter {
     fn block_call(&mut self, name: &str, args: &Args, at: usize) -> Result<Out, Fail> {
         // The block sees all variables.
         self.reads_all();
+        let in_condition = |open: &Open| matches!(&open.block, Block::For(this) if this.part == LoopPart::Condition);
+        if self.open.iter().any(in_condition) {
+            let hint = "put an `{% if %}` in the loop instead";
+            let msg = format!("`{name}()` in the condition of a loop");
+            return Err(Fail::new(at, msg, hint));
+        }
+        if self.in_checked_loop() {
+            let hint = "put an `{% if %}` in the loop instead of its condition";
+            let msg = format!("`{name}()` in a loop whose condition reads what the loop sets");
+            return Err(Fail::new(at, msg, hint));
+        }
         if !self.arrows.is_empty() {
             let hint = "keep it with `{% set %}` before this tag";
             let msg = format!("`{name}()` in an arrow function");
@@ -538,6 +568,35 @@ impl Emitter {
         Ok(atom(format!("twig_math({}, '*', {by})", out.text)))
     }
 
+    /// Twig finds no macros with brackets, but dots and brackets are the same
+    /// for all else here.
+    fn check_brackets(&self, expr: &Expr) -> Result<(), Fail> {
+        match &expr.kind {
+            Kind::Attr {
+                node,
+                key,
+                in_brackets: true,
+                ..
+            } if self.is_import(node) => {
+                let hint = "write its name after a dot";
+                Err(Fail::new(key.at, "a macro in brackets", hint))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Refuses `name.macro` before `is defined` and `??`, as Twig does for all
+    /// but `_self`.
+    fn check_defined(&self, node: &Expr) -> Result<(), Fail> {
+        match &node.kind {
+            Kind::Attr { node, key, .. } if self.is_import(node) && !is_self(node) => {
+                let hint = "Twig allows it only for `_self`, as in `_self.menu is defined`";
+                Err(Fail::new(key.at, "a test for a macro of an import", hint))
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn test(&mut self, node: &Expr, name: &str, args: &Args, is: &str) -> Result<Out, Fail> {
         let out = match &node.kind {
             _ if name == "defined" => {
@@ -556,6 +615,15 @@ impl Emitter {
                 if !can_be_undefined_test(node) || self.is_import(node) {
                     let hint = "use it with a variable or an attribute";
                     return Err(Fail::new(node.at, "`is defined` after this", hint));
+                }
+                self.check_defined(node)?;
+                self.check_brackets(node)?;
+                if let Kind::Attr { node, key, .. } = &node.kind
+                    && is_self(node)
+                    && let Kind::Str(name) = &key.kind
+                {
+                    let has = self.has_macro(name, key.at)?;
+                    return Ok(atom((has == (is == "is")).to_string()));
                 }
                 self.expr(node)?
             }

@@ -1024,14 +1024,6 @@
     {
       "template": "a.twig",
       "files": {
-        "a.twig": "{% block b %}{{ a ?? '-' }}{% endblock %}{% for a in list if false %}{% else %}{{ block('b') }}{% endfor %}{% block c %}{{ done ?? 1 }}{% endblock %}{% for x in list if block('c') %}{{ x }}{% set done = '' %}{% endfor %}"
-      },
-      "autoescape": true,
-      "wanted": "-c1a"
-    },
-    {
-      "template": "a.twig",
-      "files": {
         "a.twig": "\n{{ _self.m(1) }}{% macro m(a) %}[{{ a }}]{% endmacro %}\n{{ _self.m(2) }}"
       },
       "autoescape": true,
@@ -1136,50 +1128,90 @@
     {
       "template": "a.twig",
       "files": {
-        "a.twig": "{% set zz %}x{% endset %}{% if missing %}{% set b2 = 1 %}{% endif %}{% set a2 = 1 %}{% set word = 2 %}{{ _context|keys|join(',') }}"
-      },
-      "autoescape": true,
-      "wanted": "config,base_url,plugins_url,themes_url,assets_url,theme_url,site_title,meta,content,pages,previous_page,current_page,next_page,version,t,f,n,nothing,two,word,html,lines,zero,text0,list,map,deep,o,zz,a2"
-    },
-    {
-      "template": "a.twig",
-      "files": {
-        "a.twig": "{% set b, a = 1, 2 %}{% for q in 1..2 %}{% set y = 1 %}{% set a = 5 %}{% endfor %}{{ _context|keys|slice(-3)|join(',') }}{{ _context.a }}"
-      },
-      "autoescape": true,
-      "wanted": "o,b,a5"
-    },
-    {
-      "template": "a.twig",
-      "files": {
-        "a.twig": "{{ _context is defined ? 1 }}{{ _context.word is defined ? 2 }}{{ _context.nope is defined ? 3 }}{{ attribute(_context, 'word') }}{{ 'word' in _context|keys ? 4 }}"
-      },
-      "autoescape": true,
-      "wanted": "12word4"
-    },
-    {
-      "template": "a.twig",
-      "files": {
-        "a.twig": "{% for k, v in _context if k == 'word' %}{{ v }}{% endfor %}{{ _context|length }}{% set c = _context %}{{ c.word }}{% set m2 = missing %}{{ _context['m2'] is defined ? 'd' }}"
-      },
-      "autoescape": true,
-      "wanted": "word28wordd"
-    },
-    {
-      "template": "a.twig",
-      "files": {
-        "a.twig": "{% block b %}{% set q = 2 %}{{ _context['q' ~ ''] }}{{ _context['word'] }}{{ _context|keys|last }}{% endblock %}{% with {a: 1} %}{{ _context['a' ~ ''] }}{% endwith %}{{ _context|keys|last }}"
-      },
-      "autoescape": true,
-      "wanted": "2wordq1o"
-    },
-    {
-      "template": "a.twig",
-      "files": {
         "a.twig": "{% macro m(a) %}{{ _context['a'] }}{{ _context.word ?? '-' }}{% endmacro %}{{ _self.m(3) }}"
       },
       "autoescape": true,
       "wanted": "3-"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{% for a in list if false %}{% else %}{% for a in [1, 2] if false %}{% else %}{{ a }}{% endfor %}{{ a }}{% endfor %}{% for a in list if false %}{% else %}{% for a in [] if false %}{% else %}{{ a }}{% endfor %}{% for a in [5] %}{{ a }}{% endfor %}{% endfor %}"
+      },
+      "autoescape": true,
+      "wanted": "2cc5"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{% macro nav(a) %}N{{ a }}{% endmacro %}{{ _self.Nav(1) }}{% import _self as m %}{{ m.NAV(2) }}{% from _self import Nav %}{{ Nav(3) }}{% from _self import nav as q %}{{ q(4) }}"
+      },
+      "autoescape": true,
+      "wanted": "N1N2N3N4"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{{ _self.nope is defined ? 1 : 0 }}{{ _self.Late is defined ? 1 : 0 }}{{ _self.nope is not defined ? 1 : 0 }}{{ _self.nope ?? 'q' }}{{ _self.late ?? 'q' }}{% macro late() %}M{% endmacro %}{{ _self.late|default('d') }}{{ _self.nope|default('d') }}{{ _self.nope()|default('e') }}"
+      },
+      "autoescape": true,
+      "wanted": "011qMMde"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{% if false %}{% import _self as h %}{{ h.nope() }}{% endif %}{% from _self import nope %}x{{ attribute(_self, 'nope') }}{{ attribute(_self, 'm') }}{% macro m() %}M{% endmacro %}"
+      },
+      "autoescape": true,
+      "wanted": "xM"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{% import _self as h %}{% macro m() %}{% from _self import n as x %}{% import _self as s %}{{ x() }}{{ s.n() }}{% endmacro %}{% macro n() %}n{% endmacro %}{{ h.m() }}{% block b %}{{ h.m() }}{% import _self as i %}{{ i.n() }}{% endblock %}{% for i in 1..2 %}{% import _self as j %}{{ j.n() }}{% endfor %}"
+      },
+      "autoescape": true,
+      "wanted": "nnnnnnn"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{% import _self as h %}{% macro m() %}M{% endmacro %}{{ h.m() }}{% set h = 'v' %}{{ h }}{% for i in 1..2 %}{{ _self.m() }}{% endfor %}"
+      },
+      "autoescape": true,
+      "wanted": "MvMM"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{{ _context.word is defined ? 2 }}{{ _context.nope is defined ? 3 }}{{ attribute(_context, 'word') }}{% set m2 = missing %}{{ _context['m' ~ 2] is defined ? 'd' }}"
+      },
+      "autoescape": true,
+      "wanted": "2wordd"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{% block b %}{% set q = 2 %}{{ _context['q' ~ ''] }}{{ _context['word'] }}{% endblock %}{% with {a: 1} %}{{ _context['a' ~ ''] }}{% endwith %}{{ _context['a' ~ ''] is defined ? 1 : 0 }}"
+      },
+      "autoescape": true,
+      "wanted": "2word10"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{% block b %}{{ a ?? '-' }}{% endblock %}{% for a in list if false %}{% else %}{{ block('b') }}{% for x in [] %}{% else %}{{ block('b') }}{% endfor %}{% endfor %}"
+      },
+      "autoescape": true,
+      "wanted": "-cc"
+    },
+    {
+      "template": "a.twig",
+      "files": {
+        "a.twig": "{% import _self as m %}{{ _context['q' ~ ''] is defined ? 1 : 0 }}{% for m in [3] %}{{ _context['m' ~ ''] }}{% endfor %}{% set m = 4 %}{{ _context['m' ~ ''] }}"
+      },
+      "autoescape": true,
+      "wanted": "034"
     },
     {
       "template": "a.twig",
@@ -1417,16 +1449,6 @@
     {
       "template": "a",
       "files": {
-        "a": "{% include 'b' %}{% set zz = 1 %}{% for i in 1..2 %}{% include 'c' with {yy: 2} %}{% endfor %}",
-        "b": "{% set q = 1 %}{{ _context|keys|slice(-2)|join(',') }}{{ _context['q'] }}",
-        "c": "{{ _context['y' ~ 'y'] }}{{ _context['z' ~ 'z'] }}{{ _context['i' ~ ''] }}"
-      },
-      "autoescape": true,
-      "wanted": "o,q1211212"
-    },
-    {
-      "template": "a",
-      "files": {
         "a": "{% for a in list if false %}{% else %}{% include 'b' %}{% endfor %}{% include 'b' %}",
         "b": "{{ a ?? '-' }}"
       },
@@ -1442,6 +1464,81 @@
       },
       "autoescape": true,
       "wanted": "[mn]mnmnmn[mn]OP"
+    },
+    {
+      "template": "a",
+      "files": {
+        "a": "{% extends 'b' %}{% import _self as h %}{% macro m() %}C{% endmacro %}{% block x %}{{ h.m() }}{% endblock %}",
+        "b": "{% macro m() %}P{% endmacro %}{% import _self as h %}{% block x %}{% endblock %}{{ h.m() }}"
+      },
+      "autoescape": true,
+      "wanted": "PP"
+    },
+    {
+      "template": "a",
+      "files": {
+        "a": "{% extends 'b' %}{% import _self as h %}{% macro m() %}C{% endmacro %}{% block x %}{% import _self as h %}{{ h.m() }}{% endblock %}",
+        "b": "{% import _self as h %}{% macro m() %}P{% endmacro %}{% block x %}{% endblock %}{{ h.m() }}"
+      },
+      "autoescape": true,
+      "wanted": "CP"
+    },
+    {
+      "template": "a",
+      "files": {
+        "a": "{% import 'f' as f %}{% import _self as h %}{% include 'b' %}{% for f in 1..2 %}{% include 'b' %}{% endfor %}",
+        "b": "{{ f ? 1 : 0 }}{{ h is defined ? 1 : 0 }}{% if g %}bad{% endif %}",
+        "f": "x"
+      },
+      "autoescape": true,
+      "wanted": "111111"
+    },
+    {
+      "template": "a",
+      "files": {
+        "a": "{% import 'f' as f %}{{ f.Nav(1) }}{% from 'f' import NAV as n, nope %}{{ n(2) }}",
+        "f": "{% macro nav(a) %}N{{ a }}{% endmacro %}"
+      },
+      "autoescape": true,
+      "wanted": "N1N2"
+    },
+    {
+      "template": "a",
+      "files": {
+        "a": "{% from 'f' import m %}{% for i in 1..2 %}{{ m() }}{% endfor %}{% set m = 'v' %}{{ m }}{{ m() }}{% from 'g' import m %}{{ m() }}",
+        "f": "{% macro m() %}F{% endmacro %}",
+        "g": "{% macro m() %}G{% endmacro %}"
+      },
+      "autoescape": true,
+      "wanted": "FFvFG"
+    },
+    {
+      "template": "a",
+      "files": {
+        "a": "{% include 'b' %}{% set zz = 1 %}{% for i in 1..2 %}{% include 'c' with {yy: 2} %}{% endfor %}",
+        "b": "{% set q = 1 %}{{ _context['q'] }}{{ _context['q' ~ ''] }}",
+        "c": "{{ _context['y' ~ 'y'] }}{{ _context['z' ~ 'z'] }}{{ _context['i' ~ ''] }}"
+      },
+      "autoescape": true,
+      "wanted": "11211212"
+    },
+    {
+      "template": "a",
+      "files": {
+        "a": "{% extends 'b' %}{% block x %}{{ c ?? '-' }}{% endblock %}",
+        "b": "{% for c in 1..3 if false %}{% else %}{% block x %}{% endblock %}{% endfor %}{{ c ?? '-' }}"
+      },
+      "autoescape": true,
+      "wanted": "3-"
+    },
+    {
+      "template": "a",
+      "files": {
+        "a": "{% for i in 1..2 %}{{ m is defined ? 1 : 0 }}{% include 'b' %}{% import _self as m %}{% endfor %}{% include 'b' %}",
+        "b": "{{ m ? 'y' : 'n' }}"
+      },
+      "autoescape": true,
+      "wanted": "0n1yn"
     }
   ]
 }

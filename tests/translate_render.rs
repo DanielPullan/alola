@@ -18,9 +18,9 @@ fn prints() {
     for (source, wanted) in PRINTS {
         let out = render(&[("a.twig", source)], true);
         if out != *wanted {
-            let jinja = translate(source, "").unwrap();
+            let jinja = translate(source, "");
             wrong.push(format!(
-                "{source}\n  as   {jinja}\n  want {wanted:?}\n  got  {out:?}"
+                "{source}\n  as   {jinja:?}\n  want {wanted:?}\n  got  {out:?}"
             ));
         }
     }
@@ -253,7 +253,6 @@ fn expression(dice: &mut Dice, depth: usize) -> String {
             "v",
             "_context['z']",
             "_context[o]",
-            "_context",
         ];
         return dice.pick(&simple).into();
     }

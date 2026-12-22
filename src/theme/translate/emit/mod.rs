@@ -4,7 +4,6 @@
 //! written once a later tag is known, so the output is kept in pieces. Where a
 //! later tag changes more than that, there is a second pass: see [`Plan`].
 
-mod context;
 mod loops;
 mod macros;
 mod names;
@@ -16,7 +15,6 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::Fail;
 use super::lexer::{Piece, Tag, Tok, Token, is_space};
-use context::Known;
 use tags::outside_blocks;
 use values::ATOM;
 
@@ -50,7 +48,6 @@ pub(super) fn emit(code: &str, pieces: &[Piece]) -> Result<(String, Vec<FileTag>
             scopes: vec![Scope::default()],
             ..Emitter::default()
         };
-        emitter.note_first_variables();
         emitter.declare_macros();
         for piece in pieces {
             emitter.piece(piece)?;
@@ -70,13 +67,11 @@ pub(super) fn emit(code: &str, pieces: &[Piece]) -> Result<(String, Vec<FileTag>
 #[derive(Debug, Default, Clone, PartialEq)]
 struct Plan {
     /// The file's own macros, if they have to be there before the first tag.
-    early_macros: Vec<String>,
-    /// Macros which the file calls as its own but doesn't have.
+    early_macros: Option<Vec<String>>,
+    /// Macros which the file calls with `_self` but doesn't have.
     missing_macros: BTreeSet<String>,
     /// The loops which check their condition in each round. See [`Loop`].
     checked_loops: BTreeSet<usize>,
-    /// Whether the file uses all of `_context`.
-    uses_context: bool,
 }
 
 /// The files which one tag or `source()` names in the source, not with a
@@ -147,8 +142,6 @@ enum Escape {
 struct Open {
     block: Block,
     at: usize,
-    /// How many variables were known before it.
-    known: usize,
 }
 
 #[derive(Debug)]
@@ -245,20 +238,13 @@ struct Arrow {
     captured: BTreeSet<String>,
 }
 
-#[derive(Debug, Clone)]
-enum Import {
-    /// `_self`: its macros are called by name.
-    Own,
-    /// Another file, with the name in the output.
-    File(String),
-}
-
 /// What `import` and `from` made available, until the end of the block.
 #[derive(Debug, Default)]
 struct Scope {
-    files: BTreeMap<String, Import>,
-    /// Where each macro is from, and its name there.
-    macros: BTreeMap<String, (Import, String)>,
+    files: BTreeSet<String>,
+    /// The variable in the output with the file of each macro, and its name
+    /// there.
+    macros: BTreeMap<String, (String, String)>,
 }
 
 /// What was written last, which matters for line ends and braces.
@@ -293,15 +279,16 @@ struct Emitter {
     id: String,
     plan: Plan,
     /// The file's own macros so far, in order, and those which were called
-    /// before.
+    /// before. Their names are in lower case, as PHP ignores it.
     macros: Vec<String>,
     early_calls: BTreeSet<String>,
+    /// Whether the file imports `_self`.
+    imports_self: bool,
+    /// How many `from` tags there were.
+    froms: usize,
     /// The loops which turned out to need [`Plan::checked_loops`].
     checked_loops: BTreeSet<usize>,
     arrows: Vec<Arrow>,
-    /// The variables which the file has set so far, for `_context`.
-    known: Vec<Known>,
-    uses_context: bool,
     named: Vec<FileTag>,
 }
 
@@ -497,12 +484,9 @@ impl Emitter {
         let (early, missing): (BTreeSet<_>, BTreeSet<_>) =
             self.early_calls.iter().cloned().partition(is_own);
         // A parent's macros would replace those of the same name.
-        let needs_early = self.child || !early.is_empty();
+        let needs_early = self.child && !self.macros.is_empty() || !early.is_empty();
         Plan {
-            early_macros: match needs_early {
-                true => self.macros.clone(),
-                false => Vec::new(),
-            },
+            early_macros: (needs_early || self.imports_self).then(|| self.macros.clone()),
             missing_macros: missing,
             checked_loops: self
                 .plan
@@ -510,7 +494,6 @@ impl Emitter {
                 .union(&self.checked_loops)
                 .copied()
                 .collect(),
-            uses_context: self.uses_context,
         }
     }
 
@@ -519,8 +502,8 @@ impl Emitter {
             let hint = "move some of it to another file, and include that";
             return Err(Fail::new(tag.start, "too many tags are open here", hint));
         }
-        let (at, known) = (tag.start, self.known.len());
-        self.open.push(Open { block, at, known });
+        let at = tag.start;
+        self.open.push(Open { block, at });
         Ok(())
     }
 

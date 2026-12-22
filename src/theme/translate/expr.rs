@@ -43,6 +43,7 @@ pub(super) enum Kind {
         node: Box<Expr>,
         key: Box<Expr>,
         args: Option<Args>,
+        in_brackets: bool,
     },
     Filter {
         node: Box<Expr>,
@@ -515,6 +516,7 @@ impl<'a> Parser<'a> {
             node: Box::new(expr),
             key,
             args,
+            in_brackets: false,
         };
         node(kind, at)
     }
@@ -533,6 +535,7 @@ impl<'a> Parser<'a> {
                 node: expr,
                 key: Box::new(start),
                 args: None,
+                in_brackets: true,
             };
             return node(kind, at);
         }
@@ -735,7 +738,9 @@ fn node(kind: Kind, at: usize) -> Result<Expr, Fail> {
         | Kind::Float(_)
         | Kind::Str(_)
         | Kind::Name(_) => 0,
-        Kind::Attr { node, key, args } => node
+        Kind::Attr {
+            node, key, args, ..
+        } => node
             .height
             .max(key.height)
             .max(args.as_ref().map_or(0, of_args)),

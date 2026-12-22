@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use alola::site::{PageRequest, PageResponse, Site};
 use alola::theme::ThemeEnv;
-use minijinja::Value;
+use minijinja::{Value, context};
 use serde_json::Value as Json;
 use tempfile::TempDir;
 
@@ -83,18 +83,11 @@ pub fn small_site() -> &'static Site {
 pub fn render_at(site: &Site, url: &str, files: &[(&str, &str)], escapes: bool) -> String {
     let theme = match ThemeEnv::from_sources(files, escapes) {
         Ok(theme) => theme,
-        Err(errors) => panic!("{files:?}\n{}", errors[0]),
+        Err(errors) => return format!("refused: {}", errors[0]),
     };
     let pico = site.context(&request(url)).unwrap();
-    // In this order, which `_context` shows.
-    let pairs = |all: Value| -> Vec<(Value, Value)> {
-        let keys = all.try_iter().unwrap();
-        keys.map(|key| (key.clone(), all.get_item(&key).unwrap()))
-            .collect()
-    };
-    let all = pairs(pico).into_iter().chain(pairs(variables()));
     theme
-        .render(files[0].0, Value::from_pairs(all))
+        .render(files[0].0, context! { ..variables(), ..pico })
         .unwrap_or_else(|e| format!("{e:#}"))
 }
 

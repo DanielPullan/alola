@@ -2,16 +2,18 @@
 
 use std::collections::BTreeSet;
 
-use super::names::{check_macro, check_target, check_variable, is_self, two_macros};
-use super::{Block, Emitter, Import, Macro, Out, Scope, UNDEFINED, atom};
-use crate::theme::translate::Fail;
+use super::names::{
+    check_macro, check_own, check_target, check_variable, is_identifier, is_self, two_macros,
+};
+use super::{Block, Emitter, Macro, Out, Scope, UNDEFINED, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
 use crate::theme::translate::lexer::Tag;
+use crate::theme::translate::{Fail, MACRO};
 
 /// What a macro is called in the output. To Twig a macro and a variable can
-/// have the same name, but not to minijinja.
+/// have the same name, but not to minijinja. PHP ignores the case.
 fn output_name(name: &str) -> String {
-    format!("twig_macro_{name}")
+    format!("{MACRO}{}", name.to_ascii_lowercase())
 }
 
 /// The variable of an `import` tag. In Twig it is a variable as well, so a
@@ -28,10 +30,11 @@ impl Emitter {
             let hint = "move it to the top of the file";
             return Err(Fail::new(tag.start, "a macro in another tag", hint));
         }
-        if self.macros.contains(&name) {
+        let lower = name.to_ascii_lowercase();
+        if self.macros.contains(&lower) {
             return Err(two_macros(&name, at));
         }
-        self.macros.push(name.clone());
+        self.macros.push(lower);
         let (mut names, mut parameters) = (Vec::new(), Vec::new());
         for (name, at, default) in p.parameters()? {
             check_variable(&name, at)?;
@@ -82,7 +85,7 @@ impl Emitter {
     }
 
     fn has_early_macros(&self) -> bool {
-        !self.plan.early_macros.is_empty()
+        self.plan.early_macros.is_some()
     }
 
     /// The namespace which holds the file's macros, if they are there early.
@@ -91,18 +94,18 @@ impl Emitter {
     }
 
     fn macro_block(&self, name: &str) -> String {
-        format!("twig_block_{}_{name}", self.id)
+        format!("twig_block_{}_{}", self.id, name.to_ascii_lowercase())
     }
 
     /// Makes the macros before the first tag. Each stays in its place, so that
     /// errors name the right line, but in a block, which can be called before.
     pub(super) fn declare_macros(&mut self) {
-        if !self.has_early_macros() {
+        let Some(macros) = &self.plan.early_macros else {
             return;
-        }
+        };
         let store = self.macro_store();
         let mut tags = format!("{{% set {store} = namespace() %}}");
-        for name in &self.plan.early_macros {
+        for name in macros {
             let (block, name) = (self.macro_block(name), output_name(name));
             // The variable is for files which import this one.
             tags += &format!(
@@ -112,18 +115,19 @@ impl Emitter {
         self.push_tag(tags);
     }
 
-    /// What a macro from a `from` tag is called in the output. A parent would
-    /// replace its child's of the same name.
-    fn import_name(&self, name: &str) -> String {
-        match self.child {
-            true => format!("twig_import_{}_{name}", self.id),
-            false => format!("twig_import_{name}"),
+    /// Writes the tag so that `variable` holds the file. For `_self` that is
+    /// the namespace with its macros.
+    fn import_as(&mut self, tag: &Tag, from: &Expr, variable: &str) -> Result<(), Fail> {
+        if is_self(from) {
+            self.imports_self = true;
+            self.write(tag, &format!("set {variable} = {}", self.macro_store()));
+            return Ok(());
         }
-    }
-
-    /// Whether this tag is outside all blocks and macros.
-    fn is_file_level(&self) -> bool {
-        self.scopes.len() == 1
+        let file = self.expr(from)?;
+        self.check_depth(&file, from.at)?;
+        self.name_files(from, true);
+        self.write(tag, &format!("import {} as {variable}", file.text));
+        Ok(())
     }
 
     pub(super) fn import(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
@@ -133,29 +137,12 @@ impl Emitter {
         }
         let (name, at) = p.expect_name()?;
         check_target(&name, at)?;
-        let output = file_name(&name);
-        let import = if is_self(&from) {
-            if self.is_file_level() {
-                // Only a child's blocks use it. In a parent this takes away the
-                // child's of the same name, as in Twig.
-                let value = match self.child && self.has_early_macros() {
-                    true => self.macro_store(),
-                    false => "none".into(),
-                };
-                self.write(tag, &format!("set {output} = {value}"));
-            } else {
-                self.drop_tag(tag);
-            }
-            Import::Own
-        } else {
-            let file = self.expr(&from)?;
-            self.check_depth(&file, from.at)?;
-            self.name_files(&from, true);
-            self.write(tag, &format!("import {} as {output}", file.text));
-            Import::File(output)
-        };
+        self.import_as(tag, &from, &file_name(&name))?;
+        // Other files can see that there is something.
+        self.push_tag(format!("{{% set {name} = twig_import('{name}') %}}"));
+        self.carry(&name);
         if let Some(scope) = self.scopes.last_mut() {
-            scope.files.insert(name, import);
+            scope.files.insert(name);
         }
         Ok(())
     }
@@ -165,8 +152,10 @@ impl Emitter {
         if !p.eat_word("import") {
             return Err(p.unexpected("`import`"));
         }
-        let own = is_self(&from);
-        let mut names = Vec::new();
+        self.froms += 1;
+        // A parent would replace its child's of the same name.
+        let id = if self.child { &self.id } else { "" };
+        let variable = format!("twig_from{id}_{}", self.froms);
         loop {
             let (name, at) = p.expect_name()?;
             check_macro(&name, at)?;
@@ -175,37 +164,26 @@ impl Emitter {
             } else {
                 (name.clone(), at)
             };
-            check_macro(&alias, at)?;
+            if !is_identifier(&alias) {
+                // This makes the error.
+                check_macro(&alias, at)?;
+            }
             if matches!(alias.as_str(), "attribute" | "block" | "include" | "parent") {
                 let hint = "give it another name with `as`";
                 let msg = format!("`{alias}` is also a function");
                 return Err(Fail::new(at, msg, hint));
             }
-            let import = if own {
-                Import::Own
-            } else {
-                let output = self.import_name(&alias);
-                names.push(format!("{} as {output}", output_name(&name)));
-                Import::File(output)
-            };
             if let Some(scope) = self.scopes.last_mut() {
-                scope.macros.insert(alias, (import, name));
+                let import = (variable.clone(), name);
+                // Of two names for one macro, Twig only takes the last.
+                scope.macros.retain(|_, other| *other != import);
+                scope.macros.insert(alias, import);
             }
             if !p.eat_punct(',') {
                 break;
             }
         }
-        if own {
-            // The output has no variable for these.
-            self.drop_tag(tag);
-            return Ok(());
-        }
-        let file = self.expr(&from)?;
-        self.check_depth(&file, from.at)?;
-        self.name_files(&from, true);
-        let names = names.join(", ");
-        self.write(tag, &format!("from {} import {names}", file.text));
-        Ok(())
+        self.import_as(tag, &from, &variable)
     }
 
     /// The macro this is in. It can only be the outermost tag.
@@ -225,14 +203,28 @@ impl Emitter {
         }
     }
 
-    /// What an `import` made, if it can be seen here.
-    pub(super) fn files(&self, name: &str) -> Option<&Import> {
+    /// Whether an `import` that can be seen here has this name.
+    pub(super) fn is_file(&self, name: &str) -> bool {
         self.visible_scopes()
-            .find_map(|scope| scope.files.get(name))
+            .any(|scope| scope.files.contains(name))
     }
 
-    /// Where a macro from a `from` tag is from, and its name there.
-    pub(super) fn imported(&self, name: &str) -> Option<&(Import, String)> {
+    /// Notes that a name now holds something else than an import.
+    pub(super) fn hide_file(&mut self, name: &str) {
+        for scope in &mut self.scopes {
+            scope.files.remove(name);
+        }
+    }
+
+    /// Where a macro from a `from` tag is from, and its name there. A block in
+    /// a block sees none.
+    pub(super) fn imported(&self, name: &str) -> Option<&(String, String)> {
+        let blocks = self.open.iter();
+        let blocks = blocks.filter(|open| matches!(open.block, Block::Named(_)));
+        if blocks.count() > 1 {
+            // Twig's own mistake.
+            return None;
+        }
         self.visible_scopes()
             .find_map(|scope| scope.macros.get(name))
     }
@@ -248,9 +240,10 @@ impl Emitter {
     }
 
     pub(super) fn is_import(&self, node: &Expr) -> bool {
-        is_self(node) || matches!(&node.kind, Kind::Name(name) if self.files(name).is_some())
+        is_self(node) || matches!(&node.kind, Kind::Name(name) if self.is_file(name))
     }
 
+    /// `file.name(…)`, where the file is `_self` or an import.
     pub(super) fn macro_call(
         &mut self,
         node: &Expr,
@@ -258,43 +251,18 @@ impl Emitter {
         args: Option<&Args>,
         at: usize,
     ) -> Result<Out, Fail> {
-        check_macro(name, at)?;
-        let file = match &node.kind {
-            Kind::Name(file) => self.files(file).cloned(),
-            _ => None,
-        };
-        let file = match (file, &node.kind) {
-            (Some(Import::File(file)), _) => file,
-            (Some(Import::Own), Kind::Name(file)) if self.may_be_replaced(file) => file_name(file),
-            _ => return self.own_macro(name, args, at),
-        };
-        let args = self.macro_arguments(args, at)?;
-        Ok(atom(format!("{file}.{}({args})", output_name(name))))
-    }
-
-    /// Whether this `import _self` is one outside the blocks of a child, seen
-    /// from a block. The parent may have another import of this name.
-    fn may_be_replaced(&self, name: &str) -> bool {
-        self.child
-            && !matches!(self.open.first(), Some(open) if matches!(open.block, Block::Macro(_)))
-            && self.scopes.len() > 1
-            && !self.scopes[1..]
-                .iter()
-                .any(|scope| scope.files.contains_key(name))
-    }
-
-    /// Calls a macro by its name alone.
-    pub(super) fn own_macro(
-        &mut self,
-        name: &str,
-        args: Option<&Args>,
-        at: usize,
-    ) -> Result<Out, Fail> {
-        if !self.macros.iter().any(|known| known == name) {
-            self.early_calls.insert(name.into());
+        if let Kind::Name(file) = &node.kind
+            && !is_self(node)
+        {
+            if self.is_bound(file) {
+                let msg = format!("`{file}` is another variable here, and not the import");
+                return Err(Fail::new(node.at, msg, "give one of them another name"));
+            }
+            check_macro(name, at)?;
+            return self.imported_macro(&file_name(file), name, args, at);
         }
         let args = self.macro_arguments(args, at)?;
-        if self.plan.missing_macros.contains(name) {
+        if !self.has_macro(name, at)? {
             // Twig takes it as null.
             return Ok(atom("none"));
         }
@@ -303,6 +271,31 @@ impl Emitter {
             true => format!("{}.{name}({args})", self.macro_store()),
             false => format!("{name}({args})"),
         }))
+    }
+
+    /// Whether `_self` has this macro. The first pass always says yes.
+    pub(super) fn has_macro(&mut self, name: &str, at: usize) -> Result<bool, Fail> {
+        check_macro(name, at)?;
+        check_own(name, at)?;
+        let lower = name.to_ascii_lowercase();
+        let has = !self.plan.missing_macros.contains(&lower);
+        if !self.macros.contains(&lower) {
+            self.early_calls.insert(lower);
+        }
+        Ok(has)
+    }
+
+    /// If there is no such macro, or the import didn't happen, `unknown_method`
+    /// of the environment makes the error.
+    pub(super) fn imported_macro(
+        &mut self,
+        variable: &str,
+        name: &str,
+        args: Option<&Args>,
+        at: usize,
+    ) -> Result<Out, Fail> {
+        let args = self.macro_arguments(args, at)?;
+        Ok(atom(format!("{variable}.{}({args})", output_name(name))))
     }
 
     pub(super) fn macro_arguments(

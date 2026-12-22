@@ -37,10 +37,10 @@ const CASES: &[(&str, &str)] = &[
         "{% for p in pages if not p.hidden %}",
         "{% for p in pages if not twig_true(p.hidden) %}",
     ),
-    // The import can have the macro's name, and a variable too.
+    // A variable can have the macro's name.
     (
-        "{% macro menu(i) %}{{ i }}{% endmacro %}{% import _self as menu %}{{ menu.menu(1) }}",
-        "{% macro twig_macro_menu(i=none) %}{{ i }}{% endmacro %}{% set twig_file_menu = none %}{{ twig_macro_menu(1) }}",
+        "{% macro menu(menu) %}{{ menu }}{% endmacro %}{{ _self.Menu(menu) }}",
+        "{% macro twig_macro_menu(menu=none) %}{{ menu }}{% endmacro %}{{ twig_macro_menu(twig_value(menu)) }}",
     ),
     // Names, attributes and constants.
     ("{{ page.title }}", "{{ page.title }}"),
@@ -285,11 +285,11 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "{% import 'f' as f %}{{ f.a(b, 1) }}",
-        "{% import 'f' as twig_file_f %}{{ twig_file_f.twig_macro_a(twig_value(b), 1) }}",
+        "{% import 'f' as twig_file_f %}{% set f = twig_import('f') %}{{ twig_file_f.twig_macro_a(twig_value(b), 1) }}",
     ),
     (
         "{% from 'f' import a as b %}{{ b() }}",
-        "{% from 'f' import twig_macro_a as twig_import_b %}{{ twig_import_b() }}",
+        "{% import 'f' as twig_from_1 %}{{ twig_from_1.twig_macro_a() }}",
     ),
     (
         "{% macro a(b, c = 't') %}{{ b }}{% endmacro %}",
@@ -439,24 +439,14 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
     ("{% autoescape 'js' %}{% endautoescape %}", 1, 15, "html"),
     ("{{ _context._key }}", 1, 13, "own"),
     ("{% set _context = 1 %}", 1, 8, "own"),
-    (
-        "{% for a in b %}{{ _context|keys }}{% endfor %}",
-        1,
-        20,
-        "before",
-    ),
+    ("{{ _context }}", 1, 4, "title"),
+    ("{{ _context|keys }}", 1, 4, "title"),
+    ("{% for a in _context %}{% endfor %}", 1, 13, "title"),
     (
         "{% macro a() %}{{ _context[b] }}{% endmacro %}",
         1,
         28,
         "macro",
-    ),
-    ("{% import 'f' as f %}{{ _context|keys }}", 1, 25, "import"),
-    (
-        "{% if a %}{% set b = 1 %}{% endif %}{% set c = 1 %}{% set b = 1 %}{{ _context|keys }}",
-        1,
-        70,
-        "`b`",
     ),
     (
         "{% for a in b %}{{ loop.parent.x }}{% endfor %}",
@@ -519,6 +509,86 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
         "second",
     ),
     ("{% macro größe() %}{% endmacro %}", 1, 10, "a to z"),
+    // PHP takes these as one name.
+    (
+        "{% macro a() %}{% endmacro %}{% macro A() %}{% endmacro %}",
+        1,
+        39,
+        "second",
+    ),
+    ("{% macro Source() %}{% endmacro %}", 1, 10, "own"),
+    ("{% import 'f' as f %}{{ f.templateName }}", 1, 27, "own"),
+    ("{% from 'f' import blocks %}", 1, 20, "own"),
+    // What `_self` has besides macros.
+    ("{{ _self.templateName }}", 1, 10, "own"),
+    ("{{ _self.getTemplateName() }}", 1, 10, "import"),
+    (
+        "{{ _self.getM() }}{% macro m() %}{% endmacro %}",
+        1,
+        10,
+        "import",
+    ),
+    ("{{ _self.renderBlock('b') }}", 1, 10, "import"),
+    (
+        "{{ _self['m'] }}{% macro m() %}{% endmacro %}",
+        1,
+        10,
+        "dot",
+    ),
+    ("{% import _self as h %}{{ h['m'] }}", 1, 29, "dot"),
+    // Twig allows these only for `_self`.
+    (
+        "{% import _self as h %}{{ h.m is defined }}",
+        1,
+        29,
+        "_self.m",
+    ),
+    ("{% import 'f' as f %}{{ f.m ?? 1 }}", 1, 27, "_self.m"),
+    // In a block in a block, Twig doesn't know it.
+    (
+        "{% block a %}{% block b %}{% from 'f' import m as z %}{{ z() }}{% endblock %}{% endblock %}",
+        1,
+        58,
+        "import",
+    ),
+    // Something else has the name of the import there.
+    (
+        "{% import 'f' as f %}{% for f in a %}{{ f.m() }}{% endfor %}",
+        1,
+        43,
+        "f",
+    ),
+    (
+        "{% import 'f' as f %}{% set f = 1 %}{{ f.m() }}",
+        1,
+        42,
+        "import",
+    ),
+    // Their `loop` has other numbers here.
+    (
+        "{% for a in b if n < 2 %}{% set n = n + 1 %}{{ block('c') }}{% endfor %}",
+        1,
+        48,
+        "if",
+    ),
+    (
+        "{% extends 'b' %}{% block c %}{% for a in b if n < 2 %}{% set n = n + 1 %}{{ parent() }}{% endfor %}{% endblock %}",
+        1,
+        78,
+        "if",
+    ),
+    (
+        "{% for a in b if n < 2 %}{% set n = n + 1 %}{% for c in d %}{% else %}{{ block('c') }}{% endfor %}{% endfor %}",
+        1,
+        74,
+        "if",
+    ),
+    (
+        "{% for a in b if block('c') %}{% endfor %}",
+        1,
+        18,
+        "condition",
+    ),
     (
         "{% macro a() %}{{ block('x') }}{% endmacro %}",
         1,
@@ -763,7 +833,7 @@ fn required_names_are_complete() {
     let missing: Vec<_> = used
         .iter()
         .filter(|(kind, name)| !has(*kind, name) && !known.contains(&name.as_str()))
-        .filter(|(_, name)| !name.starts_with("twig_macro_") && !name.starts_with("twig_import_"))
+        .filter(|(_, name)| !name.starts_with("twig_macro_") && !name.starts_with("twig_from_"))
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
     assert!(used.len() > 40, "{used:?}");

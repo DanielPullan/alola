@@ -666,7 +666,7 @@ fn folders_warning(name: &str, theme: &ThemeEnv) -> Option<String> {
             ServerFolders::NAMES.join(" or ")
         ));
     }
-    let template = theme.reader_of(&["twig_context", "twig_variable"])?;
+    let template = theme.reader_of(&["twig_variable"])?;
     Some(format!(
         "themes/{name}/{template}: this uses `_context`, which has {} as well, folders on the \
          server; as in Pico, visitors can see them if the page prints them",

@@ -978,52 +978,84 @@ fn arrows_and_context_that_fail() {
             "{{ [[1]]|filter(v => v|filter(w => v + 1)) }}",
             "!not a number",
         ),
-        ("{{ _context }}", "!can't be printed"),
         ("{{ _context['lo' ~ 'op'] }}", "!Twig's own"),
+        (
+            "{% import _self as m %}{{ _context['m' ~ ''] is defined }}",
+            "!`m` is an import",
+        ),
     ]);
-    let files = |a, b| render_at(small_site(), "/", &[("a", a), ("b", b)], true);
-    for (a, b, line) in [
+}
+
+/// Where Twig stops at a macro, so does Alola, with the author's name for it.
+#[test]
+fn macros_that_fail() {
+    let f = "{% macro m() %}{% endmacro %}";
+    for (a, b, wanted) in [
         (
-            "{% set z = 1 %}{% include 'b' %}",
-            "\n{{ _context|keys }}",
-            "b:2: ",
+            "\n{% import _self as h %}{{ h.nope() }}",
+            "",
+            "a:2: there is no macro `nope`",
         ),
         (
-            "{% import 'b' as b %}{% include 'b' %}",
-            "{{ _context|keys }}",
+            "{% from _self import nope %}\n{{ nope() }}",
+            "",
+            "a:2: there is no macro `nope`",
+        ),
+        (
+            "{% from _self import nope as x %}{{ x() }}",
+            "",
+            "a:1: there is no macro `nope`",
+        ),
+        (
+            "{% import 'b' as f %}{{ f.nope() }}",
+            f,
+            "a:1: there is no macro `nope`",
+        ),
+        (
+            "{% from 'b' import nope %}{{ nope() }}",
+            f,
+            "a:1: there is no macro `nope`",
+        ),
+        // The import didn't happen.
+        (
+            "{% if false %}{% import 'b' as f %}{% endif %}{{ f.m() }}",
+            f,
+            "a:1: `m()` is called, but",
+        ),
+        (
+            "{% if false %}{% from _self import m %}{% endif %}{{ m() }}{% macro m() %}{% endmacro %}",
+            "",
+            "a:1: `m()` is called, but",
+        ),
+        // The parent's `h` takes the place of the child's, and has no `m`.
+        (
+            "{% extends 'b' %}{% import _self as h %}{% macro m() %}{% endmacro %}{% block x %}{{ h.m() }}{% endblock %}",
+            "{% import _self as h %}{% block x %}{% endblock %}",
+            "a:1: there is no macro `m`",
+        ),
+        // To Twig this is a file, which it could print or call.
+        (
+            "{% import _self as h %}{% include 'b' %}",
+            "{{ h }}",
             "b:1: ",
         ),
         (
-            "{% import _self as b %}{% include 'b' %}",
-            "{{ _context|keys }}",
-            "b:1: ",
-        ),
-        ("{% include 'b' only %}", "{{ _context|keys }}", "b:1: "),
-        // In Twig, `z` comes first.
-        (
-            "{% set z = 1 %}{% include 'b' %}",
-            "{% set y = 1 %}{% set z = 1 %}{{ _context|keys }}",
+            "{% import _self as h %}{% include 'b' %}",
+            "{{ h.m }}",
             "b:1: ",
         ),
         (
-            "{% for i in 1..2 %}{% include 'b' %}{% endfor %}",
-            "{{ _context|keys }}",
+            "{% import _self as h %}{% include 'b' %}",
+            "{{ h|length }}",
             "b:1: ",
-        ),
-        // The parent's `f` takes the place of the child's, and has no `m`.
-        (
-            "{% extends 'b' %}{% import _self as f %}{% macro m() %}{% endmacro %}{% block x %}{{ f.m() }}{% endblock %}",
-            "{% import _self as f %}{% block x %}{% endblock %}",
-            "a:1: ",
         ),
     ] {
-        let got = files(a, b);
-        assert!(got.starts_with(line), "{a}\n{b}\n{got}");
+        let got = render_at(small_site(), "/", &[("a", a), ("b", b)], true);
+        assert!(got.starts_with(wanted), "{a}\n{b}\n{got}");
+        assert!(!got.contains("twig_"), "{got}");
     }
     // A macro stays on its line, also if it is there before.
-    let got = files(
-        "{{ _self.m() }}\n{% macro m() %}\n{{ [1] }}{% endmacro %}",
-        "",
-    );
+    let early = "{{ _self.m() }}\n{% macro m() %}\n{{ [1] }}{% endmacro %}";
+    let got = render_at(small_site(), "/", &[("a", early)], true);
     assert!(got.starts_with("a:3: "), "{got}");
 }
