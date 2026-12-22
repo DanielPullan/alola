@@ -26,8 +26,8 @@ Ctrl-C stops it. `alola serve --help` shows the options.
 - **It never changes your site's files.** It only reads them.
 - **Edits show at once.** Change a page, a setting or a template and load the page again.
 - **Read what it prints at the start.** It names what it can't use, with the file and line where there is one.
-  A page or template that can't be used gives an error page, not a wrong one. Only some Markdown looks different
-  without a warning. It is listed below.
+  A page or template that can't be used gives an error page, not a wrong one. Some things differ
+  without a warning: some of the Markdown below, and a few cases in the [roadmap](docs/roadmap.md).
 
 ## What isn't there yet
 
