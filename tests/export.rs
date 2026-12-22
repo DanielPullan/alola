@@ -2529,7 +2529,7 @@ fn pages_that_the_top_htaccess_closes_stay_at_home() {
             let notes = export.notes("left-out");
             assert!(
                 notes.contains(
-                    "the site's .htaccess closes it, but its title may show"
+                    "the site's .htaccess closes it, but its title or description may show"
                 ),
                 "{notes}"
             );

@@ -159,6 +159,7 @@ test('a page that the .htaccess closes is no fault', () => {
   const [group] = sortNotes(both, []);
   assert.equal(group.heading, 'Pages that your .htaccess closes');
   assert.equal(group.items.length, 1);
+  assert.match(group.items[0].text, /^These aren’t in the zip, as a rule in your \.htaccess closes their addresses\./);
   assert.match(group.items[0].text, /The rule is: RewriteRule \^intern\(\/\|\$\) - \[F\]$/);
   assert.deepEqual(group.items[0].files, ['content/intern/index.md', 'content/intern/deep.md']);
   assert.equal(sayLeftOut(both), '2 pages are left out, as your .htaccess closes them.');
@@ -167,9 +168,9 @@ test('a page that the .htaccess closes is no fault', () => {
 });
 
 test('links to a closed page and a closed front page are in plain words', () => {
-  const [dead] = sortNotes([], [note("The page content/intern/deep.md isn't in the export, as the site's .htaccess closes it, but its title may show, with a dead link, on: /", 'left-out')]);
+  const [dead] = sortNotes([], [note("The page content/intern/deep.md isn't in the export, as the site's .htaccess closes it, but its title or description may show, with a dead link, on: /", 'left-out')]);
   assert.equal(dead.heading, 'Links that lead nowhere');
-  assert.match(dead.items[0].text, /^A page that your \.htaccess closes may still be in a list/);
+  assert.match(dead.items[0].text, /^A page that your \.htaccess closes may still be in a list, .*its description/);
   const [front] = sortNotes([], [note("the site's .htaccess closes the front page with RewriteRule ^$ - [F], so the export has no index.html at the top", 'left-out')]);
   assert.equal(front.heading, 'Pages that your .htaccess closes');
   assert.match(front.items[0].text, /The rule is: RewriteRule \^\$ - \[F\]$/);

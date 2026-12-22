@@ -60,6 +60,10 @@ What is planned:
     folder counts as closed, in `alola serve` too.
   - The error "none of the theme's files" should only come if a page links to one of them.
   - `404.html` in folders of their own, which few hosts know.
+  - A rule for the whole site that leads to a sign-in on another host, with a negated address as its condition, only gets
+    the quieter note.
+  - `Deny from` with single addresses next to `Allow from all`, and a rule for `^/?$` that leads to a new address, set off
+    the loud note, though they close nothing.
 
 ## Later: several sites in one program
 

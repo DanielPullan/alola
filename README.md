@@ -70,7 +70,8 @@ The new folder can't be inside the site.
   names it in a warning. In `assets/` and the theme, keys, databases and
   settings only come along if they are linked.
 - **It leaves out pages that the `.htaccess` closes** to visitors, such as with `RewriteRule ^intern(/|$) - [F]`. `alola serve`
-  doesn't show them either. A page on another part of the site can still have their titles, or some of their text, as in Pico.
+  doesn't show them either. A page on another part of the site can still have their titles, descriptions or
+  some of their text, as in Pico.
 - **A password doesn't come along.** If the site has one in its `.htaccess`, everybody can see the export all the same.
 - **The notes name what was taken and what was left out.** Read them before you put the export online.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,

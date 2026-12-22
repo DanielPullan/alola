@@ -18,7 +18,7 @@ const SKIPPED = [
 /// All other notes: what they look like, their group, and the plain words.
 const NOTES = [
   [/^The draft .* its title may show/, 'dead', () => 'A draft isn’t in the zip, but its title may still be in a list, with a link that leads nowhere.'],
-  [/^The page .*, as the site's \.htaccess closes it, but its title may show/, 'dead', () => 'A page that your .htaccess closes may still be in a list, with a link that leads nowhere. Its title, or a part of its text, can show there too.'],
+  [/^The page .*, as the site's \.htaccess closes it, but its title or description may show/, 'dead', () => 'A page that your .htaccess closes may still be in a list, with a link that leads nowhere. Its title, its description or a part of its text can show there too.'],
   [/^The page .* its title may show/, 'dead', () => 'A page that couldn’t be made may still be in a list, with a link that leads nowhere.'],
   [/^(.+?) isn't there, but it is linked from/, 'dead', (_, link) => `${named(link)} doesn’t exist, but there is a link to it.`],
   [/^(.+?) is left out, but it is linked from .*content folder/s, 'dead', (_, file) => `${named(file)} is left out, but there is a link to it. Pico keeps files in the content folder private. If it may be public, move it to “assets” and change the link.`],
@@ -106,7 +106,7 @@ export function sortNotes(skipped, notes) {
     said.add(`${page.file}\n${own}`);
     const group = groupOf(page);
     const plain = {
-      closed: () => `These aren’t in the zip, as visitors can’t see them on your site either.${closingRule(own)}`,
+      closed: () => `These aren’t in the zip, as a rule in your .htaccess closes their addresses.${closingRule(own)}`,
       drafts: () => 'Their names, or those of their folders, start with “_”.',
       'no-template': () => `The theme has no template ${named(lackedTemplate(page))}, so Pico can’t show these either. Some people hide drafts this way. If you don’t, look whether the name is misspelt.`,
     }[group];
