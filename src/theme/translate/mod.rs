@@ -1,0 +1,224 @@
+//! Turns the source of a Twig 1.x template into minijinja source.
+//!
+//! A template either gives what Twig would give, or is refused with the place
+//! and a hint. Where the two engines differ, the output calls a helper, which
+//! the theme environment has to provide: see [`required_names`]. It also has
+//! to use [`syntax`], and a formatter which prints as PHP does.
+//!
+//! One difference is left. A condition such as `{% if x %}` is written as it
+//! was, to keep themes readable. For the text `"0"`, PHP says no there and
+//! minijinja says yes. PHP also says yes to `content` when the page is empty.
+//!
+//! Every tag stays on the line it had, so minijinja's own errors point at the
+//! right one.
+
+mod emit;
+mod expr;
+mod lexer;
+
+use minijinja::syntax::SyntaxConfig;
+
+/// Why a template can't be translated. The line and column count from 1, and
+/// the column is in characters.
+#[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
+#[error("{file}:{line}:{col}: {msg} (hint: {hint})")]
+pub struct TranslateError {
+    pub file: String,
+    pub line: usize,
+    pub col: usize,
+    pub msg: String,
+    pub hint: String,
+}
+
+/// An error at a byte of the source.
+#[derive(Debug)]
+struct Fail {
+    at: usize,
+    msg: String,
+    hint: String,
+}
+
+impl Fail {
+    fn new(at: usize, msg: impl Into<String>, hint: impl Into<String>) -> Self {
+        let (msg, hint) = (msg.into(), hint.into());
+        Fail { at, msg, hint }
+    }
+}
+
+/// Translates one template. `file` is only used in errors.
+pub fn translate(src: &str, file: &str) -> Result<String, TranslateError> {
+    // As Twig does. It changes no line or column.
+    let code = src.replace("\r\n", "\n").replace('\r', "\n");
+    let translated = lexer::lex(&code).and_then(|pieces| emit::emit(&pieces));
+    translated.map_err(|fail| {
+        let before = &code[..fail.at.min(code.len())];
+        let line = before.rfind('\n').map_or(0, |i| i + 1);
+        TranslateError {
+            file: file.into(),
+            line: before.matches('\n').count() + 1,
+            col: before[line..]
+                .trim_start_matches('\u{feff}')
+                .chars()
+                .count()
+                + 1,
+            msg: fail.msg,
+            hint: fail.hint,
+        }
+    })
+}
+
+/// The syntax settings which translated templates are written for.
+pub fn syntax() -> SyntaxConfig {
+    let mut builder = SyntaxConfig::builder();
+    builder.trim_blocks(true).keep_trailing_newline(true);
+    // It can only fail for changed delimiters.
+    builder.build().unwrap_or_default()
+}
+
+/// What kind of thing the environment has to register.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NameKind {
+    Filter,
+    Test,
+    Function,
+    /// Answered by minijinja's unknown method callback, for any value.
+    Method,
+}
+
+/// Everything which translated templates use and minijinja doesn't have, or
+/// has with another meaning. The latter have to replace minijinja's own.
+pub fn required_names() -> Vec<(NameKind, &'static str)> {
+    let filters = FILTERS.iter().map(|rule| (NameKind::Filter, rule.output));
+    let functions = FUNCTIONS.iter().map(|f| (NameKind::Function, f.output));
+    let mut names: Vec<_> = filters.chain(functions).chain(HELPERS).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
+const HELPERS: [(NameKind, &str); 23] = [
+    (NameKind::Filter, "bitwise_and"),
+    (NameKind::Filter, "bitwise_or"),
+    (NameKind::Filter, "bitwise_xor"),
+    (NameKind::Filter, "twig_escape"),
+    (NameKind::Test, "divisible_by"),
+    (NameKind::Test, "empty"),
+    (NameKind::Test, "even"),
+    (NameKind::Test, "iterable"),
+    (NameKind::Test, "none"),
+    (NameKind::Test, "odd"),
+    (NameKind::Test, "same_as"),
+    (NameKind::Function, "twig_compare"),
+    (NameKind::Function, "twig_concat"),
+    (NameKind::Function, "twig_get"),
+    (NameKind::Function, "twig_in"),
+    (NameKind::Function, "twig_include"),
+    (NameKind::Function, "twig_items"),
+    (NameKind::Function, "twig_key"),
+    (NameKind::Function, "twig_math"),
+    (NameKind::Function, "twig_value"),
+    (NameKind::Function, "twig_values"),
+    (NameKind::Method, "endswith"),
+    (NameKind::Method, "startswith"),
+];
+
+/// A filter or function which a theme can use.
+struct Rule {
+    name: &'static str,
+    /// Its name in the output.
+    output: &'static str,
+    /// The names of its arguments, as in Twig's and Pico's source.
+    params: &'static [&'static str],
+    /// How many of them it needs.
+    needs: usize,
+    /// Twig doesn't escape the result.
+    safe: bool,
+    /// It only reads text, and gives new text.
+    text: bool,
+}
+
+const fn rule(name: &'static str, params: &'static [&'static str], needs: usize) -> Rule {
+    Rule {
+        name,
+        output: name,
+        params,
+        needs,
+        safe: false,
+        text: false,
+    }
+}
+
+const fn text(name: &'static str, params: &'static [&'static str], needs: usize) -> Rule {
+    let mut rule = rule(name, params, needs);
+    rule.text = true;
+    rule
+}
+
+const fn safe(name: &'static str, params: &'static [&'static str], needs: usize) -> Rule {
+    let mut rule = text(name, params, needs);
+    rule.safe = true;
+    rule
+}
+
+const fn renamed(mut rule: Rule, output: &'static str) -> Rule {
+    rule.output = output;
+    rule
+}
+
+const FILTERS: [Rule; 36] = [
+    rule("abs", &[], 0),
+    rule("batch", &["size", "fill", "preserveKeys"], 1),
+    text("capitalize", &[], 0),
+    safe("content", &[], 0),
+    rule("date", &["format", "timezone"], 0),
+    rule("default", &["default"], 0),
+    renamed(safe("e", &["strategy"], 0), "escape"),
+    safe("escape", &["strategy"], 0),
+    rule("first", &[], 0),
+    rule("join", &["glue", "and"], 0),
+    rule("json_encode", &[], 0),
+    rule("keys", &[], 0),
+    rule("last", &[], 0),
+    rule("length", &[], 0),
+    rule("link", &["queryData", "dropIndex"], 0),
+    text("lower", &[], 0),
+    rule("map", &["mapKeyPath"], 1),
+    safe("markdown", &["meta", "singleLine"], 0),
+    rule("merge", &["arr2"], 1),
+    safe("nl2br", &[], 0),
+    rule(
+        "number_format",
+        &["decimal", "decimalPoint", "thousandSep"],
+        0,
+    ),
+    renamed(safe("raw", &[], 0), "safe"),
+    text("replace", &["from"], 1),
+    rule("reverse", &["preserveKeys"], 0),
+    rule("round", &["precision", "method"], 0),
+    rule("slice", &["start", "length", "preserveKeys"], 1),
+    rule("sort", &[], 0),
+    rule("sort_by", &["sortKeyPath", "fallback"], 1),
+    safe("spaceless", &[], 0),
+    text("split", &["delimiter", "limit"], 1),
+    text("striptags", &[], 0),
+    text("title", &[], 0),
+    text("trim", &["characterMask", "side"], 0),
+    text("upper", &[], 0),
+    text("url", &[], 0),
+    text("url_encode", &[], 0),
+];
+
+/// `include`, `block`, `parent` and `attribute` are not here: they become
+/// something else.
+const FUNCTIONS: [Rule; 7] = [
+    renamed(rule("cycle", &["values", "position"], 2), "twig_cycle"),
+    rule("form_param", &["name", "filter", "options", "flags"], 1),
+    renamed(rule("max", MANY, 1), "twig_max"),
+    renamed(rule("min", MANY, 1), "twig_min"),
+    rule("pages", &["start", "depth", "depthOffset", "offset"], 0),
+    renamed(rule("range", &["low", "high", "step"], 2), "twig_range"),
+    rule("url_param", &["name", "filter", "options", "flags"], 1),
+];
+
+/// Any number of arguments, with no names.
+const MANY: &[&str] = &[""; 64];

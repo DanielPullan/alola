@@ -10,6 +10,7 @@ dependencies = [
  "comrak",
  "jiff",
  "memchr",
+ "minijinja",
  "percent-encoding",
  "saphyr-parser",
  "serde_json",
@@ -232,6 +233,15 @@ checksum = "f48c6352cc1185740af256ccc396af598d2366bfd90a34f5afe48744bf06a5b5"
 dependencies = [
  "fearless_simd",
  "fearless_simd_macros",
+]
+
+[[package]]
+name = "minijinja"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
+dependencies = [
+ "indexmap",
 ]
 
 [[package]]
