@@ -8,7 +8,7 @@ use super::names::{
 };
 use super::{Arrow, Block, Emitter, Escape, Level, LoopPart, Open, Out, UNDEFINED, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind};
-use crate::theme::translate::{FILTERS, FUNCTIONS, Fail, Rule};
+use crate::theme::translate::{ESCAPES, FILTERS, FUNCTIONS, Fail, Rule};
 
 /// `a ?: b` writes `a` twice, so nested ones could grow without end.
 const MAX_EXPRESSION: usize = 64 * 1024;
@@ -91,7 +91,10 @@ impl Emitter {
         }
         match &expr.kind {
             Kind::Str(_) => true,
-            Kind::Filter { name, .. } => FILTERS.iter().any(|f| f.name == *name && f.safe),
+            Kind::Filter { name, args, .. } => {
+                let mut rules = FILTERS.iter();
+                rules.any(|f| f.name == *name && f.safe && is_safe_for_html(f, args))
+            }
             Kind::Call { name, .. } if name == "include" => true,
             Kind::Call { name, .. } if FUNCTIONS.iter().any(|f| f.name == *name && f.safe) => true,
             _ => self.is_ready(expr),
@@ -414,15 +417,14 @@ impl Emitter {
         at: usize,
     ) -> Result<String, Fail> {
         let args = match_arguments(rule, args, at)?;
-        if rule.output == "escape" {
-            if let Some((_, how)) = args.first()
-                && !matches!(&how.kind, Kind::Str(how) if how == "html")
-            {
-                let hint = "only `html` works";
-                let msg = "this kind of escaping is not supported";
-                return Err(Fail::new(how.at, msg, hint));
-            }
-            return Ok(rule.output.into());
+        if rule.output == "escape"
+            && let Some((_, how)) = args.first()
+            && let Kind::Str(name) = &how.kind
+            && !ESCAPES.contains(&name.as_str())
+        {
+            let hint = format!("these work: {}", ESCAPES.join(", "));
+            let msg = "this kind of escaping is not supported";
+            return Err(Fail::new(how.at, msg, hint));
         }
         if args.is_empty() {
             return Ok(rule.output.into());
@@ -721,6 +723,16 @@ impl Emitter {
             _ => format!("twig_key({out})"),
         })
     }
+}
+
+/// Whether Twig prints what this filter gives without escaping it again. An
+/// escaped text is only safe where its own kind of escaping belongs, and Twig
+/// has to know the kind from the source.
+fn is_safe_for_html(rule: &Rule, args: &Args) -> bool {
+    rule.output != "escape"
+        || args.first().is_none_or(
+            |(_, how)| matches!(&how.kind, Kind::Str(how) if how == "html" || how == "html_attr"),
+        )
 }
 
 /// The parts of `? :` or `??`: what it tests, and the two results.

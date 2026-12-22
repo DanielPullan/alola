@@ -28,6 +28,7 @@ pub const VARIABLES: &str = r#"{
     "two": 2.0,
     "word": "word",
     "html": "<b>",
+    "odd": "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f !\"\u0023$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u007f\u0080\u009f\u00a0\u00e9\u00ff\u0100\u20ac\u2028\ufeff\uffff\ud83d\ude00",
     "lines": "a\n<",
     "zero": 0,
     "text0": "0",
@@ -589,6 +590,39 @@ pub const PRINTS: &[(&str, &str)] = &[
     (
         "{% import _self as m %}{{ _context['q' ~ ''] is defined ? 1 : 0 }}{% for m in [3] %}{{ _context['m' ~ ''] }}{% endfor %}{% set m = 4 %}{{ _context['m' ~ ''] }}",
         "034",
+    ),
+    // Kinds of escaping. `odd` has all of ASCII and more.
+    (
+        "{{ odd|e }}",
+        "\u{0}\u{1}\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\t\n\u{b}\u{c}\r\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}\u{19}\u{1a}\u{1b}\u{1c}\u{1d}\u{1e}\u{1f} !&quot;#$%&amp;&#039;()*+,-./0123456789:;&lt;=&gt;?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u{7f}\u{80}\u{9f}\u{a0}éÿĀ€\u{2028}\u{feff}\u{ffff}😀",
+    ),
+    (
+        "{{ odd|e('html_attr') }}",
+        "&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#x09;&#x0A;&#xFFFD;&#xFFFD;&#x0D;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#xFFFD;&#x20;&#x21;&quot;&#x23;&#x24;&#x25;&amp;&#x27;&#x28;&#x29;&#x2A;&#x2B;,-.&#x2F;0123456789&#x3A;&#x3B;&lt;&#x3D;&gt;&#x3F;&#x40;ABCDEFGHIJKLMNOPQRSTUVWXYZ&#x5B;&#x5C;&#x5D;&#x5E;_&#x60;abcdefghijklmnopqrstuvwxyz&#x7B;&#x7C;&#x7D;&#x7E;&#xFFFD;&#x0080;&#x009F;&#x00A0;&#x00E9;&#x00FF;&#x0100;&#x20AC;&#x2028;&#xFEFF;&#xFFFF;&#x1F600;",
+    ),
+    (
+        "{{ odd|e('js') }}",
+        "\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000B\\f\\r\\u000E\\u000F\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001A\\u001B\\u001C\\u001D\\u001E\\u001F\\u0020\\u0021\\u0022\\u0023\\u0024\\u0025\\u0026\\u0027\\u0028\\u0029\\u002A\\u002B,\\u002D.\\/0123456789\\u003A\\u003B\\u003C\\u003D\\u003E\\u003F\\u0040ABCDEFGHIJKLMNOPQRSTUVWXYZ\\u005B\\\\\\u005D\\u005E_\\u0060abcdefghijklmnopqrstuvwxyz\\u007B\\u007C\\u007D\\u007E\\u007F\\u0080\\u009F\\u00A0\\u00E9\\u00FF\\u0100\\u20AC\\u2028\\uFEFF\\uFFFF\\uD83D\\uDE00",
+    ),
+    (
+        "{{ odd|e('css') }}",
+        "\\0 \\1 \\2 \\3 \\4 \\5 \\6 \\7 \\8 \\9 \\A \\B \\C \\D \\E \\F \\10 \\11 \\12 \\13 \\14 \\15 \\16 \\17 \\18 \\19 \\1A \\1B \\1C \\1D \\1E \\1F \\20 \\21 \\22 \\23 \\24 \\25 \\26 \\27 \\28 \\29 \\2A \\2B \\2C \\2D \\2E \\2F 0123456789\\3A \\3B \\3C \\3D \\3E \\3F \\40 ABCDEFGHIJKLMNOPQRSTUVWXYZ\\5B \\5C \\5D \\5E \\5F \\60 abcdefghijklmnopqrstuvwxyz\\7B \\7C \\7D \\7E \\7F \\80 \\9F \\A0 \\E9 \\FF \\100 \\20AC \\2028 \\FEFF \\FFFF \\1F600 ",
+    ),
+    (
+        "{{ odd|e('url') }}",
+        "%00%01%02%03%04%05%06%07%08%09%0A%0B%0C%0D%0E%0F%10%11%12%13%14%15%16%17%18%19%1A%1B%1C%1D%1E%1F%20%21%22%23%24%25%26%27%28%29%2A%2B%2C-.%2F0123456789%3A%3B%3C%3D%3E%3F%40ABCDEFGHIJKLMNOPQRSTUVWXYZ%5B%5C%5D%5E_%60abcdefghijklmnopqrstuvwxyz%7B%7C%7D~%7F%C2%80%C2%9F%C2%A0%C3%A9%C3%BF%C4%80%E2%82%AC%E2%80%A8%EF%BB%BF%EF%BF%BF%F0%9F%98%80",
+    ),
+    (
+        "{% for how in ['html', 'html_attr', 'js', 'css', 'url'] %}{{ '<é b=\"1\">'|escape(how) }} {% endfor %}{% set how = 'js' %}{{ '<'|e(how)|raw }}{{ '<'|e(strategy='html_attr') }}",
+        "&amp;lt;é b=&amp;quot;1&amp;quot;&amp;gt; &amp;lt;&amp;#x00E9;&amp;#x20;b&amp;#x3D;&amp;quot;1&amp;quot;&amp;gt; \\u003C\\u00E9\\u0020b\\u003D\\u00221\\u0022\\u003E \\3C \\E9 \\20 b\\3D \\22 1\\22 \\3E  %3C%C3%A9%20b%3D%221%22%3E \\u003C&lt;",
+    ),
+    (
+        "{{ html|e('js')|e('html_attr') }} {{ html|e('html_attr')|upper }} {{ html|e('js')|nl2br }} {{ (html|e('html_attr')) ~ html }} {{ t ? html|e('html_attr') : html }}",
+        "&#x5C;u003Cb&#x5C;u003E &amp;LT;B&amp;GT; \\u003Cb\\u003E &amp;lt;b&amp;gt;&lt;b&gt; &lt;b&gt;",
+    ),
+    (
+        "{% set s %}<i>{% endset %}{{ s|e('html_attr') }}{{ 5|e('js') }}{{ nothing|e('css') }}{{ t|e('url') }}{{ 1.5|e('js') }}{{ ''|e('js') }}",
+        "&lt;i&gt;511.5",
     ),
     // Dates as values.
     (

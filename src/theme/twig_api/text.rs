@@ -2,14 +2,18 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::fmt::Write;
 
 use minijinja::value::Value;
 use minijinja::{Error, State};
+use percent_encoding::utf8_percent_encode;
 
 use super::value::{
     Builder, Php, charge, check_count, escape, fail, is_array, list, note, php, text, whole,
 };
 use super::{Args, Helper, filter, function};
+use crate::content::URL_ENCODED;
+use crate::theme::translate::ESCAPES;
 
 pub(super) const HELPERS: &[Helper] = &[
     function("twig_concat", &[], |_, args| {
@@ -63,15 +67,83 @@ fn safe(text: String) -> Value {
 }
 
 fn twig_escape_filter(_: &State, args: &Args) -> Result<Value, Error> {
-    if let Some(strategy) = args.given(1)
-        && strategy.as_str() != Some("html")
-    {
-        return Err(fail("only the escaping strategy \"html\" is supported"));
-    }
+    let how = match args.given(1) {
+        Some(how) => text(how)?,
+        None => "html".into(),
+    };
+    let escape: fn(&str) -> Result<String, Error> = match &*how {
+        "html" => escape,
+        "html_attr" => |text| escape_letters(text, "-_.,", escape_for_attribute),
+        "js" => |text| escape_letters(text, "_.,", escape_for_script),
+        "css" => |text| escape_letters(text, "", |c, out| write!(out, "\\{:X} ", c as u32)),
+        "url" => |text| Ok(utf8_percent_encode(text, URL_ENCODED).to_string()),
+        _ => {
+            let start: String = how.chars().take(40).collect();
+            return Err(fail(format!(
+                "there is no kind of escaping \"{start}\"; these work: {}",
+                ESCAPES.join(", ")
+            )));
+        }
+    };
     Ok(match php(args.get(0)) {
         Php::Text(text) | Php::Safe(text) => escape(text)?.into(),
         _ => args.get(0).clone(),
     })
+}
+
+/// Escapes everything but the letters a to z, digits and `kept`.
+fn escape_letters(
+    text: &str,
+    kept: &str,
+    escape: fn(char, &mut String) -> std::fmt::Result,
+) -> Result<String, Error> {
+    let mut out = Builder(String::with_capacity(text.len()));
+    let mut escaped = String::new();
+    for c in text.chars() {
+        escaped.clear();
+        if c.is_ascii_alphanumeric() || kept.contains(c) {
+            escaped.push(c);
+        } else {
+            escape(c, &mut escaped).map_err(|e| fail(e.to_string()))?;
+        }
+        out.push(&escaped)?;
+    }
+    Ok(out.0)
+}
+
+/// For HTML attributes, also those without quotes.
+fn escape_for_attribute(c: char, out: &mut String) -> std::fmt::Result {
+    match c {
+        '\t' | '\n' | '\r' => write!(out, "&#x{:02X};", c as u32),
+        // HTML has no such characters. Twig goes by the first byte of a
+        // character, so U+0080 to U+009F are not among them.
+        '\0'..='\x1f' | '\x7f' => out.write_str("&#xFFFD;"),
+        '"' => out.write_str("&quot;"),
+        '&' => out.write_str("&amp;"),
+        '<' => out.write_str("&lt;"),
+        '>' => out.write_str("&gt;"),
+        _ if c.is_ascii() => write!(out, "&#x{:02X};", c as u32),
+        _ => write!(out, "&#x{:04X};", c as u32),
+    }
+}
+
+/// For a text in JavaScript.
+fn escape_for_script(c: char, out: &mut String) -> std::fmt::Result {
+    match c {
+        '\\' => out.write_str("\\\\"),
+        '/' => out.write_str("\\/"),
+        '\x08' => out.write_str("\\b"),
+        '\x0c' => out.write_str("\\f"),
+        '\n' => out.write_str("\\n"),
+        '\r' => out.write_str("\\r"),
+        '\t' => out.write_str("\\t"),
+        _ => {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                write!(out, "\\u{unit:04X}")?;
+            }
+            Ok(())
+        }
+    }
 }
 
 /// PHP's `mb_convert_case` with `MB_CASE_TITLE`: a capital after anything

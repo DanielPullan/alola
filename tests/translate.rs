@@ -200,7 +200,7 @@ const CASES: &[(&str, &str)] = &[
     // Filters and functions.
     (
         "{{ a|e }}{{ a|escape('html') }}",
-        "{{ a|escape|safe }}{{ a|escape|safe }}",
+        "{{ a|escape|safe }}{{ a|escape('html')|safe }}",
     ),
     ("{{ a|markdown }}", "{{ a|markdown|safe }}"),
     ("{{ a|raw|upper }}", "{{ a|upper }}"),
@@ -435,7 +435,7 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
     ),
     ("{{ a|filter(v => _context[v]) }}", 1, 27, "arrow"),
     ("{{ a|nope }}", 1, 6, "striptags"),
-    ("{{ a|e('js') }}", 1, 8, "html"),
+    ("{{ a|e('json') }}", 1, 8, "html_attr"),
     ("{% autoescape 'js' %}{% endautoescape %}", 1, 15, "html"),
     ("{{ _context._key }}", 1, 13, "own"),
     ("{% set _context = 1 %}", 1, 8, "own"),

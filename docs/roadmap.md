@@ -9,7 +9,6 @@ What the comparison with real Pico shows, by how many of 36 themes it stops or c
 
 - The seven Markdown test pages: 21 themes, so all that work and show them.
 - A list where a text is wanted. Pico prints `Array`, and Alola gives an error for the page. 1 theme.
-- `e('html_attr')`: 1 theme.
 
 Also seen, but not in these counts:
 

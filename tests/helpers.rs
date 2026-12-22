@@ -686,6 +686,18 @@ fn dates_as_values() {
 }
 
 #[test]
+fn kinds_of_escaping_that_are_not_there() {
+    check(&[
+        ("{{ 'a'|e(word) }}", "!no kind of escaping \"word\""),
+        (
+            "{{ 'a'|e(n) }}",
+            "!these work: html, html_attr, js, css, url",
+        ),
+        ("{{ 'a'|e(list) }}", "!can't be used as text"),
+    ]);
+}
+
+#[test]
 fn random_errors() {
     check(&[
         ("{{ random([]) }}", "!empty list"),

@@ -255,6 +255,9 @@ const FILTERS: [Rule; 38] = [
     text("url_encode", &[], 0),
 ];
 
+/// The kinds of escaping that `escape` knows.
+pub(crate) const ESCAPES: [&str; 5] = ["html", "html_attr", "js", "css", "url"];
+
 /// `include`, `block`, `parent` and `attribute` are not here: they become
 /// something else.
 const FUNCTIONS: [Rule; 10] = [
