@@ -400,10 +400,10 @@ const ERRORS: &[(&str, usize, usize, &str)] = &[
     ("{{ constant('A') }}", 1, 4, "constant"),
     ("{{ x is constant('A') }}", 1, 9, "constant"),
     ("{{ dump(x) }}", 1, 4, "dump"),
-    ("{{ random(x) }}", 1, 4, "random"),
+    ("{{ random(1, 2, 3) }}", 1, 17, "random"),
     ("{{ attribute(a, b, [1]) }}", 1, 4, "attribute"),
     ("{{ a.b(1) }}", 1, 6, "method"),
-    ("{{ date('now') }}", 1, 4, "date"),
+    ("{{ date(day=1) }}", 1, 13, "date"),
     ("{{ d|date_modify('+1 day') }}", 1, 6, "date"),
     ("{{ '%s'|format(a) }}", 1, 9, "~"),
     // An arrow function is only an argument of these filters.

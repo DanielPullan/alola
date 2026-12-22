@@ -8,8 +8,6 @@ What the comparison with real Pico shows, by how many of 36 themes it stops or c
 (`corpus/README.md` has the score):
 
 - The seven Markdown test pages: 21 themes, so all that work and show them.
-- `random()`: 2 themes. Pico's own page differs each time then, so the check needs an answer for that too.
-- `date()`: 1 theme.
 - A list where a text is wanted. Pico prints `Array`, and Alola gives an error for the page. 1 theme.
 - `e('html_attr')`: 1 theme.
 

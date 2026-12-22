@@ -52,7 +52,7 @@ pub(super) fn compare(
     b: &Value,
     want: Want,
 ) -> Result<Option<Ordering>, Error> {
-    use Php::{Array, Bool, Float, Int, Null, Other, Safe, Text};
+    use Php::{Array, Bool, Date, Float, Int, Null, Other, Safe, Text};
     // Whether a text is a number needs all of it.
     note_text(a);
     note_text(b);
@@ -70,6 +70,14 @@ pub(super) fn compare(
         (Null, Text(b)) => Some("".cmp(b)),
         (Text(a), Null) => Some(a.cmp("")),
         (Null | Bool(_), _) | (_, Null | Bool(_)) => Some(truth(a).cmp(&truth(b))),
+        (Date(a), Date(b)) => Some(a.moment().cmp(&b.moment())),
+        // Any object is more than any text to PHP, whatever the text says.
+        (Date(_), _) | (_, Date(_)) => {
+            return Err(fail(
+                "what `date()` gives can only be compared with another `date()`; put `date()` \
+                 around the other value too",
+            ));
+        }
         (Safe(_), Int(_) | Float(_)) | (Int(_) | Float(_), Safe(_)) => return Err(not_a_number()),
         (Array, Array) => return compare_arrays(state, a, b, want),
         (Array, _) => Some(Ordering::Greater),
@@ -267,6 +275,11 @@ fn identical(state: &State, a: &Value, b: &Value) -> Result<bool, Error> {
                 }
             }
             true
+        }
+        (Php::Date(_), Php::Date(_)) => {
+            return Err(fail(
+                "`same as` can't tell whether two dates are the same object; compare them with `==`",
+            ));
         }
         (Php::Other, _) | (_, Php::Other) => return Err(fail("a macro can't be compared")),
         _ => false,

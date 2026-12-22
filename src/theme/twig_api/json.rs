@@ -44,6 +44,9 @@ fn write_json(state: &State, value: &Value, out: &mut Builder) -> Result<(), Err
             out.push(&json_float(n)?)
         }
         Php::Text(s) | Php::Safe(s) => write_json_text(s, out),
+        Php::Date(_) => Err(fail(
+            "what `date()` gives can't be written as JSON; write it with the `date` filter first",
+        )),
         Php::Other => Err(fail("a macro can't be written as JSON")),
         Php::Array => {
             refuse_pages(value)?;

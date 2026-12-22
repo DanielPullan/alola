@@ -301,6 +301,7 @@ fn php_letter(
                 );
             }
         },
+        'Z' => write!(out, "{offset}"),
         'U' => write!(out, "{}", at.timestamp().as_second()),
         other => out.write_char(other),
     };

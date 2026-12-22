@@ -590,6 +590,40 @@ pub const PRINTS: &[(&str, &str)] = &[
         "{% import _self as m %}{{ _context['q' ~ ''] is defined ? 1 : 0 }}{% for m in [3] %}{{ _context['m' ~ ''] }}{% endfor %}{% set m = 4 %}{{ _context['m' ~ ''] }}",
         "034",
     ),
+    // Dates as values.
+    (
+        "{{ date('2020-01-02')|date('Y-m-d H:i e') }} {{ date(86400)|date('Y-m-d') }} {{ date('-1')|date('H:i:s e') }} {{ date('2020-07-01 12:00', 'Europe/London')|date('H:i') }}",
+        "2020-01-02 00:00 UTC 1970-01-02 23:59:59 UTC 12:00",
+    ),
+    (
+        "{{ date('2020-07-01 12:00', 'Europe/London')|date('H:i T', false) }} {{ date(date('2020-07-01 12:00+02:00', false), 'Asia/Tokyo')|date('H:i', false) }} {{ date(timezone='EST', date=0)|date('H:i T', false) }}",
+        "13:00 BST 19:00 19:00 EST",
+    ),
+    (
+        "{{ date('2020-01-02') < date('2020-01-03') ? 1 }}{{ date('2020-01-02') == date('2020-01-02') ? 2 }}{{ date('2020-01-02') > date() ? 3 }}{{ date() <= date('now') ? 4 }}{{ date('2020-01-02') == date('2020-01-02 01:00+01:00') ? 5 }}",
+        "1245",
+    ),
+    (
+        "{{ date() ? 1 }}{{ date(nothing) > date(0) ? 2 }}{{ date('') > date(0) ? 3 }}{{ max(date(5), date(7), date(6))|date('s') }}{{ date() is empty ? 4 }}{{ date() is iterable ? 5 }}",
+        "12307",
+    ),
+    (
+        "{{ date(5).timestamp }} {{ date('2020-07-01', 'Asia/Tokyo').offset }} {{ date('now')|date('Y') == 'now'|date('Y') ? 1 }}{{ 0|date('Z', 'Asia/Tokyo') }}",
+        "5 32400 132400",
+    ),
+    // Only what is the same each time.
+    (
+        "{{ random(['a']) }}{{ random({k: 'v'}) }}{{ random('é') }}[{{ random('') }}{{ random(false) }}]{{ random(true) }}{{ random(0) }}{{ random(7, 7) }}{{ random(max=0) }}{{ random(5, 2) }}",
+        "avé[]1070",
+    ),
+    (
+        "{% set s %}ab{% endset %}{{ random(s) }}{{ random(0.9) }}{{ random(-0.5) }}{{ random(3, '3x') }}{{ random(missing, 0) }}",
+        "ab0030",
+    ),
+    (
+        "{% for i in 1..50 %}{{ random() in 0..3 or random() >= 0 ? '' : 'x' }}{{ random(3) in 0..3 ? '' : 'x' }}{{ random(-3) in -3..0 ? '' : 'x' }}{{ random(4, 6) in 4..6 ? '' : 'x' }}{{ random(list) in list ? '' : 'x' }}{{ random('aé') in ['a', 'é'] ? '' : 'x' }}{{ random(list)|length }}{% endfor %}",
+        "11111111111111111111111111111111111111111111111111",
+    ),
 ];
 
 /// One file, and what Twig prints for a site which has `autoescape: false`.

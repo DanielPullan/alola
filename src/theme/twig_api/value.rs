@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use minijinja::value::{Enumerator, Object, ObjectRepr, Value, ValueKind};
 use minijinja::{Error, ErrorKind, State};
 
+use super::dates::Date;
 use crate::php::{self, Num};
 use crate::theme::pico_api;
 
@@ -119,6 +120,8 @@ pub(crate) enum Php<'a> {
     /// PHP's `Markup` object: `content`, and captured text unless empty.
     Safe(&'a str),
     Array,
+    /// PHP's `DateTime`, which `date()` gives.
+    Date(&'a Date),
     /// A macro, which no PHP value stands for.
     Other,
 }
@@ -148,10 +151,12 @@ pub(crate) fn php(value: &Value) -> Php<'_> {
         ValueKind::Seq | ValueKind::Iterable => Php::Array,
         ValueKind::Map if is_macro(value) => Php::Other,
         ValueKind::Map => Php::Array,
-        _ => match value.downcast_object_ref::<Content>() {
-            Some(content) => Php::Safe(&content.0),
-            None => Php::Other,
-        },
+        _ => {
+            if let Some(content) = value.downcast_object_ref::<Content>() {
+                return Php::Safe(&content.0);
+            }
+            value.downcast_object_ref().map_or(Php::Other, Php::Date)
+        }
     }
 }
 
@@ -197,7 +202,7 @@ pub(crate) fn truth(value: &Value) -> bool {
         Php::Int(n) => n != 0,
         Php::Float(n) => n != 0.0,
         Php::Text(s) => !s.is_empty() && s != "0",
-        Php::Safe(_) | Php::Other => true,
+        Php::Safe(_) | Php::Date(_) | Php::Other => true,
         Php::Array => !is_empty_array(value),
     }
 }
@@ -223,6 +228,11 @@ pub(crate) fn text(value: &Value) -> Result<Cow<'_, str>, Error> {
         }
         Php::Text(s) | Php::Safe(s) => s.into(),
         Php::Array => return Err(fail("a list or map can't be used as text")),
+        Php::Date(_) => {
+            return Err(fail(
+                "what `date()` gives can't be used as text; write it with the `date` filter",
+            ));
+        }
         Php::Other => return Err(fail("a macro can't be used as text; call it with `()`")),
     })
 }
@@ -241,6 +251,11 @@ pub(crate) fn number(value: &Value) -> Result<Num, Error> {
             fail(format!("\"{start}\" is not a number"))
         })?,
         Php::Safe(_) => return Err(not_a_number()),
+        Php::Date(_) => {
+            return Err(fail(
+                "what `date()` gives is not a number; use its `timestamp`",
+            ));
+        }
         Php::Array | Php::Other => return Err(fail("a list, map or macro is not a number")),
     })
 }
@@ -270,7 +285,9 @@ pub(crate) fn key(value: &Value) -> Result<Value, Error> {
                 "captured text can't be a key; write `(a ~ '')` to make it plain text",
             ));
         }
-        Php::Array | Php::Other => return Err(fail("a list, map or macro can't be a key")),
+        Php::Array | Php::Date(_) | Php::Other => {
+            return Err(fail("a list, map, date or macro can't be a key"));
+        }
     })
 }
 

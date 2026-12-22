@@ -198,7 +198,7 @@ To check Alola's template tests against the real Twig:
 
     docker compose -f corpus/docker-compose.yml run --rm --no-deps pico php /corpus/twig/run.php
 
-All 183 cases give the same in both. With `--answers` it prints what Twig gave,
+All 191 cases give the same in both. With `--answers` it prints what Twig gave,
 which is kept in `twig/twig.json`. A test compares it with the cases, so that
 needs no PHP.
 

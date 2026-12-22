@@ -257,12 +257,14 @@ const FILTERS: [Rule; 38] = [
 
 /// `include`, `block`, `parent` and `attribute` are not here: they become
 /// something else.
-const FUNCTIONS: [Rule; 8] = [
+const FUNCTIONS: [Rule; 10] = [
     renamed(rule("cycle", &["values", "position"], 2), "twig_cycle"),
+    renamed(rule("date", &["date", "timezone"], 0), "twig_date"),
     rule("form_param", &["name", "filter", "options", "flags"], 1),
     renamed(rule("max", MANY, 1), "twig_max"),
     renamed(rule("min", MANY, 1), "twig_min"),
     rule("pages", &["start", "depth", "depthOffset", "offset"], 0),
+    renamed(rule("random", &["values", "max"], 0), "twig_random"),
     renamed(rule("range", &["low", "high", "step"], 2), "twig_range"),
     renamed(safe("source", &["name", "ignoreMissing"], 1), "twig_source"),
     rule("url_param", &["name", "filter", "options", "flags"], 1),

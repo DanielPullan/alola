@@ -1,14 +1,19 @@
-//! Sums and numbers as PHP does them.
+//! Sums and numbers as PHP does them, and `random`.
+
+use std::hash::{BuildHasher, Hasher, RandomState};
 
 use minijinja::value::Value;
 use minijinja::{Error, State};
 
-use super::value::{Builder, Php, fail, not_a_number, note, number, php, text, whole};
+use super::value::{
+    Builder, Php, fail, is_array, not_a_number, note, number, php, text, values, whole,
+};
 use super::{Args, Helper, filter, function, test};
 use crate::php::{Num, numeric};
 
 pub(super) const HELPERS: &[Helper] = &[
     function("twig_math", &["", "", ""], twig_math),
+    function("twig_random", &["values", "max"], random),
     filter("abs", &[], |_, args| {
         Ok(match number(args.get(0))? {
             Num::Int(n) => match n.checked_abs() {
@@ -43,6 +48,58 @@ pub(super) const HELPERS: &[Helper] = &[
         Ok((remainder(args.get(0), args.get(1))? == 0).into())
     }),
 ];
+
+/// A number from 0 to `last`. It is not for secrets.
+fn roll(last: u64) -> u64 {
+    // The standard library starts each of these with other keys.
+    let number = RandomState::new().build_hasher().finish();
+    last.checked_add(1).map_or(number, |count| number % count)
+}
+
+/// Twig's `random`: an item of a list, a letter of a text, or a whole number.
+fn random(_: &State, args: &Args) -> Result<Value, Error> {
+    /// The most that PHP's `mt_rand` gives.
+    const LARGEST: i64 = i32::MAX as i64;
+    let values_in = args.get(0);
+    let max = args.not_null(1);
+    let between = |low: i64, high: i64| {
+        // PHP gives `false` then.
+        if high < low {
+            return Value::from(false);
+        }
+        low.wrapping_add_unsigned(roll(high.abs_diff(low))).into()
+    };
+    let items = match php(values_in) {
+        Php::Null => return Ok(between(0, max.map_or(Ok(LARGEST), loose_whole)?)),
+        Php::Int(_) | Php::Float(_) => {
+            let first = whole(values_in)?;
+            return Ok(match max {
+                Some(max) => between(first, loose_whole(max)?),
+                None => between(first.min(0), first.max(0)),
+            });
+        }
+        Php::Text("") => return Ok("".into()),
+        Php::Text(text) => {
+            let count = text.chars().count();
+            let letter = text.chars().nth(roll(count as u64 - 1) as usize);
+            return Ok(letter.map(String::from).into());
+        }
+        _ if is_array(values_in) => values(values_in),
+        _ => return Ok(values_in.clone()),
+    };
+    let Some(last) = items.len().checked_sub(1) else {
+        return Err(fail("`random` can't pick from an empty list"));
+    };
+    Ok(items[roll(last as u64) as usize].clone())
+}
+
+/// `(int) $value`.
+fn loose_whole(value: &Value) -> Result<i64, Error> {
+    if is_array(value) {
+        return Err(fail("the second argument of `random` must be a number"));
+    }
+    whole(&loose_number(value)?.into())
+}
 
 fn remainder(a: &Value, b: &Value) -> Result<i64, Error> {
     let (a, b) = (whole(a)?, whole(b)?);

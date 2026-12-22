@@ -669,6 +669,46 @@ fn dates() {
 }
 
 #[test]
+fn dates_as_values() {
+    check(&[
+        ("{{ date() }}", "!write it with the `date` filter"),
+        ("{{ date() ~ '' }}", "!write it with the `date` filter"),
+        ("{{ date() + 1 }}", "!use its `timestamp`"),
+        ("{{ [date()]|json_encode }}", "!`date` filter first"),
+        ("{{ date() > '2020-01-02' ? 1 }}", "!another `date()`"),
+        ("{{ date() in [1] ? 1 }}", "!another `date()`"),
+        ("{{ date() is same as(date()) ? 1 }}", "!same object"),
+        ("{{ {(date()): 1}|length }}", "!can't be a key"),
+        ("{{ date('no date')|date }}", "!can't read the date"),
+        ("{{ date(0, 'Mars')|date }}", "!unknown timezone"),
+        ("{{ date([1])|date }}", "!can't be used as text"),
+    ]);
+}
+
+#[test]
+fn random_errors() {
+    check(&[
+        ("{{ random([]) }}", "!empty list"),
+        ("{{ random({}) }}", "!empty list"),
+        ("{{ random(1, [2]) }}", "!must be a number"),
+    ]);
+}
+
+/// Every value there can be comes up.
+#[test]
+fn random_gives_all_values() {
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..20 {
+        let text = render("{% for i in 1..50 %}{{ random(-2) }},{{ random('xyz') }},{% endfor %}");
+        seen.extend(text.split_terminator(',').map(str::to_owned));
+    }
+    assert_eq!(
+        seen.into_iter().collect::<Vec<_>>(),
+        ["-1", "-2", "0", "x", "y", "z"]
+    );
+}
+
+#[test]
 fn links() {
     check(&[
         (
