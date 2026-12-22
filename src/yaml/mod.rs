@@ -28,6 +28,9 @@ const NODE: usize = 8;
 /// The most different warnings a text gets.
 const WARNING_LIMIT: usize = 20;
 
+/// How many more lines are named for the same warning.
+const LINE_LIMIT: usize = 3;
+
 /// Why a text can't be read.
 #[derive(Debug)]
 pub(crate) struct Fault {
@@ -36,12 +39,67 @@ pub(crate) struct Fault {
     pub msg: String,
 }
 
+/// Something that is wrong in one or more lines, which was read all the same.
+#[derive(Debug)]
+pub(crate) struct Warning {
+    line: usize,
+    msg: String,
+    /// The next lines with the same, up to `LINE_LIMIT`.
+    also: Vec<usize>,
+    /// The last line with it, and how many aren't in `also`.
+    last: usize,
+    more: usize,
+}
+
+impl Warning {
+    fn new(line: usize, msg: String) -> Warning {
+        let (also, last, more) = (Vec::new(), line, 0);
+        Warning {
+            line,
+            msg,
+            also,
+            last,
+            more,
+        }
+    }
+
+    fn repeat(&mut self, line: usize) {
+        if line == self.last {
+            return;
+        }
+        self.last = line;
+        if self.also.len() < LINE_LIMIT {
+            self.also.push(line);
+        } else {
+            self.more += 1;
+        }
+    }
+
+    /// The line and the warning, if the text starts after `before` lines of its
+    /// file.
+    pub(crate) fn at(&self, before: usize) -> String {
+        let mut text = format!("{}: {}", self.line + before, self.msg);
+        let mut lines: Vec<String> = self.also.iter().map(|n| (n + before).to_string()).collect();
+        let Some(mut last) = lines.pop() else {
+            return text;
+        };
+        if self.more > 0 {
+            last += &format!(", and {} more", self.more);
+        }
+        text += &match lines.is_empty() {
+            true => format!(" (also on line {last})"),
+            false => format!(" (also on lines {} and {last})", lines.join(", ")),
+        };
+        text
+    }
+}
+
 /// What a text says.
 #[derive(Debug)]
 pub(crate) struct Loaded {
     pub value: Value,
     /// Things that are wrong but were read all the same.
-    pub warnings: Vec<Fault>,
+    pub warnings: Vec<Warning>,
 }
 
 /// How far Pico's parser has counted lines. One reads all files and never counts
@@ -70,11 +128,6 @@ pub(crate) fn parse(text: &str, limit: usize, count: &mut Count) -> Result<Loade
     *count = shared.count;
     let value = value?;
     let mut warnings = shared.warnings;
-    for (warning, count) in warnings.iter_mut().zip(shared.repeats) {
-        if count > 0 {
-            warning.msg += &format!(" ({count} more like this further on)");
-        }
-    }
     if shared.unnamed > 1 {
         let more = &mut warnings[WARNING_LIMIT];
         more.msg = format!("{} more warnings from here on aren't shown", shared.unnamed);
@@ -90,9 +143,7 @@ struct Shared {
     /// How much was copied.
     copied: usize,
     /// Up to `WARNING_LIMIT`, and the first of the others.
-    warnings: Vec<Fault>,
-    /// How often each of `warnings` came again.
-    repeats: Vec<usize>,
+    warnings: Vec<Warning>,
     /// How many more there are.
     unnamed: usize,
     count: Count,
@@ -108,15 +159,14 @@ struct Anchored {
 impl Shared {
     fn warn(&mut self, line: usize, msg: String) {
         let line = line + 1;
-        let named = &self.warnings[..self.warnings.len().min(WARNING_LIMIT)];
-        if let Some(at) = named.iter().position(|warning| warning.msg == msg) {
-            self.repeats[at] += 1;
+        let mut named = self.warnings.iter_mut().take(WARNING_LIMIT);
+        if let Some(warning) = named.find(|warning| warning.msg == msg) {
+            warning.repeat(line);
             return;
         }
         self.unnamed += usize::from(self.warnings.len() >= WARNING_LIMIT);
         if self.warnings.len() <= WARNING_LIMIT {
-            self.warnings.push(Fault { line, msg });
-            self.repeats.push(0);
+            self.warnings.push(Warning::new(line, msg));
         }
     }
 

@@ -1084,6 +1084,12 @@ fn the_first_of_two_keys_wins_with_a_warning() {
             "a.md:6: \"c\" is given twice, so only the first is used",
         ]
     );
+    let p = parse("---\na: 1\na: 2\na: 3\nm: {a: 1, a: 2, a: 3}\n---\n");
+    let twice = "\"a\" is given twice, so only the first is used";
+    assert_eq!(
+        p.warnings,
+        [format!("a.md:3: {twice} (also on lines 4 and 5)")]
+    );
 }
 
 #[test]

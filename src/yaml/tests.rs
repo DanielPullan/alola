@@ -90,9 +90,7 @@ fn only_the_first_warnings_are_named() {
     let read = |text: &str| {
         let loaded = super::parse(text, 1 << 20, &mut Count::default()).unwrap();
         let named = loaded.warnings.into_iter();
-        named
-            .map(|warning| format!("{}: {}", warning.line, warning.msg))
-            .collect::<Vec<_>>()
+        named.map(|warning| warning.at(0)).collect::<Vec<_>>()
     };
     let twice = |name| format!("\"{name}\" is given twice, so only the first is used");
     let all: String = (0..1000).map(|n| format!("k{n}: 1\nk{n}: 1\n")).collect();
@@ -108,10 +106,14 @@ fn only_the_first_warnings_are_named() {
     assert_eq!(
         read(&same),
         [
-            format!("2: {} (28 more like this further on)", twice("a")),
+            format!("2: {} (also on lines 3, 4 and 5, and 25 more)", twice("a")),
             format!("32: {}", twice("b")),
         ]
     );
+    for (count, also) in [(3, "line 3"), (4, "lines 3 and 4"), (5, "lines 3, 4 and 5")] {
+        let wanted = format!("2: {} (also on {also})", twice("a"));
+        assert_eq!(read(&"a: 1\n".repeat(count)), [wanted]);
+    }
 }
 
 /// The largest settings file has this size.

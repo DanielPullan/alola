@@ -282,8 +282,7 @@ fn read_block(
             msg: format!("invalid YAML: {}", fault.msg),
         })?;
     for warning in loaded.warnings {
-        let line = warning.line + 1;
-        warnings.push(format!("{}:{line}: {}", file.display(), warning.msg));
+        warnings.push(format!("{}:{}", file.display(), warning.at(1)));
     }
 
     let meta = match loaded.value {

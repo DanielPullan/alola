@@ -247,7 +247,7 @@ pub(crate) fn read_yaml_map(
     let mut loaded = yaml::parse(text, SIZE_LIMIT, count)
         .map_err(|fault| anyhow!("{}: invalid YAML: {}", place(fault.line), fault.msg))?;
     for warning in loaded.warnings {
-        warnings.push(format!("{}: {}", place(warning.line), warning.msg));
+        warnings.push(format!("{}:{}", file.display(), warning.at(0)));
     }
     yaml::join_floats(&mut loaded.value);
     match loaded.value {
