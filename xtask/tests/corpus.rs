@@ -487,6 +487,8 @@ struct Lottery {
     pico: RecordedPico,
     url: &'static str,
     asked: Cell<usize>,
+    /// That of every third answer.
+    status: u16,
 }
 
 impl PicoPages for Lottery {
@@ -501,6 +503,9 @@ impl PicoPages for Lottery {
             // As a die does, it can give the same a few times.
             let number = self.asked.get() / 3;
             answer.body = answer.body.replace("<main>", &format!("<main>{number}"));
+            if number % 3 == 2 {
+                answer.status = self.status;
+            }
         }
         Ok(answer)
     }
@@ -514,7 +519,12 @@ fn a_random_page_is_counted_apart() {
         let theme = world.theme("t", template);
         let pico = world.recorded("t", pages);
         let (url, asked) = ("/a", Cell::new(0));
-        let lottery = Lottery { pico, url, asked };
+        let lottery = Lottery {
+            pico,
+            url,
+            asked,
+            status: 200,
+        };
         world.corpus().run(&[theme], &lottery).unwrap()
     };
     let random = TEMPLATE.to_owned() + "{% if false %}{{ random (['a']) }}{% endif %}";
@@ -556,6 +566,26 @@ fn a_random_page_is_counted_apart() {
     assert_eq!(json["core"]["pages_total"], 3);
     let table = report.table();
     assert!(table.contains("Pico \"B\""), "{table}");
+    // One of the other answers has another status.
+    let theme = world.theme("t", &random);
+    let pico = Lottery {
+        pico: world.recorded("t", &good()),
+        url: "/a",
+        asked: Cell::new(0),
+        status: 404,
+    };
+    let report = world.corpus().run(&[theme], &pico).unwrap();
+    let json = report.json();
+    let counts = &json["themes"][0]["pages"];
+    assert_eq!(
+        (&counts["different"], &counts["random"]),
+        (&1.into(), &0.into())
+    );
+    let table = report.table();
+    assert!(
+        table.contains("status 200, and 404 at other times"),
+        "{table}"
+    );
     // An error stays one.
     let json = run(&(random + "{{ [1] }}"), &good()).json();
     assert_eq!(json["themes"][0]["status"], "translate_error");

@@ -1,6 +1,6 @@
 //! Finds and sorts the differences between two pages.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -115,7 +115,7 @@ pub struct Words {
 ///
 /// `others` are what Pico gave for the page at other times. What isn't the same
 /// in all of its answers is random, and may be anything in Alola's page. It may
-/// only be nothing if Pico gave nothing there at least once.
+/// not have fewer parts than the shortest of Pico's answers has there.
 pub fn compare(
     pico: &str,
     others: &[&str],
@@ -151,19 +151,27 @@ pub fn compare(
     let pico = fixed.pieces;
     // Each with its place among the pieces.
     let mut found = Vec::new();
-    let mut lost: BTreeSet<usize> = (0..=pico.len())
-        .filter(|at| fixed.gaps[*at] > Some(0))
+    let least = |at: usize| fixed.gaps[at].unwrap_or(0);
+    // What Alola has in the random parts, as long as that isn't enough.
+    let mut lost: BTreeMap<usize, Range<usize>> = (0..=pico.len())
+        .filter(|at| least(*at) > 0)
+        .map(|at| (at, 0..0))
         .collect();
     for step in steps(&pico, &alola) {
         let (old, new) = (step.old_range(), step.new_range());
         if step.tag() == DiffTag::Equal {
             continue;
         }
-        // There is something here, or it is a part of this difference.
-        lost.retain(|at| *at < old.start || old.end < *at);
         if old.is_empty() && fixed.gaps[old.start].is_some() {
+            if new.len() >= least(old.start) {
+                lost.remove(&old.start);
+            } else {
+                lost.insert(old.start, new);
+            }
             continue;
         }
+        // These are a part of this difference.
+        lost.retain(|at, _| *at < old.start || old.end < *at);
         let is_content = content
             .as_ref()
             .is_some_and(|content| is_inside(content, &pico, &alola, &old, &new));
@@ -175,13 +183,17 @@ pub fn compare(
         };
         found.push((old.start, difference));
     }
-    // Where Alola's page has nothing, but Pico always has something.
-    found.extend(lost.into_iter().map(|at| {
+    // Where Alola's page has less than Pico ever has.
+    found.extend(lost.into_iter().map(|(at, new)| {
+        let random = match (new.is_empty(), least(at)) {
+            (false, least) => format!("(something random, at least {least} parts)"),
+            _ => "(something random)".into(),
+        };
         let difference = Difference {
             kind: Kind::MissingPart,
             place: place(&pico[..at]),
-            pico: vec!["(something random)".into()],
-            alola: Vec::new(),
+            pico: vec![random],
+            alola: alola[new].iter().map(Token::to_string).collect(),
         };
         (at, difference)
     }));
@@ -260,7 +272,7 @@ impl Fixed {
             return false;
         }
         let mut rest = &page[start.len()..page.len() - end.len()];
-        let needed = |gap: usize| usize::from(self.gaps[gap] > Some(0));
+        let needed = |gap: usize| self.gaps[gap].unwrap_or(0);
         let has_parts = gaps.windows(2).all(|gap| {
             let part = &self.pieces[gap[0]..gap[1]];
             // The first place for each part leaves the most for the others.

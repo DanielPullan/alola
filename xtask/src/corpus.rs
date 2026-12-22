@@ -400,6 +400,14 @@ impl Corpus {
                 &format!("status {}", got.status),
             ));
         }
+        if let Some(other) = others.iter().find(|other| other.status != wanted.status) {
+            let statuses = format!(
+                "status {}, and {} at other times",
+                wanted.status, other.status
+            );
+            let got = format!("status {}", got.status);
+            all.push(error(Kind::Status, &statuses, &got));
+        }
         let others: Vec<&str> = others.iter().map(|other| other.body.as_str()).collect();
         all.extend(compare(
             &wanted.body,

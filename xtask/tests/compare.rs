@@ -241,6 +241,16 @@ fn a_random_part_may_only_be_empty_if_pico_gives_nothing_at_times() {
             assert_eq!(found(answers, &page(text)), [""; 0], "{answers:?} {text}");
         }
     }
+    // Nor may it be shorter than in every answer.
+    let answers = ["<b>a</b>", "<i>b</i>"];
+    for text in ["<b>d</b>", "<b>d</b>e", "d<br>e"] {
+        assert_eq!(found(&answers, &page(text)), [""; 0], "{text}");
+    }
+    for text in ["d", "<br>"] {
+        let lost = found(&answers, &page(text));
+        assert_eq!(lost.len(), 2, "{text}: {lost:?}");
+        assert!(lost[0].contains("Pico (something random, at least 3 parts), Alola "));
+    }
 }
 
 /// An HTML parser takes parts of a feed for comments.
