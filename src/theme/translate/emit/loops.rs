@@ -6,7 +6,7 @@ use super::names::check_target;
 use super::{Block, Emitter, Loop, LoopPart, Out, UNDEFINED, atom};
 use crate::theme::translate::expr::{Expr, Kind, Parser};
 use crate::theme::translate::lexer::Tag;
-use crate::theme::translate::{Fail, OddLoop};
+use crate::theme::translate::{Fail, LoopUse, OddLoop, Shown};
 
 impl Emitter {
     pub(super) fn start_for(&mut self, tag: &Tag, p: &mut Parser) -> Result<(), Fail> {
@@ -113,15 +113,33 @@ impl Emitter {
             })
     }
 
-    /// Notes something that sees `loop`: a block, or with `is_file` an include.
-    pub(super) fn shows_loop(&mut self, at: usize, is_file: bool) {
+    /// The innermost open block.
+    fn block_here(&self) -> Option<String> {
+        self.open.iter().rev().find_map(|open| match &open.block {
+            Block::Named(name) => Some(name.clone()),
+            _ => None,
+        })
+    }
+
+    /// Notes what can read `loop` here, unless a loop here gives it.
+    pub(super) fn uses_loop(&mut self, at: usize, shown: Shown) {
+        if !self.loops_here().any(|this| this.part == LoopPart::Body) {
+            let block = self.block_here();
+            self.loop_uses.push((at, LoopUse { block, shown }));
+        }
+    }
+
+    /// Notes something that sees `loop`: a block or an include.
+    pub(super) fn shows_loop(&mut self, at: usize, shown: Shown) {
+        self.uses_loop(at, shown.clone());
+        let is_file = !matches!(shown, Shown::Block(_));
         let mut in_else = false;
         for (i, this) in self.loops_here().enumerate() {
             in_else |= i == 0 && this.part == LoopPart::Else;
             this.has_loop |= i == 0 || is_file;
         }
         if in_else {
-            self.odd_loops.push((at, OddLoop::Else));
+            self.odd_loops.push((at, OddLoop::Else, shown));
         }
     }
 
@@ -160,17 +178,21 @@ impl Emitter {
     /// Finds the places where a loop which is closed now has another `loop` than
     /// in Twig.
     fn compare_loop(&mut self, this: &Loop) {
+        let parent = self.block_here().map_or(Shown::Any, Shown::Block);
         for (at, in_else) in &this.parents {
             match (this.has_loop, in_else) {
-                (false, false) => self.odd_loops.push((*at, OddLoop::Parent)),
-                (true, true) => self.odd_loops.push((*at, OddLoop::Else)),
+                (false, false) => self.odd_loops.push((*at, OddLoop::Parent, parent.clone())),
+                (true, true) => self.odd_loops.push((*at, OddLoop::Else, parent.clone())),
                 (true, false) => {}
                 // Both have that of the loop around this one.
                 (false, true) => self.shows_loop_to_parent(*at),
             }
         }
         if !this.has_loop {
-            let places = this.in_lists.iter().map(|at| (*at, OddLoop::List));
+            let places = this
+                .in_lists
+                .iter()
+                .map(|at| (*at, OddLoop::List, Shown::Here));
             self.odd_loops.extend(places);
         }
     }
@@ -396,7 +418,7 @@ impl Emitter {
             return fail("no loop is open here", hint);
         }
         self.capture("loop");
-        self.reads_loop.get_or_insert(key.at);
+        self.uses_loop(key.at, Shown::Here);
         Ok(atom(format!("loop.{name}")))
     }
 }

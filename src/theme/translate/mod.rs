@@ -49,10 +49,9 @@ impl Fail {
 pub(crate) struct Translated {
     pub(crate) source: String,
     pub(crate) named: Vec<NamedFiles>,
-    /// The first line where it reads `loop` without a loop of its own.
-    pub(crate) reads_loop: Option<usize>,
     /// With their lines.
-    pub(crate) odd_loops: Vec<(usize, OddLoop)>,
+    pub(crate) loop_uses: Vec<(usize, LoopUse)>,
+    pub(crate) odd_loops: Vec<(usize, OddLoop, Shown)>,
 }
 
 /// How `loop` differs from Twig's in some place.
@@ -64,6 +63,27 @@ pub(crate) enum OddLoop {
     Else,
     /// Twig has none in the list of an inner loop.
     List,
+}
+
+/// What can read `loop` at some place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Shown {
+    /// The place itself.
+    Here,
+    /// All blocks of this name.
+    Block(String),
+    /// One of these files.
+    Files(Vec<String>),
+    /// A file whose name isn't fixed.
+    Any,
+}
+
+/// A place that sees `loop` without a loop of its own around it.
+#[derive(Debug, Clone)]
+pub(crate) struct LoopUse {
+    /// The block which it is in, if any.
+    pub(crate) block: Option<String>,
+    pub(crate) shown: Shown,
 }
 
 /// The files which one tag or `source()` of a template names, not with a
@@ -91,11 +111,15 @@ pub(crate) fn translate_and_list(src: &str, file: &str) -> Result<Translated, Tr
     let line_at = |at: usize| code[..at.min(code.len())].matches('\n').count() + 1;
     let translated = translated.map(|emitted| Translated {
         source: emitted.source,
-        reads_loop: emitted.reads_loop.map(line_at),
+        loop_uses: emitted
+            .loop_uses
+            .into_iter()
+            .map(|(at, seen)| (line_at(at), seen))
+            .collect(),
         odd_loops: emitted
             .odd_loops
             .into_iter()
-            .map(|(at, kind)| (line_at(at), kind))
+            .map(|(at, kind, shown)| (line_at(at), kind, shown))
             .collect(),
         named: emitted
             .named

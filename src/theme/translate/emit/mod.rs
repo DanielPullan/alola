@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::lexer::{Piece, Tag, Tok, Token, is_space};
-use super::{Fail, OddLoop};
+use super::{Fail, LoopUse, OddLoop, Shown};
 use tags::outside_blocks;
 use values::ATOM;
 
@@ -32,9 +32,8 @@ const UNDEFINED: &str = "('' if false)";
 pub(super) struct Emitted {
     pub(super) source: String,
     pub(super) named: Vec<FileTag>,
-    /// The first place where it reads `loop` without a loop of its own.
-    pub(super) reads_loop: Option<usize>,
-    pub(super) odd_loops: Vec<(usize, OddLoop)>,
+    pub(super) loop_uses: Vec<(usize, LoopUse)>,
+    pub(super) odd_loops: Vec<(usize, OddLoop, Shown)>,
 }
 
 /// The template as minijinja source. `code` is what `pieces` were read from.
@@ -63,11 +62,11 @@ pub(super) fn emit(code: &str, pieces: &[Piece]) -> Result<Emitted, Fail> {
         emitter.check_closed()?;
         let next = emitter.next_plan();
         if next == plan {
-            emitter.odd_loops.sort_unstable();
+            emitter.odd_loops.sort_by_key(|(at, kind, _)| (*at, *kind));
             return Ok(Emitted {
                 source: emitter.out.concat(),
                 named: emitter.named,
-                reads_loop: emitter.reads_loop,
+                loop_uses: emitter.loop_uses,
                 odd_loops: emitter.odd_loops,
             });
         }
@@ -318,8 +317,8 @@ struct Emitter {
     named: Vec<FileTag>,
     /// Whether the list of a `for` tag reads `loop`, while that is written.
     in_list: Option<bool>,
-    reads_loop: Option<usize>,
-    odd_loops: Vec<(usize, OddLoop)>,
+    loop_uses: Vec<(usize, LoopUse)>,
+    odd_loops: Vec<(usize, OddLoop, Shown)>,
 }
 
 /// Text, comments and the outside of tags.

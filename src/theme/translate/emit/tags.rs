@@ -6,7 +6,7 @@ use super::names::{
 use super::{Block, Emitter, Escape, FileTag, LoopPart, Open, Scope, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind, Parser};
 use crate::theme::translate::lexer::{Tag, Tok};
-use crate::theme::translate::{Fail, Rule, rule};
+use crate::theme::translate::{Fail, Rule, Shown, rule};
 
 /// How many `elseif` the open tags can have between them. minijinja goes one
 /// call deeper for each.
@@ -200,7 +200,7 @@ impl Emitter {
             let hint = "each block needs its own name";
             return Err(Fail::new(at, format!("a second block `{name}`"), hint));
         }
-        self.shows_loop(tag.start, false);
+        self.shows_loop(tag.start, Shown::Block(name.clone()));
         self.push(tag, Block::Named(name.clone()))?;
         self.scopes.push(Scope::default());
         if p.is_done() {
@@ -235,6 +235,7 @@ impl Emitter {
         self.check_depth(&name, parent.at)?;
         self.write(tag, &format!("extends {}", name.text));
         self.name_files(&parent, true);
+        self.uses_loop(tag.start, shown_files(&parent));
         self.extended = true;
         self.dynamic_parent = !matches!(parent.kind, Kind::Str(_));
         Ok(())
@@ -319,7 +320,7 @@ impl Emitter {
             return Err(Fail::new(tag.start, msg, hint));
         }
         self.reads_all();
-        self.shows_loop(tag.start, true);
+        self.shows_loop(tag.start, shown_files(name));
         if self.in_checked_loop() {
             // The file could read `loop`, and minijinja's has other numbers.
             let hint = "add `only`, or put an `{% if %}` in the loop instead of its condition";
@@ -590,6 +591,21 @@ fn possible_names(expr: &Expr, names: &mut Vec<String>) {
         }
         _ => {}
     }
+}
+
+/// The files of an include, if all their names are fixed.
+fn shown_files(name: &Expr) -> Shown {
+    let names = match &name.kind {
+        Kind::List(names) => names.as_slice(),
+        _ => std::slice::from_ref(name),
+    };
+    let fixed = names.iter().map(|name| match &name.kind {
+        Kind::Str(name) => Some(name.clone()),
+        _ => None,
+    });
+    fixed
+        .collect::<Option<_>>()
+        .map_or(Shown::Any, Shown::Files)
 }
 
 /// What minijinja's `with` takes. It works out all the values before it sets

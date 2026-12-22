@@ -8,7 +8,7 @@ use super::names::{
 };
 use super::{Arrow, Block, Emitter, Escape, Level, LoopPart, Open, Out, UNDEFINED, atom};
 use crate::theme::translate::expr::{Args, Expr, Kind};
-use crate::theme::translate::{ESCAPES, FILTERS, FUNCTIONS, Fail, Rule};
+use crate::theme::translate::{ESCAPES, FILTERS, FUNCTIONS, Fail, Rule, Shown};
 use crate::theme::twig_api::is_date_member;
 
 /// `a ?: b` writes `a` twice, so nested ones could grow without end.
@@ -567,7 +567,7 @@ impl Emitter {
                     },
                 ),
             ] if is_identifier(block) => {
-                self.shows_loop(at, false);
+                self.shows_loop(at, Shown::Block(block.clone()));
                 Ok(atom(format!("self.{block}()")))
             }
             _ => {

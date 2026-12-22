@@ -483,6 +483,19 @@ fn a_name_which_is_no_import_any_more_stops_the_page() {
             "{error}"
         );
     }
+    let parent = "{% set f = 9 %}{% if false %}{% import 'g' as f %}{% endif %}{{ f.m(1) }}";
+    let files = [
+        ("a", "{% extends 'p' %}{% import 'g' as f %}"),
+        ("p", parent),
+        g,
+    ];
+    let theme = ThemeEnv::from_sources(&files, true).unwrap();
+    let context = support::small_site().context(&PageRequest::default());
+    let error = theme.render("a", context.unwrap()).unwrap_err().to_string();
+    assert!(
+        error.contains("its `import` tag was not reached"),
+        "{error}"
+    );
     let later = format!("{block}{{% set f = 1 %}}");
     assert_eq!(render(&with_parent(&later), true), "G1");
 }
@@ -494,7 +507,8 @@ fn a_loop_which_differs_is_warned_about() {
     const READER: &str = "{% block x %}\n{{ loop.index }}{% endblock %}";
     let warnings = |body: &str, parent: &str| {
         let child = format!("{{% extends 'p' %}}{{% block x %}}\n\n{body}{{% endblock %}}");
-        let part = ("i", "{{ word }}");
+        let part = ("i", parent.trim_start_matches("{% block x %}"));
+        let part = (part.0, part.1.trim_end_matches("{% endblock %}"));
         ThemeEnv::from_sources(&[("c", &child), ("p", parent), part], true)
             .unwrap()
             .warnings
@@ -533,7 +547,7 @@ fn a_loop_which_differs_is_warned_about() {
             "`else`",
         ),
         (
-            "{% for a in [] %}{% else %}{% block y %}{% endblock %}{% endfor %}",
+            "{% for a in [] %}{% else %}{% block y %}{% include 'i' %}{% endblock %}{% endfor %}",
             "`else`",
         ),
         (
@@ -548,7 +562,7 @@ fn a_loop_which_differs_is_warned_about() {
         };
         assert!(warning.starts_with("c:3: "), "{warning}");
         assert!(
-            warning.contains(part) && warning.contains("p:2 reads"),
+            warning.contains(part) && warning.contains(":2 reads"),
             "{warning}"
         );
         // Nothing reads it.
@@ -585,6 +599,90 @@ fn a_loop_which_differs_is_warned_about() {
     let found = warnings(&many, READER);
     assert_eq!(found.len(), 11);
     assert!(found[10].starts_with("20 more places"), "{found:?}");
+}
+
+/// Only what stands at the place counts, and not some other part of the theme.
+#[test]
+fn a_loop_warning_is_about_what_is_shown_there() {
+    let card = "{{ loop.index }}";
+    let own = "{% for a in 1..2 %}{{ loop.index }}{% include 'card' %}{% endfor %}";
+    let warnings = |body: &str| {
+        let files = [
+            ("a", body),
+            ("card", card),
+            ("empty", "-"),
+            ("own", own),
+            (
+                "deep",
+                "{% if t %}{% include './empty' %}{% include './card' %}{% endif %}",
+            ),
+            ("only", "{% include 'card' only %}"),
+            ("any", "{% include word %}"),
+            ("child", "{% extends 'base' %}{% block own %}{% endblock %}"),
+            (
+                "base",
+                "{% block own %}{% endblock %}{% block card %}{% include 'card' %}{% endblock %}",
+            ),
+            ("round", "{% include 'round' %}"),
+        ];
+        ThemeEnv::from_sources(&files, true).unwrap().warnings
+    };
+    let page = |shown: &str| {
+        format!("{{% for p in pages %}}{{% include 'card' %}}{{% else %}}{shown}{{% endfor %}}")
+    };
+    for (shown, is_odd) in [
+        ("{% include 'empty' %}", false),
+        ("{% include 'own' %}", false),
+        ("{% include 'only' %}", false),
+        ("{% include 'round' %}", false),
+        ("{% include 'missing' ignore missing %}", false),
+        ("{% include ['missing', 'empty'] %}", false),
+        ("{% block b %}{% include 'own' %}{% endblock %}", false),
+        ("{% include 'card' %}", true),
+        ("{% include 'deep' %}", true),
+        ("{% include 'child' %}", true),
+        ("{% include ['empty', 'card'] %}", true),
+        ("{% block b %}{{ loop.index }}{% endblock %}", true),
+        (
+            "{% block b %}{% block c %}{% include 'deep' %}{% endblock %}{% endblock %}",
+            true,
+        ),
+        // What these show is only known later.
+        ("{% include word %}", true),
+        ("{% include t ? 'empty' : 'own' %}", true),
+        ("{% include 'any' %}", true),
+    ] {
+        let found = warnings(&page(shown));
+        assert_eq!(found.len(), usize::from(is_odd), "{shown}: {found:?}");
+        assert!(found.iter().all(|warning| warning.starts_with("a:1: ")));
+    }
+    let blocks = "{% block one %}{% endblock %}{% block two %}{{ loop.index }}{% endblock %}";
+    for (name, count) in [("one", 0), ("two", 1)] {
+        let called = page(&format!("{{{{ block('{name}') }}}}")) + blocks;
+        assert_eq!(warnings(&called).len(), count, "{name}");
+        let child = format!(
+            "{{% extends 'p' %}}{{% block {name} %}}{{% for a in 1..2 %}}{{{{ parent() }}}}{{% endfor %}}{{% endblock %}}"
+        );
+        let files = [("a", &*child), ("p", blocks)];
+        let theme = ThemeEnv::from_sources(&files, true).unwrap();
+        assert_eq!(theme.warnings.len(), count, "{name}");
+    }
+}
+
+/// These differ for sure, so they are among the named ones.
+#[test]
+fn lists_of_inner_loops_are_named_first() {
+    let list = "{% for a in 5..6 %}{% for b in 1..loop.index %}{% endfor %}{% endfor %}";
+    let page = "{% for a in [] %}{% else %}{% include 'i' %}{% endfor %}\n".repeat(12) + list;
+    let files = [("a", &*page), ("i", "{{ loop.index }}")];
+    let found = ThemeEnv::from_sources(&files, true).unwrap().warnings;
+    assert_eq!(found.len(), 11);
+    assert!(
+        found[0].starts_with("a:13: `loop` in the list"),
+        "{found:?}"
+    );
+    assert!(found[1].starts_with("a:1: "), "{found:?}");
+    assert!(found[10].starts_with("3 more places"), "{found:?}");
 }
 
 #[test]

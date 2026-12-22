@@ -14,7 +14,8 @@ use minijinja::{AutoEscape, Environment, Error, ErrorKind, Output, State, Undefi
 
 use super::pico_api;
 use super::translate::{
-    NameKind, NamedFiles, OddLoop, TranslateError, required_names, syntax, translate_and_list,
+    NameKind, NamedFiles, OddLoop, Shown, TranslateError, required_names, syntax,
+    translate_and_list,
 };
 #[cfg(target_family = "wasm")]
 use super::twig_api::value::stop_clock;
@@ -438,9 +439,35 @@ struct Builder {
     theme: ThemeEnv,
     /// What is wrong with each broken template.
     reasons: HashMap<String, String>,
-    /// The first place where a template reads `loop` without a loop of its own.
-    reads_loop: Option<String>,
-    odd_loops: Vec<(String, OddLoop)>,
+    /// The places where templates read `loop` without a loop of their own.
+    loop_reads: Vec<(Part, String)>,
+    /// The parts which show each part, also without a loop of their own.
+    shown_by: HashMap<Part, Vec<Part>>,
+    odd_loops: Vec<(String, OddLoop, Vec<Part>)>,
+}
+
+/// A part of a theme that can be shown in another.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Part {
+    File(String),
+    /// All blocks of this name, whatever the file.
+    Block(String),
+    /// A file whose name isn't fixed.
+    Any,
+}
+
+impl Part {
+    fn all(shown: Shown) -> Vec<Part> {
+        match shown {
+            Shown::Here => Vec::new(),
+            Shown::Block(name) => vec![Part::Block(name)],
+            Shown::Files(names) => {
+                let names = names.iter().filter_map(|name| normal_name(name));
+                names.map(Part::File).collect()
+            }
+            Shown::Any => vec![Part::Any],
+        }
+    }
 }
 
 impl Builder {
@@ -460,7 +487,8 @@ impl Builder {
         Builder {
             theme,
             reasons: HashMap::new(),
-            reads_loop: None,
+            loop_reads: Vec::new(),
+            shown_by: HashMap::new(),
             odd_loops: Vec::new(),
         }
     }
@@ -479,12 +507,22 @@ impl Builder {
             let place = file.clone();
             added
                 .map(|()| {
-                    let line = translated.reads_loop.filter(|_| self.reads_loop.is_none());
-                    if let Some(line) = line {
-                        self.reads_loop = Some(format!("{place}:{line}"));
+                    for (line, seen) in translated.loop_uses {
+                        let own = match seen.block {
+                            Some(block) => Part::Block(block),
+                            None => Part::File(name.to_owned()),
+                        };
+                        if seen.shown == Shown::Here {
+                            self.loop_reads.push((own, format!("{place}:{line}")));
+                            continue;
+                        }
+                        for part in Part::all(seen.shown) {
+                            self.shown_by.entry(part).or_default().push(own.clone());
+                        }
                     }
-                    let odd = translated.odd_loops.into_iter();
-                    let odd = odd.map(|(line, kind)| (format!("{place}:{line}"), kind));
+                    let odd = translated.odd_loops.into_iter().map(|(line, kind, shown)| {
+                        (format!("{place}:{line}"), kind, Part::all(shown))
+                    });
                     self.odd_loops.extend(odd);
                     uses.extend(translated.named.into_iter().map(|named| Use {
                         template: name.to_owned(),
@@ -513,29 +551,57 @@ impl Builder {
         }
     }
 
+    /// The parts of the theme which read a `loop` from around them, or show a
+    /// part that does. Each with the place that reads it.
+    fn loop_readers(&self) -> HashMap<&Part, &str> {
+        let mut readers = HashMap::new();
+        let reads = self.loop_reads.iter();
+        let mut next: Vec<(&Part, &str)> = reads.map(|(part, place)| (part, &**place)).collect();
+        // It could be any of them.
+        next.extend(next.first().map(|(_, place)| (&Part::Any, *place)));
+        // The first place wins.
+        next.reverse();
+        while let Some((part, place)) = next.pop() {
+            if readers.contains_key(part) {
+                continue;
+            }
+            readers.insert(part, place);
+            let around = self.shown_by.get(part).into_iter().flatten();
+            next.extend(around.map(|part| (part, place)));
+        }
+        readers
+    }
+
     /// The places where a page can have another `loop` than in Pico. For most of
-    /// them that only matters if some block or file reads it.
+    /// them that only matters if what they show reads it.
     fn loop_warnings(&self) -> Vec<String> {
-        let reader = self.reads_loop.as_deref();
-        let warning = |(place, kind): &(String, OddLoop)| match (kind, reader) {
-            (OddLoop::Parent, Some(reader)) => Some(format!(
-                "{place}: `parent()` in a loop which doesn't use `loop`: the parent's block can read \
+        let readers = self.loop_readers();
+        let warning = |(place, kind, shown): &(String, OddLoop, Vec<Part>)| {
+            let reader = shown.iter().find_map(|part| readers.get(part));
+            match (kind, reader) {
+                (OddLoop::Parent, Some(reader)) => Some(format!(
+                    "{place}: `parent()` in a loop which doesn't use `loop`: the parent's block can read \
                  it here, but not in Pico, and {reader} reads `loop` (hint: \
                  `{{% set n = loop.index %}}` before it makes both the same)"
-            )),
-            (OddLoop::Else, Some(reader)) => Some(format!(
-                "{place}: a block or an include in the `else` of a loop: in Pico it can still read \
+                )),
+                (OddLoop::Else, Some(reader)) => Some(format!(
+                    "{place}: a block or an include in the `else` of a loop: in Pico it can still read \
                  `loop` there, but not here, and {reader} reads `loop` (hint: keep it out of the \
                  `else`)"
-            )),
-            (OddLoop::List, _) => Some(format!(
-                "{place}: `loop` in the list of an inner loop: Pico only has it if the outer loop \
+                )),
+                (OddLoop::List, _) => Some(format!(
+                    "{place}: `loop` in the list of an inner loop: Pico only has it if the outer loop \
                  uses it in another place too (hint: `{{% set n = loop.index %}}` before the inner \
                  loop makes both the same)"
-            )),
-            (_, None) => None,
+                )),
+                (_, None) => None,
+            }
         };
-        let mut warnings: Vec<String> = self.odd_loops.iter().filter_map(warning).collect();
+        // Those which differ for sure come first.
+        let (sure, others): (Vec<_>, Vec<_>) =
+            (self.odd_loops.iter()).partition(|(_, kind, _)| *kind == OddLoop::List);
+        let all = sure.into_iter().chain(others);
+        let mut warnings: Vec<String> = all.filter_map(warning).collect();
         if warnings.len() > LOOP_WARNINGS {
             let more = warnings.len() - LOOP_WARNINGS;
             warnings.truncate(LOOP_WARNINGS);

@@ -285,7 +285,7 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "{% import 'f' as f %}{{ f.a(b, 1) }}",
-        "{% import 'f' as twig_file_f %}{% set f = twig_import('f') %}{{ twig_file_f.twig_macro_a(twig_value(b), 1) }}",
+        "{% import 'f' as twig_file_f %}{% set f = twig_import('f') %}{{ twig_imported(f, twig_file_f).twig_macro_a(twig_value(b), 1) }}",
     ),
     (
         "{% from 'f' import a as b %}{{ b() }}",

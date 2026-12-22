@@ -284,8 +284,8 @@ impl Emitter {
             }
             check_macro(name, at)?;
             let mut variable = file_name(file);
-            if self.child {
-                // The parent can have a variable of this name.
+            if self.macro_mut().is_none() {
+                // Another file can set a variable of this name.
                 variable = format!("twig_imported({file}, {variable})");
             }
             return self.imported_macro(&variable, name, args, at);
