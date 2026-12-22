@@ -5,7 +5,7 @@ import { Fleet } from './boats.js';
 import { drawChart, markOpen } from './chart.js';
 import { Failure } from './failure.js';
 import { gatherDropped, gatherList } from './gather.js';
-import { isDraft, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
+import { isHidden, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
 import { Preview, PreviewFrame } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -113,8 +113,8 @@ function finish({ report, files, zip, size, links, guessed }, address) {
     .sort((a, b) => (a.url !== '') - (b.url !== '') || a.url.localeCompare(b.url));
   made = {
     pages,
-    // Rocks on the chart. Drafts are left out on purpose, so they are none.
-    skipped: report.skipped.filter((item) => !isDraft(item)).map((item) => item.what || item.file || 'a page'),
+    // Rocks on the chart. What may be hidden on purpose is none.
+    skipped: report.skipped.filter((item) => !isHidden(item)).map((item) => item.what || item.file || 'a page'),
     seed: report.title + pages.length,
     zip: URL.createObjectURL(zip),
     frame: new PreviewFrame($('frame'), new Preview(files, address), opened, unshown),

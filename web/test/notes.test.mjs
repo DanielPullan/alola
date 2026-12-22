@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lacksTheme, ownFiles, sayLeftOut, sortNotes } from '../src/notes.js';
+import { isHidden, lacksTheme, ownFiles, sayLeftOut, sortNotes } from '../src/notes.js';
 
 const note = (text, kind = 'other', file = '', line = null) => ({ text, kind, file, line });
 const page = (what, text, line = null) => ({ what, why: 'error', text, file: `content/${what}.md`, line });
 
 const skipped = [
-  page('notes/reef', 'the theme has no template "sketch.twig"'),
-  page('notes/tides', 'the theme has no template "sketch.twig"'),
+  page('notes/reef', 'the theme has no template "sketch.twig" or "sketch.html"'),
+  page('notes/tides', 'the theme has no template "sketch.twig" or "sketch.html"'),
   page('broken', 'invalid YAML: a quote is not closed on its line', 2),
   page('odd', 'something new went wrong'),
   { ...page('_plan', "content/_plan.md: its name, or that of its folder, starts with `_`, so Pico doesn't show it"), why: 'hidden-name' },
@@ -29,17 +29,18 @@ const group = (heading) => groups.find((group) => group.heading === heading);
 
 test('the most pressing comes first, unknown settings last', () => {
   assert.deepEqual(groups.map(({ heading }) => heading), [
-    'Links that lead nowhere', 'Check these are meant to be public', 'Pages that couldn’t be made', 'Pages left out', 'Forms need a server', 'Dates', 'Also', 'Drafts, left out as Pico does', 'Settings that Alola doesn’t know',
+    'Links that lead nowhere', 'Check these are meant to be public', 'Pages that couldn’t be made', 'Pages whose template isn’t there', 'Pages left out', 'Forms need a server', 'Dates', 'Also', 'Drafts, left out as Pico does', 'Settings that Alola doesn’t know',
   ]);
   assert.ok(groups.at(-1).isFolded);
   assert.match(groups.at(-1).items[0].text, /: motto, season$/);
 });
 
 test('common notes are in plain words, with the engine’s own as the detail', () => {
-  const [draft, broken, odd] = group('Pages that couldn’t be made').items;
-  assert.equal(draft.text, 'Its template, “sketch”, isn’t in the theme.');
+  const [draft] = group('Pages whose template isn’t there').items;
+  const [broken, odd] = group('Pages that couldn’t be made').items;
+  assert.match(draft.text, /^The theme has no template “sketch”, .* Some people hide drafts this way\./);
   assert.deepEqual(draft.files, ['content/notes/reef.md', 'content/notes/tides.md']);
-  assert.deepEqual(draft.details, ['the theme has no template "sketch.twig"']);
+  assert.deepEqual(draft.details, ['the theme has no template "sketch.twig" or "sketch.html"']);
   assert.deepEqual(broken.files, ['content/broken.md, line 2']);
   assert.deepEqual(odd, { text: 'Something new went wrong', files: ['content/odd.md'], details: [] });
   assert.match(group('Dates').items[0].text, /“7 July, 2016” .* Write it like 2016-07-07\.$/);
@@ -50,10 +51,38 @@ test('common notes are in plain words, with the engine’s own as the detail', (
 test('drafts are told apart from pages that couldn’t be made', () => {
   assert.deepEqual(group('Drafts, left out as Pico does').items.map(({ files }) => files), [['content/_plan.md']]);
   assert.deepEqual(group('Pages left out').items.map(({ files }) => files), [['content/both.md']]);
-  assert.equal(sayLeftOut(skipped), '4 pages couldn’t be made. 1 other page is left out. 1 draft is left out, as Pico does.');
+  assert.equal(sayLeftOut(skipped), '2 pages couldn’t be made. 2 pages ask for a template that isn’t there, so they are left out. Some people hide drafts this way. 1 other page is left out. 1 draft is left out, as Pico does.');
   assert.equal(sayLeftOut(skipped.slice(4, 5)), '1 draft is left out, as Pico does.');
   assert.equal(sayLeftOut(skipped.slice(5)), '1 page is left out.');
   assert.equal(sayLeftOut([]), '');
+});
+
+test('a real fault is never taken for a hidden draft', () => {
+  const both = (name) => `the theme has no template "${name}.twig" or "${name}.html"`;
+  const real = [
+    { ...page('part', 'the theme has no template "part.twig"', 1), file: 'themes/t/post.twig' },
+    { ...page('part', both('part'), 1), file: 'themes/t/post.twig' },
+    page('usual', both('index')),
+    { ...page('/', both('sketch')), file: 'content/index.md' },
+    page('why', `${both('sketch')}; a reason of its own`),
+    { what: 'index.html', why: 'clash', file: '', line: null, text: 'its file index.html/index.html would have the same name as index.html' },
+    { what: 'reef', why: 'clash', file: '', line: null, text: 'this system takes the name of its file for that of another page' },
+  ];
+  for (const fault of real) {
+    assert.equal(sortNotes([fault], [])[0].heading, 'Pages that couldn’t be made', fault.text);
+    assert.equal(sayLeftOut([fault]), '1 page couldn’t be made.', fault.text);
+    assert.equal(isHidden(fault), false);
+  }
+  assert.ok(isHidden(skipped[0]) && isHidden(skipped[4]) && !isHidden(skipped[5]));
+});
+
+test('a clash is in words, and a file is not called a page', () => {
+  const clash = (text) => sortNotes([{ what: 'reef.png', why: 'clash', file: '', line: null, text }], [])[0];
+  assert.match(clash('its file index.html/index.html would have the same name as index.html').items[0].text, /^Its file would be “index\.html\/index\.html”, .* another name/);
+  const file = 'this system takes its name for that of another file, so it is left out';
+  assert.equal(clash(file).heading, 'Files left out');
+  assert.match(clash(file).items[0].text, /^Its name is too much like another one\./);
+  assert.match(sayLeftOut([{ why: 'clash', text: file }]), /^1 file has a name too much like another/);
 });
 
 test('what an address would mend is a tip, not a fault', () => {
