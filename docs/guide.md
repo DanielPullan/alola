@@ -279,6 +279,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
 | TableOfContents (iridescent-dev) | `[toc]` in a page, `toc` in a template: a list of the page's headings | Nothing. Reads its settings and the page header `TOC` |
 | PicoPagesList (nliautaud) | `nested_pages`, and the filters `navigation`, `exclude` and `only` | A theme that uses them |
+| at_navigation (ahmet2106) | `at_navigation.navigation`, a nested menu | An old theme that uses it. Reads its settings |
 | pico_categories_page (julindra) | `pico_categories_page`, all pages with a `Category` in their header | A theme that uses it |
 | PicoPagesImages (nliautaud) | `images`, the pictures in the folder of the page | Pictures in `images/`. Reads its setting |
 
@@ -448,6 +449,21 @@ The items have the classes `is-page` or `is-directory`, `has-childs`, `is-curren
 through `nested_pages` itself, and finds the pages of a folder in `_childs`. Titles go into the HTML as they are, as with the plugin.
 
 Different from the plugin: the page of a folder always gets `is-current`, whatever the order of the pages is.
+
+### at_navigation
+
+As in [ahmet2106/pico-navigation](https://github.com/ahmet2106/pico-navigation), `{{ at_navigation.navigation }}` in an old theme prints
+all pages as a nested menu. In new themes PicoPagesList does more. The settings go into a `.yml` file:
+
+    at_navigation:
+        id: menu
+        class: nav
+        exclude:
+            single: [about]
+            folder: [drafts]
+
+`class_li`, `class_a` and `activeClass` count too. As with the plugin, pages are in the order of their titles, and those with others
+below come last. Different from the plugin: hidden pages are left out.
 
 ### pico_categories_page
 

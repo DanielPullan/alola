@@ -7,6 +7,7 @@
 mod categories;
 pub(crate) mod images;
 pub(crate) mod menu;
+mod old_menu;
 pub(crate) mod pagination;
 mod prefixes;
 pub(crate) mod redirects;
@@ -26,6 +27,7 @@ use crate::content::Page;
 use crate::left_out::{composer_plugins, installed, is_off};
 use crate::php;
 use categories::Categories;
+use old_menu::OldMenu;
 use pagination::Pagination;
 use related::Related;
 use search::Search;
@@ -43,6 +45,7 @@ const CATEGORIES: &str = "pico_categories_page";
 const CONTENT: &str = "PicoParsePagesContent";
 const EXCERPT: &str = "PicoExcerpt";
 const FILE_PREFIXES: &str = "PicoFilePrefixes";
+const OLD_MENU: &str = "at_navigation";
 const PAGINATION: &str = "Pagination";
 pub(crate) const PAGES_IMAGES: &str = "PicoPagesImages";
 pub(crate) const PAGES_LIST: &str = "PicoPagesList";
@@ -50,8 +53,9 @@ pub(crate) const SEARCH: &str = "PicoSearch";
 pub(crate) const TAGS: &str = "PicoTags";
 pub(crate) const TOC: &str = "TableOfContents";
 
-const ALL: [&str; 13] = [
+const ALL: [&str; 14] = [
     PAGINATION,
+    OLD_MENU,
     CATEGORIES,
     EXCERPT,
     FILE_PREFIXES,
@@ -160,6 +164,7 @@ pub(crate) struct Extras {
     /// How many minutes it takes to read each page.
     pub(crate) minutes: Option<Vec<usize>>,
     pub(crate) nested: Option<Arc<menu::List>>,
+    pub(crate) old_menu: Option<OldMenu>,
     pub(crate) related: Option<Related>,
     pub(crate) search: Option<Search>,
     pub(crate) tags: Option<Tags>,
@@ -300,7 +305,12 @@ impl StandIns {
             minutes: self
                 .has(READING_TIME)
                 .then(|| pages.iter().map(minutes).collect()),
-            nested: self.has(PAGES_LIST).then(|| Arc::new(menu::nested(pages))),
+            nested: self
+                .has(PAGES_LIST)
+                .then(|| Arc::new(menu::nested(pages, |_| true))),
+            old_menu: self
+                .has(OLD_MENU)
+                .then(|| OldMenu::new(&cfg.raw[OLD_MENU], pages)),
             related: self
                 .has(RELATED_POSTS)
                 .then(|| Related::new(&cfg.raw[RELATED_POSTS], pages)),

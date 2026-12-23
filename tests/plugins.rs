@@ -1489,6 +1489,76 @@ fn a_long_list_of_pages_takes_linear_time() {
     );
 }
 
+const OLD_MENU: &str = "{{ at_navigation.navigation }}";
+
+#[test]
+fn an_old_theme_has_its_nested_menu() {
+    let item = |url: &str, title: &str, below: &str| {
+        let is_active = if url == "sub/one" { "is-active" } else { "" };
+        format!(
+            "<li class=\"{is_active} li-item\"><a href=\"http://x/{url}\" class=\"{is_active} a-item\" \
+             title=\"{title}\">{title}</a>{below}</li>"
+        )
+    };
+    // Folders without a page come first, then pages, and then those with others below.
+    let deep = format!("<ul>{}</ul>", item("sub/deep/x", "", ""));
+    let sub = format!("<ul>{deep}{}</ul>", item("sub/one", "One", ""));
+    let all =
+        item("", "Home", "") + &item("subway", "Subway", "") + &item("sub", "Sub & more", &sub);
+    assert_eq!(
+        shows("at_navigation", OLD_MENU, "/sub/one"),
+        format!("<ul id=\"at-navigation\" class=\"at-navigation\">{all}</ul>")
+    );
+}
+
+#[test]
+fn a_nested_menu_reads_its_settings() {
+    let menu = |settings: &str| {
+        let settings = format!("alola_plugins: [at_navigation]\nat_navigation: {{{settings}}}");
+        let theme = ("themes/default/index.twig", OLD_MENU);
+        text(
+            &load(&folder(
+                &[MENU, &[theme, ("config/z.yml", &settings)]].concat(),
+            )),
+            "/",
+        )
+    };
+    let shown = menu(
+        "id: a, class: b, class_li: c, class_a: d, activeClass: e, \
+         exclude: {single: [sub/index, subway], folder: [sub/deep]}",
+    );
+    assert_eq!(
+        shown,
+        "<ul id=\"a\" class=\"b\"><ul><li class=\" c\"><a href=\"http://x/sub/one\" class=\" d\" title=\"One\">One</a>\
+         </li></ul><li class=\"e c\"><a href=\"http://x/\" class=\"e d\" title=\"Home\">Home</a></li></ul>"
+    );
+    assert!(!menu("exclude: {single: index}").contains("Home"));
+    assert_eq!(menu("exclude: {folder: [/]}"), "");
+}
+
+#[test]
+fn a_nested_menu_follows_the_switch() {
+    let theme = ("themes/default/index.twig", OLD_MENU);
+    follows_the_switch("at_navigation", &[MENU, &[theme]].concat(), |site| {
+        text(site, "/").contains(">Subway</a>")
+    });
+}
+
+#[test]
+fn a_long_nested_menu_takes_linear_time() {
+    let theme = ("themes/default/index.twig", OLD_MENU);
+    takes_linear_time(
+        |count| {
+            posts(
+                count,
+                "alola_plugins: [at_navigation]",
+                &[MENU, &[theme]].concat(),
+            )
+        },
+        |root| assert_eq!(get(&Site::load(root).unwrap(), "/").status, 200),
+    );
+}
+
 const TOC: &[(&str, &str)] = &[
     (
         "themes/default/index.twig",

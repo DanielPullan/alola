@@ -601,14 +601,31 @@ fn by_path(
 
 fn navigation(state: &State, args: &Args) -> Result<Value, Error> {
     let list = listed(state, args.get(0), "navigation")?;
-    let request = request()?;
-    let shown = menu::Shown {
+    charge(state, 10 * menu::count(&list))?;
+    Ok(with_shown(&*request()?, |shown| shown.html(&list)).into())
+}
+
+fn with_shown(request: &Request, print: impl FnOnce(&menu::Shown) -> String) -> String {
+    print(&menu::Shown {
         pages: &request.site.pages,
         current: request.current,
         url: &|page| request.page_url(&page.address),
-    };
-    charge(state, 10 * menu::count(&list))?;
-    Ok(shown.html(&list).into())
+    })
+}
+
+/// The variable of the plugin at_navigation, whose only item is a menu in HTML.
+pub(crate) fn old_menu(request: &Arc<Request>) -> Option<Value> {
+    request.site.extras.old_menu.as_ref()?;
+    let request = request.clone();
+    Some(Later::value(move || {
+        let menu = request.site.extras.old_menu.iter();
+        let html = menu.map(|menu| with_shown(&request, |shown| menu.html(shown)));
+        html.map(|html| {
+            note(html.len());
+            ("navigation".into(), Value::from_safe_string(html))
+        })
+        .collect()
+    }))
 }
 
 fn tree_node(request: &Arc<Request>, at: usize) -> Value {

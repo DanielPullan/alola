@@ -18,11 +18,12 @@ pub(crate) struct Node {
 }
 
 /// The way to a page: its id, and for the page of a folder that of the folder.
-fn path(id: &str) -> &str {
+pub(super) fn path(id: &str) -> &str {
     id.strip_suffix("/index").unwrap_or(id)
 }
 
-pub(crate) fn nested(pages: &[Page]) -> List {
+/// Those that `is_wanted` lets through.
+pub(crate) fn nested(pages: &[Page], is_wanted: impl Fn(&Page) -> bool) -> List {
     #[derive(Default)]
     struct Draft {
         page: Option<usize>,
@@ -46,7 +47,7 @@ pub(crate) fn nested(pages: &[Page]) -> List {
     let mut drafts = vec![Draft::default()];
     let mut ways = vec![""];
     let mut known = HashMap::new();
-    for (place, page) in pages.iter().enumerate() {
+    for (place, page) in pages.iter().enumerate().filter(|(_, page)| is_wanted(page)) {
         let way = path(&page.id);
         let mut at = 0;
         let ends = way.match_indices('/').map(|(end, _)| end);
