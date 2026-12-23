@@ -1,6 +1,6 @@
 // Opens hostile pages in the preview, in a real browser, and clicks on them.
 //
-//     node web/test/ways-out.mjs --browser chrome|firefox --profile DIR [--program FILE] [--page FILE]
+//     node web/test/ways-out.mjs --browser chrome|firefox|webkit --profile DIR [--program FILE] [--page FILE]
 //
 // It counts connections, not requests: a hint such as `preconnect` opens one
 // that developer tools don't list and the policy doesn't stop. DIR must be new
@@ -18,7 +18,7 @@ import { zipSync } from '../vendor/fflate/browser.js';
 import { CASES, files, SHAPE_COUNT } from './hostile-pages.mjs';
 import { cleanStyle } from '../src/css.js';
 import { isHarmless } from './harmless.mjs';
-import { text } from './helpers.mjs';
+import { loadPlaywright, text, wait } from './helpers.mjs';
 import { oddStyles, pageOf } from './odd-styles.mjs';
 
 const { values: options } = parseArgs({
@@ -32,7 +32,6 @@ const { values: options } = parseArgs({
 if (!options.profile) throw new Error('--profile is needed');
 const PROGRAMS = { chrome: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', firefox: '/Applications/Firefox.app/Contents/MacOS/firefox' };
 const program = options.program ?? PROGRAMS[options.browser];
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // Everyone who connects is noted, with the first bytes they send. A name in an
 // encrypted hello can be read too.
@@ -162,6 +161,31 @@ async function chrome() {
   };
 }
 
+/// WebKit, the engine of Safari, but not Safari itself. It has no protocol that
+/// a plain socket could speak, so `--program` is the folder of `playwright-core`
+/// (see the README), which finds the WebKit that it installed.
+async function webkit() {
+  const { webkit: engine } = await loadPlaywright(options.program);
+  mkdirSync(options.profile, { recursive: true });
+  const context = await engine.launchPersistentContext(resolve(options.profile), { viewport: { width: 1300, height: 900 } });
+  console.log(`     WebKit ${context.browser()?.version() ?? ''}`);
+  const tab = context.pages()[0] ?? (await context.newPage());
+  return {
+    go: (url) => tab.goto(url),
+    run: (expression) => tab.evaluate(expression),
+    choose: (path) => tab.locator('#zip').setInputFiles(path),
+    async click(x, y, how) {
+      const key = { 'new tab': 'ControlOrMeta', shift: 'Shift' }[how];
+      if (key) await tab.keyboard.down(key);
+      await tab.mouse.click(x, y, { button: how === 'middle' ? 'middle' : 'left' });
+      if (key) await tab.keyboard.up(key);
+    },
+    enter: () => tab.keyboard.press('Enter'),
+    tabs: async () => context.pages().length,
+    stop: () => Promise.race([context.close(), wait(5000)]),
+  };
+}
+
 async function firefox() {
   mkdirSync(options.profile, { recursive: true });
   const quiet = ['app.normandy.enabled', 'app.update.enabled', 'browser.shell.checkDefaultBrowser', 'datareporting.policy.dataSubmissionEnabled', 'network.captive-portal-service.enabled', 'network.connectivity-service.enabled'];
@@ -205,7 +229,7 @@ const check = (ok, what, more = '') => {
   if (!ok || !what.startsWith('  ')) console.log(`${ok ? 'ok  ' : 'FAIL'} ${what.trim()}${more && !ok ? `\n     ${more}` : ''}`);
 };
 
-const browser = await { chrome, firefox }[options.browser]();
+const browser = await { chrome, firefox, webkit }[options.browser]();
 try {
   const until = async (expression, what, ms = 30000) => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await browser.run(expression)) return;
@@ -213,6 +237,8 @@ try {
   };
   await browser.go(home);
   await until(`document.readyState === 'complete' && !!document.querySelector('#sea path')`, 'the page');
+  const isApart = await browser.run(`!!document.getElementById('zip-first')?.checkVisibility()`);
+  check(isApart === (options.browser === 'webkit'), 'only WebKit is asked for a zip from the start');
   // The trap works, and here is why requests aren't enough to look at: the
   // page's own policy lets this through.
   await browser.run(`(() => { const link = document.createElement('link'); link.rel = 'preconnect'; link.href = 'http://control.localhost:${port}/'; document.head.append(link); })()`);

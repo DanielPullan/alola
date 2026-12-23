@@ -46,7 +46,7 @@
         <h1 id="result-title" tabindex="-1"></h1>
         <p class="lead" id="result-count"></p>
         <p id="theme-lacks" hidden><strong id="theme-words"></strong> <a href="#notes">See which</a></p>
-        <p id="rules-lack" hidden><strong>The site’s .htaccess didn’t come along, so files that it keeps private may be in this zip.</strong> It is a hidden file at the top of the site, so it stays behind if you pick files one by one. Drop the whole folder instead. If your site has none, look through the files with care.</p>
+        <p id="rules-lack" hidden><strong>The site’s .htaccess didn’t come along, so files that it keeps private may be in this zip.</strong> Make a zip of the whole folder and drop that instead. The .htaccess is a hidden file at the top of the site, so it stays behind if you pick files one by one, and some browsers leave it out of a folder too. If your site has none, look through the files with care.</p>
         <p id="rules-unclear" hidden><strong>The site’s .htaccess may keep something private, and Alola can’t tell what.</strong> Look through the files in the zip with care. The <a href="#notes">notes</a> name the rules.</p>
         <p id="rules-above" hidden><strong>Files that rules above the site keep private may be in this zip.</strong> A web server follows those rules too, but Alola doesn’t look at them. They are in <bdi id="rules-above-names"></bdi>. Look through the files with care.</p>
         <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
@@ -60,7 +60,8 @@
     <div class="landing" id="landing">
       <div id="drop">
         <p class="big" id="drop-words">Drop your site here</p>
-        <p class="small">A folder or a zip</p>
+        <p class="small" id="both-words">A folder or a zip</p>
+        <p class="small" id="zip-first" hidden><strong>Use a zip of the folder here.</strong> This browser leaves out hidden files, such as the .htaccess that keeps files private.</p>
         <p class="actions"><button type="button" id="choose-folder">Choose a folder</button></p>
         <p class="small" id="zip-words">Got a zip? Choose it here, or just drop it on the page.</p>
         <p class="actions"><button type="button" id="choose-zip" aria-describedby="zip-words">Choose a zip</button></p>
@@ -133,7 +134,7 @@
 </main>
 
 <footer class="wide">
-  <p>Alola isn’t part of the Pico project and has no connection with it. Tested in Chrome and Firefox. Not yet in Safari. {{#source}}It is free and open source. {{/source}}<button type="button" class="link" id="open-licences">Licences</button></p>
+  <p>Alola isn’t part of the Pico project and has no connection with it. Tested in Chrome, Firefox and WebKit, the engine of Safari. Not yet in Safari itself. {{#source}}It is free and open source. {{/source}}<button type="button" class="link" id="open-licences">Licences</button></p>
 </footer>
 
 <dialog id="licences" aria-labelledby="licences-title">

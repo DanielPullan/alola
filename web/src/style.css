@@ -197,6 +197,8 @@ small { display: block; color: var(--soft); font-size: 1rem; line-height: 1.4; }
 .landing .actions { justify-content: center; max-width: 21rem; }
 #drop .actions button { min-width: 11.5rem; }
 #zip-words { max-width: 16rem; margin: 1.1rem auto 0; line-height: 1.3; }
+#zip-first { max-width: 21rem; margin: 0.5rem auto 0; line-height: 1.3; }
+#zip-first strong { color: var(--ink); }
 #zip-words + .actions { margin-top: 0.6rem; }
 button, .button {
   border: 1px solid var(--over);
@@ -280,9 +282,10 @@ pre { max-height: 24rem; overflow: auto; border: 1px solid var(--soft); padding:
 /* On a phone the island is small, and the line at the button says it too. */
 @media (max-width: 30rem) {
   #drop-words { font-size: 1.55rem; }
-  #drop-words + .small { display: none; }
+  #both-words { display: none; }
   #drop .actions { margin-top: 0.7rem; }
   #zip-words { margin-top: 0.7rem; font-size: 1.1rem; }
+  #zip-first { max-width: 15.5rem; margin-top: 0.3rem; font-size: 1.05rem; line-height: 1.2; }
 }
 
 @media (prefers-reduced-motion: reduce) {
