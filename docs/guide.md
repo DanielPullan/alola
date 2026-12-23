@@ -657,7 +657,7 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 ## Where it differs from Pico
 
 The rule is: the same page as Pico 2.1.4, or an error with file and line. Of 40 public themes, real Pico could show 36, and 29 of
-those pass a check for the same HTML on every page. The [README](../README.md#what-isnt-there-yet) has the other seven.
+those pass a check for the same HTML on every page. The [details](details.md#what-isnt-there-yet) has the other seven.
 
 ### Twig
 

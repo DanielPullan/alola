@@ -11,7 +11,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 - If Alola can't do something, it says so and names the place. A page that is quietly wrong is the worst outcome, as
   nobody may notice it.
 - Between the two are warnings, for what may differ. A few cases differ without one. They are bugs or gaps, and the
-  [README](../README.md) and the [roadmap](roadmap.md) name those we know.
+  [details](details.md) and the [roadmap](roadmap.md) name those we know.
 - A few differences are meant. `corpus/known-differences.json` has them, with the reason for each.
 - Alola never changes the files of a site.
 
@@ -104,7 +104,7 @@ that there is none, or that the report couldn't be written. 2 means that the com
 ## Sitemap, robots.txt and feed
 
 Alola does the work of the plugins PicoRobots, PicoXMLSitemap and RssMaker. These are the ones for Pico 2 with a sign of being in
-use. The [README](../README.md) says what they make, and what is different.
+use. The [details](details.md) say what they make, and what is different.
 
 **When.** If the plugin is in `plugins/` and Pico would run it, or if the setting `alola_plugins` names it. The setting has the
 names of plugins and not of files, as the two for sitemaps don't list the same pages. Themes don't see it among the settings.
