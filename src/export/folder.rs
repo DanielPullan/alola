@@ -7,13 +7,20 @@ use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
 
-use crate::real_path::real_path;
+use super::names::fits_windows;
+use crate::real_path::{real_path, shown};
+use crate::windows;
 
 pub(super) enum Written {
     Yes,
     /// Another file has this name, as the system sees it.
     Taken,
+    /// Windows can't have a file with this name, or takes it for something else.
+    Unfit,
 }
+
+/// What messages say of it.
+pub(super) const UNFIT: &str = "Windows can't have a file with this name";
 
 /// Writes files into one folder, and nowhere else.
 pub(super) struct OutFolder {
@@ -23,6 +30,8 @@ pub(super) struct OutFolder {
     folders: HashSet<PathBuf>,
     /// How many bytes may still be written, if there is a limit.
     left: Option<u64>,
+    /// Whether names have to be good for Windows, where `a:b` is a part of `a`.
+    is_for_windows: bool,
     /// Whether only the owner may read what is made.
     #[cfg(unix)]
     pub(super) is_closed: bool,
@@ -30,6 +39,9 @@ pub(super) struct OutFolder {
 
 impl OutFolder {
     pub(super) fn new(out: &Path, limit: Option<u64>) -> Result<OutFolder> {
+        if let Some(why) = windows::refuses(out) {
+            bail!("{}: {why}", shown(out));
+        }
         let mut missing: Vec<&Path> = out
             .ancestors()
             .take_while(|path| !path.as_os_str().is_empty() && !path.exists())
@@ -40,6 +52,7 @@ impl OutFolder {
             made: Vec::new(),
             folders: HashSet::new(),
             left: limit,
+            is_for_windows: cfg!(windows),
             #[cfg(unix)]
             is_closed: false,
         };
@@ -50,7 +63,7 @@ impl OutFolder {
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
                 Err(e) => {
                     folder.undo();
-                    return Err(e).with_context(|| format!("cannot make {}", out.display()));
+                    return Err(e).with_context(|| format!("cannot make {}", shown(out)));
                 }
             }
         }
@@ -58,7 +71,7 @@ impl OutFolder {
             Ok(real) => folder.folder = real,
             Err(e) => {
                 folder.undo();
-                return Err(e).with_context(|| format!("cannot use {}", out.display()));
+                return Err(e).with_context(|| format!("cannot use {}", shown(out)));
             }
         }
         Ok(folder)
@@ -73,6 +86,9 @@ impl OutFolder {
     /// Makes a folder that has nothing in it.
     #[cfg(not(target_os = "wasi"))]
     pub(super) fn make_folder(&mut self, name: &str) -> Result<()> {
+        if self.is_unfit(name) {
+            bail!("{name} can't be made, as {UNFIT}");
+        }
         // The folders on the way to a file in it.
         self.path_of(&format!("{name}/file")).map(|_| ())
     }
@@ -92,6 +108,10 @@ impl OutFolder {
             Err(e) => return Err(cannot_write(name, e)),
         }
         Ok(Written::Yes)
+    }
+
+    fn is_unfit(&self, name: &str) -> bool {
+        self.is_for_windows && !fits_windows(name)
     }
 
     fn create_dir(&self, path: &Path) -> std::io::Result<()> {
@@ -136,6 +156,9 @@ impl OutFolder {
 
     /// Writes a new file. It never replaces one, and follows no link.
     pub(super) fn write(&mut self, name: &str, from: &mut impl Read) -> Result<Written> {
+        if self.is_unfit(name) {
+            return Ok(Written::Unfit);
+        }
         let Some(path) = self.path_of(name)? else {
             return Ok(Written::Taken);
         };
@@ -189,18 +212,18 @@ pub(super) fn check(root: &Path, out: &Path) -> Result<()> {
             if entries.next().is_some() {
                 bail!(
                     "{} is not empty (hint: --out needs a new folder)",
-                    out.display()
+                    shown(out)
                 );
             }
         }
         Err(e) if e.kind() == ErrorKind::NotFound && !out.is_symlink() => {}
-        Err(e) => return Err(e).with_context(|| format!("cannot use {}", out.display())),
+        Err(e) => return Err(e).with_context(|| format!("cannot use {}", shown(out))),
     }
-    let real = place_to_be(out).with_context(|| format!("cannot use {}", out.display()))?;
+    let real = place_to_be(out).with_context(|| format!("cannot use {}", shown(out)))?;
     if real_path(root).is_ok_and(|root| real.starts_with(root)) {
         bail!(
             "{} is in the site's own folder (hint: --out needs a folder outside)",
-            out.display()
+            shown(out)
         );
     }
     Ok(())
@@ -233,5 +256,25 @@ pub(super) fn place_to_be(path: &Path) -> Result<PathBuf> {
             Some(parent) => parent,
             None => bail!("there is no such folder"),
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_that_windows_reads_in_another_way_is_not_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut out = OutFolder::new(&dir.path().join("out"), None).unwrap();
+        out.is_for_windows = true;
+        let mut write = |name: &str| out.write(name, &mut &b"x"[..]).unwrap();
+        for name in ["a:b", "a/con.html", "tags/c: x/index.html", "a./b", "a "] {
+            assert!(matches!(write(name), Written::Unfit), "{name}");
+        }
+        assert!(matches!(write("a/b.html"), Written::Yes));
+        assert!(out.make_folder("aux").is_err());
+        let made = fs::read_dir(dir.path().join("out")).unwrap().count();
+        assert_eq!(made, 1);
     }
 }

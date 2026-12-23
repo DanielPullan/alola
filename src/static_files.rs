@@ -1,7 +1,7 @@
 //! The files that are sent as they are: those of the active theme, and the
 //! site's assets. Nothing else on the disk can be reached from here.
 
-use std::fs::{self, File, Metadata};
+use std::fs::{self, DirEntry, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
@@ -14,7 +14,8 @@ use crate::config::Config;
 use crate::content::{URL_ENCODED, safe_url_segments};
 use crate::htaccess::{Access, Known, Rules, Top, by_folder};
 use crate::private_names::{folded, is_never_sent};
-use crate::real_path::real_path;
+use crate::real_path::{real_path, shown};
+use crate::windows;
 
 /// Where a request leads.
 #[derive(Debug, PartialEq)]
@@ -147,7 +148,7 @@ impl StaticFiles {
             match why {
                 Some(why) => warnings.push(format!(
                     "setting \"assets_dir\": the files in {} are not served, because it {why}",
-                    setting.display()
+                    shown(setting)
                 )),
                 None => add("assets_url", assets_url, dir),
             }
@@ -211,7 +212,7 @@ impl StaticFiles {
                     .fold(folder.dir.clone(), |path, name| path.join(name));
                 let path = path.strip_prefix(&root).unwrap_or(&path);
                 if is_folder || self.has_public_name(&names) {
-                    found.push((path.display().to_string() + end, access));
+                    found.push((shown(path) + end, access));
                 }
             }
         }
@@ -288,6 +289,10 @@ impl StaticFiles {
     /// it must be the way to what was opened.
     pub(crate) fn open(&self, wanted: &Wanted) -> io::Result<Option<StaticFile>> {
         if wanted.names.iter().any(|name| name.contains('\\')) {
+            return Ok(None);
+        }
+        // Before anything on the disk is asked for such a name.
+        if wanted.names.iter().any(|name| windows::is_odd_here(name)) {
             return Ok(None);
         }
         if self.is_closed(wanted) {
@@ -381,7 +386,12 @@ fn open_checked(
     };
     let path = wanted.path();
     // The names as they are on disk. macOS finds `a.yml` as `A.YML` too.
-    let Some(content_type) = kind(&real_path(&path)?) else {
+    let real = real_path(&path)?;
+    // Windows also finds it by a short name, which can hide what it is.
+    if cfg!(windows) && !windows::is_way_on_disk(&wanted.names, &real, &wanted.folder) {
+        return Ok(None);
+    }
+    let Some(content_type) = kind(&real) else {
         return Ok(None);
     };
     let file = match open(&path) {
@@ -435,7 +445,10 @@ fn names_below(dir: &Path) -> io::Result<Below> {
             Err(_) if !before.is_empty() => continue,
             entries => entries?.collect::<io::Result<Vec<_>>>()?,
         };
-        if entries.iter().any(|entry| entry.file_name() == ".htaccess") {
+        let is_rules = |entry: &DirEntry| {
+            entry.file_name().to_str().map(windows::as_known).as_deref() == Some(".htaccess")
+        };
+        if entries.iter().any(is_rules) {
             let before_it = rules.folder;
             rules = Rc::new(rules.with(&Rules::of(&dir)));
             if rules.folder > before_it {
@@ -452,7 +465,7 @@ fn names_below(dir: &Path) -> io::Result<Below> {
             };
             let kind = entry.file_type()?;
             // What is in them is hidden too, and `.git` holds many files.
-            if name.starts_with('.') || kind.is_symlink() {
+            if name.starts_with('.') || kind.is_symlink() || windows::is_odd_here(&name) {
                 continue;
             }
             let access = rules.file(&name);
@@ -490,7 +503,31 @@ pub(crate) fn open_file(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-#[cfg(not(unix))]
+/// The same for Windows. While `place` is open, nobody can put something else in the
+/// place of the file. It isn't read itself, as programs that keep files elsewhere, such as
+/// OneDrive, only bring one that is opened in the usual way.
+#[cfg(windows)]
+pub(crate) fn open_file(path: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ_AND_WRITE: u32 = 0x1 | 0x2;
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let place = File::options()
+        .read(true)
+        .share_mode(SHARE_READ_AND_WRITE)
+        .custom_flags(OPEN_REPARSE_POINT)
+        .open(path)?;
+    // Also for a junction.
+    if place.metadata()?.is_symlink() {
+        return Err(io::Error::from_raw_os_error(STOPPED_ON_LINK));
+    }
+    File::open(path)
+}
+
+/// Windows' own number for it.
+#[cfg(windows)]
+const STOPPED_ON_LINK: i32 = 681;
+
+#[cfg(not(any(unix, windows)))]
 pub(crate) fn open_file(path: &Path) -> io::Result<File> {
     File::open(path)
 }
@@ -509,7 +546,12 @@ fn is_link_error(e: &io::Error) -> bool {
     e.raw_os_error() == Some(libc::ELOOP)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn is_link_error(e: &io::Error) -> bool {
+    e.raw_os_error() == Some(STOPPED_ON_LINK)
+}
+
+#[cfg(not(any(unix, windows)))]
 fn is_link_error(_: &io::Error) -> bool {
     false
 }
@@ -565,7 +607,9 @@ pub(crate) type Identity = (u64, Option<SystemTime>);
 
 #[cfg(not(any(unix, target_os = "wasi")))]
 pub(crate) fn identity(meta: &Metadata) -> Identity {
-    (meta.len(), meta.created().ok())
+    // The length of a folder changes with what is in it.
+    let length = if meta.is_file() { meta.len() } else { 0 };
+    (length, meta.created().ok())
 }
 
 /// The host of a URL, if it names one, and its path.

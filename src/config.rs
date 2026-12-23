@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::date;
 use crate::php;
-use crate::real_path::real_path;
+use crate::real_path::{real_path, shown};
 use crate::stand_ins;
 use crate::static_files::read_file;
 use crate::yaml::{self, Count, Loaded};
@@ -105,7 +105,7 @@ impl Config {
                 if !is_known && !defaults.contains_key(&key) {
                     warnings.push(format!(
                         "{}: unknown setting \"{key}\", kept for themes",
-                        file.display()
+                        shown(&file)
                     ));
                 }
                 raw.insert(key, value);
@@ -215,7 +215,7 @@ pub(crate) fn url_path(url: &str) -> &str {
 /// `config.yml` first, then the other `*.yml` files in alphabetical order.
 pub(crate) fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
     let dir = &site_root.join("config");
-    let cannot_read = || format!("cannot read {}", dir.display());
+    let cannot_read = || format!("cannot read {}", shown(dir));
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == ErrorKind::NotFound && !dir.is_symlink() => return Ok(Vec::new()),
@@ -246,11 +246,11 @@ pub(crate) fn leads_out(path: &Path, dir: &Path) -> std::io::Result<bool> {
 
 /// Settings reach the pages, so they may only come from the site itself.
 pub(crate) fn refuse_link_out(path: &Path, dir: &Path) -> Result<()> {
-    if leads_out(path, dir).with_context(|| format!("cannot read {}", path.display()))? {
+    if leads_out(path, dir).with_context(|| format!("cannot read {}", shown(path)))? {
         bail!(
             "{}: this is a link to outside {}, which is not allowed; put the file itself there",
-            path.display(),
-            dir.display()
+            shown(path),
+            shown(dir)
         );
     }
     Ok(())
@@ -263,13 +263,13 @@ pub(crate) fn read_yaml_map(
 ) -> Result<Map<String, Value>> {
     let text = read_file(file)
         .and_then(|text| String::from_utf8(text).map_err(io::Error::other))
-        .with_context(|| format!("cannot read {}", file.display()))?;
+        .with_context(|| format!("cannot read {}", shown(file)))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let place = |line| format!("{}:{line}", file.display());
+    let place = |line| format!("{}:{line}", shown(file));
     let mut loaded = yaml::parse(text, SIZE_LIMIT, count)
         .map_err(|fault| anyhow!("{}: invalid YAML: {}", place(fault.line), fault.msg))?;
     for warning in loaded.warnings {
-        warnings.push(format!("{}:{}", file.display(), warning.at(0)));
+        warnings.push(format!("{}:{}", shown(file), warning.at(0)));
     }
     yaml::join_floats(&mut loaded.value);
     match loaded.value {
@@ -278,7 +278,7 @@ pub(crate) fn read_yaml_map(
         _ => {
             warnings.push(format!(
                 "{}: ignored, it does not hold a list of settings",
-                file.display()
+                shown(file)
             ));
             Ok(Map::new())
         }
@@ -340,6 +340,6 @@ fn guess_content_dir(site_root: &Path, ext: &str) -> PathBuf {
 
 /// Pico gives themes directory paths with a trailing `/`.
 fn dir_value(dir: &Path) -> Value {
-    let dir = dir.display().to_string();
+    let dir = shown(dir);
     format!("{}/", dir.trim_end_matches('/')).into()
 }

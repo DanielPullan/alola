@@ -41,6 +41,7 @@ use self::reloader::Reloader;
 use self::timing::{Retry, Shared};
 use crate::config::Config;
 use crate::log::Log;
+use crate::real_path::shown;
 use crate::site::Site;
 
 /// As much as the main thread has, which reads the site at the start.
@@ -204,7 +205,7 @@ fn arm(shared: &Arc<Shared>, places: &Places) -> Armed {
         if let Err(e) = result {
             problems.push(format!(
                 "some changes in {} may need a restart, as it can't be watched: {e}",
-                folder.real.display()
+                shown(&folder.real)
             ));
         }
     }

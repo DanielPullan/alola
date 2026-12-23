@@ -3,9 +3,7 @@
 use std::collections::HashMap;
 
 use crate::private_names::folded;
-
-/// Names that Windows keeps for devices, also with an ending.
-const DEVICES: [&str; 4] = ["aux", "con", "nul", "prn"];
+use crate::windows;
 
 /// The names in use. A name is a path in the export with `/` in it.
 #[derive(Default)]
@@ -57,23 +55,7 @@ impl Names {
     }
 }
 
-/// Whether Windows can have a file with this name.
+/// Whether Windows can have a file with this name, which is a path with `/` in it.
 pub(super) fn fits_windows(file: &str) -> bool {
-    file.split('/').all(|name| {
-        let stem = name
-            .split('.')
-            .next()
-            .unwrap_or("")
-            .trim_end()
-            .to_lowercase();
-        let is_port = ["com", "lpt"].iter().any(|port| {
-            stem.strip_prefix(port)
-                .is_some_and(|number| number.len() == 1 && ("1"..="9").contains(&number))
-        });
-        !name.contains(['<', '>', ':', '"', '\\', '|', '?', '*'])
-            && !name.contains(char::is_control)
-            && !name.ends_with(['.', ' '])
-            && !DEVICES.contains(&&*stem)
-            && !is_port
-    })
+    file.split('/').all(windows::fits)
 }

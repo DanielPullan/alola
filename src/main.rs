@@ -86,7 +86,11 @@ fn folder(name: &str) -> Result<PathBuf, Infallible> {
     Ok(if name.is_empty() { "." } else { name }.into())
 }
 
+/// One word for the shell of this system.
 fn quoted(name: &str) -> String {
+    if cfg!(windows) {
+        return alola::quoted_for_windows(name);
+    }
     format!("'{}'", name.replace('\'', r"'\''"))
 }
 

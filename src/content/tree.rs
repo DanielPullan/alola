@@ -11,6 +11,9 @@ use anyhow::{Context, Result};
 use percent_encoding::percent_decode_str;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::real_path::shown;
+use crate::windows;
+
 /// How many files and folders are named that were left out.
 const NAMED: usize = 10;
 
@@ -68,7 +71,7 @@ impl ContentTree {
             warnings.truncate(NAMED);
             warnings.push(format!(
                 "{}: {more} more files or folders are left out",
-                root.display()
+                shown(root)
             ));
         }
         let mut tree = ContentTree::new(root.to_path_buf(), files);
@@ -226,7 +229,13 @@ pub(crate) fn is_ignored(name: &[u8]) -> bool {
 
 /// The `id` of a content file, or `None` if its name isn't UTF-8.
 fn page_id(root: &Path, path: &Path, ext: &str) -> Option<String> {
-    let inside = path.strip_prefix(root).ok()?.to_str()?;
+    let inside: Option<Vec<&str>> = path
+        .strip_prefix(root)
+        .ok()?
+        .iter()
+        .map(|name| name.to_str())
+        .collect();
+    let inside = inside?.join("/");
     inside.strip_suffix(ext).map(str::to_owned)
 }
 
@@ -237,7 +246,7 @@ fn scan_folder(
     files: &mut Vec<PageFile>,
     warnings: &mut Vec<String>,
 ) -> Result<()> {
-    let cannot_read = || format!("cannot read content folder {}", folder.display());
+    let cannot_read = || format!("cannot read content folder {}", shown(folder));
     for entry in fs::read_dir(folder).with_context(cannot_read)? {
         let entry = entry.with_context(cannot_read)?;
         let name = entry.file_name();
@@ -249,21 +258,27 @@ fn scan_folder(
         let kind = entry.file_type().with_context(cannot_read)?;
         let path = entry.path();
         let is_page = name.ends_with(ext.as_bytes());
-        if kind.is_dir() {
+        let is_odd = entry.file_name().to_str().is_some_and(windows::is_odd_here);
+        if is_odd && (is_page || kind.is_dir()) {
+            warnings.push(format!(
+                "{}: left out, as Windows reads this name in another way (hint: rename it)",
+                shown(&path)
+            ));
+        } else if kind.is_dir() {
             scan_folder(root, &path, ext, files, warnings)?;
         } else if kind.is_file() && is_page {
             match page_id(root, &path, ext) {
                 Some(id) => files.push(PageFile { id, path }),
                 None => warnings.push(format!(
                     "{}: left out, as its name is not valid UTF-8",
-                    path.display()
+                    shown(&path)
                 )),
             }
         } else if kind.is_symlink() && (is_page || path.is_dir()) {
             warnings.push(format!(
                 "{}: left out, as links in the content are not followed (hint: put the file or \
                  folder itself there)",
-                path.display()
+                shown(&path)
             ));
         }
     }

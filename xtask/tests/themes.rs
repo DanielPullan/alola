@@ -1,3 +1,6 @@
+//! These need git, and a shell for what git must not run.
+#![cfg(unix)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

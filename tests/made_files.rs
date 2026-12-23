@@ -508,13 +508,12 @@ fn a_feed_has_the_description_of_a_page_but_never_its_text() {
 #[test]
 fn odd_characters_do_no_harm() {
     let odd = "---\nTitle: \"a ]]> \\x01\\uFFFE b\"\nDescription: \"]]>\\x0b\"\nDate: 2020-01-01\n---\n]]> \u{1}\u{b}\u{ffff} <![CDATA[ &nbsp; </item>";
-    let root = folder(&[
-        FEED,
-        FEED_ON,
-        ROBOTS,
-        ("content/a.md", odd),
-        ("content/a'&<b.md", "x"),
-    ]);
+    // Windows has no names with a `<`.
+    let name = match cfg!(windows) {
+        true => "content/a'&b.md",
+        false => "content/a'&<b.md",
+    };
+    let root = folder(&[FEED, FEED_ON, ROBOTS, ("content/a.md", odd), (name, "x")]);
     let site = load(&root);
     let xml = text(&site, "/feed").body;
     is_well_formed(&xml);

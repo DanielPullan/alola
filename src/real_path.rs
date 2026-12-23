@@ -3,10 +3,22 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+#[cfg(not(target_os = "wasi"))]
+use crate::windows;
+
 /// The place without links and `..`. It fails if nothing is there.
 #[cfg(not(target_os = "wasi"))]
 pub(crate) fn real_path(path: &Path) -> io::Result<PathBuf> {
-    path.canonicalize()
+    path.canonicalize().map(windows::usual)
+}
+
+/// A path for messages, pages and reports. It has `/` on Windows too.
+pub(crate) fn shown(path: impl AsRef<Path>) -> String {
+    let path = path.as_ref().display().to_string();
+    match cfg!(windows) {
+        true => path.replace('\\', "/"),
+        false => path,
+    }
 }
 
 /// How many links a system follows one after the other, at most.

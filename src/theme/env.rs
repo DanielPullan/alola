@@ -25,7 +25,8 @@ use super::twig_api::value::{
 use super::twig_api::{self, Args, Helper, function};
 use crate::config::leads_out;
 use crate::content::is_ignored;
-use crate::real_path::real_path;
+use crate::real_path::{real_path, shown};
+use crate::windows;
 
 /// How much work one page may take. One is about one step of a template, or
 /// 64 bytes of text. Large sites need far less than this.
@@ -974,7 +975,7 @@ struct Files {
 
 fn unreadable(file: &Path, line: usize, msg: impl Into<String>) -> TranslateError {
     TranslateError {
-        file: file.display().to_string(),
+        file: shown(file),
         line,
         col: 1,
         msg: msg.into(),
@@ -996,7 +997,7 @@ impl Files {
                 self.refused.insert(name.to_owned());
             } else {
                 let source = read_template(&path, &mut self.has_unread);
-                let file = (path.display().to_string(), source);
+                let file = (shown(&path), source);
                 self.found.insert(name.to_owned(), file);
             }
         }
@@ -1035,7 +1036,8 @@ impl Files {
                 }
                 continue;
             }
-            let Some(name) = file_name.to_str().filter(|name| !name.contains('\\')) else {
+            let is_good = |name: &&str| !name.contains('\\') && !windows::is_odd_here(name);
+            let Some(name) = file_name.to_str().filter(is_good) else {
                 if is_template {
                     self.warn(&path, "left out, as its name can't be used in a template");
                 }
@@ -1068,13 +1070,12 @@ impl Files {
                 continue;
             }
             let source = read_template(&path, &mut self.has_unread);
-            self.found
-                .insert(name, (path.display().to_string(), source));
+            self.found.insert(name, (shown(&path), source));
         }
     }
 
     fn warn(&mut self, file: &Path, msg: &str) {
-        self.warnings.push(format!("{}: {msg}", file.display()));
+        self.warnings.push(format!("{}: {msg}", shown(file)));
     }
 }
 

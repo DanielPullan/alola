@@ -176,10 +176,17 @@ fn stop_signal() -> io::Result<impl Future<Output = ()>> {
     })
 }
 
-#[cfg(not(unix))]
+/// The same for Ctrl-C and Ctrl-Break, and when the window is closed.
+#[cfg(windows)]
 fn stop_signal() -> io::Result<impl Future<Output = ()>> {
-    Ok(async {
-        let _ = tokio::signal::ctrl_c().await;
+    use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close};
+    let (mut stop, mut stop_too, mut close) = (ctrl_c()?, ctrl_break()?, ctrl_close()?);
+    Ok(async move {
+        tokio::select! {
+            _ = stop.recv() => {}
+            _ = stop_too.recv() => {}
+            _ = close.recv() => {}
+        }
     })
 }
 

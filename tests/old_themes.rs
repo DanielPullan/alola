@@ -8,7 +8,7 @@ use std::fs;
 use alola::site::Site;
 use alola::theme::ThemeVersion;
 use serde_json::json;
-use support::{folder, get, site};
+use support::{folder, get, shown, site};
 
 const THEME: &str = "themes/default/pico-theme.yml";
 const INDEX: &str = "themes/default/index.twig";
@@ -369,8 +369,8 @@ fn old_variables_are_there() {
         ("themes/default/other.twig", "{{ base_dir }}"),
         ("content/a.md", "a"),
     ]);
-    let real = root.path().canonicalize().unwrap();
-    let real = real.display();
+    let real = shown(&root.path().canonicalize().unwrap());
+    let real = real.trim_start_matches("//?/");
     let site = Site::load(root.path()).unwrap();
     let wanted = |previous: &str| format!("{previous},{real},{real}/themes/default");
     assert_eq!(get(&site, "/").body, wanted(","));

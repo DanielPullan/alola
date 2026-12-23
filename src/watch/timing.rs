@@ -218,6 +218,7 @@ mod tests {
     use super::super::testing::{folder, places};
     use super::*;
     use crate::log::tests::Kept;
+    use crate::real_path::real_path;
 
     const LIMIT: Duration = Duration::from_secs(20);
 
@@ -245,7 +246,7 @@ mod tests {
     fn a_theme_file_counts_once_the_site_uses_it() {
         let root = folder("");
         let shared = Shared::new(places(root.path()), Log::to_stderr());
-        let theme = root.path().canonicalize().unwrap().join("themes/default");
+        let theme = real_path(root.path()).unwrap().join("themes/default");
         let change = |name: &str| {
             let event = Event::new(EventKind::Any).add_path(theme.join(name));
             shared.notice(Ok(event));
@@ -268,7 +269,7 @@ mod tests {
     fn many_other_files_lead_to_one_reload_and_are_forgotten() {
         let root = folder("");
         let shared = Shared::new(places(root.path()), Log::to_stderr());
-        let theme = root.path().canonicalize().unwrap().join("themes/default");
+        let theme = real_path(root.path()).unwrap().join("themes/default");
         let mut reloads = 0;
         for i in 0..OTHERS * 2 {
             let event = Event::new(EventKind::Any).add_path(theme.join(format!("{i}.css")));
@@ -336,7 +337,7 @@ mod tests {
         let root = folder("");
         let kept = Kept::default();
         let shared = Shared::new(places(root.path()), Log::new(kept.clone(), 100));
-        let content = root.path().canonicalize().unwrap().join("content/index.md");
+        let content = real_path(root.path()).unwrap().join("content/index.md");
         let read = EventKind::Access(AccessKind::Open(AccessMode::Any));
         let made = EventKind::Create(CreateKind::File);
         for (event, is_due, has_folders, logged) in [

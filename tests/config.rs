@@ -1,7 +1,10 @@
+mod support;
+
 use std::path::{Path, PathBuf};
 
 use alola::config::Config;
 use serde_json::json;
+use support::shown;
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -39,7 +42,7 @@ fn defaults_are_visible_in_raw() {
         c.raw["content_config"],
         json!({"extra": true, "breaks": false, "escape": false, "auto_urls": true})
     );
-    let dir = |d: &str| format!("{}/", fixture("empty").join(d).display());
+    let dir = |d: &str| format!("{}/", shown(&fixture("empty").join(d)));
     assert_eq!(c.raw["content_dir"], dir("content"));
     assert_eq!(c.raw["assets_dir"], dir("assets"));
 }

@@ -16,7 +16,7 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageEncoder, Limits};
 use serde_json::Value;
 
-use super::folder::{OutFolder, Written};
+use super::folder::{OutFolder, UNFIT, Written};
 use super::names::{Claim, Names};
 use super::plan::Files;
 use super::report::Report;
@@ -190,8 +190,10 @@ impl<'a> Pictures<'a> {
     /// Writes those that are new.
     pub(super) fn write(&self, folder: &mut OutFolder, report: &mut Report) -> Result<()> {
         for (name, bytes) in self.state.borrow_mut().made.drain(..) {
-            if let Written::Taken = folder.write(&name, &mut &*bytes)? {
-                bail!("{name} is there already");
+            match folder.write(&name, &mut &*bytes)? {
+                Written::Yes => {}
+                Written::Taken => bail!("{name} is there already"),
+                Written::Unfit => bail!("{name} can't be written, as {UNFIT}"),
             }
             report.assets += 1;
             report.made.push(name);

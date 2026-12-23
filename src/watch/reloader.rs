@@ -353,6 +353,7 @@ mod tests {
 
     /// Looks again and again, as the thread does, but without the changes that
     /// the watcher notices. So only another try can help.
+    #[cfg(unix)]
     fn look_until(reloader: &mut Reloader, limit: Duration, is_done: impl Fn() -> bool) -> bool {
         let start = Instant::now();
         while !is_done() && start.elapsed() < limit {

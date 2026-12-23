@@ -11,6 +11,7 @@ use notify::{Event, EventKind};
 
 use crate::config::Config;
 use crate::content::is_ignored;
+use crate::real_path::{real_path, shown};
 use crate::static_files::{Identity, identity};
 
 /// Where a site's files should be.
@@ -51,9 +52,9 @@ impl Wanted {
 
     /// Those which are there now.
     pub(super) fn find(&self) -> Places {
-        let root = self.root.canonicalize().unwrap_or(self.root.clone());
+        let root = real_path(&self.root).unwrap_or(self.root.clone());
         let folder = |kind, path: &Path| {
-            let real = path.canonicalize().ok()?;
+            let real = real_path(path).ok()?;
             let meta = fs::metadata(&real).ok().filter(fs::Metadata::is_dir)?;
             let is_deep = match kind {
                 Kind::Config => false,
@@ -80,7 +81,7 @@ impl Wanted {
                 .filter_map(|(kind, path)| folder(kind, &path))
                 .collect(),
             linked: self.links.iter().map(|link| Linked::find(link)).collect(),
-            assets: self.assets.canonicalize().ok().filter(|dir| dir.is_dir()),
+            assets: real_path(&self.assets).ok().filter(|dir| dir.is_dir()),
             wanted: self.clone(),
         }
     }
@@ -115,7 +116,7 @@ pub(super) struct Linked {
 
 impl Linked {
     fn find(link: &Path) -> Option<Linked> {
-        let real = link.canonicalize().ok()?;
+        let real = real_path(link).ok()?;
         let meta = fs::metadata(&real).ok()?;
         Some(Linked {
             id: identity(&meta),
@@ -192,7 +193,7 @@ impl Places {
         Some(format!(
             "the content folder {} holds the whole site, so changes in the folders inside it \
              need a restart",
-            folder.real.display()
+            shown(&folder.real)
         ))
     }
 
@@ -326,7 +327,7 @@ mod tests {
     #[test]
     fn only_some_changes_matter() {
         let root = folder("");
-        let real = root.path().canonicalize().unwrap();
+        let real = real_path(root.path()).unwrap();
         for name in [
             "content/sub.d/a.md",
             "content/a.jpg",

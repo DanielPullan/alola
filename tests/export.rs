@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use alola::export::{Report, build};
 use alola::site::Site;
 use serde_json::Value as Json;
-use support::{folder, get, write};
+use support::{folder, get, shown, write};
 use tempfile::TempDir;
 
 /// What came of an export.
@@ -889,12 +889,9 @@ fn pages_whose_files_clash_are_noted() {
 
 #[test]
 fn odd_names_are_noted() {
-    let site = folder(&[
-        ("content/News.md", "x"),
-        ("content/news/first.md", "x"),
-        ("content/aux.md", "x"),
-    ]);
+    let site = folder(&[("content/News.md", "x"), ("content/news/first.md", "x")]);
     if cfg!(not(windows)) {
+        write(site.path(), "content/aux.md", "x");
         write(site.path(), "content/what?.md", "x");
         write(site.path(), "images/a:b.png", "x");
     }
@@ -1106,8 +1103,8 @@ fn the_command_writes_a_report() {
     let page = serde_json::json!({ "url": "", "file": "index.html" });
     assert!(report["pages"].as_array().unwrap().contains(&page));
     // The place of the site is nobody's business.
-    let place = site.path().to_str().unwrap();
-    assert!(!report.to_string().contains(place), "{report}");
+    let place = shown(site.path());
+    assert!(!report.to_string().contains(&place), "{report}");
 
     // The second time it isn't empty.
     let (ended, report) = run("out", site.path());

@@ -23,6 +23,8 @@ pub mod theme;
 mod theme_choice;
 #[cfg(feature = "server")]
 pub mod watch;
+mod windows;
 mod yaml;
 
 pub use htaccess::above as htaccess_above;
+pub use windows::quoted as quoted_for_windows;

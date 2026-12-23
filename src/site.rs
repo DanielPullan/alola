@@ -25,7 +25,7 @@ use crate::export::made_files::{self, Listing};
 use crate::htaccess::{Access, Top, Verdict};
 use crate::left_out;
 use crate::php;
-use crate::real_path::{link_targets, real_path};
+use crate::real_path::{link_targets, real_path, shown};
 use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::redirects::{Redirects, To, asked, inside};
 use crate::stand_ins::search::{self, Search, Wanted};
@@ -39,6 +39,7 @@ use crate::theme::{
     Content, RenderError, ThemeEnv, escape, from_json, html_name, no_template, normal_name,
 };
 use crate::theme_choice::{self, Kept};
+use crate::windows;
 
 /// What a page is always sent as.
 const HTML: &str = "text/html; charset=utf-8";
@@ -165,7 +166,7 @@ impl ServerFolders {
     fn new(root: &Path, theme: &str) -> ServerFolders {
         // PHP gives the place without links.
         let root = real_path(root).unwrap_or_else(|_| root.to_owned());
-        let base_dir = root.display().to_string();
+        let base_dir = shown(&root);
         ServerFolders::at(base_dir.trim_end_matches('/'), theme)
     }
 
@@ -263,6 +264,11 @@ impl Site {
                  in its pico-theme.yml brings that back)"
             )
         })
+    }
+
+    /// The site's folder, spelt as in messages.
+    fn shown_root(&self) -> PathBuf {
+        shown(&self.root).into()
     }
 
     /// Whether the theme is an older one, as the one on the disk is worse.
@@ -436,7 +442,7 @@ impl Site {
         let (theme_url, assets_url) = data.static_urls();
         let theme_folder = (&*theme_source.dir, &*theme_url);
         let files = StaticFiles::new(root, &cfg, theme_folder, &assets_url, &mut warnings)
-            .with_context(|| format!("cannot read {}", root.display()))?;
+            .with_context(|| format!("cannot read {}", shown(root)))?;
         if export.is_none() {
             warnings.extend(closed_warnings(&files, root, &data));
         }
@@ -756,7 +762,9 @@ impl Site {
             if is_page || self.made_file(&asked(old)).is_some() {
                 return Some("there is a page at this address, and it comes first");
             }
-            if !old.is_empty() && self.root.join(old).symlink_metadata().is_ok() {
+            // Such as `con`, which is always there.
+            let is_odd = old.split('/').any(windows::is_odd_here);
+            if !old.is_empty() && !is_odd && self.root.join(old).symlink_metadata().is_ok() {
                 return Some("there is a file or folder at this address, and it comes first");
             }
             match self.files.target(&encoded_url(old, top, true)) {
@@ -1085,7 +1093,8 @@ impl Site {
         }
         if self.stand_ins.has(PAGES_IMAGES) {
             let base_url = &request.base_url;
-            let found = images::of_page(&self.root, &self.cfg.raw, &shown.page.id, base_url);
+            let found =
+                images::of_page(&self.shown_root(), &self.cfg.raw, &shown.page.id, base_url);
             own.push((
                 "images",
                 from_json(&found.map_err(|reason| anyhow!(reason))?),
@@ -1153,7 +1162,7 @@ fn hold_back(
         let is_unclear = page.local_time(zone, now).is_err();
         if is_unclear {
             let file = tree.files.iter().find(|file| file.id == page.id);
-            let file = file.map_or(page.id.clone(), |file| file.path.display().to_string());
+            let file = file.map_or(page.id.clone(), |file| shown(&file.path));
             warnings.push(format!(
                 "{file}: left out, as its date can't be read, so nobody knows when it is due (hint: \
                  write it like 2027-01-05 09:00)"
@@ -1409,11 +1418,11 @@ pub(crate) fn check_folder(root: &Path) -> Result<()> {
     let hint = "(hint: --root gives the folder of the site)";
     match root.metadata() {
         Ok(meta) if meta.is_dir() => Ok(()),
-        Ok(_) => bail!("{} is not a folder {hint}", root.display()),
+        Ok(_) => bail!("{} is not a folder {hint}", shown(root)),
         Err(e) if e.kind() == ErrorKind::NotFound => {
-            bail!("there is no folder {} {hint}", root.display())
+            bail!("there is no folder {} {hint}", shown(root))
         }
-        Err(e) => Err(e).with_context(|| format!("cannot read {}", root.display())),
+        Err(e) => Err(e).with_context(|| format!("cannot read {}", shown(root))),
     }
 }
 
@@ -1456,7 +1465,7 @@ fn named<'a>(
         *count += 1;
         if *count <= NAMED {
             let file = tree.root.join(format!("{}{}", page.id, cfg.content_ext));
-            warnings.push(format!("{}:{line}: {reason}", file.display()));
+            warnings.push(format!("{}:{line}: {reason}", shown(&file)));
         }
     }
     for (reason, count) in counts {
@@ -1514,11 +1523,11 @@ impl ThemeSource {
             warnings.push(format!(
                 "{}: api_version isn't a version number, so the theme counts as one for version 0, \
                  the oldest",
-                file.display()
+                shown(&file)
             ));
         }
         let version = ThemeVersion::read(version.as_ref());
-        let dir = real_path(&dir).with_context(|| format!("cannot read {}", dir.display()))?;
+        let dir = real_path(&dir).with_context(|| format!("cannot read {}", shown(&dir)))?;
         Ok(ThemeSource {
             dir,
             file,
@@ -1573,7 +1582,7 @@ impl ThemeSource {
                 let key = php::to_text(&key).ok_or_else(|| {
                     anyhow!(
                         "{}: the meta header \"{name}\" must have a name, not a list",
-                        self.file.display()
+                        shown(&self.file)
                     )
                 })?;
                 if !meta.headers.iter().any(|(known, _)| *known == name) {
@@ -1655,7 +1664,7 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
     }
     let dir = themes.join(name);
     let real = real_path(&dir)
-        .with_context(|| format!("setting \"theme\": there is no folder {}", dir.display()));
+        .with_context(|| format!("setting \"theme\": there is no folder {}", shown(&dir)));
     let is_empty = ["config", "content", "themes"]
         .iter()
         .all(|name| !root.join(name).exists());
@@ -1663,12 +1672,12 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
         bail!(
             "the folder {} has no site (hint: `alola new FOLDER` makes one, and --root gives the \
              folder of one that is there)",
-            root.display()
+            shown(root)
         );
     }
     let real = real?;
     let real_themes =
-        real_path(&themes).with_context(|| format!("cannot read {}", themes.display()))?;
+        real_path(&themes).with_context(|| format!("cannot read {}", shown(&themes)))?;
     if real == real_themes || !real.starts_with(&real_themes) {
         bail!("setting \"theme\": \"{name}\" leads to outside the folder themes");
     }
@@ -1677,7 +1686,7 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
 
 /// `dir` as messages name it: from the site's folder if it is inside.
 fn folder_name(root: &Path, dir: &Path) -> String {
-    let dir = dir.strip_prefix(root).unwrap_or(dir).display().to_string();
+    let dir = shown(dir.strip_prefix(root).unwrap_or(dir));
     format!("{}/", dir.trim_end_matches('/'))
 }
 

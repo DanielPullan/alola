@@ -7,12 +7,13 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use serde_json::json;
 
-use super::folder::{OutFolder, Written};
+use super::folder::OutFolder;
 use super::html::{RAW, attributes, escaped, is_html, markup_end, name_at, raw_end, unescaped};
 use super::links::{Links, Place, folder_of};
 use super::names::{Claim, Names};
 use super::plan::PlannedPage;
 use super::report::Report;
+use super::why_not;
 use crate::config::url_path;
 use crate::content::{Page, page_url};
 use crate::site::Site;
@@ -156,16 +157,12 @@ impl SearchPages {
             files.push((file, text));
         }
         for (file, text) in files {
-            match folder.write(&file, &mut text.as_bytes())? {
-                Written::Yes => {
+            match why_not(&folder.write(&file, &mut text.as_bytes())?) {
+                None => {
                     report.assets += 1;
                     report.made.push(file);
                 }
-                Written::Taken => report.skip(
-                    &file,
-                    "clash",
-                    "this system takes its name for that of another file, so it is left out",
-                ),
+                Some(why) => report.skip(&file, "clash", why),
             }
         }
         Ok(())
