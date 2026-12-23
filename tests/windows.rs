@@ -295,7 +295,10 @@ fn an_address_that_can_be_no_file_is_noted() {
 #[test]
 fn the_commands_work_with_folders_of_windows() {
     let dir = tempfile::tempdir().unwrap();
-    let made = alola(dir.path(), &["new", r"a\my blog"]);
+    // Cargo puts the program's folder into PATH, where `alola` alone would do.
+    let mut command = Command::new(env!("CARGO_BIN_EXE_alola"));
+    let command = command.current_dir(dir.path()).env("PATH", "");
+    let made = command.args(["new", r"a\my blog"]).output().unwrap();
     assert!(made.status.success(), "{made:?}");
     let said = String::from_utf8_lossy(&made.stdout);
     let program = env!("CARGO_BIN_EXE_alola");
