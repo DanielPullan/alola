@@ -151,7 +151,8 @@ doesn't count, as it does something else.
 - **Scheduled posts** are taken out before anything else sees the pages. So no list can forget to look at the date. The server reads the site
   again at the moment when the next one is due. Pico takes a date without quotes for UTC. Here the site's `timezone` counts.
 - **Smaller pictures** are made with the crate `image`, only for JPEG and PNG, and only for those that a page shows. The number of pixels is
-  checked before anything is unpacked. It adds 370 kB to the web page.
+  checked before anything is unpacked. It adds 370 kB to the web page. In a browser
+  a crash ends the whole program. So it notes the picture it works on in a file, and the page starts it again without that picture.
 
 ## How a site leaves Pico behind
 

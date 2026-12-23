@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fs;
 use std::io::{BufRead, BufReader, Seek};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
@@ -25,6 +26,8 @@ use crate::static_files::open_own;
 /// How wide they are if nothing is set, in pixels.
 const WIDTH: u32 = 1600;
 
+const BROKEN: &str = "its file is broken";
+
 /// How many pixels a picture can have. The largest phones make half of this.
 const MOST_PIXELS: u64 = 100_000_000;
 
@@ -36,6 +39,9 @@ pub(super) struct Pictures<'a> {
     width: u32,
     /// How long it may take in all.
     time: Option<Duration>,
+    trying: Option<&'static str>,
+    /// Those that ended the program before, each with a zero byte.
+    broken: String,
     state: RefCell<State>,
 }
 
@@ -58,13 +64,18 @@ impl<'a> Pictures<'a> {
         settings: &Value,
         files: &'a Files,
         names: Names,
-        time: Option<Duration>,
+        limits: &super::Limits,
     ) -> Pictures<'a> {
         let width = php::to_text(&settings["width"]).and_then(|width| width.trim().parse().ok());
         Pictures {
             files,
             width: width.filter(|width| *width > 0).unwrap_or(WIDTH),
-            time,
+            time: limits.pictures,
+            trying: limits.trying,
+            broken: limits
+                .trying
+                .and_then(|file| fs::read_to_string(file).ok())
+                .unwrap_or_default(),
             state: RefCell::new(State {
                 names,
                 known: HashMap::new(),
@@ -116,6 +127,10 @@ impl<'a> Pictures<'a> {
         let Some(found) = open_own(wanted)? else {
             return Ok(None);
         };
+        if self.broken.split('\0').any(|broken| broken == name) {
+            bail!(BROKEN);
+        }
+        self.note_trying(&format!("{name}\0"));
         let start = Instant::now();
         let before = found.file.metadata()?.len();
         let file = BufReader::new(found.file);
@@ -125,7 +140,8 @@ impl<'a> Pictures<'a> {
         };
         // Whatever is in a file, the export goes on.
         let made = catch_unwind(AssertUnwindSafe(shrink));
-        let made = made.unwrap_or_else(|_| Err(anyhow!("its file is broken")));
+        let made = made.unwrap_or_else(|_| Err(anyhow!(BROKEN)));
+        self.note_trying("");
         state.work += start.elapsed();
         // Pages can only win by it.
         let Some(made) = made?.filter(|made| (made.len() as u64) < before) else {
@@ -140,6 +156,13 @@ impl<'a> Pictures<'a> {
         state.bytes.1 += made.len() as u64;
         state.made.push((new.clone(), made));
         Ok(Some(new))
+    }
+
+    /// If it can't be written, a crash ends the export as before.
+    fn note_trying(&self, name: &str) {
+        if let Some(file) = self.trying {
+            let _ = fs::write(file, format!("{}{name}", self.broken));
+        }
     }
 
     /// Writes those that are new.

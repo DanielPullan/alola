@@ -6,6 +6,8 @@ import { Failure } from './failure.js';
 import { filesIn, makeFileSystem } from './file-system.js';
 
 const KEPT_LINES = 200;
+/// How many pictures can end the program before there is no site.
+const CRASHES = 5;
 const REPORT_IT = 'Please report it with the details below, so that it can be mended.';
 
 const MISSING_THEME = /setting "theme": there is no folder [^\n]*?themes\/([^\n:]+)/;
@@ -25,8 +27,24 @@ const ENDS = [
 /// Makes the static site. Gives the engine's report and the files, as
 /// path → bytes, or throws a Failure. Anything unexpected is a Failure too:
 /// half a site must never look like a whole one.
-export async function build(module, { files, folders = [], address = '' }) {
-  const { root, top } = makeFileSystem(files, folders);
+export async function build(module, site) {
+  // If a picture ends the program, this file of the engine's names it, and the
+  // next run leaves it as it is.
+  let trying;
+  for (let crashes = 0; ; crashes++) {
+    const { root, top } = makeFileSystem(site.files, site.folders);
+    if (trying) root.contents.set('trying', trying);
+    const before = trying?.data.length ?? 0;
+    try {
+      return await run(module, root, top, site.address);
+    } catch (error) {
+      trying = root.contents.get('trying');
+      if (!error.isCrash || !(trying?.data.length > before) || crashes === CRASHES) throw error;
+    }
+  }
+}
+
+async function run(module, root, top, address) {
   const lines = [];
   const say = ConsoleStdout.lineBuffered((line) => {
     if (lines.length < KEPT_LINES) lines.push(line.replaceAll('/site/', ''));
@@ -42,7 +60,9 @@ export async function build(module, { files, folders = [], address = '' }) {
     const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
     code = wasi.start(instance);
   } catch (error) {
-    throw new Failure('Alola stopped in the middle of the work, so there is no site.', REPORT_IT, [...lines, String(error)].join('\n'));
+    const failure = new Failure('Alola stopped in the middle of the work, so there is no site.', REPORT_IT, [...lines, String(error)].join('\n'));
+    failure.isCrash = true;
+    throw failure;
   }
 
   const report = readReport(root);

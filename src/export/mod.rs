@@ -57,6 +57,9 @@ struct Limits {
     time: Option<Duration>,
     /// For making pictures smaller.
     pictures: Option<Duration>,
+    /// The file that names the picture being worked on, if a crash ends the program.
+    /// Who started it can run it again with that file.
+    trying: Option<&'static str>,
 }
 
 /// A browser keeps the export in its memory, and the site may be anybody's.
@@ -65,6 +68,7 @@ const LIMITS: Limits = Limits {
     output: Some(1024 * 1024 * 1024),
     time: Some(Duration::from_secs(10 * 60)),
     pictures: Some(Duration::from_secs(2 * 60)),
+    trying: Some("/trying"),
 };
 
 #[cfg(not(target_os = "wasi"))]
@@ -72,6 +76,7 @@ const LIMITS: Limits = Limits {
     output: None,
     time: None,
     pictures: None,
+    trying: None,
 };
 
 /// The most time that counts for one page.
@@ -134,7 +139,7 @@ fn build_into(
     let mut links = Links::new(&site, &known, host, address.as_deref(), made);
     if site.stand_ins.has(SMALLER_PICTURES) {
         let settings = &site.cfg.raw[SMALLER_PICTURES];
-        links.pictures = Some(Pictures::new(settings, &files, names, limits.pictures));
+        links.pictures = Some(Pictures::new(settings, &files, names, limits));
     }
     let mut folder = OutFolder::new(out, limits.output)?;
     let all = (&files, &redirects);
@@ -526,7 +531,7 @@ mod tests {
             let limits = Limits {
                 output,
                 time,
-                pictures: None,
+                ..LIMITS
             };
             build_within(&limits, &root, &out, None).error
         };
@@ -539,5 +544,39 @@ mod tests {
         assert!(error.contains("stopped at the page /"), "{error}");
         assert!(!out.exists());
         assert_eq!(run(Some(20_000), Some(Duration::from_secs(60))), None);
+    }
+
+    #[test]
+    fn a_picture_that_stopped_the_program_is_not_tried_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("site");
+        for folder in ["config", "content", "themes/default", "assets"] {
+            fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        let settings = "alola_plugins: SmallerPictures\nSmallerPictures: {width: 10}";
+        fs::write(root.join("config/a.yml"), settings).unwrap();
+        let page = "![](%assets_url%/a.png) ![](%assets_url%/b.png)";
+        fs::write(root.join("content/index.md"), page).unwrap();
+        fs::write(root.join("themes/default/index.twig"), "{{ content }}").unwrap();
+        for name in ["a", "b"] {
+            let picture = image::RgbImage::from_fn(90, 90, |x, y| image::Rgb([(x * y) as u8; 3]));
+            picture
+                .save(root.join(format!("assets/{name}.png")))
+                .unwrap();
+        }
+        let trying = dir.path().join("trying");
+        fs::write(&trying, "assets/a.png\0").unwrap();
+        let limits = Limits {
+            trying: Some(trying.to_str().unwrap().to_owned().leak()),
+            ..LIMITS
+        };
+        let report = build_within(&limits, &root, &dir.path().join("out"), None);
+        assert_eq!(report.made, ["assets/b-10.png"]);
+        let note = report
+            .notes
+            .iter()
+            .find(|note| note.file.as_deref() == Some("assets/a.png"));
+        assert!(note.is_some_and(|note| note.text.contains("can't be read")));
+        assert_eq!(fs::read_to_string(trying).unwrap(), "assets/a.png\0");
     }
 }

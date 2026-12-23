@@ -29,6 +29,36 @@ test('a stack that runs over is a failure', async () => {
   await assert.rejects(build(program([0x10, 1]), { files: new Map() }), /stopped in the middle/);
 });
 
+test('a picture that stops the program is left out the next time', async () => {
+  // It writes `a` into the new file /trying and stops. If the file is there, it ends.
+  const code = [
+    0x41, 3, 0x41, 0, 0x41, 8, 0x41, 6, 0x41, 5, 0x42, 0x7f, 0x42, 0, 0x41, 0, 0x41, 32, 0x10, 0,
+    0x04, 0x40, 0x0f, 0x0b,
+    0x41, 32, 0x28, 2, 0, 0x41, 16, 0x41, 1, 0x41, 36, 0x10, 1, 0x1a, 0x00, 0x0b,
+  ];
+  const module = new WebAssembly.Module(
+    new Uint8Array([
+      0, 0x61, 0x73, 0x6d, 1, 0, 0, 0,
+      ...section(1, [
+        3, 0x60, 0, 0,
+        0x60, 9, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7e, 0x7e, 0x7f, 0x7f, 1, 0x7f,
+        0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f,
+      ]),
+      ...section(2, [
+        2,
+        ...name('wasi_snapshot_preview1'), ...name('path_open'), 0, 1,
+        ...name('wasi_snapshot_preview1'), ...name('fd_write'), 0, 2,
+      ]),
+      ...section(3, [1, 0]),
+      ...section(5, [1, 0, 1]),
+      ...section(7, [2, ...name('memory'), 2, 0, ...name('_start'), 0, 2]),
+      ...section(10, [1, code.length + 1, 0, ...code]),
+      ...section(11, [1, 0, 0x41, 8, 0x0b, 18, ...text('trying'), 0, 0, 24, 0, 0, 0, 2, 0, 0, 0, ...text('a'), 0]),
+    ]),
+  );
+  await assert.rejects(build(module, { files: new Map() }), /without its report/);
+});
+
 test('an exit code is a failure', async () => {
   await assert.rejects(build(program([0x41, 1, 0x10, 0]), { files: new Map() }), (error) => {
     assert.match(error.what, /couldn’t make the site/);
