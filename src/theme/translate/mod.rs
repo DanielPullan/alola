@@ -257,7 +257,7 @@ const fn renamed(mut rule: Rule, output: &'static str) -> Rule {
     rule
 }
 
-const FILTERS: [Rule; 40] = [
+const FILTERS: [Rule; 43] = [
     rule("abs", &[], 0),
     rule("apply_search", &[], 0),
     rule("apply_tag_filter", &[], 0),
@@ -268,6 +268,7 @@ const FILTERS: [Rule; 40] = [
     rule("default", &["default"], 0),
     renamed(safe("e", &["strategy"], 0), "escape"),
     safe("escape", &["strategy"], 0),
+    rule("exclude", MANY, 0),
     rule("filter", &["arrow"], 1),
     rule("first", &[], 0),
     rule("join", &["glue", "and"], 0),
@@ -280,12 +281,14 @@ const FILTERS: [Rule; 40] = [
     rule("map", &["mapKeyPath"], 1),
     safe("markdown", &["meta", "singleLine"], 0),
     rule("merge", &["arr2"], 1),
+    safe("navigation", &[], 0),
     safe("nl2br", &[], 0),
     rule(
         "number_format",
         &["decimal", "decimalPoint", "thousandSep"],
         0,
     ),
+    rule("only", MANY, 0),
     renamed(safe("raw", &[], 0), "safe"),
     rule("reduce", &["arrow", "initial"], 1),
     text("replace", &["from"], 1),

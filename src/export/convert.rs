@@ -44,7 +44,7 @@ pub struct Converted {
 }
 
 /// What some plugins do, by the names of their classes, as their authors say.
-const KNOWN: [(&str, &str); 5] = [
+const KNOWN: [(&str, &str); 4] = [
     ("PicoContentEditor", "it changes pages in the browser"),
     (
         "PicoDeprecated",
@@ -58,7 +58,6 @@ const KNOWN: [(&str, &str); 5] = [
         "PicoOutput",
         "it shows pages as plain HTML, JSON or XML too",
     ),
-    ("PicoPagesList", "it makes lists of pages"),
 ];
 
 /// What belongs to Pico and Composer in the site's own folder.

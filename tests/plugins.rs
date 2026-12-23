@@ -1351,6 +1351,144 @@ fn many_categories_take_linear_time() {
     );
 }
 
+const MENU: &[(&str, &str)] = &[
+    ("content/index.md", "---\nTitle: Home\n---\n"),
+    ("content/sub/index.md", "---\nTitle: Sub & more\n---\n"),
+    ("content/sub/deep/x.md", "no title"),
+    ("content/sub/one.md", "---\nTitle: One\n---\n"),
+    ("content/sub/secret.md", "---\nHidden: true\n---\n"),
+    ("content/subway.md", "---\nTitle: Subway\n---\n"),
+];
+
+/// What the front page shows of this template, on the site above.
+fn shows(plugin: &str, template: &str, url: &str) -> String {
+    let settings = format!("alola_plugins: [{plugin}]");
+    let theme = ("themes/default/index.twig", template);
+    let own: &[(&str, &str)] = &[theme, ("config/z.yml", &settings)];
+    let page = get(&load(&folder(&[MENU, own].concat())), url);
+    page.error.unwrap_or(page.body)
+}
+
+#[test]
+fn pages_make_a_nested_list() {
+    const ALL: &str = "{{ nested_pages|navigation }}";
+    let list = |current: [&str; 3]| {
+        let [home, sub, one] = current;
+        format!(
+            "<ul><li class=\"index is-page{home}\"><a href=\"http://x/\">Home</a></li>\
+             <li class=\"sub is-page has-childs{sub}\"><a href=\"http://x/sub\">Sub & more</a><ul>\
+             <li class=\"deep is-directory has-childs\"><span>deep</span><ul>\
+             <li class=\"x is-page\"><a href=\"http://x/sub/deep/x\">x</a></li></ul></li>\
+             <li class=\"one is-page{one}\"><a href=\"http://x/sub/one\">One</a></li></ul></li>\
+             <li class=\"subway is-page\"><a href=\"http://x/subway\">Subway</a></li></ul>"
+        )
+    };
+    let (here, above) = (" is-current is-active", " is-active");
+    let at = |url: &str| shows("PicoPagesList", ALL, url);
+    assert_eq!(at("/"), list([here, "", ""]));
+    assert_eq!(at("/sub"), list(["", here, ""]));
+    assert_eq!(at("/sub/one"), list(["", above, here]));
+    assert_eq!(at("/nowhere"), list(["", "", ""]));
+}
+
+#[test]
+fn lists_of_pages_can_be_filtered_by_path() {
+    let names = |template: &str| {
+        let loops = format!(
+            "{{% for name, page in {template} %}}{{{{ name }}}}:{{{{ page.id }}}} {{% endfor %}}"
+        );
+        shows("PicoPagesList", &loops, "/")
+    };
+    for (list, wanted) in [
+        ("nested_pages", "index:index sub:sub/index subway:subway "),
+        (
+            "nested_pages.sub._childs",
+            "deep:sub/deep one:sub/one secret:sub/secret ",
+        ),
+        ("nested_pages|exclude('sub')", "index:index "),
+        ("nested_pages|exclude('subway', 'index')", "sub:sub/index "),
+        (
+            "(nested_pages|exclude('sub/deep', 'sub/s')).sub._childs",
+            "one:sub/one ",
+        ),
+        (
+            "nested_pages|only('sub/')",
+            "deep:sub/deep one:sub/one secret:sub/secret ",
+        ),
+        (
+            "nested_pages|only('sub/deep/x', 'subway')",
+            "x:sub/deep/x subway:subway ",
+        ),
+        (
+            "pages|only('sub/')",
+            "sub/deep/x:sub/deep/x sub/one:sub/one sub/secret:sub/secret ",
+        ),
+        ("pages|exclude('sub')", "index:index "),
+        (
+            "pages|exclude('sub/')|exclude('index')",
+            "sub/index:sub/index subway:subway ",
+        ),
+        ("pages|only('nothing')", ""),
+    ] {
+        assert_eq!(names(list), wanted, "{list}");
+    }
+    let flat = shows(
+        "PicoPagesList",
+        "{{ pages|only('sub/one')|navigation }}",
+        "/",
+    );
+    let item = "<li class=\"sub/one is-page\"><a href=\"http://x/sub/one\">One</a></li>";
+    assert_eq!(flat, format!("<ul>{item}</ul>"));
+    for (wrong, why) in [
+        ("{{ 'a'|navigation }}", "only works with lists of pages"),
+        ("{{ pages|exclude(['a'])|length }}", "paths"),
+    ] {
+        let error = shows("PicoPagesList", wrong, "/");
+        assert!(error.contains(why), "{error}");
+    }
+    let error = shows("PicoTags", "{{ pages|navigation }}", "/");
+    assert!(error.contains("alola_plugins: [PicoPagesList]"), "{error}");
+}
+
+/// The example of the plugin's own guide.
+#[test]
+fn a_macro_can_go_through_nested_pages() {
+    let menu = "{% macro menu(items) %}<ul>{% for name,item in items %}<li>\
+                {% if item.url %}<a href=\"{{ item.url }}\">{{ item.title }}</a>{% else %}{{ name }}{% endif %}\
+                {% if item._childs %}{% import _self as macros %}{{ macros.menu(item._childs) }}{% endif %}\
+                </li>{% endfor %}</ul>{% endmacro %}\
+                {% import _self as macros %}{{ macros.menu(nested_pages|exclude('sub/secret', 'sub/one', 'subway')) }}";
+    assert_eq!(
+        shows("PicoPagesList", menu, "/"),
+        "<ul><li><a href=\"http://x/\">Home</a></li><li><a href=\"http://x/sub\">Sub &amp; more</a><ul>\
+         <li>deep<ul><li><a href=\"http://x/sub/deep/x\"></a></li></ul></li></ul></li></ul>"
+    );
+}
+
+#[test]
+fn the_list_of_pages_follows_the_switch() {
+    let theme = ("themes/default/index.twig", "{{ nested_pages|length }}");
+    follows_the_switch("PicoPagesList", &[MENU, &[theme]].concat(), |site| {
+        text(site, "/") == "3"
+    });
+}
+
+#[test]
+fn a_long_list_of_pages_takes_linear_time() {
+    let menu = "{{ nested_pages|navigation }}{{ pages|exclude('blog/1')|navigation }}{{ (nested_pages|only('blog/'))|length }}";
+    let theme = ("themes/default/index.twig", menu);
+    takes_linear_time(
+        |count| {
+            posts(
+                count,
+                "alola_plugins: [PicoPagesList]",
+                &[MENU, &[theme]].concat(),
+            )
+        },
+        |root| assert_eq!(get(&Site::load(root).unwrap(), "/").status, 200),
+    );
+}
+
 const TOC: &[(&str, &str)] = &[
     (
         "themes/default/index.twig",

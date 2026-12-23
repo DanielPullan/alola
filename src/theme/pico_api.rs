@@ -18,7 +18,7 @@ use super::twig_api::value::{
 use super::twig_api::{Args, Helper, filter, form_query, function, strip_tags};
 use crate::config::is_truthy;
 use crate::content::encoded_url;
-use crate::stand_ins;
+use crate::stand_ins::{self, menu};
 
 /// The version of Pico whose behaviour this follows.
 pub(crate) const PICO_VERSION: &str = "2.1.4";
@@ -35,12 +35,22 @@ const URL_BYTES: usize = 10 * 64;
 const PAGES_PARAMS: &[&str] = &["start", "depth", "depthOffset", "offset"];
 const PARAM_PARAMS: &[&str] = &["name", "filter", "options", "flags"];
 
+/// Any number of them, as for `max`.
+const PATHS: &[&str] = &[""; 64];
+
 pub(crate) const HELPERS: &[Helper] = &[
     filter("apply_search", &[], apply_search),
     filter("apply_tag_filter", &[], apply_tag_filter),
     filter("content", &[], content),
+    filter("exclude", PATHS, |state, args| {
+        by_path(state, args, "exclude", menu::exclude)
+    }),
     filter("link", &["queryData", "dropIndex"], link),
     filter("markdown", &["meta", "singleLine"], markdown),
+    filter("navigation", &[], navigation),
+    filter("only", PATHS, |state, args| {
+        by_path(state, args, "only", menu::only)
+    }),
     filter("url", &[], |state, args| {
         let url = text(args.get(0))?;
         charge(state, 20)?;
@@ -488,6 +498,119 @@ pub(crate) fn categories(request: &Arc<Request>) -> Option<Value> {
     }))
 }
 
+/// The variable `nested_pages` of the plugin PicoPagesList.
+pub(crate) fn nested_pages(request: &Arc<Request>) -> Option<Value> {
+    let nested = request.site.extras.nested.as_ref()?;
+    Some(list_of(request, nested.clone()))
+}
+
+fn list_of(request: &Arc<Request>, list: Arc<menu::List>) -> Value {
+    let request = request.clone();
+    Later::value(move || {
+        let node = |(name, node): &(String, menu::Node)| {
+            let value = match node.below {
+                None => request.page(node.page),
+                Some(_) => Value::from_object(ListNode {
+                    request: request.clone(),
+                    node: node.clone(),
+                }),
+            };
+            (text_key(name), value)
+        };
+        list.iter().map(node).collect()
+    })
+}
+
+/// A page or folder of `nested_pages` with others below it.
+#[derive(Debug)]
+struct ListNode {
+    request: Arc<Request>,
+    node: menu::Node,
+}
+
+impl ListNode {
+    fn get(&self, key: &str) -> Option<Value> {
+        match (key, self.node.page) {
+            ("_childs", _) => Some(list_of(&self.request, self.node.below.clone()?)),
+            (key, Some(at)) => {
+                let request = self.request.clone();
+                PageObject { request, at }.get(key)
+            }
+            ("id", None) => Some(self.node.id.as_str().into()),
+            _ => None,
+        }
+    }
+}
+
+impl Object for ListNode {
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        self.get(key.as_str()?)
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        let keys = PAGE_KEYS.iter().chain(&["_childs"]);
+        let keys = keys.filter(|key| self.get(key).is_some());
+        Enumerator::Values(keys.map(|key| Value::from(*key)).collect())
+    }
+}
+
+/// The pages that one of the plugin's filters is used on.
+fn listed(state: &State, given: &Value, name: &str) -> Result<menu::List, Error> {
+    needed(&request()?.site.extras.nested, name, stand_ins::PAGES_LIST)?;
+    let node = |(key, value): (Value, Value)| {
+        let node = match value.downcast_object_ref::<ListNode>() {
+            Some(node) => node.node.clone(),
+            None => {
+                let page = value.downcast_object_ref::<PageObject>()?;
+                menu::Node {
+                    id: page.request.site.pages[page.at].id.clone(),
+                    page: Some(page.at),
+                    below: None,
+                }
+            }
+        };
+        Some((key.to_string(), node))
+    };
+    let list: Option<menu::List> = items(given).into_iter().map(node).collect();
+    let list = list.filter(|_| is_array(given)).ok_or_else(|| {
+        fail(format!(
+            "the `{name}` filter only works with lists of pages"
+        ))
+    })?;
+    charge(state, menu::count(&list))?;
+    Ok(list)
+}
+
+fn by_path(
+    state: &State,
+    args: &Args,
+    name: &str,
+    choose: fn(&menu::List, &[&str]) -> menu::List,
+) -> Result<Value, Error> {
+    let list = listed(state, args.get(0), name)?;
+    let given = (1..).map_while(|at| args.given(at));
+    let paths: Option<Vec<&str>> = given.map(Value::as_str).collect();
+    let paths = paths.ok_or_else(|| {
+        fail(format!(
+            "the arguments of `{name}` must be paths, as in {name}('blog/', 'about')"
+        ))
+    })?;
+    charge(state, menu::count(&list) * paths.len())?;
+    Ok(list_of(&request()?, Arc::new(choose(&list, &paths))))
+}
+
+fn navigation(state: &State, args: &Args) -> Result<Value, Error> {
+    let list = listed(state, args.get(0), "navigation")?;
+    let request = request()?;
+    let shown = menu::Shown {
+        pages: &request.site.pages,
+        current: request.current,
+        url: &|page| request.page_url(&page.address),
+    };
+    charge(state, 10 * menu::count(&list))?;
+    Ok(shown.html(&list).into())
+}
+
 fn tree_node(request: &Arc<Request>, at: usize) -> Value {
     Value::from_object(TreeNode {
         request: request.clone(),
@@ -510,6 +633,13 @@ pub(crate) fn entries(value: &Value) -> Option<Vec<(Value, Value)>> {
     if let Some(children) = value.downcast_object_ref::<Children>() {
         return Some(children.entries());
     }
+    if let Some(node) = value.downcast_object_ref::<ListNode>() {
+        let keys = PAGE_KEYS.iter().chain(&["_childs"]);
+        return Some(
+            keys.filter_map(|key| Some(((*key).into(), node.get(key)?)))
+                .collect(),
+        );
+    }
     if let Some(later) = value.downcast_object_ref::<Later>() {
         return Some(later.entries().to_vec());
     }
@@ -525,6 +655,7 @@ pub(crate) fn entries(value: &Value) -> Option<Vec<(Value, Value)>> {
 /// Whether `value` leads to other pages, and those to it again.
 pub(crate) fn is_opaque(value: &Value) -> bool {
     value.downcast_object_ref::<PageObject>().is_some()
+        || value.downcast_object_ref::<ListNode>().is_some()
         || value.downcast_object_ref::<TreeNode>().is_some()
 }
 

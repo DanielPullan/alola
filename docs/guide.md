@@ -278,6 +278,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoFilePrefixes | `/blog/hello` for `content/blog/20160707.hello.md` | Nothing. Reads its settings |
 | PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
 | TableOfContents (iridescent-dev) | `[toc]` in a page, `toc` in a template: a list of the page's headings | Nothing. Reads its settings and the page header `TOC` |
+| PicoPagesList (nliautaud) | `nested_pages`, and the filters `navigation`, `exclude` and `only` | A theme that uses them |
 | pico_categories_page (julindra) | `pico_categories_page`, all pages with a `Category` in their header | A theme that uses it |
 | PicoPagesImages (nliautaud) | `images`, the pictures in the folder of the page | Pictures in `images/`. Reads its setting |
 
@@ -433,6 +434,20 @@ What `image.meta` has comes from a file such as `beach.jpg.meta.yml` next to `be
 itself, so a folder there saves you a rule for your web server. JPEG, PNG and GIF are found, as in the plugin.
 
 Different from the plugin: a picture without a `.meta.yml` has none, and not that of the one before.
+
+### PicoPagesList
+
+As in [nliautaud/pico-pages-list](https://github.com/nliautaud/pico-pages-list), a theme prints all pages as a list, nested like their
+folders:
+
+    {{ nested_pages|navigation }}
+    {{ nested_pages|exclude('blog/', 'about')|navigation }}
+    {{ pages|only('blog/')|navigation }}
+
+The items have the classes `is-page` or `is-directory`, `has-childs`, `is-current` and `is-active`, and their own name. A template can go
+through `nested_pages` itself, and finds the pages of a folder in `_childs`. Titles go into the HTML as they are, as with the plugin.
+
+Different from the plugin: the page of a folder always gets `is-current`, whatever the order of the pages is.
 
 ### pico_categories_page
 

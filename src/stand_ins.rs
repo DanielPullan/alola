@@ -6,6 +6,7 @@
 
 mod categories;
 pub(crate) mod images;
+pub(crate) mod menu;
 pub(crate) mod pagination;
 mod prefixes;
 pub(crate) mod redirects;
@@ -16,6 +17,7 @@ pub(crate) mod toc;
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -43,16 +45,18 @@ const EXCERPT: &str = "PicoExcerpt";
 const FILE_PREFIXES: &str = "PicoFilePrefixes";
 const PAGINATION: &str = "Pagination";
 pub(crate) const PAGES_IMAGES: &str = "PicoPagesImages";
+pub(crate) const PAGES_LIST: &str = "PicoPagesList";
 pub(crate) const SEARCH: &str = "PicoSearch";
 pub(crate) const TAGS: &str = "PicoTags";
 pub(crate) const TOC: &str = "TableOfContents";
 
-const ALL: [&str; 12] = [
+const ALL: [&str; 13] = [
     PAGINATION,
     CATEGORIES,
     EXCERPT,
     FILE_PREFIXES,
     PAGES_IMAGES,
+    PAGES_LIST,
     CONTENT,
     ROBOTS,
     SEARCH,
@@ -155,6 +159,7 @@ pub(crate) struct Extras {
     pub(crate) pagination: Option<Pagination>,
     /// How many minutes it takes to read each page.
     pub(crate) minutes: Option<Vec<usize>>,
+    pub(crate) nested: Option<Arc<menu::List>>,
     pub(crate) related: Option<Related>,
     pub(crate) search: Option<Search>,
     pub(crate) tags: Option<Tags>,
@@ -295,6 +300,7 @@ impl StandIns {
             minutes: self
                 .has(READING_TIME)
                 .then(|| pages.iter().map(minutes).collect()),
+            nested: self.has(PAGES_LIST).then(|| Arc::new(menu::nested(pages))),
             related: self
                 .has(RELATED_POSTS)
                 .then(|| Related::new(&cfg.raw[RELATED_POSTS], pages)),

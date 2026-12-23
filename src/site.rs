@@ -1050,6 +1050,7 @@ impl Site {
                 from_json(&found.map_err(|reason| anyhow!(reason))?),
             ));
         }
+        own.extend(pico_api::nested_pages(request).map(|all| ("nested_pages", all)));
         own.extend(pico_api::categories(request).map(|all| ("pico_categories_page", all)));
         own.extend(toc.map(|toc| ("toc", toc)));
         if self.data.extras.search.is_some() {
