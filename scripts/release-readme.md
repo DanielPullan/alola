@@ -8,7 +8,8 @@ It is an early version. Try it on your own computer first, and compare the pages
 
 ## Use it
 
-Put the program `alola` where you like. In the folder where it is now:
+Put the program `alola` where you like. On Windows it is `alola.exe`, and "On Windows" below says how to start it. In the
+folder where it is now:
 
     ./alola --version
     ./alola serve --root /path/to/your/site
@@ -24,7 +25,8 @@ Put the program `alola` where you like. In the folder where it is now:
 
 The new folder can't be inside the site. Alola doesn't change the files of your site.
 
-The Linux programs need no libraries of the system.
+The programs for Linux and Windows need nothing else to be installed. For a public site, take Linux if you can. It is what we
+test most.
 
 ## On a Mac
 
@@ -35,6 +37,23 @@ start it once, then choose "Open Anyway" under System Settings, Privacy & Securi
 it, in the folder where the program is:
 
     xattr -d com.apple.quarantine alola
+
+## On Windows
+
+`windows-x86_64` is for ordinary PCs, and `windows-arm64` for those with an ARM chip. Unpack the zip first. Then open PowerShell
+in the folder where the program is:
+
+    .\alola.exe --version
+    .\alola.exe serve --root "C:\Users\me\my site"
+    .\alola.exe build --root "C:\Users\me\my site" --out "C:\Users\me\export"
+
+Put paths with blanks in double quotes, without a `\` at the end. Ctrl-C stops `serve`. A double click on the program only
+opens a window that closes again.
+
+The program isn't signed. Windows may say "Windows protected your PC". If you trust where it came from and the checksum of
+the archive is right, choose "More info" and then "Run anyway". This shows the checksum of the archive:
+
+    Get-FileHash alola-*.zip
 
 ## Licences
 

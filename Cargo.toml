@@ -58,6 +58,10 @@ required-features = ["server"]
 name = "watch"
 required-features = ["server"]
 
+[[test]]
+name = "windows"
+required-features = ["server"]
+
 # For the browser: `cargo build --profile web --bin alola --target wasm32-wasip1
 # --no-default-features`.
 [profile.web]

@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 use crate::config::is_truthy;
 use crate::date::{self, Basis};
 use crate::php;
+use crate::real_path::shown;
 use crate::yaml::{self, Count, Ends};
 
 /// The largest block read, in bytes.
@@ -161,7 +162,7 @@ pub(super) fn parse_counted(
             })?;
             if let Some(warning) = date_warning(&found) {
                 let line = date_line(block, &opts.headers);
-                warnings.push(format!("{}:{line}: {warning}", file.display()));
+                warnings.push(format!("{}:{line}: {warning}", shown(file)));
             }
             basis = found.basis.unwrap_or(Basis::Fixed);
             meta.values_mut().for_each(yaml::join_floats);
@@ -240,7 +241,7 @@ fn moves_page(file: &Path, line: usize, name: &str, key: &str) -> String {
         "{}:{line}: with this theme \"{name}\" only counts while the page itself is shown. Pico may \
          then also give the page another place among the others, and Alola doesn't (hint: write \
          \"{key}\", which always counts)",
-        file.display()
+        shown(file)
     )
 }
 
@@ -313,7 +314,7 @@ fn read_block(
         text.line += 2;
     }
     for warning in loaded.warnings {
-        warnings.push(format!("{}:{}", file.display(), warning.at(1)));
+        warnings.push(format!("{}:{}", shown(file), warning.at(1)));
     }
 
     let meta = match loaded.value {

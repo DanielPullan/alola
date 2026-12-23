@@ -58,10 +58,18 @@ jobs:
             system: macos-15
           - target: x86_64-apple-darwin
             system: macos-15-intel
+          - target: x86_64-pc-windows-msvc
+            system: windows-latest
+          - target: aarch64-pc-windows-msvc
+            system: windows-11-arm
     runs-on: ${{ matrix.system }}
     timeout-minutes: 45
     env:
       TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        # On Windows too.
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,13 +78,16 @@ jobs:
       - run: rustup default 1.89.0
       - run: rustup target add "$TARGET"
       - run: |
-          program=$(python3 scripts/release.py build --target "$TARGET")
-          python3 scripts/release.py check "$program"
-          python3 scripts/release.py pack --target "$TARGET" --program "$program" --out dist
+          program=$("$PYTHON" scripts/release.py build --target "$TARGET")
+          "$PYTHON" scripts/release.py check "$program"
+          "$PYTHON" scripts/release.py pack --target "$TARGET" --program "$program" --out dist
+        env:
+          # The usual name on Windows.
+          PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: archive-${{ matrix.target }}
-          path: dist/*.tar.gz
+          path: dist/alola-*
           if-no-files-found: error
           retention-days: 5
 
@@ -156,5 +167,5 @@ jobs:
           sha256sum --check SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Alola ${GITHUB_REF_NAME#v}" \
-            --notes "The programs for macOS are not signed or notarised by Apple. SHA256SUMS has the checksums of the archives." \
+            --notes "The programs for macOS are not signed or notarised by Apple, and those for Windows are not signed. SHA256SUMS has the checksums of the archives." \
             ./*

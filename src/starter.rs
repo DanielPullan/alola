@@ -44,6 +44,9 @@ const FILES: &[(&str, &[u8])] = &files![
 /// Writes the blog into a folder, which must be new or empty.
 pub fn make(folder: &Path) -> Result<()> {
     let cannot = |path: &Path| format!("cannot write {}", path.display());
+    if let Some(why) = crate::windows::refuses(folder) {
+        bail!("{}: {why}", folder.display());
+    }
     match fs::read_dir(folder) {
         Ok(mut entries) => {
             if entries.next().is_some() {

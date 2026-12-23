@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use alola::site::Site;
 use alola::watch::watch;
 use arc_swap::ArcSwap;
-use support::{folder, get, site, write};
+use support::{folder, get, shown, site, write};
 
 const THEME: &str = "themes/default/pico-theme.yml";
 const INDEX: &str = "themes/default/index.twig";
@@ -161,15 +161,12 @@ fn a_text_that_cannot_be_read_does_not_name_the_folders_of_the_server() {
         got.contains(": parts/a.html:2: the text is not valid UTF-8"),
         "{got}"
     );
-    let place = root.path().display().to_string();
+    let place = shown(root.path());
     assert!(!got.contains(&place), "{got}");
     // The owner gets the whole path.
     let warnings = site.warnings.join("\n");
     let whole = root.path().join("themes/default/parts/a.html:2:");
-    assert!(
-        warnings.contains(&*whole.display().to_string()),
-        "{warnings}"
-    );
+    assert!(warnings.contains(&shown(&whole)), "{warnings}");
 }
 
 /// The home page and `/post`, whose template is `template`.

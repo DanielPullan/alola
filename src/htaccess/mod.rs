@@ -11,10 +11,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf, absolute};
 
-use crate::real_path::real_path;
+use crate::real_path::{real_path, shown};
 use crate::static_files::is_html;
 use pattern::Pattern;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) use pattern::READ;
 pub(crate) use top::{Known, Top, Verdict, by_folder};
 
@@ -320,7 +320,7 @@ pub fn above(root: &Path) -> Vec<String> {
         format!(
             "{}: this is above the site, so Alola doesn't read it. A web server may follow its \
              rules for the site too. Check whether they keep something private",
-            file.display()
+            shown(&file)
         )
     };
     found.into_iter().map(text).collect()

@@ -49,6 +49,8 @@ of these, a file `SHA256SUMS`, and the web page as `alola-VERSION-web-page.tar.g
 | Linux, ARM | `alola-VERSION-linux-arm64.tar.gz` |
 | Mac with Apple's chip | `alola-VERSION-macos-arm64.tar.gz` |
 | Mac with an Intel chip | `alola-VERSION-macos-x86_64.tar.gz` |
+| Windows, Intel or AMD (most PCs) | `alola-VERSION-windows-x86_64.zip` |
+| Windows, ARM | `alola-VERSION-windows-arm64.zip` |
 
 Get the archive and `SHA256SUMS` into one folder, and check the archive there. On a Mac:
 
@@ -71,9 +73,12 @@ start it once, then choose "Open Anyway" under System Settings, Privacy & Securi
 
     xattr -d com.apple.quarantine alola-VERSION-macos-arm64/alola
 
+**On Windows.** Unpack the zip and start `alola.exe` in a terminal. It isn't signed either. If Windows says "Windows protected your PC" and
+you trust where it came from, choose More info, then Run anyway. For a public site, Linux is what we test most.
+
 ### Build it
 
-You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux and macOS.
+You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, macOS and Windows.
 
     git clone https://github.com/DanielPullan/alola
     cd alola

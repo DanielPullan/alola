@@ -18,6 +18,7 @@ use crate::content::{
     Converter, Doubt, Html, MarkdownOptions, Page, PlaceholderCtx, Refused, page_url, substitute,
 };
 use crate::php::to_text;
+use crate::real_path::shown;
 use crate::stand_ins::search::Wanted;
 use crate::stand_ins::{Extras, tags};
 
@@ -177,7 +178,7 @@ impl SiteData {
         let file = self
             .content_dir
             .join(format!("{}{}", page.id, self.content_ext));
-        Some(match error.strip_prefix(&*file.display().to_string()) {
+        Some(match error.strip_prefix(&*shown(&file)) {
             Some(rest) => format!("{}{rest}", self.file_name(&page.id)),
             None => error,
         })

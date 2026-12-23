@@ -57,7 +57,8 @@ Pages with `Hidden: true` are made, as Pico shows them to anyone who has the add
 
 ## Install
 
-There is no release yet, so build it from source. You need [Rust](https://rustup.rs); it is tested with 1.89, on Linux and macOS.
+There is no release yet, so build it from source. You need [Rust](https://rustup.rs); it is tested with 1.89, on Linux, macOS and Windows.
+On Windows, Rust also asks for the C++ build tools of Visual Studio.
 
     git clone https://github.com/DanielPullan/alola
     cd alola
@@ -67,6 +68,25 @@ That puts `alola` into `~/.cargo/bin`. For a server, copy the one file to `/usr/
 
     $ alola --version
     alola 0.1.4
+
+### On Windows
+
+Releases will have a `.zip` for Windows on ordinary PCs (`windows-x86_64`) and one for PCs with an ARM chip (`windows-arm64`).
+`alola.exe` needs nothing else. Unpack the zip, open PowerShell in that folder, and start it there:
+
+    .\alola.exe serve --root "C:\Users\me\my site"
+    .\alola.exe build --root "C:\Users\me\my site" --out "C:\Users\me\export"
+
+- The program isn't signed. Windows may say "Windows protected your PC". If you trust where it came from and the checksum is right,
+  choose "More info" and then "Run anyway". `Get-FileHash NAME.zip` shows the checksum.
+- Put a path with blanks in double quotes, and leave out a `\` at its end. Windows would take `\"` for a part of the name.
+- Ctrl-C stops `alola serve`.
+- The commands in this guide are the same there, but for the paths. The examples for web servers and systemd are for Linux.
+- As on Linux, `alola serve` sends a file only under the exact name that it has on the disk. So `/assets/Logo.png` doesn't lead to
+  `logo.png`.
+- Windows can't have files such as `a:b` or `con.html`. A note names each page or file that is left out for that reason.
+
+For a public site, take Linux if you can. It is what we test most.
 
 ## Moving off PHP
 

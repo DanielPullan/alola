@@ -13,7 +13,7 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use jiff::Timestamp;
 
-use super::folder::{self, OutFolder, Written};
+use super::folder::{self, OutFolder, UNFIT, Written};
 use super::links::{Links, Place};
 use super::names::Names;
 use super::notes::AllSeen;
@@ -24,10 +24,11 @@ use super::{address, html, look_in_files, plan, without_root};
 use crate::config::{Config, config_files};
 use crate::left_out::{self, OLD_PLUGIN, is_php, listed, listing};
 use crate::private_names::{folded, is_private_file, is_private_folder};
-use crate::real_path::real_path;
+use crate::real_path::{real_path, shown};
 use crate::site::{Site, check_folder};
 use crate::stand_ins::{self, StandIns};
 use crate::static_files::{identity, open_file, open_own, read_file};
+use crate::windows;
 
 /// What came of it.
 #[derive(Debug)]
@@ -159,7 +160,8 @@ impl Places {
     fn of(site: &Site) -> Result<Places> {
         let root = &site.root;
         let inside = |path: PathBuf| {
-            let name = path.strip_prefix(root).ok()?.to_str()?.to_owned();
+            path.strip_prefix(root).ok()?.to_str()?;
+            let name = shown(path.strip_prefix(root).ok()?);
             Some(Named {
                 path,
                 name,
@@ -180,7 +182,7 @@ impl Places {
         let content = match inside(content.clone()) {
             Some(content) => content,
             None if content.starts_with(root) => {
-                bail!("{}: this name isn't valid UTF-8", content.display())
+                bail!("{}: this name isn't valid UTF-8", shown(&content))
             }
             None => {
                 let given = site.cfg.content_dir.strip_prefix(root);
@@ -188,13 +190,13 @@ impl Places {
                 if let Ok(given) = given
                     && given.components().all(is_plain)
                 {
-                    bail!(link_out(&given.display().to_string()));
+                    bail!(link_out(&shown(given)));
                 }
                 if root.starts_with(&content) {
                     bail!(
                         "setting \"content_dir\": {} has the whole site in it, so Alola can't copy \
                          it (hint: put the pages in a folder of their own)",
-                        content.display()
+                        shown(&content)
                     );
                 }
                 let names = (1..).map(|n| match n {
@@ -515,7 +517,7 @@ impl<'a> Copier<'a> {
             };
             let mode = fs::Permissions::from_mode(mode & 0o777 | 0o700);
             fs::set_permissions(&path, mode)
-                .with_context(|| format!("cannot write {}", path.display()))?;
+                .with_context(|| format!("cannot write {}", shown(&path)))?;
         }
         Ok(())
     }
@@ -606,7 +608,7 @@ impl<'a> Copier<'a> {
     }
 
     fn copy_folder(&mut self, folder: &Folder, folders: &mut Vec<Folder>) -> Result<()> {
-        let cannot_read = || format!("cannot read {}", folder.path.display());
+        let cannot_read = || format!("cannot read {}", shown(&folder.path));
         check_place(&folder.path)?;
         #[cfg(unix)]
         {
@@ -676,6 +678,10 @@ impl<'a> Copier<'a> {
         }
         if !is_plain {
             self.odd.0.insert(shown, ", whose name isn't valid UTF-8");
+        } else if windows::is_odd_here(&name) {
+            self.odd
+                .0
+                .insert(shown, ", as Windows reads this name in another way");
         } else if kind.is_dir() {
             let is_private =
                 self.is_beside_pages(&path) && full != "config" && is_private_folder(&name);
@@ -736,6 +742,8 @@ impl<'a> Copier<'a> {
 
     /// Whose this is, if it stays behind. `name` is its path in the site.
     fn owner(&self, path: &Path, name: &str) -> Option<Owner> {
+        let given = name;
+        let name = &*windows::as_known(name);
         if let Some(name) = name.strip_prefix("config/") {
             // Alola reads no other files there.
             let is_left = !name.contains('/')
@@ -762,7 +770,7 @@ impl<'a> Copier<'a> {
             || name == "content-sample" && self.site.root.join("content").exists()
             || TEXTS
                 .iter()
-                .any(|(own, start)| name == *own && starts_with(start));
+                .any(|(own, start)| given == *own && starts_with(start));
         is_program.then_some(Owner::Program)
     }
 
@@ -783,7 +791,7 @@ impl<'a> Copier<'a> {
 
     /// Copies a file, and tells whether there is PHP code in it.
     fn copy_file(&mut self, name: &str, path: &Path) -> Result<bool> {
-        let cannot_read = || format!("cannot read {}", path.display());
+        let cannot_read = || format!("cannot read {}", shown(path));
         let cannot_write = || format!("cannot write {name}");
         let file = open_file(path).with_context(cannot_read)?;
         let meta = file.metadata().with_context(cannot_read)?;
@@ -799,11 +807,13 @@ impl<'a> Copier<'a> {
             is_text: true,
             has_code: false,
         };
-        if let Written::Taken = self.out.write(name, &mut file)? {
-            bail!(
+        match self.out.write(name, &mut file)? {
+            Written::Yes => {}
+            Written::Taken => bail!(
                 "{name} can't be copied, as this system takes its name for that of another file \
                  (hint: rename one of them)"
-            );
+            ),
+            Written::Unfit => bail!("{name} can't be copied, as {UNFIT}"),
         }
         let made = self.out.place().join(name);
         if let Ok(time) = meta.modified() {
@@ -865,7 +875,7 @@ impl<'a> Copier<'a> {
 fn has_changed(path: &Path) -> String {
     format!(
         "{} has just changed (hint: try again when nothing else changes the site)",
-        path.display()
+        shown(path)
     )
 }
 
@@ -973,9 +983,9 @@ fn set_folder(copy: &Path, setting: &str, place: &Named) -> Result<Option<String
             continue;
         };
         let text = [&text[..at], &line, &text[at + old.len()..]].concat();
-        fs::write(&file, text).with_context(|| format!("cannot write {}", file.display()))?;
+        fs::write(&file, text).with_context(|| format!("cannot write {}", shown(&file)))?;
         if is_right()? {
-            let name = file.strip_prefix(copy).unwrap_or(&file).display();
+            let name = shown(file.strip_prefix(copy).unwrap_or(&file));
             return Ok(Some(format!(
                 "changed in {name}: {setting} is now {value}, as it led to a folder outside the copy"
             )));
@@ -985,7 +995,7 @@ fn set_folder(copy: &Path, setting: &str, place: &Named) -> Result<Option<String
     bail!(
         "setting \"{setting}\": it leads to {}, and Alola can't change it for the copy (hint: write \
          it in config/config.yml, on a line of its own, as a path that starts in the site's folder)",
-        place.path.display()
+        shown(&place.path)
     )
 }
 
@@ -1199,7 +1209,7 @@ impl Alike {
         let mut places = Vec::new();
         for site in [site, copy] {
             let setting = |name: &str| site.cfg.raw[name].as_str().unwrap_or("").to_owned();
-            let root = site.root.display().to_string();
+            let root = shown(&site.root);
             let own = [setting("content_dir"), setting("assets_dir"), root];
             for (at, place) in own.into_iter().enumerate() {
                 let sign = format!("<place {at}>");

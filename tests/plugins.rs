@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use alola::export::{Report, build, convert};
 use alola::site::Site;
 use image::ImageFormat;
-use support::{folder, get, write};
+use support::{folder, get, shown, write};
 use tempfile::TempDir;
 
 fn load(root: &TempDir) -> Site {
@@ -633,7 +633,7 @@ fn all_files(made: &Export) -> Vec<(String, Vec<u8>)> {
                 folders.push(path);
             } else {
                 let name = path.strip_prefix(made.out.path()).unwrap();
-                files.push((name.display().to_string(), fs::read(&path).unwrap()));
+                files.push((shown(name), fs::read(&path).unwrap()));
             }
         }
     }

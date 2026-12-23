@@ -25,6 +25,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -36,6 +38,8 @@ SYSTEMS = {
     "aarch64-unknown-linux-musl": ("linux-arm64", "linux", 183),
     "aarch64-apple-darwin": ("macos-arm64", "macos", 0x0100000C),
     "x86_64-apple-darwin": ("macos-x86_64", "macos", 0x01000007),
+    "x86_64-pc-windows-msvc": ("windows-x86_64", "windows", 0x8664),
+    "aarch64-pc-windows-msvc": ("windows-arm64", "windows", 0xAA64),
 }
 WEB = "web-page"
 
@@ -55,8 +59,18 @@ def version():
     return found[1] if found else fail("Cargo.toml has no version of the package")
 
 
+def folder_name(system):
+    return f"alola-{version()}-{system}"
+
+
 def archive_name(system):
-    return f"alola-{version()}-{system}.tar.gz"
+    # Windows opens a .zip without another program.
+    ending = "zip" if system.startswith("windows-") else "tar.gz"
+    return f"{folder_name(system)}.{ending}"
+
+
+def program_name(target):
+    return "alola.exe" if SYSTEMS[target][1] == "windows" else "alola"
 
 
 def check_tag(tag):
@@ -70,7 +84,7 @@ def sysroot():
 
 
 def cargo_home():
-    return os.environ.get("CARGO_HOME") or os.path.expanduser("~/.cargo")
+    return os.environ.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
 
 
 def build(target):
@@ -79,21 +93,26 @@ def build(target):
     remapped = [(os.path.expanduser("~"), "/builder"), (sysroot(), "/rust"),
                 (cargo_home(), "/cargo"), (str(ROOT), "/alola")]
     environment = dict(os.environ)
-    environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
-        f"--remap-path-prefix={path}={name}" for path, name in remapped)
+    flags = [f"--remap-path-prefix={path}={name}" for path, name in remapped]
+    if SYSTEMS[target][1] == "windows":
+        # The C library goes into the program, so that nothing has to be installed. And
+        # the linker would write down the place of the file for debuggers.
+        flags += ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%"]
+    environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment["CARGO_PROFILE_RELEASE_STRIP"] = "true"
     command = ["cargo", "build", "--locked", "--release", "--bin", "alola", "--target", target]
     if subprocess.run(command, cwd=ROOT, env=environment, stdout=sys.stderr).returncode != 0:
         fail("cargo build failed")
     folder = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
-    print(folder / target / "release" / "alola")
+    # With `/` on Windows too, as a shell there reads it.
+    print((folder / target / "release" / program_name(target)).as_posix())
 
 
 def try_it(program, *arguments):
     """Runs the program, which has to succeed, and returns what it printed."""
     try:
         run = subprocess.run([str(program), *map(str, arguments)], capture_output=True,
-                             text=True, timeout=60)
+                             encoding="utf-8", timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         fail(f"`{arguments[0]}` of {program} didn't run: {error}")
     if run.returncode != 0:
@@ -105,7 +124,7 @@ def write(folder, files):
     for name, text in files.items():
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_bytes(text.encode())
 
 
 def files_of(folder):
@@ -117,7 +136,7 @@ def check(program):
     """--version, `build` and `convert` of a small site."""
     program = Path(program).resolve()
     said = try_it(program, "--version")
-    if said != f"alola {version()}\n":
+    if said.replace("\r\n", "\n") != f"alola {version()}\n":
         fail(f"--version says {said!r}, not alola {version()}")
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
@@ -152,8 +171,11 @@ def check_paths(content, name, advice):
     marks = [f"{folder.rstrip('/')}/" for folder in folders if folder.rstrip("/")]
     # The folder of the sources can be as short as /src, which is in the paths of
     # crates too. So look for what is in it.
-    marks += [f"{ROOT}/src/", f"{ROOT}/target/"]
-    for mark in [*marks, "/Users/", "/home/"]:
+    marks += [f"{ROOT}/src/", f"{ROOT}/target/", "/Users/", "/home/"]
+    # Windows writes paths in both ways.
+    marks += [mark.replace("/", "\\") for mark in marks]
+    marks += [mark.replace("\\", "/") for mark in marks if "\\" in mark]
+    for mark in dict.fromkeys(marks):
         if mark.encode() in content:
             fail(f"{name} holds the path {mark}. {advice}")
 
@@ -170,12 +192,59 @@ def engine_of(page):
     fail("index.html has no program in it")
 
 
+def libraries_of(content, table, magic):
+    """The names of the DLLs that a program for Windows asks for. `table` is where its
+    optional header starts."""
+    sections, = struct.unpack_from("<H", content, table - 18)
+    size, = struct.unpack_from("<H", content, table - 4)
+    if magic != 0x20B:
+        return None
+    places = [struct.unpack_from("<IIII", content, table + size + 40 * i + 8) for i in range(sections)]
+
+    def at(address):
+        for length, start, raw_length, raw in places:
+            if start <= address < start + max(length, raw_length):
+                return address - start + raw
+        fail("the program names a place that it doesn't have")
+
+    names = []
+    # The second and the fourteenth entry: DLLs loaded at the start, and those loaded later.
+    for entry, step, name_at in [(1, 20, 12), (13, 32, 4)]:
+        address, length = struct.unpack_from("<II", content, table + 112 + 8 * entry)
+        if not address:
+            continue
+        place = at(address)
+        while name := struct.unpack_from("<I", content, place + name_at)[0]:
+            start = at(name)
+            names.append(content[start:content.index(b"\0", start)].decode("ascii").lower())
+            place += step
+    return names
+
+
+def check_windows_program(path, target, content, machine):
+    start, = struct.unpack_from("<I", content, 0x3C)
+    if content[:2] != b"MZ" or content[start:start + 4] != b"PE\0\0" or \
+            struct.unpack_from("<H", content, start + 4)[0] != machine:
+        fail(f"{path} is not made for {target}")
+    table = start + 24
+    names = libraries_of(content, table, struct.unpack_from("<H", content, table)[0])
+    if names is None:
+        fail(f"{path} is not made for {target}")
+    # These come with Visual C++, and not with each Windows.
+    extra = [name for name in names if re.match(r"(vcruntime|msvcp|api-ms-win-crt-|ucrtbase)", name)]
+    if extra:
+        fail(f"{path} is not static, as it needs {', '.join(extra)}")
+
+
 def check_program(path, target):
     """That it is for this system, and says nothing of where it was built."""
     _, system, machine = SYSTEMS[target]
     content = Path(path).read_bytes()
     try:
-        if system == "linux":
+        if system == "windows":
+            check_windows_program(path, target, content, machine)
+            fits = True
+        elif system == "linux":
             fits = content[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<H", content, 18)[0] == machine
         else:
             fits = struct.unpack_from("<II", content) == (0xFEEDFACF, machine)
@@ -187,7 +256,7 @@ def check_program(path, target):
             size, count = struct.unpack_from("<HH", content, 54)
             if any(struct.unpack_from("<I", content, table + i * size)[0] == 3 for i in range(count)):
                 fail(f"{path} is not static")
-    except struct.error:
+    except (struct.error, ValueError):
         fail(f"{path} is not made for {target}")
     check_paths(content, path, "Build it with `release.py build`")
     return content
@@ -212,31 +281,49 @@ def read(path):
         fail(f"can't read {path}: {error.strerror}")
 
 
+def packed_tar(folder, files, seconds):
+    packed = io.BytesIO()
+    # No name and no time of its own in the gzip header.
+    with gzip.GzipFile(filename="", mode="wb", fileobj=packed, mtime=0) as zipped:
+        with tarfile.open(fileobj=zipped, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+            for name, content, mode in files:
+                entry = tarfile.TarInfo(f"{folder}/{name}")
+                entry.size, entry.mode, entry.mtime = len(content), mode, seconds
+                tar.addfile(entry, io.BytesIO(content))
+    return packed.getvalue()
+
+
+def packed_zip(folder, files, seconds):
+    packed = io.BytesIO()
+    # A .zip has no time zone, and no year before 1980.
+    date = max(time.gmtime(seconds)[:6], (1980, 1, 1, 0, 0, 0))
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as zipped:
+        for name, content, mode in files:
+            entry = zipfile.ZipInfo(f"{folder}/{name}", date)
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            # The same on every system: made on Unix, an ordinary file with these rights.
+            entry.create_system, entry.external_attr = 3, (0o100000 | mode) << 16
+            zipped.writestr(entry, content)
+    return packed.getvalue()
+
+
 def archive(out, system, files, rust_copyright):
-    """One .tar.gz with one folder in it. `files` are name, bytes and mode."""
+    """One .tar.gz or .zip with one folder in it. `files` are name, bytes and mode."""
     copyright = rust_copyright or Path(sysroot(), "share/doc/rust/COPYRIGHT-library.html")
     notices = read(copyright)
     if RUST_HEADING not in notices:
         fail(f"{copyright} isn't the COPYRIGHT-library.html of Rust")
     files = [*files, ("COPYRIGHT-library.html", notices, 0o644)]
     files += [(name, read(ROOT / name), 0o644) for name in NOTICES]
-    time = time_of_sources()
-    folder = archive_name(system)[: -len(".tar.gz")]
-    packed = io.BytesIO()
-    # No name and no time of its own in the gzip header.
-    with gzip.GzipFile(filename="", mode="wb", fileobj=packed, mtime=0) as zipped:
-        with tarfile.open(fileobj=zipped, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-            for name, content, mode in sorted(files):
-                entry = tarfile.TarInfo(f"{folder}/{name}")
-                entry.size, entry.mode, entry.mtime = len(content), mode, time
-                tar.addfile(entry, io.BytesIO(content))
+    pack_all = packed_zip if archive_name(system).endswith(".zip") else packed_tar
+    packed = pack_all(folder_name(system), sorted(files), time_of_sources())
     out.mkdir(parents=True, exist_ok=True)
-    (out / archive_name(system)).write_bytes(packed.getvalue())
+    (out / archive_name(system)).write_bytes(packed)
     print(out / archive_name(system))
 
 
 def pack(target, program, out, rust_copyright):
-    files = [("alola", check_program(program, target), 0o755),
+    files = [(program_name(target), check_program(program, target), 0o755),
              ("README.md", read(ROOT / "scripts" / "release-readme.md"), 0o644)]
     archive(out, SYSTEMS[target][0], files, rust_copyright)
 
@@ -265,6 +352,8 @@ def sums(folder):
 
 
 def main():
+    # A shell on Windows would take the `\r` for a part of what is printed.
+    sys.stdout.reconfigure(newline="\n")
     parser = argparse.ArgumentParser(description="Makes the archives of a release.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("version").add_argument("--tag")

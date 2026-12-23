@@ -31,6 +31,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
 | `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |
+| `src/windows.rs` | What Windows makes of names: devices, streams, short names and paths that start with `\\?\` |
 | `web/` | The web page that does the same in a browser |
 | `src/server.rs`, `src/static_files.rs`, `src/watch/` | The server, the files it sends as they are, and reading the site again after a change |
 | `xtask/` | Tools for working on Alola. Never part of the program |
@@ -192,6 +193,16 @@ searched for PHP code. They go along, as visitors may get them, and a note names
 **While it runs.** The place of each folder and file is checked when it is read, so a folder that becomes a link in the meantime
 stops the copy. Until everything is there and checked, only the owner can look into the new folders. Then files and folders have
 the rights that they have in the site, and the owner can always write.
+
+## Windows
+
+Windows reads a name in more than one way: `a.css.`, `a.css::$DATA`, `A.CSS` and a short name such as `ALONGN~1.CSS` can all be
+one file. Rules about names would miss some of these. So the server refuses names with characters or endings that Windows
+changes. Then it asks the system for the real place, and only sends the file if each name on the way is the same, letter by
+letter. Junctions count as links.
+
+Messages, reports and what templates get have `/` in paths, as elsewhere. A file that Windows can't have under its name isn't
+written, and a note says so.
 
 ## How it is checked against real Pico
 

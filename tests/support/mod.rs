@@ -30,6 +30,15 @@ pub fn write(root: &Path, name: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
+/// A path as Alola writes it, with `/` on every system.
+pub fn shown(path: &Path) -> String {
+    let path = path.display().to_string();
+    match cfg!(windows) {
+        true => path.replace('\\', "/"),
+        false => path,
+    }
+}
+
 pub fn site(files: &[(&str, &str)]) -> Site {
     let root = folder(files);
     Site::load(root.path()).unwrap_or_else(|e| panic!("{e:#}"))

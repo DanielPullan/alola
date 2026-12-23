@@ -11,13 +11,15 @@ use crate::content::is_ignored;
 use crate::real_path::real_path;
 use crate::stand_ins;
 use crate::static_files::read_file;
+use crate::windows;
 
 /// How many names a line has.
 const NAMED: usize = 10;
 
 /// Whether this comes with Pico, or Pico keeps it private.
 pub(crate) fn is_own(name: &str) -> bool {
-    OWN.contains(&name)
+    let name = windows::as_known(name);
+    OWN.iter().any(|own| windows::as_known(own) == name)
 }
 
 /// What comes with Pico, or what Pico's `.htaccess` keeps private. An old
@@ -225,7 +227,7 @@ pub(crate) fn names_in_root(root: &Path, cfg: &Config) -> Vec<(String, bool)> {
     let used = [assets, &cfg.content_dir].map(|dir| real_path(dir).unwrap_or(dir.into()));
     let holds_pages = used[1] == real_root;
     let is_left_out = |(name, is_folder): &(String, bool)| {
-        if OWN.contains(&name.as_str()) {
+        if is_own(name) {
             return false;
         }
         if holds_pages && (*is_folder || name.ends_with(&cfg.content_ext)) {

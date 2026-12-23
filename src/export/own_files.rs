@@ -18,6 +18,7 @@ use crate::left_out::{self, is_php};
 use crate::real_path::real_path;
 use crate::site::Site;
 use crate::static_files::{Wanted, is_html, open_own, read_file};
+use crate::windows;
 
 /// The names of a folder's own page: the first that is there.
 pub(super) const INDEXES: [&str; 2] = ["index.html", "index.htm"];
@@ -65,7 +66,13 @@ pub(super) fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
 pub(super) fn find(site: &Site) -> io::Result<Found> {
     let root = real_path(&site.root)?;
     let content = real_path(&site.cfg.content_dir)?;
-    let (pages, themes) = (root.join("content"), root.join("themes"));
+    // Windows also finds `Content`, and then the paths below have that name.
+    let own = |name: &str| {
+        let folder = root.join(name);
+        let real = real_path(&folder).ok().filter(|_| cfg!(windows));
+        real.unwrap_or(folder)
+    };
+    let (pages, themes) = (own("content"), own("themes"));
     // The settings can give the theme and `assets/` another address.
     let served: Vec<(String, &Path)> = site.files.places().collect();
     let is_served = |path: &Path| served.iter().any(|(_, dir)| path.starts_with(dir));
@@ -73,6 +80,7 @@ pub(super) fn find(site: &Site) -> io::Result<Found> {
     let is_picos = |path: &Path| {
         let mut names = path.strip_prefix(&root).into_iter().flatten();
         let top = names.next().and_then(|name| name.to_str()).unwrap_or("");
+        let top = &*windows::as_known(top);
         (left_out::is_own(top) || ["auth.json", "node_modules"].contains(&top))
             && ![&pages, &themes].iter().any(|own| path.starts_with(own))
             && (content == root || !path.starts_with(&content) && !content.starts_with(path))
@@ -119,6 +127,11 @@ pub(super) fn find(site: &Site) -> io::Result<Found> {
                     "" => name.clone(),
                     above => format!("{above}/{name}"),
                 };
+                if windows::is_odd_here(&name) {
+                    let end = if kind.is_dir() { "/" } else { "" };
+                    found.unread.push(address + end);
+                    continue;
+                }
                 if !kind.is_dir() && is_php(&name) {
                     found.php.insert(address);
                     continue;

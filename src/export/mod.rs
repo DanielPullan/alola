@@ -28,13 +28,13 @@ use anyhow::{Context, Result, bail};
 
 use crate::content::Page;
 use crate::left_out::{self, listed};
-use crate::real_path::real_path;
+use crate::real_path::{real_path, shown};
 use crate::site::Site;
 use crate::stand_ins::{MadeFile, SMALLER_PICTURES};
 use crate::static_files::{Wanted, is_html, open_own, read_file};
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
-use folder::{OutFolder, Written};
+use folder::{OutFolder, UNFIT, Written};
 pub(crate) use links::spelt;
 use links::{Links, Place, folder_of};
 use names::Names;
@@ -203,12 +203,12 @@ fn holder(site: &Site, host: &str) -> Option<String> {
     }
     let found = files.into_iter().find(|path| {
         let name = path.strip_prefix(&site.root).unwrap_or(path);
-        address::is_in(&name.to_string_lossy(), host)
+        address::is_in(&shown(name), host)
             || read_file(path)
                 .is_ok_and(|text| address::is_in(&String::from_utf8_lossy(&text), host))
     })?;
     let name = found.strip_prefix(&site.root).unwrap_or(&found);
-    Some(name.display().to_string())
+    Some(shown(name))
 }
 
 /// The report never names the made-up address.
@@ -284,12 +284,9 @@ fn write_all(
         let (text, linked) = made_files::write(site, *file, links, &listed, report);
         seen.used.extend(linked.used);
         let name = made_files::file_of(*file);
-        if let Written::Taken = folder.write(name, &mut text.as_bytes())? {
-            report.skip(
-                file.name(),
-                "clash",
-                "this system takes its name for that of another file, so it is left out",
-            );
+        let written = folder.write(name, &mut text.as_bytes())?;
+        if let Some(why) = why_not(&written) {
+            report.skip(file.name(), "clash", why);
             continue;
         }
         report.assets += 1;
@@ -312,6 +309,9 @@ fn write_all(
                 report.made.push(file.clone());
             }
             Written::Taken => plan::note_taken(old, report),
+            Written::Unfit => {
+                report.note("other", format!("no redirect from /{old}, as {UNFIT}"));
+            }
         }
     }
     if let Some(pictures) = &links.pictures {
@@ -325,17 +325,24 @@ fn write_all(
         let Ok(Some(mut found)) = open_own(wanted) else {
             bail!("{name} can't be read any more");
         };
-        match folder.write(name, &mut found.file)? {
-            Written::Yes => report.assets += 1,
-            Written::Taken => report.skip(
-                name,
-                "clash",
-                "this system takes its name for that of another file, so it is left out",
-            ),
+        match why_not(&folder.write(name, &mut found.file)?) {
+            None => report.assets += 1,
+            Some(why) => report.skip(name, "clash", why),
         }
     }
     seen.report(site, links.address, files, report);
     Ok(())
+}
+
+/// Why a file isn't in the export, if it isn't.
+fn why_not(written: &Written) -> Option<&'static str> {
+    match written {
+        Written::Yes => None,
+        Written::Taken => {
+            Some("this system takes its name for that of another file, so it is left out")
+        }
+        Written::Unfit => Some("Windows can't have a file with this name, so it is left out"),
+    }
 }
 
 /// Names the owner's HTML files with letters that a browser could read wrongly. They
@@ -491,6 +498,11 @@ fn write_page(
             );
             Ok(None)
         }
+        Written::Unfit => {
+            let text = format!("its file would be {}, and {UNFIT}", page.file);
+            report.skip(&page.name, "clash", &text);
+            Ok(None)
+        }
     }
 }
 
@@ -522,7 +534,7 @@ fn without_root(text: &str, root: &Path) -> String {
     let mut text = text.to_owned();
     let real = real_path(root).ok();
     for root in [Some(root.to_owned()), real].into_iter().flatten() {
-        let folder = format!("{}/", root.display().to_string().trim_end_matches('/'));
+        let folder = format!("{}/", shown(&root).trim_end_matches('/'));
         if folder == "./" || folder == "/" {
             if let Some(rest) = text.strip_prefix("./") {
                 text = rest.to_owned();

@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
@@ -167,15 +168,9 @@ fn composed_and_decomposed_names_match() {
 
 #[test]
 fn traversal_rejected() {
-    // The link's target is real, so only the checks keep it out.
+    // The file is really there, so only the checks keep it out.
     let outside = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/outside.md");
-    let link =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/site_basic/content/escape.md");
-    assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
-    assert_eq!(
-        fs::read_to_string(&link).unwrap(),
-        fs::read_to_string(outside).unwrap()
-    );
+    assert!(outside.is_file());
 
     let tree = t();
     for p in [
@@ -188,7 +183,6 @@ fn traversal_rejected() {
         "/a\0b",
         "/about%00",
         "/%ff",
-        "/escape",
     ] {
         assert_404_page(&tree.resolve(p), "404");
     }
@@ -257,6 +251,7 @@ fn scan_skips_what_pico_skips() {
     assert_eq!(ids(&scan(dir.path())), ["index"]);
 }
 
+#[cfg(unix)]
 #[test]
 fn links_inside_are_skipped_but_the_root_may_be_one() {
     let dir = temp(&["real/index.md", "elsewhere/secret.md"]);
@@ -266,6 +261,10 @@ fn links_inside_are_skipped_but_the_root_may_be_one() {
     let tree = scan(&dir.path().join("content"));
     assert_eq!(ids(&tree), ["index"]);
     assert_page(&tree.resolve("/"), "index");
+    for p in ["/again", "/linked/secret", "/../elsewhere/secret"] {
+        let found = tree.resolve(p);
+        assert!(matches!(found, Resolution::NotFound { .. }), "{p}");
+    }
 }
 
 #[test]
@@ -276,6 +275,7 @@ fn missing_content_folder_is_an_error_naming_it() {
     assert!(format!("{error:#}").contains("nowhere"), "{error:#}");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_link_that_is_skipped_gives_a_warning() {
     let dir = temp(&["real/index.md", "real/a.txt", "elsewhere/secret.md"]);
@@ -299,6 +299,7 @@ fn a_link_that_is_skipped_gives_a_warning() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn many_links_do_not_flood_the_log() {
     let dir = temp(&["index.md"]);

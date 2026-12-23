@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use alola::site::{PageRequest, Site};
 use alola::theme::ThemeEnv;
-use support::{folder, get, request, site, write};
+use support::{folder, get, request, shown, site, write};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -449,7 +449,7 @@ fn one_broken_page() {
         page.body
     );
     // Visitors don't see where the site is.
-    assert!(!page.body.contains(site.root.to_str().unwrap()));
+    assert!(!page.body.contains(&shown(&site.root)));
     assert_eq!(
         get(&site, "/").body,
         "<p>Welcome</p>index=Home broken= latin= <p>Body of <em>it</em></p>!"
