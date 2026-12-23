@@ -352,7 +352,7 @@ impl Site {
         let mut scheduled = None;
         if stand_ins.has(SCHEDULED_POSTS) {
             let zone = date::time_zone(&cfg.timezone).unwrap_or(TimeZone::UTC);
-            (tree, scheduled) = hold_back(tree, &mut pages, &zone, now);
+            (tree, scheduled) = hold_back(tree, &mut pages, &zone, now, &mut warnings);
         }
         stand_ins.change_addresses(&cfg, &mut pages);
         for page in pages.iter_mut().filter(|page| page.address != page.id) {
@@ -1129,16 +1129,27 @@ fn hold_back(
     pages: &mut Vec<Page>,
     zone: &TimeZone,
     now: Timestamp,
+    warnings: &mut Vec<String>,
 ) -> (ContentTree, Option<Scheduled>) {
     let later = |page: &Page| {
-        let time = page.local_time(zone);
+        let time = page.local_time(zone, now).ok().flatten();
         time.filter(|time| *time > now.as_second())
     };
-    let held: HashSet<String> = pages
-        .iter()
-        .filter(|page| later(page).is_some())
-        .map(|page| page.id.clone())
-        .collect();
+    let mut held = HashSet::new();
+    for page in pages.iter() {
+        let is_unclear = page.local_time(zone, now).is_err();
+        if is_unclear {
+            let file = tree.files.iter().find(|file| file.id == page.id);
+            let file = file.map_or(page.id.clone(), |file| file.path.display().to_string());
+            warnings.push(format!(
+                "{file}: left out, as its date can't be read, so nobody knows when it is due (hint: \
+                 write it like 2027-01-05 09:00)"
+            ));
+        }
+        if is_unclear || later(page).is_some() {
+            held.insert(page.id.clone());
+        }
+    }
     // Drafts aren't shown then either.
     let is_draft = |page: &&Page| page.id.split('/').any(|name| name.starts_with('_'));
     let times = pages.iter().filter(|page| !is_draft(page));

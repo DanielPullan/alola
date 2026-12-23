@@ -1117,6 +1117,73 @@ fn scheduled_posts_follow_the_clock_of_the_site() {
     }
 }
 
+/// Whatever else is in the header, and however the date is written.
+#[test]
+fn scheduled_posts_never_come_early() {
+    let on = "alola_plugins: [ScheduledPosts, PicoRobots, RssMaker]\ntimezone: Pacific/Honolulu";
+    for header in [
+        "Event:\n  date: 2020-01-01\nDate: 2099-01-05",
+        "Description: >\n  When\n  date: 2020-01-01\nDate: 2099-01-05",
+        "Date: 2099-01-05\nEvent:\n  date: 2020-01-01",
+        "\"Date\": 2099-01-05",
+        "Date:\n  2099-01-05",
+        "Date: \"2099-01-05\"",
+        "Date: 2099-01-05 10:00",
+        "Date: 4070908800",
+        "Date: 5 January, 2099",
+        // Nobody can tell when these are due.
+        "Date: soonish",
+        "Date: 2099-13-45",
+        "Date: [2099-01-05]",
+    ] {
+        let page = format!("---\nTitle: Later\n{header}\n---\nx");
+        let files = [
+            ("config/z.yml", on),
+            ("content/a.md", &page),
+            (
+                "themes/default/index.twig",
+                "{% for page in pages %}{{ page.title }}{% endfor %}",
+            ),
+        ];
+        let root = folder(&files);
+        let site = load(&root);
+        assert_eq!(get(&site, "/a").status, 404, "{header}");
+        for url in ["/", "/feed", "/sitemap.xml"] {
+            let page = text(&site, url);
+            assert!(
+                !page.contains("Later") && !page.contains("x/a"),
+                "{header}: {page}"
+            );
+        }
+        assert!(!export(&root).has("a"), "{header}");
+        let is_unclear = site
+            .warnings
+            .join("\n")
+            .contains("content/a.md: left out, as");
+        let wanted = ["soon", "-13-", "["]
+            .iter()
+            .any(|part| header.contains(part));
+        assert_eq!(is_unclear, wanted, "{header}: {:?}", site.warnings);
+    }
+    // A clock that is hours behind that of UTC, and a date that YAML reads as UTC.
+    let hour_ago = (jiff::Timestamp::now().as_second() - 3600).to_string();
+    let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    let at = at.strftime("%Y-%m-%d %H:%M:%S").to_string();
+    for (header, wanted) in [
+        (format!("\"Date\": {at}"), 404),
+        (format!("Date: {hour_ago}"), 200),
+        (format!("Date: {at} +00:00"), 200),
+        ("Date: 1970-01-01 00:00 +00:00".into(), 200),
+        ("Event:\n  date: 2099-01-01\nDate: 2020-01-01".into(), 200),
+        ("Date: now".into(), 200),
+        ("Title: x".into(), 200),
+    ] {
+        let page = format!("---\n{header}\n---\nx");
+        let site = load(&folder(&[("config/z.yml", on), ("content/a.md", &page)]));
+        assert_eq!(get(&site, "/a").status, wanted, "{header}");
+    }
+}
+
 #[test]
 fn posts_are_only_scheduled_if_named() {
     is_only_on_if_named("ScheduledPosts", &LATER[2..3], |root| {

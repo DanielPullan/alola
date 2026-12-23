@@ -67,18 +67,59 @@ impl Page {
     }
 
     /// The page's date in Unix time, by the clock of the site. Pico takes a date
-    /// without quotes for UTC, whatever the site's time zone is.
-    pub(crate) fn local_time(&self, zone: &TimeZone) -> Option<i64> {
-        let time = self.meta.get("time").and_then(unix_time)?;
+    /// without quotes for UTC, whatever the site's time zone is. Never too early: where
+    /// the header doesn't show how the date is written, it is the later of the two.
+    /// `Err` if there is a date that can't be read.
+    pub(crate) fn local_time(&self, zone: &TimeZone, now: Timestamp) -> Result<Option<i64>, ()> {
+        let given = |name: &str| self.meta.get(name).filter(|value| is_truthy(value));
+        let Some(time) = given("time").and_then(unix_time) else {
+            let date = given("date").and_then(php::to_text);
+            // Pico takes the time 0 for none.
+            let found = date.and_then(|date| date::strtotime(&date, zone, now));
+            return match (found, given("date").or(given("time"))) {
+                (Some(found), _) => Ok(Some(found.seconds)),
+                // To Pico, a day that the calendar doesn't have is no date at all.
+                (None, None) => {
+                    let is_lost = |warning: &String| warning.contains("cannot read the date");
+                    let is_lost = self.warnings.iter().any(is_lost);
+                    if is_lost { Err(()) } else { Ok(None) }
+                }
+                (None, Some(_)) => Err(()),
+            };
+        };
+        if self.basis != Basis::Fixed {
+            // The comma in `7 July, 2099` makes PHP take the year for a time of day.
+            let date = given("date").and_then(php::to_text).unwrap_or_default();
+            let meant = date::strtotime(&date.replace(',', " "), zone, now);
+            let meant = meant.filter(|found| found.basis == Basis::Fixed);
+            return Ok(Some(meant.map_or(time, |found| found.seconds.max(time))));
+        }
+        let read = |text: &str, zone: &TimeZone| Some(date::strtotime(text, zone, now)?.seconds);
         let block = split(&self.raw_content).0.unwrap_or("");
-        let written = block.lines().find_map(|line| {
+        // What is indented belongs to another header.
+        let written = block.lines().filter_map(|line| {
             let (name, value) = line.split_once(':')?;
+            let is_date = ["date", "time"]
+                .iter()
+                .any(|own| name.eq_ignore_ascii_case(own));
             let value = value.split(" #").next()?.trim();
-            (name.trim().eq_ignore_ascii_case("date") && date::is_yaml_timestamp(value))
-                .then_some(value)
+            if !is_date {
+                None
+            } else if date::is_yaml_timestamp(value) {
+                let is_it = read(value, &TimeZone::UTC) == Some(time);
+                read(value, zone).filter(|_| is_it)
+            } else {
+                let text = value.trim_matches(['"', '\'']);
+                let is_it = text.parse() == Ok(time) || read(text, zone) == Some(time);
+                is_it.then_some(time)
+            }
         });
-        let found = written.and_then(|text| date::strtotime(text, zone, Timestamp::UNIX_EPOCH));
-        Some(found.map_or(time, |found| found.seconds))
+        let unclear = || {
+            let clock = Timestamp::from_second(time).ok()?;
+            let local = zone.to_timestamp(TimeZone::UTC.to_datetime(clock)).ok()?;
+            Some(time.max(local.as_second()))
+        };
+        Ok(Some(written.max().or_else(unclear).unwrap_or(time)))
     }
 
     /// How many lines of the file come before `text`.

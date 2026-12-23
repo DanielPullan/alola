@@ -558,7 +558,7 @@ Not covered: old addresses with a `?`, patterns for many addresses at once, and 
     Date: 2027-01-05 09:00
 
 A page with a date in the future isn't there until then: no address, and nothing in lists, the feed, the sitemap, search or tags. The
-setting `timezone` counts, and a date without a time means midnight.
+setting `timezone` counts, and a date without a time means midnight. A page whose date can't be read is left out too, with a warning.
 
 `alola serve` shows the page when its time comes. Plain files can't, so `alola build` says how many pages it left out and when the next
 one is due: make a new export then. Not covered: files that belong to such a page, such as its pictures, are there from the start.
