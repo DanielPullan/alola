@@ -74,10 +74,11 @@
   }
 
   /// The words to look for, each with what it is worth, and all of them as one text.
-  /// What limits a search belongs here.
+  /// As on the server, only the first 200 letters and the first 10 words count, and
+  /// each word once.
   function wordsOf(low) {
-    const terms = words.toLowerCase();
-    const all = terms.split(/\p{White_Space}+/u);
+    const terms = [...words].slice(0, 200).join('').toLowerCase();
+    const all = [...new Set(terms.split(/\p{White_Space}+/u).filter(Boolean))].slice(0, 10);
     const others = all.filter((word) => !low.includes(word));
     const single = (others.length > 0 ? others : all).map((word) => ({ word, value: low.includes(word) ? 0.2 : 1 }));
     return { terms, single };

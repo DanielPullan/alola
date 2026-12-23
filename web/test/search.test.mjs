@@ -121,12 +121,16 @@ async function served(folder, words) {
   return links.map(([, path, title]) => [`http://x.example/${path}${path === '' || path.endsWith('/') ? '' : '/'}`, unescaped(title)]);
 }
 
+const zz = (count) => Array.from({ length: count }, (_, n) => `zz${n}`).join(' ');
 const SEARCHES = [
   'cake', 'CAKE', 'Cakes', 'a cake', 'cak', 'ake', 'the', 'the pot', 'The Tea', 'und the', 'und cake', 'tea cake end', 'cake cake',
   'café', 'CAFÉ', 'cafe\u0301', 'caf', 'fé', 'smörgås', 'SMÖRGÅS', 'ångström', 'ärt', 'ÄRTA', 'istanbul', 'İstanbul', 'οδος', 'ΟΔΟΣ', 'οδός', 'σας',
   'node.js', 'node', 'c++', '+', '.', 'e-mail', 'mail', 'snake', 'snake_case', '_', '100 %', '%', '&', 'tea & cake', '<', '*cake*', '(tea)', 'x-y', 'x',
   '😀', '😀a', 'a', 'y', '𝒳y', '日本', '日本語', '文', '中文', '字', '½', '²', 'a\u00a0b', 'x\u0085y', '\ufeffz', '  cake  ', 'cake\ttea', 'cake  tea',
   'baking', 'süßes', 'SÜSSES', 'panda', 'and', 'an', 'title', 'nothing-has-this', '"', '\\', '.*', '[', '$&',
+  // Each word counts once, and only the first 10 words and 200 letters do.
+  'cup cup CUP tea', 'end cake end cake end the', `${zz(9)} pot`, `${zz(10)} pot`, `the the ${zz(9)} pot`, `the ${zz(10)} pot`,
+  `und the ${zz(8)} cake`, `${'z'.repeat(196)} pot`, `${'z'.repeat(197)} pot`, `${'😀'.repeat(196)} pot`, `${'z'.repeat(199)} pot`, `${'İ'.repeat(196)} pot`,
 ];
 
 test('it finds the same as the server, in the same order', async () => {
@@ -146,6 +150,12 @@ test('it finds the same as the server, in the same order', async () => {
     }
   }
   assert.ok(count > 1000, `only ${count}`);
+});
+
+test('a long question is cut as on the server', async () => {
+  const find = async (words) => (await run(`http://x.example/search/?q=${encodeURIComponent(words)}`)).found.length;
+  assert.deepEqual([await find(`${zz(9)} pot`), await find(`${zz(10)} pot`)], [1, 0]);
+  assert.deepEqual([await find(`${'z'.repeat(196)} pot`), await find(`${'z'.repeat(199)} pot`)], [1, 0]);
 });
 
 test('words that only other headers have are not found', async () => {
