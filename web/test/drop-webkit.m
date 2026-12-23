@@ -4,7 +4,8 @@
 //
 //     drop-webkit PAGE SCRIPT FILE...
 //
-// SCRIPT is the body of an async function that returns a string.
+// SCRIPT is the body of an async function that returns a string. It ends with 1
+// if that fails, 2 if it takes too long, and 3 if the page takes no files.
 
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
@@ -55,7 +56,7 @@ static void after(double seconds, dispatch_block_t block) {
       [to draggingUpdated:drag];
       after(0.5, ^{
         // The first answer comes before the page was asked.
-        if ([to draggingUpdated:drag] == NSDragOperationNone) fprintf(stderr, "the page takes no files\n");
+        if ([to draggingUpdated:drag] == NSDragOperationNone) exit(3);
         if ([to prepareForDragOperation:drag]) [to performDragOperation:drag];
         [view callAsyncJavaScript:self.words[2] arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id answer, NSError *error) {
           printf("%s\n", [(error ? error.description : [answer description]) UTF8String]);

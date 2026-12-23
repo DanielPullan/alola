@@ -11,10 +11,28 @@ import { fileURLToPath } from 'node:url';
 import { listZip } from '../src/zip-read.js';
 import { loadPlaywright, wait } from './helpers.mjs';
 
+/// Playwright can't drop files, so a small program of our own does, with the
+/// same WebKit. It needs a Mac with Apple's command line tools. Gives its path,
+/// or null.
+function buildDropper(folder) {
+  const program = join(folder, 'drop-webkit');
+  const source = join(dirname(fileURLToPath(import.meta.url)), 'drop-webkit.m');
+  try {
+    if (process.platform !== 'darwin') throw new Error('this is no Mac');
+    execFileSync('clang', ['-fobjc-arc', '-framework', 'Cocoa', '-framework', 'WebKit', source, '-o', program], { stdio: 'pipe' });
+    return program;
+  } catch (error) {
+    console.log(`     nothing is dropped on the page in this run: ${error.message}`);
+    return null;
+  }
+}
+
 /// The same as `startChrome` in chrome.mjs, but for `drop`: only `dropOn` can
 /// do that, in a WebKit of its own. There is no `work` either.
 export async function startWebKit({ webkit: folder, shots }, log) {
   const { webkit } = await loadPlaywright(folder);
+  const temporary = mkdtempSync(join(tmpdir(), 'alola-webkit-'));
+  const dropper = buildDropper(temporary);
   const browser = await webkit.launch();
   console.log(`     WebKit ${browser.version()}`);
   let count = 0;
@@ -57,15 +75,6 @@ export async function startWebKit({ webkit: folder, shots }, log) {
     };
   }
 
-  // Playwright can't drop files, so a small program of our own does, with the
-  // same WebKit. It needs a Mac with Apple's command line tools.
-  let dropper = null;
-  const temporary = mkdtempSync(join(tmpdir(), 'alola-webkit-'));
-  if (process.platform === 'darwin') {
-    dropper = join(temporary, 'drop-webkit');
-    const source = join(dirname(fileURLToPath(import.meta.url)), 'drop-webkit.m');
-    execFileSync('clang', ['-fobjc-arc', '-framework', 'Cocoa', '-framework', 'WebKit', source, '-o', dropper], { stdio: 'inherit' });
-  }
   // The folder that Playwright.app or the script beside it is in.
   const engine = dirname(webkit.executablePath());
 
@@ -76,7 +85,8 @@ export async function startWebKit({ webkit: folder, shots }, log) {
       const whole = `while (result.hidden && failure.hidden) await new Promise((done) => setTimeout(done, 50)); return JSON.stringify(await (async () => { ${script} })());`;
       const env = { ...process.env, DYLD_FRAMEWORK_PATH: engine, DYLD_LIBRARY_PATH: engine };
       execFile(dropper, [url, whole, ...files.map((file) => resolve(file))], { env, timeout: 90000 }, (error, out, said) => {
-        if (error || said) stop(new Error(`drop-webkit: ${said || error}`));
+        // Other words on the error stream are the system's, and no failure.
+        if (error) stop(new Error(`drop-webkit: ${error.code === 3 ? 'the page takes no files' : `${error.message}\n${said}${out}`}`));
         else done(JSON.parse(out));
       });
     });

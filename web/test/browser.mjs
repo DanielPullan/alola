@@ -170,8 +170,8 @@ const requests = (from) =>
 
 /// The ways out that the policy is there to stop, in a page or in a worker.
 /// Two aren't tried, as no policy stops them: opening another address, and
-/// calls (WebRTC).
-const waysOut = (url) => `(async () => {
+/// calls (WebRTC). A frame and a form are tried apart, with `asPlaces`.
+const waysOut = (url, asPlaces = false) => `(async () => {
   const url = '${url}';
   const tried = {};
   const attempt = async (name, how) => {
@@ -182,6 +182,20 @@ const waysOut = (url) => `(async () => {
     thing.onload = thing.onopen = () => done('LET THROUGH');
     thing.onerror = () => done('refused');
   });
+  if (${asPlaces}) {
+    await attempt('iframe', () => {
+      const element = document.createElement('iframe');
+      element.src = url + '/iframe';
+      document.body.append(element);
+    });
+    await attempt('form', () => {
+      const element = document.createElement('form');
+      element.action = url + '/form';
+      document.body.append(element);
+      element.submit();
+    });
+    return tried;
+  }
   await attempt('fetch', () => fetch(url + '/fetch', { mode: 'no-cors' }).then(() => 'LET THROUGH'));
   await attempt('XMLHttpRequest', () => {
     const request = new XMLHttpRequest();
@@ -208,19 +222,12 @@ const waysOut = (url) => `(async () => {
       return end;
     });
   }
-  await attempt('iframe', () => {
-    const element = document.createElement('iframe');
-    element.src = url + '/iframe';
-    document.body.append(element);
-  });
-  await attempt('form', () => {
-    const element = document.createElement('form');
-    element.action = url + '/form';
-    document.body.append(element);
-    element.submit();
-  });
   return tried;
 })()`;
+
+/// Whether the page asks for a zip, whether the usual words are there, and
+/// what a screen reader says with the two buttons.
+const ADVICE = `(() => { const get = (id) => document.getElementById(id); return [get('zip-first')?.checkVisibility(), get('zip-words').checkVisibility(), ...['choose-folder', 'choose-zip'].map((id) => String(get(id).getAttribute('aria-describedby')))].join(); })()`;
 
 function sayWaysOut(where, tried) {
   const open = Object.entries(tried).filter(([, what]) => what === 'LET THROUGH');
@@ -235,6 +242,8 @@ try {
     const from = log.length;
     const tab = await open(url);
     const loaded = requests(from);
+    const advice = await tab.run(ADVICE);
+    check(advice === (browser.isWebKit ? 'true,false,zip-first,zip-first' : 'false,true,null,zip-words'), `${where}: ${browser.isWebKit ? 'the page asks for a zip from the start' : 'no word on browsers that keep hidden files'}`, advice);
     check(loaded.length === 1, `${where}: one request, for the page`, loaded.join('\n     '));
     const after = log.length;
     await tab.choose('folder', [first]);
@@ -275,11 +284,19 @@ try {
       worker.onerror = ({ message }) => done({ [message]: 'LET THROUGH' });
     })`);
     sayWaysOut(`${where}, in the worker`, inWorker);
+    await wait(500);
+    const byWorker = called.splice(0);
+    check(byWorker.length === 0, `${where}, in the worker: nobody was called`, byWorker.join(' '));
     sayWaysOut(`${where}, in the page`, await tab.run(waysOut(elsewhere)));
-    // For the frame and the form tried here, Chrome connects before it refuses
-    // them, but asks for nothing. The page itself has neither.
-    const calling = called.splice(0).filter((call) => browser.isWebKit || call !== 'a connection');
-    check(calling.length === 0, `${where}: nobody was called`, calling.join(' '));
+    await wait(500);
+    const byPage = called.splice(0);
+    check(byPage.length === 0, `${where}, in the page: nobody was called`, byPage.join(' '));
+    // Here Chrome connects before it refuses, but asks for nothing. The page
+    // itself has neither with an address.
+    sayWaysOut(`${where}, a frame and a form that is sent`, await tab.run(waysOut(elsewhere, true)));
+    await wait(500);
+    const byPlaces = called.splice(0).filter((call) => browser.isWebKit || call !== 'a connection');
+    check(byPlaces.length === 0, `${where}, a frame and a form that is sent: nobody was asked for anything`, byPlaces.join(' '));
     await tab.close();
   }
   check(asked.every((path) => path === '/'), 'the host was asked for nothing but the page', asked.join(' '));

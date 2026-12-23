@@ -237,6 +237,8 @@ try {
   };
   await browser.go(home);
   await until(`document.readyState === 'complete' && !!document.querySelector('#sea path')`, 'the page');
+  const isApart = await browser.run(`!!document.getElementById('zip-first')?.checkVisibility()`);
+  check(isApart === (options.browser === 'webkit'), 'only WebKit is asked for a zip from the start');
   // The trap works, and here is why requests aren't enough to look at: the
   // page's own policy lets this through.
   await browser.run(`(() => { const link = document.createElement('link'); link.rel = 'preconnect'; link.href = 'http://control.localhost:${port}/'; document.head.append(link); })()`);
