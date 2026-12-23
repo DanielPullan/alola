@@ -6,13 +6,15 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Map, Value};
 
 use super::front_matter::{Counted, PAGE_LIMIT, parse_counted, split, unix_time};
 use super::{ContentError, ContentTree, MetaOptions, PageFile};
 use crate::config::{Config, is_truthy};
-use crate::date::Basis;
+use crate::date::{self, Basis};
 use crate::php;
 
 /// What PHP's `rawurlencode` encodes.
@@ -62,6 +64,21 @@ impl Page {
     /// The page without its front matter. Empty if the page has an error.
     pub fn body(&self) -> &str {
         &self.raw_content[self.body_start..]
+    }
+
+    /// The page's date in Unix time, by the clock of the site. Pico takes a date
+    /// without quotes for UTC, whatever the site's time zone is.
+    pub(crate) fn local_time(&self, zone: &TimeZone) -> Option<i64> {
+        let time = self.meta.get("time").and_then(unix_time)?;
+        let block = split(&self.raw_content).0.unwrap_or("");
+        let written = block.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            let value = value.split(" #").next()?.trim();
+            (name.trim().eq_ignore_ascii_case("date") && date::is_yaml_timestamp(value))
+                .then_some(value)
+        });
+        let found = written.and_then(|text| date::strtotime(text, zone, Timestamp::UNIX_EPOCH));
+        Some(found.map_or(time, |found| found.seconds))
     }
 
     /// How many lines of the file come before `text`.

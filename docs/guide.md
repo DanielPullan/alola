@@ -432,6 +432,16 @@ engines. A page or file of the site at an old address comes first, and what goes
 
 Not covered: old addresses with a `?`, patterns for many addresses at once, and folders for files such as `assets/`.
 
+### ScheduledPosts
+
+    Date: 2027-01-05 09:00
+
+A page with a date in the future isn't there until then: no address, and nothing in lists, the feed, the sitemap, search or tags. The
+setting `timezone` counts, and a date without a time means midnight.
+
+`alola serve` shows the page when its time comes. Plain files can't, so `alola build` says how many pages it left out and when the next
+one is due: make a new export then. Not covered: files that belong to such a page, such as its pictures, are there from the start.
+
 ## Settings
 
 Alola reads `config/config.yml`, then the other `.yml` files in alphabetical order. The first file to set a name wins, as in Pico.

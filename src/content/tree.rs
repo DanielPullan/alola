@@ -3,7 +3,7 @@
 //! A URL is only ever matched against the files found by the scan, so it
 //! can't reach anything outside the content folder.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -95,6 +95,15 @@ impl ContentTree {
             by_id,
             by_nfc,
             depth,
+        }
+    }
+
+    /// The same without the files that have one of these ids.
+    pub(crate) fn without(mut self, ids: &HashSet<String>) -> ContentTree {
+        self.files.retain(|file| !ids.contains(&file.id));
+        ContentTree {
+            warnings: self.warnings,
+            ..ContentTree::new(self.root, self.files)
         }
     }
 

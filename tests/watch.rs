@@ -310,6 +310,21 @@ fn read_all(dir: &Path) {
     }
 }
 
+#[test]
+fn a_scheduled_post_shows_when_its_time_comes() {
+    let time = jiff::Timestamp::now() + jiff::SignedDuration::from_secs(6);
+    let time = time.strftime("%Y-%m-%d %H:%M:%S");
+    let site = watched(&[
+        ("config/z.yml", "alola_plugins: [ScheduledPosts]"),
+        (
+            "content/post.md",
+            &format!("---\nDate: {time}\n---\nAt last"),
+        ),
+    ]);
+    assert_eq!(get(&site.site.load(), "/post").status, 404);
+    site.wait_for("/post", "At last");
+}
+
 /// As `git checkout` and rsync do.
 #[test]
 fn many_changes_at_once_all_arrive() {

@@ -1017,3 +1017,128 @@ fn redirects_of_many_pages_take_linear_time() {
         },
     );
 }
+
+const LATER: &[(&str, &str)] = &[
+    (
+        "config/z.yml",
+        "alola_plugins: [ScheduledPosts, PicoRobots, RssMaker, PicoSearch, PicoTags, Redirects, Pagination]",
+    ),
+    (
+        "content/now.md",
+        "---\nTitle: Now\nDate: 2016-07-07\nTags: a\n---\nword",
+    ),
+    (
+        "content/later.md",
+        "---\nTitle: Later\nDate: 2999-07-07 09:30\nTags: b\nAliases: soon\n---\nword",
+    ),
+    (
+        "content/last.md",
+        "---\nTitle: Last\nDate: 3000-01-01\n---\nword",
+    ),
+    // Nobody would ever see this one.
+    ("content/_draft.md", "---\nDate: 2998-01-01\n---\nword"),
+    ("content/link.md", "[later](%base_url%/later)"),
+    ("content/404.md", "Our own"),
+    ("content/search.md", "---\nTemplate: search\n---\n"),
+    (
+        "themes/default/search.twig",
+        "{% for page in pages|apply_search %}{{ page.title }} {% endfor %}",
+    ),
+    (
+        "themes/default/index.twig",
+        "{{ content }}|{% for page in pages %}{{ page.title }} {% endfor %}|{{ get_all_tags()|join }}\
+         |{% for page in paged_pages %}{{ page.title }}{% endfor %}|{{ next_page.title }}",
+    ),
+];
+
+#[test]
+fn scheduled_posts_are_nowhere_until_their_date() {
+    let root = folder(LATER);
+    let site = load(&root);
+    assert_eq!(site.warnings, [] as [&str; 0]);
+    for url in ["/later", "/last", "/soon"] {
+        let page = get(&site, url);
+        assert_eq!(page.status, 404, "{url}");
+        assert!(page.body.contains("Our own"), "{url}: {}", page.body);
+    }
+    assert_eq!(text(&site, "/search/word").trim(), "Now");
+    for url in ["/", "/now", "/sitemap.xml", "/feed", "/link"] {
+        let page = text(&site, url);
+        assert!(
+            !page.contains("Later") && !page.contains("Last"),
+            "{url}: {page}"
+        );
+        assert!(
+            !page.contains("|b") && !page.contains("ab"),
+            "{url}: {page}"
+        );
+    }
+
+    let out = tempfile::tempdir().unwrap();
+    let report = build(root.path(), out.path(), Some("https://x.example"));
+    let made = Export { out, report };
+    assert!(made.has("now/index.html") && !made.has("later") && !made.has("soon"));
+    assert!(!made.text("sitemap.xml").contains("later"));
+    let notes = made.notes();
+    let wanted = "2 pages are left out, as their date is still to come. The next one is due on \
+                  2999-07-07 at 09:30 (UTC)";
+    assert!(notes.contains(wanted), "{notes}");
+    assert!(notes.contains("later isn't there"), "{notes}");
+    // Not the title or the file, as nobody asked for those.
+    assert!(!notes.contains("content/later.md"), "{notes}");
+}
+
+/// The time zone of the site counts, not that of the server.
+#[test]
+fn scheduled_posts_follow_the_clock_of_the_site() {
+    let hour = 3600;
+    let now = jiff::Timestamp::now().as_second();
+    let local = |seconds: i64| {
+        let time = jiff::Timestamp::from_second(now + seconds).unwrap();
+        time.to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .strftime("%Y-%m-%d %H:%M:%S")
+            .to_string()
+    };
+    // Auckland is 12 or 13 hours ahead of UTC, and Honolulu 10 behind.
+    for (zone, seconds, end, wanted) in [
+        ("Pacific/Auckland", 11 * hour, "", 200),
+        ("Pacific/Auckland", 14 * hour, "", 404),
+        ("Pacific/Honolulu", -11 * hour, "", 200),
+        ("Pacific/Honolulu", -9 * hour, "", 404),
+        // A zone in the date itself comes first.
+        ("Pacific/Auckland", hour, " +00:00", 404),
+        ("Pacific/Honolulu", -hour, " +00:00", 200),
+    ] {
+        let settings = format!("alola_plugins: [ScheduledPosts]\ntimezone: {zone}");
+        let page = format!("---\nDate: {}{end} # when\n---\nx", local(seconds));
+        let root = folder(&[("config/z.yml", &settings), ("content/a.md", &page)]);
+        assert_eq!(get(&load(&root), "/a").status, wanted, "{zone} {seconds}");
+    }
+}
+
+#[test]
+fn posts_are_only_scheduled_if_named() {
+    is_only_on_if_named("ScheduledPosts", &LATER[2..3], |root| {
+        let has_page = export(root).has("later/index.html");
+        assert_eq!(get(&load(root), "/later").status == 200, has_page);
+        !has_page
+    });
+}
+
+#[test]
+fn many_scheduled_posts_take_linear_time() {
+    takes_linear_time(
+        |count| {
+            let root = posts(count, "alola_plugins: [ScheduledPosts]", &[]);
+            for n in 0..count / 2 {
+                write(
+                    root.path(),
+                    &format!("content/later/{n}.md"),
+                    "---\nDate: 2999-01-01\n---\nx",
+                );
+            }
+            root
+        },
+        |root| assert_eq!(get(&Site::load(root).unwrap(), "/later/1").status, 404),
+    );
+}

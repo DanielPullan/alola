@@ -351,6 +351,9 @@ fn note_warnings(site: &Site, report: &mut Report) {
     if let Some(warning) = left_out::sign_in(&site.root, &site.cfg.raw) {
         report.note_early(Rank::Open, "plugin", warning);
     }
+    if let Some(scheduled) = &site.scheduled {
+        report.note("other", scheduled.note(&site.cfg.timezone));
+    }
     let (plugins, deprecated) = left_out::plugins_on(&site.root, &site.cfg.raw);
     if !plugins.is_empty() {
         report.note(

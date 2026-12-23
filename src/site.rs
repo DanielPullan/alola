@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
 use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use minijinja::value::Value;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value as Json};
@@ -28,7 +29,7 @@ use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::redirects::{Redirects, To, inside};
 use crate::stand_ins::search::{self, Wanted};
-use crate::stand_ins::{MadeFile, REDIRECTS, StandIns};
+use crate::stand_ins::{MadeFile, REDIRECTS, SCHEDULED_POSTS, StandIns};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData};
 use crate::theme::version::{ThemeVersion, is_unreadable};
@@ -90,6 +91,7 @@ pub struct Site {
     not_found: Page,
     pub(crate) stand_ins: StandIns,
     pub(crate) redirects: Redirects,
+    pub(crate) scheduled: Option<Scheduled>,
     /// The pages that the server has found for the sitemap and the feed.
     pub(crate) listing: Listing,
 }
@@ -339,10 +341,15 @@ impl Site {
         opts.timezone = cfg.timezone.clone();
         opts.count = theme_source.count;
         opts.lower_names = theme_source.version.is_before_pico_2();
-        let tree = ContentTree::scan(&cfg.content_dir, &cfg.content_ext)?;
+        let mut tree = ContentTree::scan(&cfg.content_dir, &cfg.content_ext)?;
         warnings.extend(tree.warnings.iter().cloned());
         let base_url = cfg.base_url.as_deref().unwrap_or("http://localhost/");
         let mut pages = build_pages(&tree, &cfg, base_url, &opts);
+        let mut scheduled = None;
+        if stand_ins.has(SCHEDULED_POSTS) {
+            let zone = date::time_zone(&cfg.timezone).unwrap_or(TimeZone::UTC);
+            (tree, scheduled) = hold_back(tree, &mut pages, &zone, now);
+        }
         stand_ins.change_addresses(&cfg, &mut pages);
         for page in pages.iter_mut().filter(|page| page.address != page.id) {
             page.url = page_url(&page.address, base_url, cfg.rewrite_url.unwrap_or(true));
@@ -409,6 +416,8 @@ impl Site {
             .max();
         let reread_at = date::time_zone(&cfg.timezone)
             .and_then(|zone| date::next_change(basis.unwrap_or(Basis::Fixed), now, &zone));
+        let due = scheduled.as_ref().and_then(|scheduled| scheduled.next());
+        let reread_at = reread_at.into_iter().chain(due).min();
 
         let extras = stand_ins.extras(&cfg, &pages);
         let pages = Arc::new(pages);
@@ -453,6 +462,7 @@ impl Site {
             error_pages,
             stand_ins,
             redirects: Redirects::default(),
+            scheduled,
             listing: Listing::default(),
         };
         if site.stand_ins.has(REDIRECTS) {
@@ -1012,6 +1022,65 @@ impl Site {
             request.variables().into_iter().chain(own),
         ))
     }
+}
+
+/// The pages whose date is still to come.
+#[derive(Debug)]
+pub(crate) struct Scheduled {
+    count: usize,
+    /// The date of the first, in Unix time.
+    next: i64,
+}
+
+impl Scheduled {
+    fn next(&self) -> Option<Timestamp> {
+        Timestamp::from_second(self.next).ok()
+    }
+
+    /// What to say of them in an export.
+    pub(crate) fn note(&self, timezone: &str) -> String {
+        let (these, their) = match self.count {
+            1 => ("1 page is".to_owned(), "its"),
+            count => (format!("{count} pages are"), "their"),
+        };
+        let date = date::time_zone(timezone)
+            .and_then(|zone| date::format("%Y-%m-%d at %H:%M", self.next, &zone).ok());
+        let next = match date {
+            Some(date) => {
+                format!(" The next one is due on {date} ({timezone}), and needs a new export then")
+            }
+            None => String::new(),
+        };
+        format!("{these} left out, as {their} date is still to come.{next}")
+    }
+}
+
+/// Takes out the pages whose date is still to come.
+fn hold_back(
+    tree: ContentTree,
+    pages: &mut Vec<Page>,
+    zone: &TimeZone,
+    now: Timestamp,
+) -> (ContentTree, Option<Scheduled>) {
+    let later = |page: &Page| {
+        let time = page.local_time(zone);
+        time.filter(|time| *time > now.as_second())
+    };
+    let held: HashSet<String> = pages
+        .iter()
+        .filter(|page| later(page).is_some())
+        .map(|page| page.id.clone())
+        .collect();
+    // Drafts aren't shown then either.
+    let is_draft = |page: &&Page| page.id.split('/').any(|name| name.starts_with('_'));
+    let times = pages.iter().filter(|page| !is_draft(page));
+    let times: Vec<i64> = times.filter_map(later).collect();
+    pages.retain(|page| !held.contains(&page.id));
+    let scheduled = times.iter().min().map(|next| Scheduled {
+        count: times.len(),
+        next: *next,
+    });
+    (tree.without(&held), scheduled)
 }
 
 /// What the plugin Pagination gives to templates. As there, a list or number that
