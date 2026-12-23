@@ -1,0 +1,2 @@
+# 3 is Pico 2.1: text from pages is escaped unless a template says `raw`.
+api_version: 3

@@ -1,0 +1,30 @@
+{# The river from the side. It is a macro, so that every template can have it at another height:
+     {{ river.view(3.4) }}
+   In the drawing 1 metre is 22 units, and nought is at 225 from the top. #}
+{% macro view(tide) %}
+{% set surface = 225 - tide * 22 %}
+{# The boat floats, but no deeper than the mud under it, which is at 207. There it leans over. #}
+{% set aground = surface > 200 %}
+{% set keel = aground ? 209 : surface + 7 %}
+<div class="river" aria-hidden="true">
+<svg viewBox="0 0 1200 260" width="1200" height="260">
+  <g class="cottage">
+    <path class="wall" d="M842 70h74v44h-74z"/>
+    <path class="roof" d="M834 72l14-26h62l14 26zM892 32h11v16h-11z"/>
+    <path class="window" d="M856 82h13v14h-13zM888 82h13v14h-13z"/>
+  </g>
+  <rect class="water" x="-3000" y="{{ surface }}" width="7200" height="{{ 260 - surface }}"/>
+  <g class="staff">
+    <path class="post" d="M614 104h13v132h-13z"/>
+    {% for metre in 0..5 %}<path class="mark" d="M614 {{ 225 - metre * 22 }}h13v-11h-13z"/>{% endfor %}
+  </g>
+  <g class="boat" transform="translate(478 {{ keel }}){{ aground ? ' rotate(-13)' }}">
+    <path class="mast" d="M-7 -12v-74h3v74z"/>
+    <path class="hull" d="M-46 -20q46 7 94 -4q-7 17 -22 24h-48q-18 -5 -24 -20z"/>
+    <path class="strake" d="M-46 -20q46 7 94 -4l-2 5q-45 11 -90 4z"/>
+  </g>
+  <path class="silt" d="M-3000 118H60C160 112 220 116 300 130C360 142 400 192 470 207C540 220 600 228 650 214C700 200 730 150 790 128C840 110 900 112 1010 108H4200V262H-3000z"/>
+  <path class="reeds" d="M200 117l-5-17M206 117l1-23M212 117l7-15M262 123l-6-14M268 124l2-20M276 126l7-13M118 114l-5-13M124 114l3-19M1040 109l-5-15M1046 109l2-20M1053 109l7-13M774 135l-5-12M780 132l2-17"/>
+</svg>
+</div>
+{% endmacro %}

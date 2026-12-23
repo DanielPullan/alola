@@ -1,0 +1,6 @@
+{# What stands beside an entry. It wants `entry`, a page. #}
+<div class="margin">
+  <p><time datetime="{{ entry.time|date('Y-m-d') }}">{{ entry.time|date('l j F Y') }}</time></p>
+  <p>{{ entry.meta.tide|number_format(1) }} metres, {{ entry.meta.turning }}</p>
+  <p>Wind: {{ entry.meta.wind }}</p>
+</div>
