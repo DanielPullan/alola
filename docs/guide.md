@@ -571,7 +571,7 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 | `site_title`, `theme`, `theme_config`, `themes_url`, `assets_url` | As in Pico |
 | `date_format`, `timezone` | As in Pico. Without `timezone` it is UTC, whatever PHP was set to |
 | `pages_order_by`, `pages_order_by_meta`, `pages_order` | As in Pico |
-| `content_dir`, `content_ext`, `content_config` | As in Pico |
+| `content_dir`, `content_ext`, `content_config` | As in Pico. A `content_dir` outside the site, such as `../notes`, is read too |
 | `assets_dir` | As in Pico, but `alola serve` sends nothing from a folder outside the site |
 | `base_url` | As in Pico. `alola build` uses `--address` in its place |
 | `rewrite_url` | On unless it is `false`. Then pages are at `/?about`, and `/about` is a 404. No effect in `alola build` |
@@ -626,6 +626,7 @@ Different without an error:
 
 - `form_param` is always empty, as Alola takes no forms. A POST gets the status 405.
 - Values are compared as in PHP 8, so `0 == 'a'` is false. In PHP 7 it is true.
+- `|map(x => …)` gives the list back as it is, with a warning. Pico has a `map` of its own, for `|map('title')`.
 - `loop` in some nested loops and blocks can differ. You get a warning with the place.
 
 The other filters, functions and tags of Twig 1.x and Pico work, with arrow functions, macros, `sort_by`, `pages()` and whitespace
@@ -685,6 +686,10 @@ Alola never writes over anything. Give another folder, or remove the old one.
     alola: setting "theme": there is no folder themes/default: No such file or directory (os error 2)
 
 `theme` names a folder that isn't in `themes/`. Without the setting it is `default`.
+
+    alola: the folder . has no site (hint: `alola new FOLDER` makes one, and --root gives the folder of one that is there)
+
+There is no `config/`, `content/` or `themes/` in it.
 
     alola: config/config.yml:1: invalid YAML: a bracket is not closed on its line
 
@@ -746,6 +751,9 @@ See [Themes](#themes).
 
 You see the old templates until the new ones work. The line before it says what is wrong.
 
+**A header is empty in a template.** Your own headers keep their capitals: `Image: a.webp` is `meta.Image`, and `meta.image` is empty,
+without a warning. For `meta.image`, name it in `pico-theme.yml`: `meta: { Image: image }`.
+
 ### Files and links
 
     note: files/prices.pdf isn't there, but it is linked from /
@@ -763,6 +771,10 @@ Take the link out, or use a form service.
     note: style sheets with addresses that start with `/` only work if the site is in the top folder of its host: themes/default/s.css
 
 Only matters for a subfolder. Make the addresses in the style sheet relative.
+
+    note: these files of yours don't say that they are in UTF-8, so letters such as é can look wrong: old.html (hint: put <meta charset="utf-8"> at the start of their <head>)
+
+Pages get that line by themselves, but your own HTML files are copied as they are.
 
     note: robots.txt, sitemap.xml: left out, as they need whole addresses, and the address of the new site isn't known (hint: give it with --address)
 

@@ -464,6 +464,7 @@ impl Emitter {
                 // function.
                 ("map", Kind::Arrow { params, body }) if is_first => {
                     self.arrow(params, body)?;
+                    self.odd_maps.push(value.at);
                     "none".into()
                 }
                 ("filter" | "reduce", _) if is_first => {

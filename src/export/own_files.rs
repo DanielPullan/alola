@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use crate::left_out::{self, is_php};
 use crate::real_path::real_path;
 use crate::site::Site;
-use crate::static_files::{Wanted, is_html, open_own};
+use crate::static_files::{Wanted, is_html, open_own, read_file};
 
 /// The names of a folder's own page: the first that is there.
 pub(super) const INDEXES: [&str; 2] = ["index.html", "index.htm"];
@@ -167,7 +167,7 @@ pub(super) fn find(site: &Site) -> io::Result<Found> {
 fn is_template(path: &Path, name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let has_twig = || {
-        let text = fs::read(path).unwrap_or_default();
+        let text = read_file(path).unwrap_or_default();
         text.windows(2).any(|two| two == b"{{" || two == b"{%")
     };
     [".twig", ".yml", ".yaml"]

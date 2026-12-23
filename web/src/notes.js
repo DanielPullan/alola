@@ -2,6 +2,8 @@
 // where they are common, in words for the owner of a site. What the engine
 // said itself stays with each as the detail.
 
+import { PROGRAMS } from './find-site.js';
+
 const named = (name) => `“${name}”`;
 
 /// Why a page was left out. The first that fits is taken.
@@ -27,7 +29,7 @@ const NOTES = [
   [/^(.+?) is left out, as it is PHP\. Links to the folder lead to (.+?): check/, 'php', (_, script, file) => `${named(script)} is left out, as Alola doesn’t run PHP. Links to its folder lead to ${named(file)}. Check that this is what your site shows there now.`],
   [/^(.+?) can't work on a static site, as it is PHP\. So the address has the page (.+?), which/, 'php', (_, script, page) => `${named(script)} is left out, as Alola doesn’t run PHP. Its address shows the page ${named(page)} instead, which your site doesn’t show now.`],
   [/^some web hosts only send an index\.html .*: (.*)$/s, 'other', (_, files) => `Some web hosts only show an index.html when a link leads to its folder, and not these: ${files}. Try those links after you have put the site online.`],
-  [/^(.+?) isn't there, but it is linked from/, 'dead', (_, link) => `${named(link)} doesn’t exist, but there is a link to it.`],
+  [/^(.+?) isn't there, but it is linked from/, 'dead', (_, link) => (PROGRAMS.includes(link.split('/')[0]) ? `There is a link to ${named(link)}, but this page doesn’t read the folder “${link.split('/')[0]}”. If visitors need the file, put it in assets/ and change the link, or run Alola on your computer.` : `${named(link)} doesn’t exist, but there is a link to it.`)],
   [/^(.+?) is left out, but it is linked from/, 'dead', (_, file) => `${named(file)} isn’t in the zip, but there is a link to it.`],
   [/more links to (?:what isn't in the export|folders that show nothing)/, 'dead'],
   [/^left out, as they can't be read: (.*)$/s, 'left-out', (_, files) => `These couldn’t be read, so they aren’t in the zip: ${files}`],

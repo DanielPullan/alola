@@ -30,7 +30,7 @@ use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
 use crate::stand_ins::{MadeFile, SMALLER_PICTURES};
-use crate::static_files::{is_html, open_own};
+use crate::static_files::{Wanted, is_html, open_own, read_file};
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
@@ -201,7 +201,7 @@ fn holder(site: &Site, host: &str) -> Option<String> {
     let found = files.into_iter().find(|path| {
         let name = path.strip_prefix(&site.root).unwrap_or(path);
         address::is_in(&name.to_string_lossy(), host)
-            || std::fs::read(path)
+            || read_file(path)
                 .is_ok_and(|text| address::is_in(&String::from_utf8_lossy(&text), host))
     })?;
     let name = found.strip_prefix(&site.root).unwrap_or(&found);
@@ -312,6 +312,7 @@ fn write_all(
         pictures.report(report);
     }
     look_in_files(links, files, &mut seen);
+    note_encodings(files, report);
     plan::note_names(&planned, files, report);
     for (name, wanted) in files {
         // It could be read when the files were planned.
@@ -329,6 +330,35 @@ fn write_all(
     }
     seen.report(site, links.address, files, report);
     Ok(())
+}
+
+/// Names the owner's HTML files with letters that a browser could read wrongly. They
+/// are sent as they are.
+fn note_encodings(files: &Files, report: &mut Report) {
+    let is_unclear = |(name, wanted): &(&String, &Wanted)| {
+        let mut text = String::new();
+        is_html(name)
+            && open_own(wanted).is_ok_and(|found| {
+                found.is_some_and(|mut f| f.file.read_to_string(&mut text).is_ok())
+            })
+            && !text.is_ascii()
+            && !html::says_utf_8(&text)
+    };
+    let names = files
+        .iter()
+        .filter(is_unclear)
+        .map(|(name, _)| name.clone());
+    let names: Vec<String> = names.collect();
+    if !names.is_empty() {
+        report.note(
+            "other",
+            format!(
+                "these files of yours don't say that they are in UTF-8, so letters such as é can look \
+                 wrong: {} (hint: put <meta charset=\"utf-8\"> at the start of their <head>)",
+                listed(&names)
+            ),
+        );
+    }
 }
 
 /// Looks at the links in the style sheets, and in the owner's HTML files that

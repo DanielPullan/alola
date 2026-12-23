@@ -472,6 +472,9 @@ impl Site {
         if site.stand_ins.has(REDIRECTS) {
             site.read_redirects();
         }
+        if export.is_none() {
+            site.warnings.extend(site.lacked_templates());
+        }
         if site.stand_ins.has(ROBOTS) && !site.has_own(MadeFile::Robots) {
             let warning = made_files::closed_unasked(&site.cfg.raw);
             site.warnings.extend(warning);
@@ -912,6 +915,31 @@ impl Site {
     pub(crate) fn template_file(&self, name: &str) -> Option<String> {
         let mut files = self.template_files(name).into_iter();
         files.find(|file| self.theme.has(file))
+    }
+
+    /// The templates that pages ask for and the theme lacks. An export names each such
+    /// page as it is made.
+    fn lacked_templates(&self) -> Vec<String> {
+        let mut lacked: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for page in self.pages.iter().filter(|page| page.error.is_none()) {
+            let name = match Site::template_of(page) {
+                Some(Some(name)) => name,
+                Some(None) => continue,
+                None => INDEX.into(),
+            };
+            if self.template_file(&name).is_none() {
+                let names = no_template(&self.template_files(&name));
+                let file = self.data.file_name(&page.id);
+                lacked.entry(names).or_default().push(file);
+            }
+        }
+        let say = |(names, files): (String, Vec<String>)| {
+            format!(
+                "{names}, so these pages show an error: {}",
+                left_out::listed(&files)
+            )
+        };
+        lacked.into_iter().map(say).collect()
     }
 
     /// The page with this id, also if it is an error page. Without an id, the
@@ -1604,7 +1632,18 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
     }
     let dir = themes.join(name);
     let real = real_path(&dir)
-        .with_context(|| format!("setting \"theme\": there is no folder {}", dir.display()))?;
+        .with_context(|| format!("setting \"theme\": there is no folder {}", dir.display()));
+    let is_empty = ["config", "content", "themes"]
+        .iter()
+        .all(|name| !root.join(name).exists());
+    if real.is_err() && is_empty {
+        bail!(
+            "the folder {} has no site (hint: `alola new FOLDER` makes one, and --root gives the \
+             folder of one that is there)",
+            root.display()
+        );
+    }
+    let real = real?;
     let real_themes =
         real_path(&themes).with_context(|| format!("cannot read {}", themes.display()))?;
     if real == real_themes || !real.starts_with(&real_themes) {

@@ -200,3 +200,8 @@ test('what a link to a folder can lead to has plain words', () => {
   assert.match(capital, /link to “CV”, but the name is “cv”/);
   assert.match(shop, /Rename “shop\/Index\.HTML”/);
 });
+
+test('what the page never reads isn’t said to be missing', () => {
+  const [{ items }] = sortNotes([], [note("lib/a.js isn't there, but it is linked from about")]);
+  assert.match(items[0].text, /doesn’t read the folder “lib”/);
+});

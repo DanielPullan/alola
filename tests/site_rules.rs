@@ -378,3 +378,42 @@ fn a_page_file_over_4_mib_is_an_error_on_that_page() {
         assert!(site.warnings.iter().any(warned), "{:?}", site.warnings);
     }
 }
+
+#[test]
+fn a_folder_without_a_site_says_how_to_make_one() {
+    let root = tempfile::tempdir().unwrap();
+    let error = format!("{:#}", Site::load(root.path()).unwrap_err());
+    assert!(
+        error.contains("has no site (hint: `alola new FOLDER` makes one"),
+        "{error}"
+    );
+    write(root.path(), "content/index.md", "x");
+    let error = format!("{:#}", Site::load(root.path()).unwrap_err());
+    assert!(error.contains("setting \"theme\""), "{error}");
+}
+
+#[test]
+fn a_template_that_is_not_there_is_named_at_the_start() {
+    let page = "---\nTemplate: blog\n---\n";
+    let site = site(&[("content/a.md", page), ("content/b.md", page)]);
+    let warnings = site.warnings.join("\n");
+    assert!(
+        warnings.contains("the theme has no template \"blog.twig\", so these pages show an error: content/a.md, content/b.md"),
+        "{warnings}"
+    );
+}
+
+#[test]
+fn a_function_for_map_is_named() {
+    let site = site(&[(
+        "themes/default/index.twig",
+        "\n{{ [1]|map(x => x + 1)|join }}{{ pages|map('title')|join }}",
+    )]);
+    assert!(get(&site, "/").body.starts_with("\n1"));
+    let warnings = site.warnings.join("\n");
+    assert!(
+        warnings.contains("index.twig:2: `map` gives the list back as it is"),
+        "{warnings}"
+    );
+    assert_eq!(warnings.matches("gives the list back").count(), 1, "{warnings}");
+}

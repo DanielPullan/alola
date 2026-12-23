@@ -3,7 +3,7 @@
 import { Failure } from './failure.js';
 
 export const MOST_FILES = 20000;
-export const MOST_BYTES = 500 * 1024 * 1024;
+export const MOST_BYTES = 500e6;
 
 export function sizeInWords(bytes) {
   if (bytes < 1000) return `${bytes} bytes`;

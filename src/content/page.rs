@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::Path;
 
 use jiff::Timestamp;
@@ -185,6 +185,10 @@ fn read_text(path: &Path) -> Result<String, ContentError> {
         file: path.into(),
         size,
     };
+    // Opening a named pipe would never end.
+    if !path.metadata().map_err(cannot_read)?.is_file() {
+        return Err(cannot_read(io::Error::other("this is not a file")));
+    }
     let file = File::open(path).map_err(cannot_read)?;
     let size = file.metadata().map_err(cannot_read)?.len();
     if size > PAGE_LIMIT {

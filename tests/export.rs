@@ -1975,3 +1975,76 @@ fn many_folders_without_a_page_take_no_long_time() {
         start.elapsed()
     );
 }
+
+#[test]
+fn the_page_for_what_is_not_there_can_name_its_own_address() {
+    let theme = "<link rel=\"canonical\" href=\"{{ current_page.url }}\">{{ content }}\
+                 {% if current_page.id == '404' %}<a href=\"{{ base_url }}/404.html\">x</a>{% endif %}";
+    let files = [
+        ("content/404.md", "---\nTitle: Gone\n---\n"),
+        ("themes/default/index.twig", theme),
+    ];
+    let made = Export::of(&files, Some("https://new.example/a/"));
+    let notes = made.notes("other") + &made.notes("left-out");
+    assert!(!notes.contains("404"), "{notes}");
+    // From elsewhere the draft is a dead link.
+    let link = ("content/index.md", "[x](%base_url%/404)");
+    let made = Export::of(&[files[0], files[1], link], None);
+    let notes = made.notes("left-out");
+    assert!(notes.contains("content/404.md"), "{notes}");
+}
+
+#[test]
+fn html_of_the_owner_without_its_encoding_is_named() {
+    let made = Export::of(
+        &[
+            ("old.html", "<p>caf\u{e9}</p>"),
+            ("sub/plain.html", "<p>cafe</p>"),
+            ("said.html", "<meta charset=utf-8><p>caf\u{e9}</p>"),
+        ],
+        None,
+    );
+    let notes = made.notes("other");
+    assert!(
+        notes.contains(
+            "don't say that they are in UTF-8, so letters such as é can look wrong: old.html (hint"
+        ),
+        "{notes}"
+    );
+}
+
+/// Reading a named pipe waits until something writes into it.
+#[cfg(unix)]
+#[test]
+fn named_pipes_do_not_stop_an_export() {
+    for name in [
+        "config/a.yml",
+        "content/a.md",
+        "themes/default/pico-theme.yml",
+        "themes/default/other.twig",
+        "themes/default/old.html",
+        "assets/a.html",
+        "a.txt",
+        ".htaccess",
+        "vendor/pico-plugin.php",
+    ] {
+        let site = folder(&[]);
+        let pipe = site.path().join(name);
+        fs::create_dir_all(pipe.parent().unwrap()).unwrap();
+        let _ = fs::remove_file(&pipe);
+        assert!(
+            Command::new("mkfifo")
+                .arg(&pipe)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let out = tempfile::tempdir().unwrap();
+            tell.send(build(site.path(), out.path(), None).error)
+        });
+        let error = told.recv_timeout(Duration::from_secs(20));
+        assert!(error.is_ok(), "{name} stops it");
+    }
+}

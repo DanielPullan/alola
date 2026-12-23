@@ -86,7 +86,7 @@ test('a zip that lies about a size is refused', () => {
 });
 
 test('too much is refused before it is unpacked', () => {
-  assert.throws(() => checkSizes([MOST_BYTES, 1]), /too big/);
+  assert.throws(() => checkSizes([MOST_BYTES, 1]), (error) => /too big/.test(error.what) && /500 MB at most/.test(error.next));
   assert.throws(() => checkSizes(new Array(20001).fill(0)), /too big/);
   checkSizes([MOST_BYTES]);
 });
