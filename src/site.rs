@@ -29,6 +29,7 @@ use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::redirects::{Redirects, To, inside};
 use crate::stand_ins::search::{self, Wanted};
+use crate::stand_ins::toc;
 use crate::stand_ins::{MadeFile, REDIRECTS, ROBOTS, SCHEDULED_POSTS, StandIns};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData};
@@ -624,6 +625,10 @@ impl Site {
     }
 
     fn made_file(&self, req: &PageRequest) -> Option<MadeFile> {
+        // Pico doesn't make this one, so it is there without rewriting too.
+        if req.path.trim_matches('/') == toc::STYLE && self.offers(MadeFile::TocStyle) {
+            return Some(MadeFile::TocStyle);
+        }
         let file = match self.asked(req) {
             Asked::Nothing => None,
             Asked::Path(path) => {
@@ -645,7 +650,8 @@ impl Site {
 
     /// Whether the site has a file or folder with this name.
     pub(crate) fn has_own(&self, file: MadeFile) -> bool {
-        self.root.join(file.name()).symlink_metadata().is_ok()
+        // Nothing in `plugins/` is sent.
+        file != MadeFile::TocStyle && self.root.join(file.name()).symlink_metadata().is_ok()
     }
 
     /// Whether the server sends a file for this address, without its base path.
@@ -985,7 +991,15 @@ impl Site {
             Some(at) => request.content(at),
             None => request.html(shown.page.body(), shown.page),
         };
-        let html = html.map_err(|reason| anyhow!(reason))?;
+        let mut html = html.map_err(|reason| anyhow!(reason))?;
+        let mut toc = None;
+        if let Some(plugin) = &self.data.extras.toc {
+            let file = self.data.file_name(&shown.page.id);
+            let made = plugin.add(&html, &shown.page.meta);
+            let (page, list) = made.map_err(|reason| anyhow!("{file}: {reason}"))?;
+            html = page.into();
+            toc = Some(Value::from_object(Content(list.into())));
+        }
         let (previous, next) = shown.at.map_or((None, None), |at| self.data.siblings(at));
         let mut own = vec![
             (
@@ -1025,6 +1039,7 @@ impl Site {
                 request.pages(Some(places.unwrap_or_default())),
             ));
         }
+        own.extend(toc.map(|toc| ("toc", toc)));
         if self.data.extras.search.is_some() {
             let terms = request.wanted.as_ref().map(|wanted| &*wanted.terms);
             own.push(("search_terms", terms.into()));

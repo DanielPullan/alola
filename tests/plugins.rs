@@ -1144,6 +1144,121 @@ fn many_scheduled_posts_take_linear_time() {
     );
 }
 
+const TOC: &[(&str, &str)] = &[
+    (
+        "themes/default/index.twig",
+        "<link href=\"{{ plugins_url }}/TableOfContents/style.css\">{{ content }}|{{ toc }}|",
+    ),
+    (
+        "content/index.md",
+        "---\nTOC:\n  max_level: 3\n  style: numbers\n  heading: Q & A\n---\n\
+         \n[toc]\n\n# Über *uns* & Co\n\n### Deep\n\n#### Too deep\n\n## `a < b` {#own}\n\n# Last\n\n[toc]",
+    ),
+    ("content/one.md", "[toc]\n\n# Only one"),
+    ("content/none.md", "Nothing"),
+];
+
+#[test]
+fn a_page_gets_a_table_of_contents() {
+    let named = ("config/z.yml", "alola_plugins: [TableOfContents]");
+    let root = folder(&[TOC, &[named]].concat());
+    let list = "<div id=\"toc\"><div class=\"toc-heading\">Q &amp; A</div><ol class=\"toc-numbers\">\
+                <li><a href=\"#uber-uns-co\">Über uns &amp; Co</a><ol class=\"toc-numbers\">\
+                <li><a href=\"#deep\">Deep</a></li></ol></li>\
+                <li><a href=\"#own\">a &lt; b</a></li></ol></div>";
+    // As with the plugin, a list ends where a heading is above the one before.
+    let page = text(&load(&root), "/");
+    assert!(
+        page.contains(&format!("{list}<h1 id=\"uber-uns-co\">Über <em>uns</em>")),
+        "{page}"
+    );
+    assert!(
+        page.ends_with(&format!("<h1>Last</h1><p>[toc]</p>|{list}|")),
+        "{page}"
+    );
+    // Too few headings.
+    let page = text(&load(&root), "/one");
+    assert!(page.ends_with("<p>[toc]</p><h1>Only one</h1>||"), "{page}");
+    assert!(text(&load(&root), "/none").ends_with("<p>Nothing</p>||"));
+}
+
+#[test]
+fn a_table_of_contents_reads_its_settings() {
+    let page = |settings: &str| {
+        let settings = format!("alola_plugins: [TableOfContents]\nTOC: {{{settings}}}");
+        let root = folder(&[
+            TOC[0],
+            ("config/z.yml", &settings),
+            ("content/index.md", "[toc]\n\n# One\n\n## Two\n\n## &\n"),
+        ]);
+        get(&load(&root), "/")
+    };
+    let all = "<div id=\"toc\"><ul><li><a href=\"#two\">Two</a></li><li><a href=\"#n-a\">&amp;</a></li></ul></div>";
+    let shown = page("tag: ul, style: default, min_level: 2").body;
+    assert!(shown.contains(all), "{shown}");
+    assert!(shown.contains("<h1>One</h1>"), "{shown}");
+    assert!(page("min_headers: 4").body.contains("<p>[toc]</p>"));
+    assert!(
+        page("min_level: 3, max_level: 2")
+            .body
+            .contains("<p>[toc]</p>")
+    );
+    for wrong in ["tag: li", "style: red"] {
+        let page = page(wrong);
+        assert_eq!(page.status, 500);
+        let error = page.error.unwrap_or_default();
+        assert!(error.contains("content/index.md: `TOC`"), "{error}");
+    }
+}
+
+#[test]
+fn a_table_of_contents_has_its_style_sheet() {
+    const STYLE: &str = "/plugins/TableOfContents/style.css";
+    for more in ["", "\nrewrite_url: false"] {
+        let settings = format!("alola_plugins: [TableOfContents]{more}");
+        let root = folder(&[TOC, &[("config/z.yml", &settings)]].concat());
+        let style = get(&load(&root), STYLE);
+        assert_eq!(
+            (style.status, style.content_type),
+            (200, "text/css; charset=utf-8")
+        );
+        assert!(style.body.contains(".toc-numbers"));
+        let made = export(&root);
+        assert_eq!(made.text(&STYLE[1..]), text(&load(&root), STYLE));
+        assert!(
+            made.text("one/index.html")
+                .contains("\"../plugins/TableOfContents/style.css\"")
+        );
+        assert!(!made.notes().contains("style.css"), "{}", made.notes());
+    }
+}
+
+#[test]
+fn a_table_of_contents_follows_the_switch() {
+    follows_the_switch("TableOfContents", TOC, |site| {
+        let has_list = text(site, "/").contains("<div id=\"toc\">");
+        let style = get(site, "/plugins/TableOfContents/style.css");
+        assert_eq!(style.status == 200, has_list);
+        has_list
+    });
+}
+
+#[test]
+fn a_long_table_of_contents_takes_linear_time() {
+    takes_linear_time(
+        |count| {
+            let page = "[toc]\n\n## a\n\n### b\n\n<p><h2>\n\n".repeat(count);
+            let settings = "alola_plugins: [TableOfContents]";
+            folder(&[
+                TOC[0],
+                ("config/z.yml", settings),
+                ("content/index.md", &page),
+            ])
+        },
+        |root| assert_eq!(get(&Site::load(root).unwrap(), "/").status, 200),
+    );
+}
+
 /// A picture that is red on its left half and blue on the right.
 fn picture(width: u32, height: u32, format: ImageFormat) -> Vec<u8> {
     let color = |x: u32, y: u32| {

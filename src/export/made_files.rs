@@ -24,7 +24,7 @@ use crate::htaccess::Access;
 use crate::left_out::listed;
 use crate::php::{self, float_text};
 use crate::site::{PageResponse, Site, verdict};
-use crate::stand_ins::{MadeFile, ROBOTS, XML_SITEMAP};
+use crate::stand_ins::{MadeFile, ROBOTS, XML_SITEMAP, toc};
 
 /// What a sitemap can say about how often a page changes.
 const FREQUENCIES: [&str; 7] = [
@@ -136,7 +136,7 @@ pub(crate) fn answer(
     may_list: &dyn Fn() -> bool,
 ) -> PageResponse {
     let listed = match file {
-        MadeFile::Robots => Some(Arc::default()),
+        MadeFile::Robots | MadeFile::TocStyle => Some(Arc::default()),
         _ => site.listing.get(may_list, || list(site, may_list)),
     };
     let Some(listed) = listed else {
@@ -207,7 +207,7 @@ pub(super) fn plan(
         if site.has_own(file) {
             continue;
         }
-        if address.is_none() {
+        if address.is_none() && file != MadeFile::TocStyle {
             homeless.push(name.to_owned());
         } else if let Claim::Taken(other) = names.claim(file_of(file)) {
             let text = format!("its file would have the same name as {other}");
@@ -265,6 +265,7 @@ fn text(site: &Site, file: MadeFile, links: &Links, listed: &[&Page]) -> (String
         MadeFile::Robots => robots(site, links, &mut told),
         MadeFile::Sitemap => sitemap(site, links, listed, &mut told),
         MadeFile::Feed => feed(site, links, listed),
+        MadeFile::TocStyle => toc::STYLE_TEXT.into(),
     };
     (text, told)
 }

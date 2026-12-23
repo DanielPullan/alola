@@ -277,6 +277,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoParsePagesContent | `page.content`, the HTML of each page | The same |
 | PicoFilePrefixes | `/blog/hello` for `content/blog/20160707.hello.md` | Nothing. Reads its settings |
 | PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
+| TableOfContents (iridescent-dev) | `[toc]` in a page, `toc` in a template: a list of the page's headings | Nothing. Reads its settings and the page header `TOC` |
 
 In an export, the first three need `--address`.
 
@@ -399,6 +400,21 @@ Of two with the same address, the higher prefix gets it. For other folders, as i
 
 `dirs` leaves out folders below, and `.` in `recursiveDirs` stands for all. The long address goes on working in `alola serve`. An
 export only has the short one, and links lead there. Not covered: with two prefixes, as in `1.2.hello.md`, only `/blog/2.hello` works.
+
+### TableOfContents
+
+As in [iridescent-dev/pico-toc-plugin](https://github.com/iridescent-dev/pico-toc-plugin), a line `[toc]` in a page becomes a list
+of its headings, and `{{ toc }}` in a template is the same list. This goes in `config/`, or in the header of one page:
+
+    TOC:
+        min_level: 2
+        style: numbers
+        heading: Contents
+
+The other settings are `min_headers` (2), `max_level` (5) and `tag` (`ol` or `ul`). A theme takes the style sheet from
+`{{ plugins_url }}/TableOfContents/style.css`. It is Alola's own there, so if you have changed the plugin's, put yours into the theme.
+
+As with the plugin, the list ends early if a page starts below its highest level, or goes from `#` to `###` and only then to `##`.
 
 ### All others
 

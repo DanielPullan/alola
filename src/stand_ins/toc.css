@@ -1,0 +1,45 @@
+#toc {
+  padding: 1em;
+  border: 1px solid #ccd3d8;
+  background: #f6f7fa;
+  color: #222;
+  font-size: 0.85em;
+}
+
+.toc-heading {
+  font-size: 1.15em;
+  font-weight: bold;
+}
+
+.toc-none,
+.toc-bullets,
+.toc-numbers {
+  margin: 0.3em 0;
+  padding-left: 1.4em;
+}
+
+.toc-none,
+.toc-numbers {
+  list-style: none;
+}
+
+.toc-bullets {
+  list-style: disc;
+}
+
+.toc-bullets .toc-bullets {
+  list-style: circle;
+}
+
+.toc-bullets .toc-bullets .toc-bullets {
+  list-style: square;
+}
+
+.toc-numbers {
+  counter-reset: toc;
+}
+
+.toc-numbers > li::before {
+  content: counters(toc, ".") ". ";
+  counter-increment: toc;
+}

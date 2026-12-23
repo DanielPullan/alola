@@ -10,6 +10,7 @@ pub(crate) mod redirects;
 mod related;
 pub(crate) mod search;
 pub(crate) mod tags;
+pub(crate) mod toc;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -24,6 +25,7 @@ use pagination::Pagination;
 use related::Related;
 use search::Search;
 use tags::Tags;
+use toc::Toc;
 
 /// Alola's own setting, with the names of plugins which needn't be there.
 pub(crate) const SETTING: &str = "alola_plugins";
@@ -38,8 +40,9 @@ const FILE_PREFIXES: &str = "PicoFilePrefixes";
 const PAGINATION: &str = "Pagination";
 pub(crate) const SEARCH: &str = "PicoSearch";
 pub(crate) const TAGS: &str = "PicoTags";
+pub(crate) const TOC: &str = "TableOfContents";
 
-const ALL: [&str; 9] = [
+const ALL: [&str; 10] = [
     PAGINATION,
     EXCERPT,
     FILE_PREFIXES,
@@ -47,6 +50,7 @@ const ALL: [&str; 9] = [
     ROBOTS,
     SEARCH,
     TAGS,
+    TOC,
     XML_SITEMAP,
     RSS,
 ];
@@ -78,10 +82,16 @@ pub(crate) enum MadeFile {
     Robots,
     Sitemap,
     Feed,
+    TocStyle,
 }
 
 impl MadeFile {
-    const ALL: [MadeFile; 3] = [MadeFile::Robots, MadeFile::Sitemap, MadeFile::Feed];
+    const ALL: [MadeFile; 4] = [
+        MadeFile::Robots,
+        MadeFile::Sitemap,
+        MadeFile::Feed,
+        MadeFile::TocStyle,
+    ];
 
     /// Where Pico has it.
     pub(crate) fn name(self) -> &'static str {
@@ -89,6 +99,7 @@ impl MadeFile {
             MadeFile::Robots => "robots.txt",
             MadeFile::Sitemap => "sitemap.xml",
             MadeFile::Feed => "feed",
+            MadeFile::TocStyle => toc::STYLE,
         }
     }
 
@@ -97,6 +108,7 @@ impl MadeFile {
             MadeFile::Robots => "text/plain; charset=utf-8",
             MadeFile::Sitemap => "application/xml; charset=utf-8",
             MadeFile::Feed => "application/rss+xml; charset=utf-8",
+            MadeFile::TocStyle => "text/css; charset=utf-8",
         }
     }
 
@@ -116,7 +128,7 @@ pub(crate) fn has_setting(name: &str) -> bool {
     is_known(plugin)
         || OWN.contains(&plugin)
         || name.starts_with(pagination::PREFIX)
-        || [search::EXCLUDES, EXCERPT_LENGTH].contains(&name)
+        || [search::EXCLUDES, EXCERPT_LENGTH, toc::HEADER.0].contains(&name)
 }
 
 /// What the plugins that a site has give to its pages and templates.
@@ -132,6 +144,7 @@ pub(crate) struct Extras {
     pub(crate) related: Option<Related>,
     pub(crate) search: Option<Search>,
     pub(crate) tags: Option<Tags>,
+    pub(crate) toc: Option<Toc>,
     /// The places of pages by the addresses that PicoFilePrefixes gives them.
     pub(crate) short: HashMap<String, usize>,
 }
@@ -235,6 +248,9 @@ impl StandIns {
         } else if self.has(RELATED_POSTS) {
             headers.push(tags::HEADERS[0]);
         }
+        if self.has(TOC) {
+            headers.push(toc::HEADER);
+        }
         if self.has(REDIRECTS) {
             headers.push(redirects::HEADER);
         }
@@ -268,6 +284,7 @@ impl StandIns {
                 .has(SEARCH)
                 .then(|| Search::new(&cfg.raw, &cfg.raw[SEARCH])),
             tags: self.has(TAGS).then(|| Tags::new(pages)),
+            toc: self.has(TOC).then(|| Toc::new(&cfg.raw)),
             short: prefixes::places(pages),
         }
     }
@@ -281,6 +298,7 @@ impl StandIns {
             MadeFile::Robots => self.has(ROBOTS),
             MadeFile::Sitemap => self.has(ROBOTS) || self.has(XML_SITEMAP),
             MadeFile::Feed => self.has(RSS),
+            MadeFile::TocStyle => self.has(TOC),
         }
     }
 

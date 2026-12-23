@@ -8,7 +8,7 @@ mod address;
 #[cfg(not(target_os = "wasi"))]
 mod convert;
 mod folder;
-mod html;
+pub(crate) mod html;
 mod links;
 pub(crate) mod made_files;
 mod names;

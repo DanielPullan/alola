@@ -39,16 +39,16 @@ const MAYBE_LINK: [&str; 11] = [
 const LINKS: [&str; 3] = ["data-srcset", "imagesrcset", "srcset"];
 
 /// Tags whose text has no tags in it.
-const RAW: [&str; 8] = [
+pub(crate) const RAW: [&str; 8] = [
     "iframe", "noembed", "noframes", "script", "style", "textarea", "title", "xmp",
 ];
 
 /// An attribute, as places in the text.
-struct Attribute {
-    name: String,
+pub(crate) struct Attribute {
+    pub(crate) name: String,
     /// Without the quotes.
-    start: usize,
-    end: usize,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
     has_value: bool,
 }
 
@@ -265,7 +265,7 @@ fn head_start(html: &str) -> Option<(usize, bool)> {
 }
 
 /// The end of a comment, a doctype or something of XML that starts at `at`.
-fn markup_end(html: &str, at: usize) -> Option<usize> {
+pub(crate) fn markup_end(html: &str, at: usize) -> Option<usize> {
     let rest = &html[at..];
     if !rest.starts_with("<!--") {
         let is_it = rest.starts_with("<!") || rest.starts_with("<?");
@@ -288,7 +288,7 @@ fn markup_end(html: &str, at: usize) -> Option<usize> {
 }
 
 /// The name of a tag that starts at `at`, in lower case.
-fn name_at(html: &str, at: usize) -> Option<String> {
+pub(crate) fn name_at(html: &str, at: usize) -> Option<String> {
     let rest = &html[at..];
     if !rest.starts_with(|c: char| c.is_ascii_alphabetic()) {
         return None;
@@ -497,7 +497,7 @@ fn needs_whole(tag: &str, value: &impl Fn(&str) -> Option<String>) -> bool {
 }
 
 /// The attributes of a tag from `at` on, and where the tag ends.
-fn attributes(html: &str, mut at: usize) -> (Vec<Attribute>, usize) {
+pub(crate) fn attributes(html: &str, mut at: usize) -> (Vec<Attribute>, usize) {
     let bytes = html.as_bytes();
     let mut found: Vec<Attribute> = Vec::new();
     let mut names = HashSet::new();
@@ -549,7 +549,7 @@ fn attributes(html: &str, mut at: usize) -> (Vec<Attribute>, usize) {
 }
 
 /// Where the text of a tag like `script` ends.
-fn raw_end(html: &str, from: usize, name: &str) -> usize {
+pub(crate) fn raw_end(html: &str, from: usize, name: &str) -> usize {
     let mut at = from;
     while let Some(next) = html[at..].find("</") {
         at += next;
@@ -736,7 +736,7 @@ pub(super) fn style_addresses(text: &str) -> Vec<String> {
 }
 
 /// Text for an attribute, whichever quotes it has.
-pub(super) fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('"', "&quot;")
         .replace('\'', "&#039;")
@@ -806,7 +806,7 @@ fn next_char(text: &str) -> Option<(char, usize)> {
 }
 
 /// The text of an attribute.
-fn unescaped(text: &str) -> String {
+pub(crate) fn unescaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some((c, length)) = next_char(rest) {
