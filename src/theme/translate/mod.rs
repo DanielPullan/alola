@@ -257,8 +257,9 @@ const fn renamed(mut rule: Rule, output: &'static str) -> Rule {
     rule
 }
 
-const FILTERS: [Rule; 39] = [
+const FILTERS: [Rule; 40] = [
     rule("abs", &[], 0),
+    rule("apply_search", &[], 0),
     rule("apply_tag_filter", &[], 0),
     rule("batch", &["size", "fill", "preserveKeys"], 1),
     text("capitalize", &[], 0),

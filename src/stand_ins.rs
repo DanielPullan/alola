@@ -3,6 +3,7 @@
 //! `export::made_files` has their texts. The others give templates more.
 
 pub(crate) mod pagination;
+pub(crate) mod search;
 pub(crate) mod tags;
 
 use std::path::Path;
@@ -14,6 +15,7 @@ use crate::content::Page;
 use crate::left_out::{composer_plugins, installed, is_off};
 use crate::php;
 use pagination::Pagination;
+use search::Search;
 use tags::Tags;
 
 /// Alola's own setting, with the names of plugins which needn't be there.
@@ -24,9 +26,10 @@ pub(crate) const XML_SITEMAP: &str = "PicoXMLSitemap";
 pub(crate) const RSS: &str = "RssMaker";
 
 const PAGINATION: &str = "Pagination";
+pub(crate) const SEARCH: &str = "PicoSearch";
 pub(crate) const TAGS: &str = "PicoTags";
 
-const ALL: [&str; 5] = [PAGINATION, ROBOTS, TAGS, XML_SITEMAP, RSS];
+const ALL: [&str; 6] = [PAGINATION, ROBOTS, SEARCH, TAGS, XML_SITEMAP, RSS];
 
 /// A file that no one has written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,13 +71,14 @@ pub(crate) fn is_known(plugin: &str) -> bool {
 
 /// Whether a plugin has this setting under a name of its own.
 pub(crate) fn has_setting(name: &str) -> bool {
-    name.starts_with(pagination::PREFIX)
+    name.starts_with(pagination::PREFIX) || name == search::EXCLUDES
 }
 
 /// What the plugins that a site has give to its pages and templates.
 #[derive(Debug, Default)]
 pub(crate) struct Extras {
     pub(crate) pagination: Option<Pagination>,
+    pub(crate) search: Option<Search>,
     pub(crate) tags: Option<Tags>,
 }
 
@@ -164,6 +168,9 @@ impl StandIns {
             pagination: self
                 .has(PAGINATION)
                 .then(|| Pagination::new(&cfg.raw, pages)),
+            search: self
+                .has(SEARCH)
+                .then(|| Search::new(&cfg.raw, &cfg.raw[SEARCH])),
             tags: self.has(TAGS).then(|| Tags::new(pages)),
         }
     }

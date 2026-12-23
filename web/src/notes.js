@@ -47,7 +47,7 @@ const NOTES = [
 ];
 
 /// The group for each reason that isn't a fault. `hidden-name` is a `_` in front.
-const NO_FAULT = { 'hidden-name': 'drafts', 'error-page': 'unused', 'no-address': 'unused' };
+const NO_FAULT = { 'hidden-name': 'drafts', 'error-page': 'unused', 'no-address': 'unused', search: 'unused' };
 
 /// The template that a page asks for and the theme lacks, or ''. Only the
 /// page's own choice counts, for which the engine names the page and tries two

@@ -16,7 +16,7 @@ pub struct MadePage {
 #[derive(Debug)]
 pub struct Skipped {
     pub what: String,
-    /// `error`, `hidden-name`, `error-page`, `no-address` or `clash`.
+    /// `error`, `hidden-name`, `error-page`, `no-address`, `search` or `clash`.
     pub why: &'static str,
     pub text: String,
     pub file: Option<String>,

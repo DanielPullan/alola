@@ -36,6 +36,7 @@ const PAGES_PARAMS: &[&str] = &["start", "depth", "depthOffset", "offset"];
 const PARAM_PARAMS: &[&str] = &["name", "filter", "options", "flags"];
 
 pub(crate) const HELPERS: &[Helper] = &[
+    filter("apply_search", &[], apply_search),
     filter("apply_tag_filter", &[], apply_tag_filter),
     filter("content", &[], content),
     filter("link", &["queryData", "dropIndex"], link),
@@ -288,6 +289,13 @@ impl PageObject {
             "previous_page" => self.request.page(site.siblings(self.at).0),
             "next_page" => self.request.page(site.siblings(self.at).1),
             "tree_node" => tree_node(&self.request, site.tree.node_of(self.at)),
+            // Not among the keys, as only pages that were found have it.
+            "search_rank" => {
+                let (search, wanted) =
+                    (site.extras.search.as_ref()?, self.request.wanted.as_ref()?);
+                note(page.raw_content.len());
+                search.rank(page, wanted).into()
+            }
             _ => return None,
         })
     }
@@ -579,6 +587,33 @@ fn apply_tag_filter(state: &State, args: &Args) -> Result<Value, Error> {
     if let Some(current) = request.current {
         places = tags.listed(&request.site.pages[current], places);
     }
+    Ok(request.pages(Some(places)))
+}
+
+/// That of the plugin PicoSearch. As there, it finds nothing on other pages.
+fn apply_search(state: &State, args: &Args) -> Result<Value, Error> {
+    const NAME: &str = "apply_search";
+    let request = request()?;
+    let search = needed(&request.site.extras.search, NAME, stand_ins::SEARCH)?;
+    let places = places_in(state, args.get(0), NAME)?;
+    let Some(wanted) = &request.wanted else {
+        return Ok(request.pages(Some(Vec::new())));
+    };
+    let words = wanted.terms.split_whitespace().count();
+    let mut found = Vec::new();
+    for at in places {
+        let page = &request.site.pages[at];
+        if search.may_find(page, wanted) {
+            // It goes through a text much faster than templates do.
+            charge(state, (1 + words) * (1 + page.raw_content.len() / 512))?;
+            let rank = search.rank(page, wanted);
+            if rank > 0.0 {
+                found.push((rank, at));
+            }
+        }
+    }
+    found.sort_by(|(a, _), (b, _)| b.total_cmp(a));
+    let places = found.into_iter().map(|(_, at)| at).collect();
     Ok(request.pages(Some(places)))
 }
 

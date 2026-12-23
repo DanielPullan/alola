@@ -37,7 +37,7 @@ runs in the tab and nothing is uploaded. The page takes up to 20,000 files and 5
 outside the site. Leave out `--address` if you don't know it. For a small site it prints something like this:
 
     skipped: _drafts/plan: content/_drafts/plan.md: its name, or that of its folder, starts with `_`, so Pico doesn't show it
-    note: plugins aren't run, so what they add to the site is missing: PicoSearch
+    note: plugins aren't run, so what they add to the site is missing: PicoMailForms
     note: the plugin PicoDeprecated isn't run: plugins for older versions of Pico, and an old config.php, don't work. Themes for older versions work without it
     note: files/prices.pdf isn't there, but it is linked from /
     Made 5 pages and 43 other files in /tmp/notes
@@ -77,7 +77,7 @@ This copies the sources of the site. From then on you edit the copy, and use `al
 **It leaves behind** `plugins/`, `vendor/`, `index.php`, Composer's files, all PHP, version control, and what isn't a `.yml` file in
 `config/`. It names what it left out and which plugins you lose:
 
-    note: these plugins are lost, with all that they add to the site: PicoSearch
+    note: these plugins are lost, with all that they add to the site: PicoMailForms
     note: these look private, and are in the copy too. The copy is for you, and not for a web host: backup/
     note: PHP files aren't in the copy, and what they do is lost: contact.php
     note: keep the new file config/alola.yml. With it, Alola does the work of these plugins itself: PicoRobots
@@ -273,6 +273,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | RssMaker | `/feed`, an RSS feed | Pages with a `Date`. In `plugins/`, also `RssMaker.enabled: true` |
 | Pagination (rewdy) | Lists in parts: `paged_pages`, `/page/2` | Pages with a `Date`, and a theme that uses it |
 | PicoTags (PontusHorn) | The headers `Tags` and `Filter`, `apply_tag_filter`, `get_all_tags()` | A theme that uses them |
+| PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
 
 In an export, the first three need `--address`.
 
@@ -347,6 +348,23 @@ As in [PontusHorn/Pico-Tags](https://github.com/PontusHorn/Pico-Tags), pages hav
 
 An address such as `/tags?tag=blog` works with `alola serve`. Plain files can't have it, and a note says so: make a page with
 `Filter` for each tag. Not covered: versions from before 2020, which changed `pages` itself.
+
+### PicoSearch
+
+As in [PontusHorn/Pico-Search](https://github.com/PontusHorn/Pico-Search), `content/search.md` has `Template: search`, and
+`search.twig` shows what was found:
+
+    {% for page in pages|apply_search %}
+      <a href="{{ page.url }}">{{ page.title }}</a>
+    {% else %}
+      Nothing found for {{ search_terms }}.
+    {% endfor %}
+
+The settings `search_excludes` and `PicoSearch.low_value_words` count. A form with a field `q` gets its answer at once, without the
+plugin's redirect. As with the plugin, hidden pages are found too, unless the template tests `page.hidden`.
+
+A search needs a server, so `alola build` leaves out every page called `search`, and says so. Not covered: versions from before 2020,
+and mwgg's plugin with the same name.
 
 ### All others
 

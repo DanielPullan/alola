@@ -25,6 +25,7 @@ use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
+use crate::stand_ins::search::{self, Wanted};
 use crate::stand_ins::{MadeFile, StandIns};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData};
@@ -175,6 +176,8 @@ struct Shown<'a> {
     is_front: bool,
     /// Which part of a list the address names.
     part: usize,
+    /// What the address says to look for.
+    wanted: Option<Wanted>,
 }
 
 impl Site {
@@ -558,6 +561,7 @@ impl Site {
             status: 200,
             is_front: self.pages[at].id == "index",
             part: 0,
+            wanted: None,
         }
     }
 
@@ -638,7 +642,14 @@ impl Site {
     fn request(&self, req: &PageRequest, shown: &Shown) -> Arc<Request> {
         let query = req.query.as_deref().unwrap_or("");
         let base_url = self.base_url(req);
-        Arc::new(Request::new(self.data.clone(), base_url, query, shown.at))
+        let mut request = Request::new(self.data.clone(), base_url, query, shown.at);
+        if self.data.extras.search.is_some() {
+            let words = request.query.get("q").and_then(Option::as_deref);
+            let address = without_index(&shown.page.id);
+            let of_form = Wanted::of_form(address, words.unwrap_or(""));
+            request.wanted = shown.wanted.clone().or(of_form);
+        }
+        Arc::new(request)
     }
 
     fn base_url(&self, req: &PageRequest) -> String {
@@ -667,6 +678,7 @@ impl Site {
             status: 404,
             is_front: self.asked(req).is_index(),
             part: 0,
+            wanted: None,
         }
     }
 
@@ -677,7 +689,30 @@ impl Site {
             Asked::Path(path) => safe_url_segments(path),
             Asked::Name(name) => safe_segments(name.split('/').map(str::to_owned)),
         }?;
-        self.part(&names.join("/"))
+        self.part(&names.join("/")).or_else(|| self.found(req))
+    }
+
+    /// The page that shows what a visitor looks for at an address such as
+    /// `search/words`.
+    fn found(&self, req: &PageRequest) -> Option<Shown<'_>> {
+        self.data.extras.search.as_ref()?;
+        let wanted = match self.asked(req) {
+            Asked::Nothing => None,
+            Asked::Path(path) => Wanted::of_path(path),
+            Asked::Name(name) => Wanted::of_path(&name.replace('%', "%25")),
+        }?;
+        let Resolution::Page(file) = self.tree.resolve_decoded(&wanted.page()) else {
+            return None;
+        };
+        Some(Shown {
+            wanted: Some(wanted),
+            ..self.on(self.data.find(&file.id)?)
+        })
+    }
+
+    /// Whether this page is for the plugin PicoSearch, which needs a server.
+    pub(crate) fn is_search(&self, page: &Page) -> bool {
+        self.data.extras.search.is_some() && search::is_page(without_index(&page.id))
     }
 
     fn resolve(&self, req: &PageRequest) -> Resolution {
@@ -771,6 +806,7 @@ impl Site {
             status: 404,
             is_front: false,
             part: 0,
+            wanted: None,
         })
     }
 
@@ -860,6 +896,10 @@ impl Site {
         }
         if let Some(pagination) = &self.data.extras.pagination {
             own.extend(pagination_variables(pagination, shown.part.max(1), request));
+        }
+        if self.data.extras.search.is_some() {
+            let terms = request.wanted.as_ref().map(|wanted| &*wanted.terms);
+            own.push(("search_terms", terms.into()));
         }
         Ok(Value::from_pairs(
             request.variables().into_iter().chain(own),

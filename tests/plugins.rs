@@ -419,3 +419,110 @@ fn tags_of_many_pages_take_linear_time() {
         },
     );
 }
+
+/// The template of the plugin's guide, with the rank.
+const RESULTS: &str = "\
+{% if search_terms %}{% set search_results = pages|apply_search %}{% if search_results %}\
+<h2>Search results for {{ search_terms|e('html') }}</h2>\
+{% for page in search_results %}<a href=\"{{ page.url }}\">{{ page.title }}</a> {{ page.search_rank }};{% endfor %}\
+{% else %}<p>No results found for {{ search_terms|e('html') }}.</p>{% endif %}{% endif %}";
+
+const SEARCHED: &[(&str, &str)] = &[
+    (
+        "content/search.md",
+        "---\nTitle: Results\nTemplate: search\n---\n",
+    ),
+    (
+        "content/blog/search.md",
+        "---\nTitle: Results\nTemplate: search\n---\n",
+    ),
+    (
+        "content/blog/cake.md",
+        "---\nTitle: A cake\n---\nCake, cake and cakes. The end",
+    ),
+    (
+        "content/blog/tea.md",
+        "---\nTitle: Tea\n---\nWith a cake. The cup, the pot, the end",
+    ),
+    (
+        "content/bread.md",
+        "---\nTitle: Bread\n---\nNo pancakes, but caf\u{e9}",
+    ),
+    ("content/secret.md", "---\nTitle: Cake\n---\nx"),
+    (
+        "config/z.yml",
+        "search_excludes: [secret]\nPicoSearch: {low_value_words: [the]}",
+    ),
+    ("plugins/40-PicoSearch.php", "<?php"),
+    ("themes/default/search.twig", RESULTS),
+];
+
+#[test]
+fn search_ranks_the_pages() {
+    let root = folder(SEARCHED);
+    let site = load(&root);
+    let found = |url: &str| -> Vec<String> {
+        let page = text(&site, url);
+        let links = page.split("<a href=\"http://x/").skip(1);
+        let link = |link: &str| link.trim_end().replace("\">", " ").replace("</a>", "");
+        links.map(link).collect()
+    };
+    let cakes = [
+        "blog/cake A cake 5;",
+        "blog/tea Tea 0.2;",
+        "bread Bread 0.01;",
+    ];
+    assert_eq!(found("/search/cake"), cakes);
+    assert_eq!(found("/search?q=CAKE"), cakes);
+    assert_eq!(found("/search/cake/page/2"), cakes);
+    assert_eq!(found("/blog/search/cake"), cakes[..2]);
+    assert_eq!(found("/blog/search?q=cake"), cakes[..2]);
+    // Words that say little only count if there are no others.
+    assert_eq!(found("/search/the%20pot"), ["blog/tea Tea 0.2;"]);
+    assert_eq!(found("/search/the")[0], "blog/tea Tea 0.12;");
+    assert_eq!(found("/search/caf%C3%A9"), ["bread Bread 0.2;"]);
+    // The front matter counts too, as with the plugin: `Template`.
+    assert_eq!(
+        found("/search/te")[..2],
+        ["blog/tea Tea 0.6;", "blog/search Results 0.1;"]
+    );
+    assert!(text(&site, "/search/zz+%3Cb%3E").contains("No results found for zz &lt;b&gt;."));
+    assert_eq!(text(&site, "/search"), "");
+    assert_eq!(get(&site, "/bread/search/cake").status, 404);
+}
+
+#[test]
+fn search_is_left_out_of_an_export() {
+    let link = ("content/index.md", "[find](%base_url%/search)");
+    let made = export(&folder(&[SEARCHED, &[link]].concat()));
+    assert!(!made.has("search") && !made.has("blog/search") && made.has("bread/index.html"));
+    let notes = made.notes();
+    assert!(notes.contains("a search needs a server"), "{notes}");
+}
+
+#[test]
+fn search_follows_the_switch() {
+    let template = "{% for page in pages|apply_search %}{{ page.title }}\
+                    {% else %}Nothing found for {{ search_terms }}.{% endfor %}";
+    let files = [
+        SEARCHED[0],
+        ("content/bread.md", "---\nTitle: Bread\n---\nx"),
+        ("themes/default/search.twig", template),
+    ];
+    follows_the_switch("PicoSearch", &files, |site| {
+        get(site, "/search/cake").body == "Nothing found for cake."
+            && get(site, "/search/bread").body == "Bread"
+    });
+}
+
+#[test]
+fn a_search_of_many_pages_takes_linear_time() {
+    let theme = [SEARCHED[0], ("themes/default/search.twig", RESULTS)];
+    takes_linear_time(
+        |count| posts(count, "alola_plugins: [PicoSearch]", &theme),
+        |root| {
+            let site = Site::load(root).unwrap();
+            assert!(text(&site, "/search/some%20text%20999").contains("P999"));
+        },
+    );
+}

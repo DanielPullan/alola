@@ -18,6 +18,7 @@ use crate::content::{
     Converter, Doubt, Html, MarkdownOptions, Page, PlaceholderCtx, Refused, page_url, substitute,
 };
 use crate::php::to_text;
+use crate::stand_ins::search::Wanted;
 use crate::stand_ins::{Extras, tags};
 
 /// Where a folder is on the web.
@@ -246,9 +247,11 @@ pub(crate) struct Request {
     /// The settings with this request's URLs. Only few pages need them.
     config: OnceLock<Json>,
     /// Parameters of the URL. Lists have no value here.
-    pub(super) query: HashMap<String, Option<String>>,
+    pub(crate) query: HashMap<String, Option<String>>,
     /// The page being shown.
     pub(super) current: Option<usize>,
+    /// What the visitor looks for with the plugin PicoSearch.
+    pub(crate) wanted: Option<Wanted>,
     /// The HTML of each page that was asked for.
     pub(super) contents: Vec<OnceLock<Arc<str>>>,
     /// It goes on from one text to the next, as in Pico: the page's own text comes
@@ -275,6 +278,7 @@ impl Request {
             config: OnceLock::new(),
             query: filter_var::parse_query(query),
             current,
+            wanted: None,
             contents: site.pages.iter().map(|_| OnceLock::new()).collect(),
             converter: Mutex::new(Converter::new(&site.markdown)),
             warnings: Mutex::default(),

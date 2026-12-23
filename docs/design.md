@@ -92,7 +92,7 @@ each time that the owner has to look through the files. An `.htaccess` isn't rea
 | `pages` | For each page its address in Pico, `url`, and its `file` |
 | `assets` | How many other files there are |
 | `made` | Those of them that Alola made itself: `robots.txt`, `sitemap.xml` and `feed/index.html` |
-| `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address` or `clash`), `text`, `file` and `line` |
+| `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address`, `search` or `clash`), `text`, `file` and `line` |
 | `notes` | What the owner should know, the most urgent first: `kind` (`plugin`, `form`, `query`, `php`, `left-out`, `markdown` or `other`), `text`, `file` and `line` |
 | `error` | Why there is no export, or `null` |
 
