@@ -1272,6 +1272,23 @@ mod tests {
     }
 
     #[test]
+    fn php_code_is_found_across_two_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        for (text, wanted) in [("ab<?php", true), ("abc<?=", true), ("ab<?xml", false)] {
+            let path = dir.path().join("a");
+            fs::write(&path, text).unwrap();
+            let mut file = Watched {
+                from: File::open(&path).unwrap(),
+                last: Vec::new(),
+                is_text: true,
+                has_code: false,
+            };
+            while file.read(&mut [0; 3]).unwrap() > 0 {}
+            assert_eq!(file.has_code, wanted, "{text}");
+        }
+    }
+
+    #[test]
     fn a_name_that_is_taken_is_an_error() {
         let (error, _) = copied("aaa", |_, copier| {
             copier.out.write("aaa/a.txt", &mut &b"x"[..]).unwrap();
