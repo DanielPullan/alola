@@ -2,7 +2,12 @@
 
 **Turn a [Pico CMS](https://github.com/picocms/Pico) site into plain files, or run it without PHP.**
 
-![Alola's web page: a chart of a small island, where you drop your site](docs/pictures/web-page.png)
+<a href="https://alola.3264.uk">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/try-it-dark.gif">
+    <img src="docs/pictures/try-it-light.gif" width="900" alt="Alola's web page, a sea chart with an island. One click on “Try it with an example”, and each page of the site is a place on the island. Below it the pages can be read.">
+  </picture>
+</a>
 
 Pico makes a website from a folder of Markdown files. Alola reads the same folders and makes the same pages. It is one program,
 written in Rust. You don't need PHP or a database, and your site's files are never changed.
@@ -20,9 +25,13 @@ you can [check that yourself](web/README.md).
 
 For a Pico site that you have, name its folder after `--root`.
 
+<img src="docs/pictures/new-blog.png" width="600" alt="The blog that alola new makes: a sailing boat at sunset above the first post">
+
+*What `alola new` makes*
+
 ## What it does
 
-| | |
+| Command | What it does |
 |---|---|
 | `alola build` | Writes the whole site as files that any web host can send |
 | `alola serve` | Shows the site live from its folders. Edits are there after a second or two |
@@ -37,6 +46,14 @@ For a Pico site that you have, name its folder after `--root`.
 - **It tells you what it can't do.** PHP plugins aren't run, and forms need a server. Notes name what is missing, and where.
 
 It is an early version. Compare the pages with your old site before you switch.
+
+## Examples
+
+Three whole sites to try, and to copy from. Each folder says how it is made.
+
+| [Journal](examples/journal/README.md) | [Portfolio](examples/portfolio/README.md) | [Tech blog](examples/techblog/README.md) |
+|---|---|---|
+| <img src="docs/pictures/journal.png" alt="Slack Water: a boat in a creek, a tide staff and a cottage"> | <img src="docs/pictures/portfolio.png" alt="Ida Quennock will have a go: painted tools on a yellow pegboard"> | <img src="docs/pictures/techblog.png" alt="The Shed Databook: a red cover like that of an old book of parts"> |
 
 ## Install
 
@@ -94,8 +111,6 @@ You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, ma
 
 - [The guide](docs/guide.md): moving a site, plugins, settings, and what to do when something is wrong
 - [In detail](docs/details.md): what is copied, what is missing, and old themes
-- [Examples](examples): a [journal](examples/journal/README.md), a [portfolio](examples/portfolio/README.md) and a
-  [tech blog](examples/techblog/README.md) to copy from
 - [How it works](docs/design.md), and [what isn't done yet](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md), and [reporting a security problem](SECURITY.md)
 - [Sea charts](charts/README.md): two moving charts in the style of the web page, just to look at
