@@ -3,6 +3,7 @@
 //! `export::made_files` has their texts. The others give templates more.
 
 pub(crate) mod pagination;
+pub(crate) mod tags;
 
 use std::path::Path;
 
@@ -13,6 +14,7 @@ use crate::content::Page;
 use crate::left_out::{composer_plugins, installed, is_off};
 use crate::php;
 use pagination::Pagination;
+use tags::Tags;
 
 /// Alola's own setting, with the names of plugins which needn't be there.
 pub(crate) const SETTING: &str = "alola_plugins";
@@ -22,8 +24,9 @@ pub(crate) const XML_SITEMAP: &str = "PicoXMLSitemap";
 pub(crate) const RSS: &str = "RssMaker";
 
 const PAGINATION: &str = "Pagination";
+pub(crate) const TAGS: &str = "PicoTags";
 
-const ALL: [&str; 4] = [PAGINATION, ROBOTS, XML_SITEMAP, RSS];
+const ALL: [&str; 5] = [PAGINATION, ROBOTS, TAGS, XML_SITEMAP, RSS];
 
 /// A file that no one has written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +75,7 @@ pub(crate) fn has_setting(name: &str) -> bool {
 #[derive(Debug, Default)]
 pub(crate) struct Extras {
     pub(crate) pagination: Option<Pagination>,
+    pub(crate) tags: Option<Tags>,
 }
 
 /// The plugins that a site has or asks for.
@@ -143,11 +147,24 @@ impl StandIns {
         self.0.contains(&plugin)
     }
 
+    /// The headers of pages that belong to them, and what templates call them.
+    pub(crate) fn headers(&self) -> Vec<(&'static str, &'static str)> {
+        let mut headers = Vec::new();
+        if self.has(ROBOTS) {
+            headers.push(("Sitemap", "sitemap"));
+        }
+        if self.has(TAGS) {
+            headers.extend(tags::HEADERS);
+        }
+        headers
+    }
+
     pub(crate) fn extras(&self, cfg: &Config, pages: &[Page]) -> Extras {
         Extras {
             pagination: self
                 .has(PAGINATION)
                 .then(|| Pagination::new(&cfg.raw, pages)),
+            tags: self.has(TAGS).then(|| Tags::new(pages)),
         }
     }
 

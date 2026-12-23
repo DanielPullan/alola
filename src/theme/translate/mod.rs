@@ -257,8 +257,9 @@ const fn renamed(mut rule: Rule, output: &'static str) -> Rule {
     rule
 }
 
-const FILTERS: [Rule; 38] = [
+const FILTERS: [Rule; 39] = [
     rule("abs", &[], 0),
+    rule("apply_tag_filter", &[], 0),
     rule("batch", &["size", "fill", "preserveKeys"], 1),
     text("capitalize", &[], 0),
     safe("content", &[], 0),
@@ -307,10 +308,11 @@ pub(crate) const ESCAPES: [&str; 5] = ["html", "html_attr", "js", "css", "url"];
 
 /// `include`, `block`, `parent` and `attribute` are not here: they become
 /// something else.
-const FUNCTIONS: [Rule; 10] = [
+const FUNCTIONS: [Rule; 11] = [
     renamed(rule("cycle", &["values", "position"], 2), "twig_cycle"),
     renamed(rule("date", &["date", "timezone"], 0), "twig_date"),
     rule("form_param", &["name", "filter", "options", "flags"], 1),
+    renamed(rule("get_all_tags", &[], 0), "twig_all_tags"),
     renamed(rule("max", MANY, 1), "twig_max"),
     renamed(rule("min", MANY, 1), "twig_min"),
     rule("pages", &["start", "depth", "depthOffset", "offset"], 0),

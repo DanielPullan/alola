@@ -43,7 +43,7 @@ fn a_stock_site_gives_no_warning() {
 #[test]
 fn plugins_are_named() {
     let files = [
-        ("plugins/PicoTags.php", ""),
+        ("plugins/PicoMail.php", ""),
         ("plugins/10-Search/Search.php", ""),
         ("plugins/index.html", ""),
         ("plugins/Off/Off.php", ""),
@@ -57,7 +57,7 @@ fn plugins_are_named() {
     let found = with(&site, "plugins/");
     assert_eq!(found.len(), 1, "{:?}", site.warnings);
     assert!(found[0].contains("aren't run"), "{found:?}");
-    assert!(found[0].ends_with(": PicoTags, Search"), "{found:?}");
+    assert!(found[0].ends_with(": PicoMail, Search"), "{found:?}");
 }
 
 #[test]

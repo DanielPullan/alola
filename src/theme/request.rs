@@ -18,7 +18,7 @@ use crate::content::{
     Converter, Doubt, Html, MarkdownOptions, Page, PlaceholderCtx, Refused, page_url, substitute,
 };
 use crate::php::to_text;
-use crate::stand_ins::Extras;
+use crate::stand_ins::{Extras, tags};
 
 /// Where a folder is on the web.
 #[derive(Debug)]
@@ -138,8 +138,20 @@ impl SiteData {
         self.by_id.get(id).copied()
     }
 
-    pub(crate) fn meta(&self, at: usize) -> Value {
-        self.metas[at].clone()
+    /// The front matter of a page, for that page itself.
+    pub(crate) fn shown_meta(&self, at: usize) -> Value {
+        match self.extras.tags {
+            Some(_) => self.meta_of(&self.pages[at]),
+            None => self.metas[at].clone(),
+        }
+    }
+
+    /// The same for one that may not be among the pages.
+    pub(crate) fn meta_of(&self, page: &Page) -> Value {
+        match self.extras.tags {
+            Some(_) => with_error(page, &tags::shown(&page.meta)),
+            None => meta_value(page),
+        }
     }
 
     pub(crate) fn siblings(&self, at: usize) -> (Option<usize>, Option<usize>) {
@@ -172,7 +184,12 @@ impl SiteData {
 }
 
 /// Front matter as Pico gives it to themes.
-pub(crate) fn meta_value(page: &Page) -> Value {
+fn meta_value(page: &Page) -> Value {
+    with_error(page, &page.meta)
+}
+
+/// The same for this front matter of the page.
+fn with_error(page: &Page, meta: &Map<String, Json>) -> Value {
     let error = page.error.as_ref().map(|error| {
         let error = error.to_string();
         // Only what follows the path, which visitors needn't know.
@@ -183,8 +200,7 @@ pub(crate) fn meta_value(page: &Page) -> Value {
         names.map(move |name| (name.into(), after.into())).collect()
     });
     let error: Vec<(Value, Value)> = error.unwrap_or_default();
-    let items = page
-        .meta
+    let items = meta
         .iter()
         .map(|(name, value)| (text_key(name), from_json(value)));
     array(items.chain(error).collect())

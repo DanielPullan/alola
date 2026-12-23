@@ -930,7 +930,7 @@ fn what_needs_a_server_is_noted() {
                 "themes/default/away.twig",
                 r#"<form action="https://forms.example/a"></form>"#,
             ),
-            ("plugins/PicoTags.php", "<?php"),
+            ("plugins/PicoMail.php", "<?php"),
             ("plugins/20-Other/Other.php", "<?php"),
             ("plugins/Off.php", "<?php"),
             ("config/config.yml", "Off.enabled: false"),
@@ -947,7 +947,7 @@ fn what_needs_a_server_is_noted() {
     let notes = export.notes("php");
     assert!(notes.contains("mail.php can't work"), "{notes}");
     let notes = export.notes("plugin");
-    assert!(notes.ends_with("missing: Other, PicoTags\n"), "{notes}");
+    assert!(notes.ends_with("missing: Other, PicoMail\n"), "{notes}");
 }
 
 #[test]
@@ -980,9 +980,9 @@ fn pico_deprecated_has_a_note_of_its_own() {
     let notes = Export::of(&[deprecated], None).notes("plugin");
     assert!(notes.starts_with("the plugin PicoDeprecated isn't run: plugins for older"));
     assert!(notes.ends_with("work without it\n") && notes.lines().count() == 1);
-    let both = [deprecated, ("plugins/PicoTags.php", "<?php")];
+    let both = [deprecated, ("plugins/PicoMail.php", "<?php")];
     let notes = Export::of(&both, None).notes("plugin");
-    assert!(notes.contains("is missing: PicoTags\n"), "{notes}");
+    assert!(notes.contains("is missing: PicoMail\n"), "{notes}");
     assert_eq!(notes.lines().count(), 2, "{notes}");
 }
 

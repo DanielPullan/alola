@@ -299,3 +299,123 @@ fn a_copy_without_plugins_does_the_same() {
         assert_eq!(text(&site, url), text(&copy, url), "{url}");
     }
 }
+
+const TAGGED: &[(&str, &str)] = &[
+    ("content/_draft.md", "---\nTags: blog\n---\nx"),
+    (
+        "content/blog/index.md",
+        "---\nTitle: Blog\nFilter: blog\nTemplate: blog-list\n---\nAll:",
+    ),
+    (
+        "content/blog/first.md",
+        "---\nTitle: First\nTags: blog, pancakes\n---\nx",
+    ),
+    (
+        "content/blog/second.md",
+        "---\nTitle: Second\nTags:\n  - blog\n  - 2020\n---\nx",
+    ),
+    (
+        "content/other.md",
+        "---\nTitle: Other\nTags: blogs,pancakes\n---\nx",
+    ),
+    (
+        "content/tags.md",
+        "---\nTitle: Tags\nTemplate: tags\n---\nx",
+    ),
+    (
+        "themes/default/blog-list.twig",
+        "{{ content }}{% for page in pages|apply_tag_filter if page.title %}\
+         <a href=\"{{ page.url }}\">{{ page.title }}</a>{% endfor %}",
+    ),
+    (
+        "themes/default/index.twig",
+        "{% for tag in meta.tags %}{{ tag }}:{% for page in pages if page.title and page.meta.tags %}\
+         {% if tag in page.meta.tags and not (page.id ends with 'index') and page.id != current_page.id %}\
+         {{ page.title }} {% endif %}{% endfor %}{% endfor %}|{{ pages|apply_tag_filter|length }}",
+    ),
+    (
+        "themes/default/tags.twig",
+        "{% set tag = url_param('tag', 'string') %}{% set tags = get_all_tags() %}\
+         {% if tag %}{% for page in pages if page.title and tags and not (page.id ends with 'index') %}\
+         {% if page.meta.tags is iterable %}{% set pageTags = page.meta.tags %}\
+         {% else %}{% set pageTags = page.meta.tags|split(',') %}{% endif %}\
+         {% for pageTag in pageTags %}{% if pageTag|trim == tag %}{{ page.title }} {% endif %}{% endfor %}\
+         {% endfor %}{% else %}\
+         {% for tag in tags|sort %}<a href=\"{{ current_page.url }}/?tag={{ tag }}\">{{ tag }}</a> {% endfor %}\
+         {% endif %}",
+    ),
+    ("plugins/PicoTags.php", "<?php"),
+];
+
+#[test]
+fn tags_filter_the_pages() {
+    let root = folder(TAGGED);
+    let site = load(&root);
+    let first = "<a href=\"http://x/blog/first\">First</a>";
+    let second = "<a href=\"http://x/blog/second\">Second</a>";
+    assert_eq!(text(&site, "/blog"), format!("<p>All:</p>{first}{second}"));
+    // Without a `Filter`, the filter does nothing.
+    assert_eq!(
+        text(&site, "/blog/first"),
+        "blog:Second Other pancakes:Other |7"
+    );
+    let link = |tag: &str| format!("<a href=\"http://x/tags/?tag={tag}\">{tag}</a> ");
+    assert_eq!(
+        text(&site, "/tags"),
+        ["2020", "blog", "blogs", "pancakes"]
+            .map(link)
+            .concat()
+            .trim()
+    );
+    assert_eq!(text(&site, "/tags?tag=pancakes"), "First Other");
+
+    let made = export(&root);
+    let page = made.text("blog/index.html");
+    assert!(
+        page.contains("<a href=\"../blog/first/\">First</a>"),
+        "{page}"
+    );
+    let notes = made.notes();
+    assert!(
+        notes.contains("the link tags/?tag=blog leads to the page, but"),
+        "{notes}"
+    );
+}
+
+#[test]
+fn tags_follow_the_switch() {
+    let show = (
+        "themes/default/index.twig",
+        "{{ pages|apply_tag_filter|length }}{{ meta.tags|join('+') }}",
+    );
+    let page = ("content/index.md", "---\nTags: a,b\nFilter: b\n---\n");
+    follows_the_switch("PicoTags", &[show, page], |site| {
+        let page = get(site, "/");
+        let hint = "needs the plugin PicoTags (hint: with `alola_plugins: [PicoTags]`";
+        assert_eq!(
+            page.status == 200,
+            !page.body.contains(hint),
+            "{}",
+            page.body
+        );
+        page.body == "1a+b"
+    });
+}
+
+#[test]
+fn tags_of_many_pages_take_linear_time() {
+    let theme = [
+        (
+            "themes/default/index.twig",
+            "{% for page in pages|apply_tag_filter %}{{ page.title }}{% endfor %}{{ get_all_tags()|length }}",
+        ),
+        ("content/index.md", "---\nFilter: blog\n---\n"),
+    ];
+    takes_linear_time(
+        |count| posts(count, "alola_plugins: [PicoTags]", &theme),
+        |root| {
+            let site = Site::load(root).unwrap();
+            assert!(get(&site, "/").body.ends_with('8'));
+        },
+    );
+}

@@ -25,9 +25,9 @@ use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
-use crate::stand_ins::{MadeFile, ROBOTS, StandIns};
+use crate::stand_ins::{MadeFile, StandIns};
 use crate::static_files::{StaticFiles, Target};
-use crate::theme::request::{Request, SiteData, meta_value};
+use crate::theme::request::{Request, SiteData};
 use crate::theme::version::{ThemeVersion, is_unreadable};
 use crate::theme::{Content, RenderError, ThemeEnv, escape, html_name, no_template, normal_name};
 use crate::theme_choice::{self, Kept};
@@ -322,10 +322,9 @@ impl Site {
             cfg.raw[name] = value;
         }
         let mut opts = settings.meta;
-        if stand_ins.has(ROBOTS) {
-            // The plugin's own header.
-            opts.headers.retain(|(name, _)| name != "Sitemap");
-            opts.headers.push(("Sitemap".into(), "sitemap".into()));
+        for (header, key) in stand_ins.headers() {
+            opts.headers.retain(|(name, _)| name != header);
+            opts.headers.push((header.into(), key.into()));
         }
         opts.now = Some(now.as_second());
         opts.date_format = cfg.date_format.clone();
@@ -835,8 +834,8 @@ impl Site {
             (
                 "meta",
                 match shown.at {
-                    Some(at) => self.data.meta(at),
-                    None => meta_value(shown.page),
+                    Some(at) => self.data.shown_meta(at),
+                    None => self.data.meta_of(shown.page),
                 },
             ),
             ("content", Value::from_object(Content(html))),

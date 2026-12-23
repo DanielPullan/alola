@@ -272,6 +272,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoXMLSitemap | `/sitemap.xml` | Nothing |
 | RssMaker | `/feed`, an RSS feed | Pages with a `Date`. In `plugins/`, also `RssMaker.enabled: true` |
 | Pagination (rewdy) | Lists in parts: `paged_pages`, `/page/2` | Pages with a `Date`, and a theme that uses it |
+| PicoTags (PontusHorn) | The headers `Tags` and `Filter`, `apply_tag_filter`, `get_all_tags()` | A theme that uses them |
 
 In an export, the first three need `--address`.
 
@@ -334,6 +335,18 @@ The variables, settings and addresses are those of [rewdy/Pico-Pagination](https
 
 Different from the plugin: a number that is too high is a 404, and a page of yours at such an address wins. Not covered: the filter
 `paginate`, which other plugins have, and folders called `pagination`, which hold older versions.
+
+### PicoTags
+
+As in [PontusHorn/Pico-Tags](https://github.com/PontusHorn/Pico-Tags), pages have `Tags: blog, pancakes`, and a page with
+`Filter: blog` lists those with that tag:
+
+    {% for page in pages|apply_tag_filter if page.title %}
+      <a href="{{ page.url }}">{{ page.title }}</a>
+    {% endfor %}
+
+An address such as `/tags?tag=blog` works with `alola serve`. Plain files can't have it, and a note says so: make a page with
+`Filter` for each tag. Not covered: versions from before 2020, which changed `pages` itself.
 
 ### All others
 

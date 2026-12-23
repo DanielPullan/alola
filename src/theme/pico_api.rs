@@ -12,12 +12,13 @@ use super::filter_var;
 use super::page_tree::{base_name, folder_name};
 use super::request::{Request, Source};
 use super::twig_api::value::{
-    Php, charge, check_length, entries as items, fail, is_array, item, key, note, null_if_missing,
-    php, text, text_key, truth, whole,
+    Php, charge, check_length, entries as items, fail, is_array, item, key, list, note,
+    null_if_missing, php, text, text_key, truth, whole,
 };
 use super::twig_api::{Args, Helper, filter, form_query, function};
 use crate::config::is_truthy;
 use crate::content::encoded_url;
+use crate::stand_ins;
 
 /// The version of Pico whose behaviour this follows.
 pub(crate) const PICO_VERSION: &str = "2.1.4";
@@ -35,6 +36,7 @@ const PAGES_PARAMS: &[&str] = &["start", "depth", "depthOffset", "offset"];
 const PARAM_PARAMS: &[&str] = &["name", "filter", "options", "flags"];
 
 pub(crate) const HELPERS: &[Helper] = &[
+    filter("apply_tag_filter", &[], apply_tag_filter),
     filter("content", &[], content),
     filter("link", &["queryData", "dropIndex"], link),
     filter("markdown", &["meta", "singleLine"], markdown),
@@ -42,6 +44,13 @@ pub(crate) const HELPERS: &[Helper] = &[
         let url = text(args.get(0))?;
         charge(state, 20)?;
         Ok(request()?.fill_url(&url)?.into())
+    }),
+    function("twig_all_tags", &[], |_, _| {
+        let request = request()?;
+        let tags = needed(&request.site.extras.tags, "get_all_tags", stand_ins::TAGS)?;
+        Ok(list(
+            tags.all.iter().map(|tag| tag.as_str().into()).collect(),
+        ))
     }),
     function("pages", PAGES_PARAMS, |state, args| {
         pages(state, &request()?, args)
@@ -266,6 +275,7 @@ impl PageObject {
             "raw_content" => site.raw_contents[self.at]
                 .get_or_init(|| page.raw_content.as_str().into())
                 .clone(),
+            "meta" if is_shown => site.shown_meta(self.at),
             "meta" => site.metas[self.at].clone(),
             // Pico only has it for the page being shown, and for those which
             // the `content` filter was used on.
@@ -533,6 +543,43 @@ fn content(state: &State, args: &Args) -> Result<Value, Error> {
     };
     note(html.len());
     Ok(html.into())
+}
+
+/// What a plugin gives, which a theme uses under `name`. The error is for a site
+/// without the plugin.
+fn needed<'a, T>(extra: &'a Option<T>, name: &str, plugin: &str) -> Result<&'a T, Error> {
+    extra.as_ref().ok_or_else(|| {
+        fail(format!(
+            "`{name}` needs the plugin {plugin} (hint: with `{}: [{plugin}]` in the settings, Alola \
+             does what the plugin does)",
+            stand_ins::SETTING
+        ))
+    })
+}
+
+/// The places of the pages in a list of pages, for the filter `name`.
+fn places_in(state: &State, given: &Value, name: &str) -> Result<Vec<usize>, Error> {
+    let pages = items(given);
+    charge(state, pages.len())?;
+    let place = |(_, page): (Value, Value)| Some(page.downcast_object_ref::<PageObject>()?.at);
+    let places: Option<Vec<usize>> = pages.into_iter().map(place).collect();
+    places.filter(|_| is_array(given)).ok_or_else(|| {
+        fail(format!(
+            "the `{name}` filter only works with lists of pages"
+        ))
+    })
+}
+
+/// That of the plugin PicoTags.
+fn apply_tag_filter(state: &State, args: &Args) -> Result<Value, Error> {
+    const NAME: &str = "apply_tag_filter";
+    let request = request()?;
+    let tags = needed(&request.site.extras.tags, NAME, stand_ins::TAGS)?;
+    let mut places = places_in(state, args.get(0), NAME)?;
+    if let Some(current) = request.current {
+        places = tags.listed(&request.site.pages[current], places);
+    }
+    Ok(request.pages(Some(places)))
 }
 
 /// Pico's `getPageUrl`.
