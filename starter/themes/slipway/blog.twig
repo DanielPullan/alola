@@ -1,0 +1,6 @@
+{# All posts, the newest first. #}
+{% extends "layout.twig" %}
+{% block content %}
+{{ content }}
+{% include "parts/cards.twig" with {posts: pages('blog')|reverse} %}
+{% endblock %}

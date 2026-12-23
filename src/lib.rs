@@ -16,6 +16,8 @@ mod real_path;
 pub mod server;
 pub mod site;
 mod stand_ins;
+#[cfg(not(target_os = "wasi"))]
+pub mod starter;
 mod static_files;
 pub mod theme;
 mod theme_choice;

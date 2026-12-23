@@ -1,7 +1,7 @@
 //! Site configuration, read the way Pico 2.1.4 reads it.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -11,6 +11,7 @@ use crate::date;
 use crate::php;
 use crate::real_path::real_path;
 use crate::stand_ins;
+use crate::static_files::read_file;
 use crate::yaml::{self, Count, Loaded};
 
 /// The largest settings file read, in bytes.
@@ -260,8 +261,9 @@ pub(crate) fn read_yaml_map(
     count: &mut Count,
     warnings: &mut Vec<String>,
 ) -> Result<Map<String, Value>> {
-    let text =
-        fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
+    let text = read_file(file)
+        .and_then(|text| String::from_utf8(text).map_err(io::Error::other))
+        .with_context(|| format!("cannot read {}", file.display()))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let place = |line| format!("{}:{line}", file.display());
     let mut loaded = yaml::parse(text, SIZE_LIMIT, count)

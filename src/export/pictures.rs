@@ -20,6 +20,7 @@ use super::folder::{OutFolder, Written};
 use super::names::{Claim, Names};
 use super::plan::Files;
 use super::report::Report;
+use crate::left_out::listed;
 use crate::php;
 use crate::static_files::open_own;
 
@@ -30,6 +31,11 @@ const BROKEN: &str = "its file is broken";
 
 /// How many pixels a picture can have. The largest phones make half of this.
 const MOST_PIXELS: u64 = 100_000_000;
+
+/// What a picture can take in memory: its own bytes, and the pixels of the step in
+/// between, which has the new height and still the old width, with 16 bytes for each.
+const MOST_BYTES: u64 = 400_000_000;
+const MOST_BETWEEN: u64 = 20_000_000;
 
 /// From 1 to 100. Nobody sees the difference to the original at this size.
 const QUALITY: u8 = 82;
@@ -52,6 +58,8 @@ struct State {
     /// Those that aren't written yet.
     made: Vec<(String, Vec<u8>)>,
     notes: Vec<String>,
+    /// Those that would hardly get smaller.
+    close: Vec<String>,
     work: Duration,
     is_late: bool,
     count: usize,
@@ -81,6 +89,7 @@ impl<'a> Pictures<'a> {
                 known: HashMap::new(),
                 made: Vec::new(),
                 notes: Vec::new(),
+                close: Vec::new(),
                 work: Duration::ZERO,
                 is_late: false,
                 count: 0,
@@ -143,9 +152,22 @@ impl<'a> Pictures<'a> {
         let made = made.unwrap_or_else(|_| Err(anyhow!(BROKEN)));
         self.note_trying("");
         state.work += start.elapsed();
-        // Pages can only win by it.
-        let Some(made) = made?.filter(|made| (made.len() as u64) < before) else {
-            return Ok(None);
+        let made = match made? {
+            Shrunk::No => return Ok(None),
+            Shrunk::Close => {
+                state.close.push(name.to_owned());
+                return Ok(None);
+            }
+            Shrunk::TooLong => {
+                state.notes.push(format!(
+                    "{name}: this picture has no smaller version, as it is too long to be made smaller: \
+                     that would take too much memory"
+                ));
+                return Ok(None);
+            }
+            // Pages can only win by it.
+            Shrunk::To(made) if made.len() as u64 >= before => return Ok(None),
+            Shrunk::To(made) => made,
         };
         let new = format!("{stem}-{}.{ending}", self.width);
         if let Claim::Taken(_) = state.names.claim(&new) {
@@ -182,6 +204,16 @@ impl<'a> Pictures<'a> {
         for note in &state.notes {
             report.note_at("other", note);
         }
+        if !state.close.is_empty() {
+            report.note(
+                "other",
+                format!(
+                    "these pictures are only a little wider than {} pixels, so they stay as they are: {}",
+                    self.width,
+                    listed(&state.close)
+                ),
+            );
+        }
         let (these, have) = match state.count {
             0 => (String::new(), ""),
             1 => ("1 picture".to_owned(), "has"),
@@ -209,36 +241,55 @@ impl<'a> Pictures<'a> {
     }
 }
 
-/// `None` if the picture isn't wider than `width`, or it moves.
-fn shrink_png(file: impl BufRead + Seek, width: u32) -> Result<Option<Vec<u8>>> {
+/// What came of a picture.
+enum Shrunk<T> {
+    /// It isn't wider than it should be, or it can't be kept as it is.
+    No,
+    /// It is only a little wider.
+    Close,
+    TooLong,
+    To(T),
+}
+
+impl<T> Shrunk<T> {
+    fn encoded(self, encode: impl FnOnce(T) -> Result<Vec<u8>>) -> Result<Shrunk<Vec<u8>>> {
+        Ok(match self {
+            Shrunk::No => Shrunk::No,
+            Shrunk::Close => Shrunk::Close,
+            Shrunk::TooLong => Shrunk::TooLong,
+            Shrunk::To(picture) => Shrunk::To(encode(picture)?),
+        })
+    }
+}
+
+/// `No` too for a picture that moves.
+fn shrink_png(file: impl BufRead + Seek, width: u32) -> Result<Shrunk<Vec<u8>>> {
     let decoder = PngDecoder::with_limits(file, Limits::default())?;
     if decoder.is_apng()? {
-        return Ok(None);
+        return Ok(Shrunk::No);
     }
-    let Some((picture, colors)) = shrink(decoder, width)? else {
-        return Ok(None);
-    };
-    let mut out = Vec::new();
-    encode(PngEncoder::new(&mut out), &picture, colors)?;
-    Ok(Some(out))
+    shrink(decoder, width)?.encoded(|(picture, colors)| {
+        let mut out = Vec::new();
+        encode(PngEncoder::new(&mut out), &picture, colors)?;
+        Ok(out)
+    })
 }
 
 /// The same for a JPEG.
-fn shrink_jpeg(file: impl BufRead + Seek, width: u32) -> Result<Option<Vec<u8>>> {
-    let Some((picture, colors)) = shrink(JpegDecoder::new(file)?, width)? else {
-        return Ok(None);
-    };
-    let mut out = Vec::new();
-    let encoder = JpegEncoder::new_with_quality(&mut out, QUALITY);
-    encode(encoder, &picture, colors)?;
-    Ok(Some(out))
+fn shrink_jpeg(file: impl BufRead + Seek, width: u32) -> Result<Shrunk<Vec<u8>>> {
+    shrink(JpegDecoder::new(file)?, width)?.encoded(|(picture, colors)| {
+        let mut out = Vec::new();
+        let encoder = JpegEncoder::new_with_quality(&mut out, QUALITY);
+        encode(encoder, &picture, colors)?;
+        Ok(out)
+    })
 }
 
 /// The smaller picture the right way up, and what its colours mean.
 fn shrink(
     mut decoder: impl ImageDecoder,
     width: u32,
-) -> Result<Option<(DynamicImage, Option<Vec<u8>>)>> {
+) -> Result<Shrunk<(DynamicImage, Option<Vec<u8>>)>> {
     use Orientation::{Rotate90, Rotate90FlipH, Rotate270, Rotate270FlipH};
     let turn = decoder.orientation()?;
     let is_on_side = matches!(turn, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH);
@@ -249,7 +300,10 @@ fn shrink(
         (across, down)
     };
     if shown <= width {
-        return Ok(None);
+        return Ok(Shrunk::No);
+    }
+    if u64::from(shown) * 4 < u64::from(width) * 5 {
+        return Ok(Shrunk::Close);
     }
     // Before anything is unpacked.
     if u64::from(across) * u64::from(down) > MOST_PIXELS {
@@ -264,7 +318,7 @@ fn shrink(
         .as_ref()
         .is_some_and(|colors| colors.get(16..20) == Some(b"CMYK"))
     {
-        return Ok(None);
+        return Ok(Shrunk::No);
     }
     let height = (u64::from(other) * u64::from(width)).div_ceil(u64::from(shown)) as u32;
     let (to_across, to_down) = if is_on_side {
@@ -272,10 +326,14 @@ fn shrink(
     } else {
         (width, height)
     };
+    let between = u64::from(across) * u64::from(to_down);
+    if between > MOST_BETWEEN || decoder.total_bytes() > MOST_BYTES {
+        return Ok(Shrunk::TooLong);
+    }
     let picture = DynamicImage::from_decoder(decoder)?;
     let mut picture = picture.resize_exact(to_across, to_down, FilterType::CatmullRom);
     picture.apply_orientation(turn);
-    Ok(Some((picture, colors)))
+    Ok(Shrunk::To((picture, colors)))
 }
 
 fn encode(

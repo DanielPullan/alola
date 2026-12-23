@@ -1,0 +1,41 @@
+{# The frame of all pages. The other templates fill in the block "content". #}
+{% set is_front = current_page.id == 'index' %}
+{% set picture = (meta.image ?: '%assets_url%/harbour.png')|url %}
+<!DOCTYPE html>
+<html lang="{{ config.theme_config.language }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ is_front ? site_title : meta.title ~ ' | ' ~ site_title }}</title>
+{% if meta.description %}<meta name="description" content="{{ meta.description }}">
+<meta property="og:description" content="{{ meta.description }}">
+{% endif %}
+<meta property="og:title" content="{{ meta.title }}">
+<meta property="og:type" content="{{ meta.date ? 'article' : 'website' }}">
+<meta property="og:url" content="{{ current_page.url }}">
+<meta property="og:image" content="{{ picture }}">
+<link rel="canonical" href="{{ current_page.url }}">
+<link rel="alternate" type="application/rss+xml" title="{{ site_title }}" href="{{ 'feed'|link }}">
+<link rel="icon" href="{{ assets_url }}/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{ theme_url }}/style.css">
+<script src="{{ theme_url }}/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header>
+<a class="name" href="{{ 'index'|link }}">{{ site_title }}</a>
+<nav aria-label="Menu">
+{% for item in config.theme_config.menu %}
+{% include "parts/link.twig" with {page: item.page, name: item.name} %}
+{% endfor %}
+</nav>
+<button type="button" id="switch" hidden>Light or dark</button>
+</header>
+<main id="main">
+{% block content %}{{ content }}{% endblock %}
+</main>
+<footer>
+<p>{{ config.theme_config.footer }} <a href="{{ 'feed'|link }}">Feed</a></p>
+</footer>
+</body>
+</html>

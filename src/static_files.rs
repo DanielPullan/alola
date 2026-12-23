@@ -495,6 +495,14 @@ pub(crate) fn open_file(path: &Path) -> io::Result<File> {
     File::open(path)
 }
 
+/// Reads an ordinary file. Reading a named pipe would never end.
+pub(crate) fn read_file(path: &Path) -> io::Result<Vec<u8>> {
+    if !path.metadata()?.is_file() {
+        return Err(io::Error::other("this is not an ordinary file"));
+    }
+    fs::read(path)
+}
+
 /// Whether this means that there is a link where none may be.
 #[cfg(unix)]
 fn is_link_error(e: &io::Error) -> bool {

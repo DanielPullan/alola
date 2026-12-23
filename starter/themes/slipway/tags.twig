@@ -1,0 +1,10 @@
+{# A link to each page in content/tags/. #}
+{% extends "layout.twig" %}
+{% block content %}
+{{ content }}
+<ul>
+{% for tag in pages('tags')|sort_by('title') if not tag.hidden %}
+<li><a href="{{ tag.url }}">{{ tag.title }}</a></li>
+{% endfor %}
+</ul>
+{% endblock %}

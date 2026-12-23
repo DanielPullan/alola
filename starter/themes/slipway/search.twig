@@ -1,0 +1,19 @@
+{# The page of the search, with the words that the visitor typed in `search_terms`. #}
+{% extends "layout.twig" %}
+{% block content %}
+{{ content }}
+<form action="{{ 'search'|link }}" role="search">
+<label for="q">Words to look for</label>
+<input type="search" id="q" name="q" value="{{ search_terms }}">
+<button>Search</button>
+</form>
+{% if search_terms %}
+{% set found = pages|apply_search %}
+<h2>{{ found|length ?: 'Nothing' }} found for “{{ search_terms }}”</h2>
+<ul>
+{% for page in found if not page.hidden %}
+<li><a href="{{ page.url }}">{{ page.title }}</a></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

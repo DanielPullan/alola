@@ -1,0 +1,3 @@
+{# A link of the menu. The page that is shown, or the part of the site it is in, is marked. #}
+{% set own = current_page.id|replace({'/index': ''}) %}
+<a href="{{ page|link }}"{% if own == page %} aria-current="page"{% elseif own starts with page ~ '/' %} aria-current="true"{% endif %}>{{ name }}</a>

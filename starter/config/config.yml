@@ -1,0 +1,37 @@
+# The name of your blog, at the top of each page
+site_title: The Slipway
+
+# Its look is in themes/slipway/
+theme: slipway
+
+# For dates without a time zone of their own, such as Europe/London
+timezone: UTC
+
+# How dates are shown: %d is the day, %m the month and %Y the year
+date_format: "%d.%m.%Y"
+
+# Oldest first, as the feed needs it. The theme turns its lists round
+pages_order_by: date
+pages_order: asc
+
+# What Alola does besides showing pages. Take a name out to switch it off
+alola_plugins:
+    - PicoRobots      # robots.txt and sitemap.xml, for search engines
+    - RssMaker        # /feed, for those who follow you in a feed reader
+    - PicoTags        # the headers Tags and Filter, for pages about one thing
+    - PicoSearch      # the page content/search.md, which finds words in all pages
+
+# Pages that the search never finds, by their files in content/, without .md
+search_excludes: [index, search, blog/index, tags/index]
+
+# What the theme reads
+theme_config:
+    # The language you write in, such as en, de or pt-BR
+    language: en
+    # The menu. Each page is named by its file in content/, without .md
+    menu:
+        - { page: blog, name: Posts }
+        - { page: tags, name: Tags }
+        - { page: about, name: About }
+        - { page: search, name: Search }
+    footer: Written by me, and made with Alola.

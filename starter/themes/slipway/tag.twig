@@ -1,0 +1,7 @@
+{# The posts with the tag that the page has in its header `Filter`. #}
+{% extends "layout.twig" %}
+{% block content %}
+{{ content }}
+{% include "parts/cards.twig" with {posts: pages|apply_tag_filter|reverse} %}
+<p><a href="{{ 'tags'|link }}">All tags</a></p>
+{% endblock %}

@@ -132,6 +132,13 @@ impl AllSeen {
                 ),
             );
         }
+        // The page for what isn't there can name its own address.
+        if report.pages.iter().any(|page| page.file == NOT_FOUND) {
+            self.missing.remove(NOT_FOUND);
+            self.missing.retain(|link, on| {
+                link.trim_end_matches('/') != "404" || on.iter().any(|on| on != "404")
+            });
+        }
         self.note_indexes(site, report);
         self.note_dead(site, report);
         self.note_folders(site, files, report);

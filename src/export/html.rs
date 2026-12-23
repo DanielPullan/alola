@@ -144,7 +144,7 @@ pub(super) fn in_utf_8(mut html: String) -> String {
 }
 
 /// Whether a browser finds out that a page is in UTF-8. If in doubt, it doesn't.
-fn says_utf_8(html: &str) -> bool {
+pub(super) fn says_utf_8(html: &str) -> bool {
     if html.starts_with('\u{feff}') {
         return true;
     }

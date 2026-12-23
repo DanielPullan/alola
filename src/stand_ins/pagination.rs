@@ -38,7 +38,7 @@ impl Pagination {
         let has_date =
             |page: &Page| !page.is_filled("date") && page.meta.get("date").is_some_and(is_truthy);
         let mut listed: Vec<usize> = (0..pages.len())
-            .filter(|at| is_all || has_date(&pages[*at]))
+            .filter(|at| (is_all || has_date(&pages[*at])) && !pages[*at].is_draft())
             .collect();
         listed.sort_by_key(|at| (Reverse(pages[*at].time.unwrap_or(0)), &pages[*at].id));
         let limit = text("limit", "5").trim().parse().ok();

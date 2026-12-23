@@ -206,3 +206,8 @@ test('a large list for the search has plain words', () => {
   assert.equal(group.heading, 'Also');
   assert.match(group.items[0].text, /“search\/alola-search\.json”, .* It has 2\.1 MB/);
 });
+
+test('what the page never reads isn’t said to be missing', () => {
+  const [{ items }] = sortNotes([], [note("lib/a.js isn't there, but it is linked from about")]);
+  assert.match(items[0].text, /doesn’t read the folder “lib”/);
+});

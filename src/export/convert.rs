@@ -27,7 +27,7 @@ use crate::private_names::{folded, is_private_file, is_private_folder};
 use crate::real_path::real_path;
 use crate::site::{Site, check_folder};
 use crate::stand_ins::{self, StandIns};
-use crate::static_files::{identity, open_file, open_own};
+use crate::static_files::{identity, open_file, open_own, read_file};
 
 /// What came of it.
 #[derive(Debug)]
@@ -713,7 +713,7 @@ impl<'a> Copier<'a> {
 
     /// Names what isn't Composer's in `vendor/`.
     fn look_in_vendor(&mut self, vendor: &Path) {
-        let packages = fs::read(vendor.join("composer/installed.json")).unwrap_or_default();
+        let packages = read_file(&vendor.join("composer/installed.json")).unwrap_or_default();
         let packages = String::from_utf8_lossy(&packages).replace("\\/", "/");
         for entry in entries(vendor).unwrap_or_default() {
             let path = entry.path();

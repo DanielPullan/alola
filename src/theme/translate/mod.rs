@@ -52,6 +52,8 @@ pub(crate) struct Translated {
     /// With their lines.
     pub(crate) loop_uses: Vec<(usize, LoopUse)>,
     pub(crate) odd_loops: Vec<(usize, OddLoop, Shown)>,
+    /// The lines where `map` has a function.
+    pub(crate) odd_maps: Vec<usize>,
 }
 
 /// How `loop` differs from Twig's in some place.
@@ -121,6 +123,7 @@ pub(crate) fn translate_and_list(src: &str, file: &str) -> Result<Translated, Tr
             .into_iter()
             .map(|(at, kind, shown)| (line_at(at), kind, shown))
             .collect(),
+        odd_maps: emitted.odd_maps.into_iter().map(line_at).collect(),
         named: emitted
             .named
             .into_iter()

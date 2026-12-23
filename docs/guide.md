@@ -206,6 +206,46 @@ Then:
 It runs as a user of its own, which has to be able to read the site. `ProtectHome` hides `/home`. Each site needs its own process
 and port.
 
+## A new blog
+
+    alola new my-blog
+    alola serve --root my-blog
+
+The folder has to be new or empty. Open <http://127.0.0.1:8080/> and change the files; the page shows it after a reload.
+
+- `config/config.yml` has the name, the menu, the date format and what is switched on, each with a comment
+- `content/blog/` has the posts. The two in it say how to write one
+- `content/tags/` has a page for each tag, and `content/search.md` is the search
+- `themes/slipway/` is the look, and `assets/` has the pictures
+
+It is an ordinary Pico 2.1 site. With Pico, the feed, the sitemap, the tags and the search need the plugins.
+
+### Your first theme
+
+A theme is a folder in `themes/`, which the setting `theme` names. The smallest one is two files, `pico-theme.yml` with `api_version: 3`
+and `index.twig`:
+
+    <!DOCTYPE html>
+    <html lang="en">
+    <head><meta charset="utf-8"><title>{{ meta.title }}</title></head>
+    <body>
+    {% for page in pages if page.title and not page.hidden %}<a href="{{ page.url }}">{{ page.title }}</a> {% endfor %}
+    <main>{{ content }}</main>
+    </body>
+    </html>
+
+`Template: post` in a page's header takes `post.twig` in its place. Put the frame into `layout.twig`, and let the others begin with
+`{% extends "layout.twig" %}`, as in `themes/slipway/`. Good to know:
+
+- `{{ theme_url }}/style.css` and `{{ assets_url }}/a.png` are the addresses of files. `base_url` has no `/` at its end
+- `{{ 'about'|link }}` is the address of a page. `'blog'|link` works for `content/blog/index.md`, and `'feed'|link` for the feed
+- `pages('blog')` gives the pages in that folder, without its own `index.md`. `|reverse` turns them round
+- the feed wants the site's order oldest first: `pages_order_by: date` with `pages_order: asc`
+- settings under `theme_config` are `config.theme_config.menu` and so on
+- a header of your own, such as `Image`, needs a name in `pico-theme.yml` to be `meta.image`: `meta: { Image: image }`
+- `Image: "%assets_url%/a.png"` keeps its placeholder until the template says `{{ meta.image|url }}`
+- with `Tags`, `meta.tags` is a list for the page that is shown, and text for the others, if PicoTags is on
+
 ## Publishing plain files
 
     alola build --root /srv/notes --out /srv/www/notes-new --address https://example.com/
@@ -345,7 +385,9 @@ The variables, settings and addresses are those of [rewdy/Pico-Pagination](https
 
 `pagination_limit: 10` in `config/` changes how many there are on a page. An export has each `page/2` that something links to.
 
-Different from the plugin: a number that is too high is a 404, and a page of yours at such an address wins. Not covered: the filter
+A page with `Hidden: true` and a `Date` is in the list, as with the plugin; `{% if not page.hidden %}` leaves it out.
+
+Different from the plugin: drafts aren't in the list, a number that is too high is a 404, and a page of yours at such an address wins. Not covered: the filter
 `paginate`, which other plugins have, and folders called `pagination`, which hold older versions.
 
 ### PicoTags
@@ -369,9 +411,11 @@ As in [PontusHorn/Pico-Search](https://github.com/PontusHorn/Pico-Search), `cont
       {% for page in pages|apply_search %}
         <a href="{{ page.url }}">{{ page.title }}</a>
       {% else %}
-        Nothing found for {{ search_terms }}.
+        Nothing found for {{ search_terms|e }}.
       {% endfor %}
     {% endif %}
+
+Keep the `|e`: a theme without `api_version: 3` prints text as it is, and these are words of visitors.
 
 The settings `search_excludes` and `PicoSearch.low_value_words` count. A form with a field `q` gets its answer at once, without the
 plugin's redirect. As with the plugin, hidden pages are found too, unless the template tests `page.hidden`.
@@ -495,7 +539,8 @@ and a theme has the addresses of all such pages:
     {% endfor %}
 
 Both are in the order of the alphabet. `meta.category` and `page.category` are there too. Of two pages with the same category and
-title only the last is listed, as with the plugin.
+title only the last is listed, as with the plugin. Pages that are hidden and drafts aren't listed, as otherwise visitors would see
+their titles.
 
 ### All others
 
@@ -537,21 +582,22 @@ Not covered: old addresses with a `?`, patterns for many addresses at once, and 
     Date: 2027-01-05 09:00
 
 A page with a date in the future isn't there until then: no address, and nothing in lists, the feed, the sitemap, search or tags. The
-setting `timezone` counts, and a date without a time means midnight.
+setting `timezone` counts, and a date without a time means midnight. A page whose date can't be read is left out too, with a warning.
 
 `alola serve` shows the page when its time comes. Plain files can't, so `alola build` says how many pages it left out and when the next
 one is due: make a new export then. Not covered: files that belong to such a page, such as its pictures, are there from the start.
 
 ### SmallerPictures
 
-For exports only, with the command and on the web page. A JPEG or PNG in an `<img>` that is wider than 1600 pixels gets a smaller
-version, such as `photo-1600.jpg` for `photo.jpg`, and the page shows that one. For another width:
+For exports only, with the command and on the web page. A JPEG or PNG in an `<img>` that is a good deal wider than 1600 pixels, by a
+quarter or more, gets a smaller version, such as `photo-1600.jpg` for `photo.jpg`, and the page shows that one. For another width:
 
     SmallerPictures:
         width: 1200
 
 The original stays, and links to it lead to it as before. Photos keep the right way up and their colours, and the smaller version has no
-place or camera in it. A picture that can't be read is shown as it is, with a note.
+place or camera in it. A picture that can't be read, or is so long or large that this takes too much memory, is shown as it is, with a
+note.
 
 A phone's photo takes a fifth of a second, on the web page twice that. The web page stops after two minutes of this and says so. If your
 theme doesn't limit how wide pictures are, they now show at the smaller size.
@@ -590,7 +636,7 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 | `site_title`, `theme`, `theme_config`, `themes_url`, `assets_url` | As in Pico |
 | `date_format`, `timezone` | As in Pico. Without `timezone` it is UTC, whatever PHP was set to |
 | `pages_order_by`, `pages_order_by_meta`, `pages_order` | As in Pico |
-| `content_dir`, `content_ext`, `content_config` | As in Pico |
+| `content_dir`, `content_ext`, `content_config` | As in Pico. A `content_dir` outside the site, such as `../notes`, is read too |
 | `assets_dir` | As in Pico, but `alola serve` sends nothing from a folder outside the site |
 | `base_url` | As in Pico. `alola build` uses `--address` in its place |
 | `rewrite_url` | On unless it is `false`. Then pages are at `/?about`, and `/about` is a 404. No effect in `alola build` |
@@ -645,6 +691,7 @@ Different without an error:
 
 - `form_param` is always empty, as Alola takes no forms. A POST gets the status 405.
 - Values are compared as in PHP 8, so `0 == 'a'` is false. In PHP 7 it is true.
+- `|map(x => …)` gives the list back as it is, with a warning. Pico has a `map` of its own, for `|map('title')`.
 - `loop` in some nested loops and blocks can differ. You get a warning with the place.
 
 The other filters, functions and tags of Twig 1.x and Pico work, with arrow functions, macros, `sort_by`, `pages()` and whitespace
@@ -704,6 +751,10 @@ Alola never writes over anything. Give another folder, or remove the old one.
     alola: setting "theme": there is no folder themes/default: No such file or directory (os error 2)
 
 `theme` names a folder that isn't in `themes/`. Without the setting it is `default`.
+
+    alola: the folder . has no site (hint: `alola new FOLDER` makes one, and --root gives the folder of one that is there)
+
+There is no `config/`, `content/` or `themes/` in it.
 
     alola: config/config.yml:1: invalid YAML: a bracket is not closed on its line
 
@@ -765,6 +816,9 @@ See [Themes](#themes).
 
 You see the old templates until the new ones work. The line before it says what is wrong.
 
+**A header is empty in a template.** Your own headers keep their capitals: `Image: a.webp` is `meta.Image`, and `meta.image` is empty,
+without a warning. For `meta.image`, name it in `pico-theme.yml`: `meta: { Image: image }`.
+
 ### Files and links
 
     note: files/prices.pdf isn't there, but it is linked from /
@@ -782,6 +836,10 @@ Take the link out, or use a form service.
     note: style sheets with addresses that start with `/` only work if the site is in the top folder of its host: themes/default/s.css
 
 Only matters for a subfolder. Make the addresses in the style sheet relative.
+
+    note: these files of yours don't say that they are in UTF-8, so letters such as é can look wrong: old.html (hint: put <meta charset="utf-8"> at the start of their <head>)
+
+Pages get that line by themselves, but your own HTML files are copied as they are.
 
     note: robots.txt, sitemap.xml: left out, as they need whole addresses, and the address of the new site isn't known (hint: give it with --address)
 

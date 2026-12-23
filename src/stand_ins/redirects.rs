@@ -70,8 +70,7 @@ impl Redirects {
             }
         }
         // Nobody can get the others.
-        let open = |page: &&Page| !page.id.split('/').any(|name| name.starts_with('_'));
-        for (place, page) in pages.iter().enumerate().filter(|(_, page)| open(page)) {
+        for (place, page) in (pages.iter().enumerate()).filter(|(_, page)| !page.is_draft()) {
             for old in listed(&page.meta, HEADER.1) {
                 add(&old, Ok(To::Page(place, String::new())));
             }
@@ -111,9 +110,21 @@ impl Redirects {
 
 fn next<'a>(to: &To, found: &'a HashMap<String, To>) -> Option<&'a To> {
     match to {
-        To::Path(path) => found.get(&address(path.split(['?', '#']).next()?)?),
-        _ => None,
+        To::Path(path) => found.get(&asked(path)?),
+        // What follows the address of a page can name another one.
+        To::Page(_, more) => found.get(&asked(more).filter(|name| !name.is_empty())?),
+        To::Web(_) => None,
     }
+}
+
+/// The address that a visitor gets for this one: the first part of the query names a
+/// page, if it isn't a value.
+pub(crate) fn asked(url: &str) -> Option<String> {
+    let url = url.split('#').next()?;
+    let (path, query) = url.split_once('?').unwrap_or((url, ""));
+    let first = query.split('&').next()?;
+    let is_name = !first.is_empty() && first != "0" && !first.contains('=');
+    address(if is_name { first } else { path })
 }
 
 /// An address in the site as names with a `/` between them.

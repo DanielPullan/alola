@@ -92,20 +92,23 @@ fn follows_the_switch(plugin: &str, files: &[(&str, &str)], is_on: impl Fn(&Site
 
 /// Checks that five times as many pages take about five times as long.
 fn takes_linear_time(make: impl Fn(usize) -> TempDir, run: impl Fn(&Path)) {
-    let best = |count| {
-        let root = make(count);
-        let time = || {
-            let start = Instant::now();
-            run(root.path());
-            start.elapsed()
-        };
-        (0..3).map(|_| time()).min().unwrap()
+    let (small, large) = (make(1000), make(5000));
+    let time = |root: &TempDir| {
+        let start = Instant::now();
+        run(root.path());
+        start.elapsed()
     };
-    let (small, large) = (best(1000), best(5000));
-    assert!(
-        large < small * 12 + Duration::from_millis(200),
-        "{small:?} {large:?}"
-    );
+    // Other work on the computer can slow down any of them, so one good round will do.
+    // What isn't linear takes 25 times as long in each.
+    let rounds = (0..8).map(|_| (time(&small), time(&large)));
+    let mut seen = Vec::new();
+    for (small, large) in rounds {
+        if large < small * 12 + Duration::from_millis(200) {
+            return;
+        }
+        seen.push((small, large));
+    }
+    panic!("{seen:?}");
 }
 
 /// A site of posts, and the settings of the plugins.
@@ -717,6 +720,61 @@ fn a_search_of_many_pages_takes_linear_time() {
     );
 }
 
+/// Anyone can ask, and as often as they like.
+#[test]
+fn no_question_takes_a_search_long() {
+    let theme = [SEARCHED[0], ("themes/default/search.twig", RESULTS)];
+    let root = posts(300, "alola_plugins: [PicoSearch]", &theme);
+    let text_of_7_kb =
+        "The weather is nice here on the coast, and nobody stays inside. ".repeat(110);
+    for n in 0..300 {
+        let page = format!("---\nTitle: P{n}\n---\n{text_of_7_kb}");
+        write(root.path(), &format!("content/blog/{n}.post{n}.md"), &page);
+    }
+    let site = load(&root);
+    let letters: Vec<String> = ('a'..='z').map(String::from).collect();
+    let pairs = letters
+        .iter()
+        .flat_map(|a| letters.iter().map(move |b| format!("{a}{b}")));
+    let pairs: Vec<String> = pairs.collect();
+    for words in [
+        vec!["e"; 500].join("+"),
+        letters.join("+"),
+        "e+t+a+o+i+n+s+r+h+l".into(),
+        pairs.join("+"),
+        "e".repeat(20_000),
+        "e+".repeat(20_000),
+    ] {
+        let time = || {
+            let start = Instant::now();
+            assert_eq!(get(&site, &format!("/search?q={words}")).status, 200);
+            start.elapsed()
+        };
+        let best = (0..5).map(|_| time()).min().unwrap();
+        // It takes about 30 ms, but the computer can be busy.
+        assert!(
+            best < Duration::from_millis(300),
+            "{best:?} {}",
+            &words[..19]
+        );
+    }
+}
+
+#[test]
+fn a_search_takes_each_word_once_and_only_the_first_ones() {
+    let root = folder(SEARCHED);
+    let site = load(&root);
+    let found = |words: &str| {
+        let page = text(&site, &format!("/search/{words}"));
+        page.split_once("</h2>").map(|(_, list)| list.to_owned())
+    };
+    assert_eq!(found("cup+CUP+cup+zz"), found("cup+zz"));
+    assert!(found("cup+zz").is_some());
+    let many = |count: usize| (0..count).map(|n| format!("zz{n}+")).collect::<String>();
+    assert!(found(&(many(9) + "cup")).is_some());
+    assert_eq!(found(&(many(10) + "cup")), None);
+}
+
 const EXCERPTS: &[(&str, &str)] = &[
     (
         "content/a.md",
@@ -919,6 +977,62 @@ fn prefixes_open_nothing_that_is_closed() {
     }
 }
 
+/// A page with a `_` in front of its name or its folder's stays a draft, whatever makes
+/// addresses and lists.
+#[test]
+fn drafts_have_no_address_with_any_plugin() {
+    let on = "alola_plugins: [PicoRobots, RssMaker, Pagination, PicoTags, PicoSearch, PicoFilePrefixes, \
+              Redirects, RelatedPosts]\nRedirects: {to-draft: blog/secret, to-file: blog/_2020.secret}\n\
+              PicoFilePrefixes: {recursiveDirs: [.]}";
+    let draft = "---\nTitle: SECRET\nDate: 2020-01-01\nTags: a\nAliases: old\n---\nword";
+    let list = "{{ content }}{% for page in pages|apply_search %}{{ page.title }}{% endfor %}\
+                {% for page in paged_pages %}{{ page.title }}{% endfor %}\
+                {% for page in related_pages %}{{ page.title }}{% endfor %}";
+    let files = [
+        ("config/z.yml", on),
+        (
+            "content/a.md",
+            "---\nTitle: A\nDate: 2020-01-01\nTags: a\n---\nword",
+        ),
+        ("content/search.md", "x"),
+        ("content/blog/_2020.secret.md", draft),
+        ("content/blog/_priv/2020.secret3.md", draft),
+        ("content/_2020.top.md", draft),
+        ("themes/default/index.twig", list),
+    ];
+    let root = folder(&files);
+    let site = load(&root);
+    for url in [
+        "blog/secret",
+        "blog/_2020.secret",
+        "blog/_priv/secret3",
+        "blog/_priv/2020.secret3",
+        "top",
+        "old",
+        "blog/secret/page/1",
+        "to-draft",
+        "to-file",
+    ] {
+        for url in [format!("/{url}"), format!("/?{url}")] {
+            let page = get(&site, &url);
+            let is_shown = page.status == 200 && page.body.contains("word");
+            assert!(!is_shown, "{url}");
+            assert!(!page.body.contains("SECRET"), "{url}: {}", page.body);
+            // The owner may name one in the settings. It leads to a 404.
+            assert!(page.status != 301 || url.contains("to-"), "{url}");
+        }
+    }
+    for url in ["/", "/a", "/search/word", "/feed", "/sitemap.xml"] {
+        let page = text(&site, url);
+        assert!(
+            !page.contains("SECRET") && !page.contains("secret"),
+            "{url}: {page}"
+        );
+    }
+    let made = export(&root);
+    assert!(!made.has("blog") && !made.has("top") && !made.has("old"));
+}
+
 #[test]
 fn prefixes_follow_the_switch() {
     follows_the_switch("PicoFilePrefixes", &PREFIXED[..1], |site| {
@@ -1090,6 +1204,10 @@ Redirects:
     a: b
     b: /a
     c: c
+    q: /?q
+    r: /new?r&x=1
+    s: /?t
+    t: /s
     script: javascript:alert(1)
     host: //evil.example
     ../up: /new
@@ -1113,6 +1231,10 @@ Redirects:
         "a",
         "b",
         "c",
+        "q",
+        "r",
+        "s",
+        "t",
         "script",
         "host",
         "robots.txt",
@@ -1304,6 +1426,73 @@ fn scheduled_posts_follow_the_clock_of_the_site() {
     }
 }
 
+/// Whatever else is in the header, and however the date is written.
+#[test]
+fn scheduled_posts_never_come_early() {
+    let on = "alola_plugins: [ScheduledPosts, PicoRobots, RssMaker]\ntimezone: Pacific/Honolulu";
+    for header in [
+        "Event:\n  date: 2020-01-01\nDate: 2099-01-05",
+        "Description: >\n  When\n  date: 2020-01-01\nDate: 2099-01-05",
+        "Date: 2099-01-05\nEvent:\n  date: 2020-01-01",
+        "\"Date\": 2099-01-05",
+        "Date:\n  2099-01-05",
+        "Date: \"2099-01-05\"",
+        "Date: 2099-01-05 10:00",
+        "Date: 4070908800",
+        "Date: 5 January, 2099",
+        // Nobody can tell when these are due.
+        "Date: soonish",
+        "Date: 2099-13-45",
+        "Date: [2099-01-05]",
+    ] {
+        let page = format!("---\nTitle: Later\n{header}\n---\nx");
+        let files = [
+            ("config/z.yml", on),
+            ("content/a.md", &page),
+            (
+                "themes/default/index.twig",
+                "{% for page in pages %}{{ page.title }}{% endfor %}",
+            ),
+        ];
+        let root = folder(&files);
+        let site = load(&root);
+        assert_eq!(get(&site, "/a").status, 404, "{header}");
+        for url in ["/", "/feed", "/sitemap.xml"] {
+            let page = text(&site, url);
+            assert!(
+                !page.contains("Later") && !page.contains("x/a"),
+                "{header}: {page}"
+            );
+        }
+        assert!(!export(&root).has("a"), "{header}");
+        let is_unclear = site
+            .warnings
+            .join("\n")
+            .contains("content/a.md: left out, as");
+        let wanted = ["soon", "-13-", "["]
+            .iter()
+            .any(|part| header.contains(part));
+        assert_eq!(is_unclear, wanted, "{header}: {:?}", site.warnings);
+    }
+    // A clock that is hours behind that of UTC, and a date that YAML reads as UTC.
+    let hour_ago = (jiff::Timestamp::now().as_second() - 3600).to_string();
+    let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    let at = at.strftime("%Y-%m-%d %H:%M:%S").to_string();
+    for (header, wanted) in [
+        (format!("\"Date\": {at}"), 404),
+        (format!("Date: {hour_ago}"), 200),
+        (format!("Date: {at} +00:00"), 200),
+        ("Date: 1970-01-01 00:00 +00:00".into(), 200),
+        ("Event:\n  date: 2099-01-01\nDate: 2020-01-01".into(), 200),
+        ("Date: now".into(), 200),
+        ("Title: x".into(), 200),
+    ] {
+        let page = format!("---\n{header}\n---\nx");
+        let site = load(&folder(&[("config/z.yml", on), ("content/a.md", &page)]));
+        assert_eq!(get(&site, "/a").status, wanted, "{header}");
+    }
+}
+
 #[test]
 fn posts_are_only_scheduled_if_named() {
     is_only_on_if_named("ScheduledPosts", &LATER[2..3], |root| {
@@ -1488,6 +1677,14 @@ const CATEGORIES: &[(&str, &str)] = &[
     ("content/sub/b.md", "---\nTitle: 10\nCategory: 2026\n---\n"),
     ("content/sub/c.md", "---\nTitle: 9\nCategory: 2026\n---\n"),
     ("content/plain.md", "---\nTitle: Plain\n---\n"),
+    (
+        "content/hid.md",
+        "---\nTitle: Hid\nHidden: true\nCategory: Story\n---\n",
+    ),
+    (
+        "content/_draft.md",
+        "---\nTitle: Draft\nCategory: Story\n---\n",
+    ),
 ];
 
 #[test]
@@ -2046,10 +2243,52 @@ fn a_picture_that_cannot_be_read_is_only_a_note() {
     );
 }
 
+/// Half of one would do, but making it smaller takes more memory than the picture.
+#[test]
+fn a_picture_that_would_take_much_memory_stays_as_it_is() {
+    let root = pictures("");
+    let size = |width: u16, height: u16| {
+        let mut jpeg = picture(400, 200, ImageFormat::Jpeg);
+        let at = jpeg.windows(2).position(|two| two == [0xff, 0xc0]).unwrap() + 5;
+        jpeg[at..at + 2].copy_from_slice(&height.to_be_bytes());
+        jpeg[at + 2..at + 4].copy_from_slice(&width.to_be_bytes());
+        jpeg
+    };
+    write_bytes(&root, "assets/photo.jpg", &size(1501, 60000));
+    write(
+        root.path(),
+        "config/zz.yml",
+        "SmallerPictures: {width: 1000}",
+    );
+    write(
+        root.path(),
+        "config/z.yml",
+        "alola_plugins: [SmallerPictures]",
+    );
+    write_bytes(
+        &root,
+        "assets/small.jpg",
+        &picture(1200, 40, ImageFormat::Jpeg),
+    );
+    let made = export(&root);
+    let notes = made.notes();
+    assert!(
+        notes.contains("it is too long to be made smaller"),
+        "{notes}"
+    );
+    assert!(
+        notes.contains(
+            "a little wider than 1000 pixels, so they stay as they are: assets/small.jpg"
+        ),
+        "{notes}"
+    );
+    assert!(!made.has("assets/photo-1000.jpg") && !made.has("assets/small-1000.jpg"));
+}
+
 #[test]
 fn pictures_are_only_made_smaller_if_named() {
     // The width is the one that counts if nothing is set.
-    let photo = picture(1700, 100, ImageFormat::Jpeg);
+    let photo = picture(2000, 100, ImageFormat::Jpeg);
     is_only_on_if_named("SmallerPictures", &PICTURES[2..], |site| {
         write_bytes(site, "assets/photo.jpg", &photo);
         export(site).has("assets/photo-1600.jpg")

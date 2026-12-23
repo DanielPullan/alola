@@ -10,6 +10,7 @@ use crate::config::{Config, is_truthy};
 use crate::content::is_ignored;
 use crate::real_path::real_path;
 use crate::stand_ins;
+use crate::static_files::read_file;
 
 /// How many names a line has.
 const NAMED: usize = 10;
@@ -139,7 +140,7 @@ pub(crate) fn installed(root: &Path) -> Vec<String> {
 /// The plugins that Pico finds through Composer, in the file that Composer's
 /// part for Pico writes. They needn't be in `plugins/`.
 pub(crate) fn composer_plugins(root: &Path) -> Vec<String> {
-    let list = fs::read(root.join("vendor/pico-plugin.php")).unwrap_or_default();
+    let list = read_file(&root.join("vendor/pico-plugin.php")).unwrap_or_default();
     let list = String::from_utf8_lossy(&list);
     let names = list.split("'installerName' => '").skip(1);
     let names = names.filter_map(|rest| Some(rest.split_once('\'')?.0.to_owned()));
