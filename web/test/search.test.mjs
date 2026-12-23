@@ -127,7 +127,7 @@ const SEARCHES = [
   'café', 'CAFÉ', 'cafe\u0301', 'caf', 'fé', 'smörgås', 'SMÖRGÅS', 'ångström', 'ärt', 'ÄRTA', 'istanbul', 'İstanbul', 'οδος', 'ΟΔΟΣ', 'οδός', 'σας',
   'node.js', 'node', 'c++', '+', '.', 'e-mail', 'mail', 'snake', 'snake_case', '_', '100 %', '%', '&', 'tea & cake', '<', '*cake*', '(tea)', 'x-y', 'x',
   '😀', '😀a', 'a', 'y', '𝒳y', '日本', '日本語', '文', '中文', '字', '½', '²', 'a\u00a0b', 'x\u0085y', '\ufeffz', '  cake  ', 'cake\ttea', 'cake  tea',
-  'baking', 'süßes', 'SÜSSES', 'panda', 'and', 'an', 'title', 'nothing-has-this', '"', '\\', '.*', '[', '$&',
+  'baking', 'süßes', 'SÜSSES', 'panda', 'and', 'an', 'title', 'nothing-has-this', '\\', '.*', '[', '$&',
   // Each word counts once, and only the first 10 words and 200 letters do.
   'cup cup CUP tea', 'end cake end cake end the', `${zz(9)} pot`, `${zz(10)} pot`, `the the ${zz(9)} pot`, `the ${zz(10)} pot`,
   `und the ${zz(8)} cake`, `${'z'.repeat(196)} pot`, `${'z'.repeat(197)} pot`, `${'😀'.repeat(196)} pot`, `${'z'.repeat(199)} pot`, `${'İ'.repeat(196)} pot`,
@@ -161,6 +161,9 @@ test('a long question is cut as on the server', async () => {
 test('words that only other headers have are not found', async () => {
   assert.equal((await served('search', 'template')).length, 2);
   assert.deepEqual((await run('http://x.example/search/?q=template')).found, []);
+  // The list has the values of a header, without the quotation marks around them.
+  assert.ok((await served('search', '"')).length > 0);
+  assert.deepEqual((await run('http://x.example/search/?q=%22')).found, []);
 });
 
 test('the list is loaded only for a search, in any folder', async () => {

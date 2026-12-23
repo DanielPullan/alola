@@ -455,7 +455,7 @@ The same pages are found in the same order as with `alola serve`, but:
 - The list stands at the end of `<main>`, or else of the page. For another place, put an element with `id="alola-search"` there. What
   is in it goes when somebody searches. For your style sheet, the list is `ol.search-results`, and the line above it `.search-status`.
 - Hidden pages are never found. Nor are words that only the header has, but for `Title`, `Description`, `Author`, `Date`, `Tags` and
-  `Category`, and without the comments beside them. **Everybody can read the list**, and it has all other words of a page's file, also those of comments.
+  `Category`, and without the comments beside them and the quotation marks around them. **Everybody can read the list**, and it has all other words of a page's file, also those of comments.
 - An old address such as `/search/words` only leads to the search with `--address`, and if the host shows `404.html`.
 - The script's own words are English. It needs JavaScript and a web server: files that are opened from a disk can't search, and the
   page says so. With a `Content-Security-Policy`, `script-src 'self'; connect-src 'self'` is enough.
