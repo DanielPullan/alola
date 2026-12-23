@@ -4,6 +4,10 @@
 //! there yet, or of a link on the way to one. So the few places themselves are
 //! also looked at once a second, and so are settings files which are links.
 //!
+//! The system can also tell late. A busy Mac takes seconds at times, and has taken
+//! more than a minute. So every few seconds the files themselves are compared with
+//! what they were before.
+//!
 //! A site which can't be read is tried again after a while, whatever the reason.
 //! The server may only have too many files open, or the mended file is one whose
 //! changes aren't noticed. The same goes for a page or template which can't be
@@ -11,8 +15,7 @@
 //!
 //! Limits:
 //! - On a network or shared disk, the system only tells of changes made on this
-//!   machine. After an edit on another one, restart the server, or change any
-//!   page or settings file from this machine.
+//!   machine. An edit on another one shows once the files are compared.
 //! - Inside `themes`, changes behind a link to a hidden folder, or to a
 //!   `pico-theme.yml` that is a link to a file with another name, are only seen
 //!   with the next reload.
@@ -33,7 +36,7 @@ use anyhow::{Context, Result, anyhow};
 use arc_swap::ArcSwap;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
-use self::places::{Places, Wanted};
+use self::places::{Places, Stamps, Wanted};
 use self::reloader::Reloader;
 use self::timing::{Retry, Shared};
 use crate::config::Config;
@@ -45,6 +48,9 @@ const STACK: usize = 8 * 1024 * 1024;
 
 /// How often to try to watch a folder. One inside it may just be going away.
 const TRIES: usize = 3;
+
+/// How often to compare the files with what they were.
+const CHECK: Duration = Duration::from_secs(3);
 
 /// How long to wait for an old watcher to end.
 const END: Duration = Duration::from_secs(1);
@@ -73,6 +79,7 @@ pub(crate) struct Prepared {
     log: Log,
     shared: Arc<Shared>,
     places: Places,
+    stamps: Stamps,
     watcher: FileWatcher,
     problems: Vec<String>,
 }
@@ -90,6 +97,7 @@ impl Prepared {
             root,
             log,
             shared,
+            stamps: places.stamps(),
             places,
             watcher,
             problems,
@@ -122,6 +130,8 @@ impl Prepared {
             shared: self.shared,
             seen: self.places.clone(),
             places: self.places,
+            stamps: self.stamps,
+            next_check: Instant::now() + CHECK,
             watcher: Some(self.watcher),
             failure: None,
             retry: (!is_fine).then(|| Retry::after(None, Instant::now())),
