@@ -72,6 +72,13 @@ impl AllSeen {
         }
     }
 
+    /// Links to what an export of this site lacks, with what has them.
+    #[cfg(not(target_os = "wasi"))]
+    pub(super) fn lost(self) -> impl Iterator<Item = (String, Vec<String>)> {
+        let all = self.missing.into_iter().chain(self.scripts);
+        all.chain(self.folders)
+    }
+
     pub(super) fn report(
         mut self,
         site: &Site,

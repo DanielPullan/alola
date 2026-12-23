@@ -9,7 +9,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 
-use alola::export::{Converted, convert};
+use alola::export::{Converted, build, convert};
 use alola::site::Site;
 use support::{folder, get, write};
 use tempfile::TempDir;
@@ -1014,4 +1014,119 @@ fn the_last_sentence_is_true_if_no_page_is_left() {
     let more = said(&[bad, ("content/a.md", page), ("content/b.md", "x")]);
     let end = "All others are the same as before, and need neither Pico nor PHP";
     assert_eq!(more, format!("{none} {end}"));
+}
+
+/// The folders that the copy adds something to can be new.
+#[test]
+fn others_can_read_the_new_files() {
+    let copy = Copy::of(&[("plugins/PicoRobots.php", "<?php")]);
+    let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;
+    let site = mode(copy.site.path());
+    for (name, wanted) in [("config", site), ("config/alola.yml", site & 0o666)] {
+        assert_eq!(mode(&copy.out.path().join(name)), wanted, "{name}");
+    }
+    let site = folder(&[("plugins/PicoRobots.php", "<?php")]);
+    fs::set_permissions(site.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    let copy = Copy::from(site);
+    assert_eq!(mode(&copy.out.path().join("config")), 0o755);
+    assert_eq!(mode(&copy.out.path().join("config/alola.yml")), 0o644);
+}
+
+/// What a link to a folder needs, and what the pages in such folders need.
+#[test]
+fn what_is_linked_through_a_folder_counts_as_linked() {
+    let copy = Copy::of(&[
+        ("content/index.md", "[a](/cv) [b](/tool/) [c](/door)"),
+        (
+            "cv/index.html",
+            "<a href=send.php>a</a><a href=../deep/>b</a>",
+        ),
+        ("cv/send.php", "<?php"),
+        ("cv/never.php", "<?php"),
+        ("deep/index.htm", "<link rel=stylesheet href=a.css>"),
+        ("deep/a.css", "a { b: url(b.php) }"),
+        ("deep/b.php", "<?php"),
+        ("tool/index.php", "<?php"),
+        ("tool/a.jpg", "x"),
+        ("door/index.php", "<?php"),
+        ("other/index.html", "<a href=/cv/never.php>x</a>"),
+    ]);
+    let notes = copy.notes();
+    let note = copy
+        .made
+        .notes
+        .iter()
+        .find(|note| note.starts_with("pages link to these"));
+    let note = note.unwrap_or_else(|| panic!("{notes}"));
+    for wanted in [
+        "cv/send.php (linked from cv/index.html)",
+        "deep/b.php (linked from deep/a.css)",
+        "door/index.php (linked from content/index.md)",
+        "tool/index.php (linked from content/index.md)",
+    ] {
+        assert!(note.contains(wanted), "{wanted}\n{note}");
+    }
+    assert!(!note.contains("never"), "{note}");
+}
+
+/// Everything that an export can have at once.
+#[test]
+fn a_copy_builds_to_the_same_files() {
+    let site = folder(&[
+        (
+            "config/config.yml",
+            "base_url: https://old.example/\nRssMaker.enabled: true\n",
+        ),
+        ("plugins/PicoRobots.php", "<?php"),
+        ("plugins/RssMaker.php", "<?php"),
+        ("content/index.md", "[a](/cv) [b](/closed/) é"),
+        (
+            "content/news.md",
+            "---\nTitle: Né\nDate: 2020-01-01\n---\nx",
+        ),
+        ("content/cv.md", "The page"),
+        (
+            "cv/index.html",
+            "<link rel=stylesheet href=cv.css><a href=cv.pdf>é</a>",
+        ),
+        ("cv/cv.css", "a { b: url(_c.png) }"),
+        ("cv/_c.png", "x"),
+        ("cv/cv.pdf", "x"),
+        ("cv/other.pdf", "x"),
+        ("closed/index.html", "x"),
+        ("closed/.htaccess", "Require all denied"),
+        (
+            "themes/default/index.twig",
+            "<html><head><title>é</title></head>{{ content }}</html>",
+        ),
+    ]);
+    let copy = Copy::from(site);
+    for address in [None, Some("https://new.example/below")] {
+        let [before, after] = [&copy.site, &copy.out].map(|root| {
+            let out = tempfile::tempdir().unwrap();
+            let report = build(root.path(), out.path(), address);
+            assert_eq!(report.error, None);
+            let all = files(out.path()).into_iter();
+            let all = all.map(|name| (fs::read(out.path().join(&name)).unwrap(), name));
+            all.collect::<Vec<_>>()
+        });
+        let names: Vec<&str> = before.iter().map(|(_, name)| &**name).collect();
+        for name in ["cv/index.html", "cv/_c.png", "cv/cv.pdf"] {
+            assert!(names.contains(&name), "{names:?}");
+        }
+        for name in ["feed/index.html", "robots.txt", "sitemap.xml"] {
+            assert_eq!(names.contains(&name), address.is_some(), "{names:?}");
+        }
+        assert!(
+            !names
+                .iter()
+                .any(|name| name.contains("closed") || name.contains("other"))
+        );
+        let front = before
+            .iter()
+            .find(|(_, name)| name == "index.html")
+            .unwrap();
+        assert!(String::from_utf8_lossy(&front.0).contains("<meta charset"));
+        assert!(before == after, "{names:?}");
+    }
 }

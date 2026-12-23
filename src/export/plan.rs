@@ -228,6 +228,7 @@ pub(super) struct PlannedFile {
 }
 
 /// The files of an export, by their address.
+#[derive(Default)]
 pub(super) struct Files {
     pub(super) all: BTreeMap<String, PlannedFile>,
     /// What stays at home.

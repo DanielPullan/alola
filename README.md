@@ -142,6 +142,7 @@ From then on, change your pages, settings and theme in the new folder, and use `
 - **Its sitemap, `robots.txt` and feed stay**, if they come from one of the plugins above. The new file `config/alola.yml` asks for them.
 - **It is checked.** Alola makes each page from both folders. If one isn't the same, you get an error with its name and no copy.
   Pages that can't be made from either are named, with the reason.
+  Files that pages link to have to be the same too, also through a folder such as `/cv`.
 - **Links on the disk that lead out of the site aren't followed.** Alola names them.
 - **Don't put the copy on a web host.** It can have private files, and Alola names those that look so. `alola build` makes the
   files for a host.

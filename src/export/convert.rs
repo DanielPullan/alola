@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsStr;
 use std::fs::{self, File, FileType};
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -16,9 +16,11 @@ use jiff::Timestamp;
 use super::folder::{self, OutFolder, Written};
 use super::links::{Links, Place};
 use super::names::Names;
+use super::notes::AllSeen;
 use super::own_files::{entries, is_litter};
+use super::plan::Files;
 use super::report::Report;
-use super::{address, html, plan, without_root};
+use super::{address, html, look_in_files, plan, without_root};
 use crate::config::{Config, config_files};
 use crate::left_out::{self, OLD_PLUGIN, listed};
 use crate::private_names::{FolderKind, folded, folder_kind, is_private_file};
@@ -401,9 +403,7 @@ impl<'a> Copier<'a> {
             }
         }
         if self.site.escapes_for_plugin() {
-            self.out
-                .write(OLD_PLUGIN, &mut ABOUT_OLD_PLUGIN.as_bytes())?;
-            self.files += 1;
+            self.write_new(OLD_PLUGIN, ABOUT_OLD_PLUGIN)?;
             changed.push(format!(
                 "keep the new file {OLD_PLUGIN}. The theme escapes text because the site had \
                  plugins, and this file stands for them"
@@ -500,14 +500,23 @@ impl<'a> Copier<'a> {
     /// What is left out although pages link to it.
     fn linked(&self, compared: &Compared) -> Option<String> {
         let all = [&self.php, &self.odd, &self.program, &self.unused];
-        let linked: Vec<String> = compared
-            .links
-            .iter()
-            .filter(|(name, _)| {
-                all.iter().any(|list| list.has(name))
-                    && self.site.root.join(name).symlink_metadata().is_ok()
-            })
-            .map(|(name, pages)| format!("{name} (linked from {})", listed(pages)))
+        let is_left = |name: &String| {
+            all.iter().any(|list| list.has(name))
+                && self.site.root.join(name).symlink_metadata().is_ok()
+        };
+        let mut linked: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (link, pages) in &compared.links {
+            let name = link.trim_end_matches('/');
+            // On its server, the link to a folder led to this program.
+            let names = [name.to_owned(), format!("{name}/index.php")];
+            if let Some(name) = names.into_iter().find(is_left) {
+                linked.entry(name).or_default().extend(pages.clone());
+            }
+        }
+        let linked: Vec<String> = linked
+            .into_iter()
+            .map(|(name, pages)| (name, Vec::from_iter(pages)))
+            .map(|(name, pages)| format!("{name} (linked from {})", listed(&pages)))
             .collect();
         (!linked.is_empty()).then(|| {
             format!(
@@ -540,6 +549,27 @@ impl<'a> Copier<'a> {
         Ok(())
     }
 
+    /// Writes a file that the site doesn't have. Whoever may look into the site's
+    /// folder may read it, as the server can be somebody else.
+    fn write_new(&mut self, name: &str, text: &str) -> Result<()> {
+        self.out.write(name, &mut text.as_bytes())?;
+        self.files += 1;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = self.site.root.metadata()?.permissions().mode();
+            let rights = fs::Permissions::from_mode(mode & 0o666 | 0o600);
+            fs::set_permissions(self.out.place().join(name), rights)
+                .with_context(|| format!("cannot write {name}"))?;
+            if let Some((folder, _)) = name.rsplit_once('/')
+                && !self.modes.iter().any(|(known, _)| known == folder)
+            {
+                self.modes.push((folder.to_owned(), mode));
+            }
+        }
+        Ok(())
+    }
+
     /// Without its plugins, a site only keeps its sitemap and feed if a setting asks
     /// for them. Returns what to tell the owner.
     fn keep_made_files(&mut self) -> Result<Option<String>> {
@@ -568,8 +598,7 @@ impl<'a> Copier<'a> {
             "# Alola does what these plugins of Pico did. It makes: {}\n{setting}: [{names}]\n",
             wanted.file_names()
         );
-        self.out.write(&name, &mut text.as_bytes())?;
-        self.files += 1;
+        self.write_new(&name, &text)?;
         Ok(Some(format!(
             "keep the new file {name}. With it, Alola makes these files itself, and the site needs no \
              plugin for them: {}",
@@ -1024,7 +1053,7 @@ fn set_folder(copy: &Path, setting: &str, place: &Named) -> Result<Option<String
 /// is about all files.
 struct Offered {
     names: BTreeMap<String, String>,
-    files: HashSet<String>,
+    files: Files,
     error: Option<String>,
 }
 
@@ -1034,19 +1063,19 @@ impl Offered {
         let mut names = Names::default();
         let pages = plan::pages(site, &mut names, &mut report);
         let (files, error) = match plan::files(site, &mut names, &mut report) {
-            Ok(files) => (files.all, None),
-            Err(error) => (BTreeMap::new(), Some(format!("{error:#}"))),
+            Ok(files) => (files, None),
+            Err(error) => (Files::default(), Some(format!("{error:#}"))),
         };
         let pages = pages.into_iter().map(|page| (page.file, "page".to_owned()));
         let skipped = report.skipped.into_iter();
         let skipped = skipped.map(|page| (page.what, page.why.to_owned()));
         let made = site.stand_ins.files().filter(|file| site.offers(*file));
         let made = made.map(|file| (file.name().to_owned(), "made".to_owned()));
-        let fates = files.iter();
+        let fates = files.all.iter();
         let fates = fates.map(|(name, file)| (name.clone(), format!("{:?}", file.fate)));
         Offered {
             names: pages.chain(skipped).chain(fates).chain(made).collect(),
-            files: files.keys().cloned().collect(),
+            files,
             error,
         }
     }
@@ -1106,11 +1135,12 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
         no_files: offers.error.map(|error| without_root(&error, &site.root)),
         ..Compared::default()
     };
-    let optional = HashSet::new();
+    let (known, optional) = (offers.files.names(), offers.files.optional());
     let made = site.stand_ins.files().filter(|file| site.offers(*file));
     let made = made.collect();
     let host = address::HOSTS[0];
-    let links = Links::new(site, &offers.files, &optional, host, None, made);
+    let links = Links::new(site, &known, &optional, host, None, made);
+    let mut seen = AllSeen::default();
     for id in before.iter().map(Some).chain([None]) {
         let id = id.map(String::as_str);
         let name = id.map_or(NOWHERE.into(), |id| site.id_file_name(id));
@@ -1126,10 +1156,8 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
             None => continue,
         };
         if let Ok(body) = &first {
-            let seen = html::write(&links, Place::new(id), body).1;
-            for link in seen.missing.into_iter().chain(seen.scripts) {
-                found.links.entry(link).or_default().push(name.clone());
-            }
+            let linked = html::write(&links, Place::new(id), body).1;
+            seen.add(&name, linked, false);
         }
         let other = make(copy);
         let mut is_same = alike.is_same(&first, &other);
@@ -1170,7 +1198,39 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
         };
         bail!("{name}: this page would not be the same in the copy, so there is none. {what}");
     }
+    look_in_files(site, &links, &offers.files, &mut seen);
+    for name in &seen.used {
+        if !is_same_file((site, &offers.files), (copy, &copied.files), name)? {
+            bail!("the copy isn't the same as the site, as {name} isn't the same in it");
+        }
+    }
+    for (link, on) in seen.lost() {
+        let pages = found.links.entry(link).or_default();
+        pages.extend(on);
+    }
     Ok(found)
+}
+
+/// Whether a file is the same in both sites, to the last byte.
+fn is_same_file(site: (&Site, &Files), copy: (&Site, &Files), name: &str) -> Result<bool> {
+    let open = |(site, files): (&Site, &Files)| {
+        let file = files.all.get(name);
+        let file = file.map(|file| site.files.open(&file.wanted)).transpose();
+        file.with_context(|| format!("cannot read {name}"))
+    };
+    let (Some(Some(one)), Some(Some(other))) = (open(site)?, open(copy)?) else {
+        return Ok(false);
+    };
+    let (mut one, mut other) = (BufReader::new(one.file), BufReader::new(other.file));
+    loop {
+        let (a, b) = (one.fill_buf()?, other.fill_buf()?);
+        let length = a.len().min(b.len());
+        if length == 0 || a[..length] != b[..length] {
+            return Ok(a.is_empty() && b.is_empty());
+        }
+        one.consume(length);
+        other.consume(length);
+    }
 }
 
 /// Tells whether two texts are the same but for the places of the two folders,
@@ -1403,6 +1463,26 @@ mod tests {
         });
         let note = odd.note("odd").unwrap();
         assert_eq!(note, "odd: caf\u{fffd}.txt, whose name isn't valid UTF-8");
+    }
+
+    #[test]
+    fn a_copy_with_another_linked_file_is_refused() {
+        let site = |page: &str| {
+            let dir = folder(&["cv/index.html"]);
+            fs::write(dir.path().join("content/index.md"), "[a](/cv)").unwrap();
+            fs::write(dir.path().join("cv/index.html"), page).unwrap();
+            let theme = dir.path().join("themes/default/index.twig");
+            fs::write(theme, "{{ content }}").unwrap();
+            dir
+        };
+        let (one, same) = (site("a"), site("a"));
+        assert!(compare(&read(&one), &read(&same)).is_ok());
+        for other in ["b", "ab", ""] {
+            let other = site(other);
+            let error = compare(&read(&one), &read(&other)).err().unwrap();
+            let error = error.to_string();
+            assert!(error.contains("cv/index.html isn't the same"), "{error}");
+        }
     }
 
     #[test]
