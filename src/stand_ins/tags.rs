@@ -56,7 +56,7 @@ pub(crate) fn shown(meta: &Map<String, Value>) -> Map<String, Value> {
     meta
 }
 
-fn listed(meta: &Map<String, Value>, key: &str) -> Vec<String> {
+pub(super) fn listed(meta: &Map<String, Value>, key: &str) -> Vec<String> {
     match meta.get(key) {
         Some(Value::Array(list)) => list.iter().filter_map(php::to_text).collect(),
         Some(Value::String(text)) if !text.is_empty() => {

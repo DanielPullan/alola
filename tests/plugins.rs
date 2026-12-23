@@ -1,5 +1,7 @@
 //! Plugins of Pico whose work Alola does: pagination, tags, search, excerpts and
 //! prefixes of files. The templates are the examples of the plugins' own guides.
+//! Then what only Alola has: redirects, scheduled posts, smaller pictures, related
+//! posts and reading time.
 
 mod support;
 
@@ -773,4 +775,245 @@ fn pages_that_needed_a_sign_in_are_warned_of() {
             site.warnings
         );
     }
+}
+
+/// Checks that `is_on` holds just if the setting names the feature. A plugin of
+/// Pico with the same name is another one.
+fn is_only_on_if_named(name: &str, files: &[(&str, &str)], is_on: impl Fn(&TempDir) -> bool) {
+    let named = format!("alola_plugins: [{name}]");
+    let off = format!("{named}\n{name}.enabled: false");
+    let unnamed = format!("{name}.enabled: true");
+    let plugin = format!("plugins/{name}.php");
+    for (more, wanted) in [
+        (vec![("config/z.yml", &*named)], true),
+        (vec![], false),
+        (vec![("config/z.yml", &*off)], false),
+        (
+            vec![(&*plugin, "<?php"), ("config/z.yml", &*unnamed)],
+            false,
+        ),
+    ] {
+        let root = folder(&[files, &more].concat());
+        assert_eq!(is_on(&root), wanted, "{more:?}");
+        let warnings = load(&root).warnings.join("\n");
+        let is_lost = more.iter().any(|(file, _)| *file == plugin);
+        assert_eq!(warnings.contains("aren't run"), is_lost, "{warnings}");
+        assert_eq!(warnings.contains("has no effect"), is_lost, "{warnings}");
+    }
+}
+
+const MOVED: &[(&str, &str)] = &[
+    (
+        "config/z.yml",
+        "alola_plugins: [Redirects]
+Redirects:
+    /old/page: /new
+    shop: https://shop.example/a?b=1&c=\"2\"
+    old.html: new#part
+    /first: /second
+    second/: /new
+    /caf%C3%A9: assets/menu one.pdf
+",
+    ),
+    ("content/new.md", "---\nAliases: 2016/hello, /hi\n---\nNew"),
+    (
+        "content/other.md",
+        "[old](%base_url%/old/page) [gone](%base_url%/gone)",
+    ),
+    ("assets/menu one.pdf", "x"),
+];
+
+fn leads(site: &Site, url: &str) -> Option<String> {
+    let page = get(site, url);
+    assert_eq!(page.status == 301, page.location.is_some(), "{url}");
+    page.location
+}
+
+#[test]
+fn old_addresses_lead_to_new_ones() {
+    let root = folder(MOVED);
+    let site = load(&root);
+    assert_eq!(site.warnings, [] as [&str; 0]);
+    for (old, new) in [
+        ("/old/page", "http://x/new"),
+        ("/old/page/?utm=1", "http://x/new"),
+        ("/shop", "https://shop.example/a?b=1&c=%222%22"),
+        ("/old.html", "http://x/new#part"),
+        // Straight to the end.
+        ("/first", "http://x/new"),
+        ("/second", "http://x/new"),
+        ("/caf%C3%A9", "http://x/assets/menu%20one.pdf"),
+        ("/2016/hello", "http://x/new"),
+        ("/hi", "http://x/new"),
+    ] {
+        assert_eq!(leads(&site, old).as_deref(), Some(new), "{old}");
+    }
+    assert!(
+        get(&site, "/shop")
+            .body
+            .contains("href=\"https://shop.example/a?b=1&amp;c=%222%22\"")
+    );
+    assert_eq!(leads(&site, "/new"), None);
+    assert_eq!(get(&site, "/gone").status, 404);
+
+    let made = export(&root);
+    let page = made.text("old/page/index.html");
+    assert!(page.contains("content=\"0; url=../../new/\""), "{page}");
+    assert!(
+        page.contains("rel=\"canonical\"") && !page.contains("<script"),
+        "{page}"
+    );
+    assert!(made.text("old.html").contains("url=new/#part"));
+    assert!(made.text("hi/index.html").contains("url=../new/"));
+    assert!(
+        made.text("shop/index.html")
+            .contains("url=https://shop.example/a?b=1&amp;c=%222%22")
+    );
+    let page = made.text("other/index.html");
+    assert!(page.contains("<a href=\"../old/page/\">old</a>"), "{page}");
+    let notes = made.notes();
+    assert!(
+        notes.contains("gone") && !notes.contains("old/page"),
+        "{notes}"
+    );
+
+    let out = tempfile::tempdir().unwrap();
+    let report = build(root.path(), out.path(), Some("https://y.example/z/"));
+    let page = fs::read_to_string(out.path().join("hi/index.html")).unwrap();
+    assert!(
+        page.contains("rel=\"canonical\" href=\"https://y.example/z/new/\""),
+        "{page}"
+    );
+    assert!(report.made.contains(&"hi/index.html".to_owned()));
+}
+
+/// What is there comes first, nothing goes round in circles, and only addresses of
+/// the web count.
+#[test]
+fn redirects_that_make_no_sense_are_left_out() {
+    let root = folder(&[
+        (
+            "config/z.yml",
+            "alola_plugins: [Redirects, PicoRobots]
+Redirects:
+    /there: /new
+    cv.pdf: /new
+    assets/gone.png: /new
+    a: b
+    b: /a
+    c: c
+    script: javascript:alert(1)
+    host: //evil.example
+    ../up: /new
+    what?x=1: /new
+    robots.txt: /new
+    list: [x]
+",
+        ),
+        ("content/there.md", "There"),
+        ("content/new.md", "---\nAliases: [twice]\n---\nNew"),
+        ("content/newer.md", "---\nAliases: [twice]\n---\nNewer"),
+        ("content/_draft.md", "---\nAliases: [draft]\n---\nx"),
+        ("cv.pdf", "x"),
+        ("assets/a.png", "x"),
+    ]);
+    let site = load(&root);
+    for url in [
+        "there",
+        "cv.pdf",
+        "assets/gone.png",
+        "a",
+        "b",
+        "c",
+        "script",
+        "host",
+        "robots.txt",
+        "list",
+        "draft",
+    ] {
+        assert_eq!(leads(&site, &format!("/{url}")), None, "{url}");
+    }
+    assert_eq!(leads(&site, "/twice").as_deref(), Some("http://x/new"));
+    let warnings = site.warnings.join("\n");
+    for old in [
+        "/there",
+        "/cv.pdf",
+        "/assets/gone.png",
+        "/a",
+        "/b",
+        "/c",
+        "/script",
+        "/host",
+        "../up",
+        "what?x=1",
+        "/robots.txt",
+        "/list",
+        "/twice",
+    ] {
+        assert!(
+            warnings.contains(&format!("redirect from {old},")),
+            "{old}: {warnings}"
+        );
+    }
+    let made = export(&root);
+    assert!(made.text("there/index.html").contains("There") && made.has("cv.pdf"));
+    assert!(!made.has("a") && !made.has("script") && made.has("twice/index.html"));
+    assert!(
+        made.notes().contains("redirect from /there,"),
+        "{}",
+        made.notes()
+    );
+}
+
+/// A whole address of the site itself is known once a visitor asks, or an export is
+/// told where it will be.
+#[test]
+fn redirects_know_the_address_of_the_site() {
+    let settings = "alola_plugins: [Redirects]\nRedirects: {a: 'http://x/b', b: 'https://x/a', c: 'http://x/'}";
+    let root = folder(&[("config/z.yml", settings)]);
+    let site = load(&root);
+    assert_eq!(get(&site, "/a").status, 404);
+    assert_eq!(get(&site, "/b").status, 404);
+    assert_eq!(leads(&site, "/c").as_deref(), Some("http://x/"));
+    let out = tempfile::tempdir().unwrap();
+    build(root.path(), out.path(), Some("http://x"));
+    assert!(!out.path().join("a").exists() && out.path().join("c/index.html").exists());
+}
+
+#[test]
+fn redirects_open_nothing_that_is_closed() {
+    let rule = (".htaccess", "RewriteRule ^(hi|private) - [F]");
+    let private = ("content/private.md", "---\nAliases: [known]\n---\nx");
+    let root = folder(&[MOVED, &[rule, private]].concat());
+    let site = load(&root);
+    assert_eq!(leads(&site, "/hi"), None);
+    assert_eq!(leads(&site, "/known"), None);
+    assert!(leads(&site, "/2016/hello").is_some());
+}
+
+#[test]
+fn redirects_are_only_there_if_named() {
+    is_only_on_if_named("Redirects", &MOVED[1..2], |root| {
+        let made = export(root).has("hi/index.html");
+        assert_eq!(leads(&load(root), "/hi").is_some(), made);
+        made
+    });
+}
+
+#[test]
+fn redirects_of_many_pages_take_linear_time() {
+    takes_linear_time(
+        |count| {
+            let lines: String = (0..count)
+                .map(|n| format!("    old{n}: old{}\n", n + 1))
+                .collect();
+            let settings =
+                format!("alola_plugins: [Redirects]\nRedirects:\n{lines}    x: /blog/post1\n");
+            posts(count, &settings, &[])
+        },
+        |root| {
+            let site = Site::load(root).unwrap();
+            assert!(leads(&site, "/x").is_some());
+        },
+    );
 }

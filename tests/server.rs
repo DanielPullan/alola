@@ -1103,3 +1103,20 @@ async fn many_who_ask_for_a_sitemap_leave_room_for_pages() {
     assert_eq!(fetch(&app, "/sitemap.xml").await.status, 200);
     assert_eq!(fetch(&app, "/feed").await.status, 200);
 }
+
+/// Also without rewriting, and for a site in a folder.
+#[tokio::test]
+async fn a_redirect_is_a_301() {
+    for (setting, old, new) in [
+        ("", "/old", "http://x/new"),
+        ("rewrite_url: false", "/?old", "http://x/?new"),
+        ("base_url: https://y/z/", "/z/old", "https://y/z/new"),
+    ] {
+        let settings = format!("alola_plugins: [Redirects]\nRedirects: {{old: new}}\n{setting}");
+        let root = folder(&[("config/z.yml", &settings), ("content/new.md", "x")]);
+        let got = fetch(&open(root.path()), old).await;
+        assert_eq!(got.status, StatusCode::MOVED_PERMANENTLY, "{setting}");
+        assert_eq!(got.header("location"), new);
+        assert!(got.text().contains(&format!("href=\"{new}\"")));
+    }
+}

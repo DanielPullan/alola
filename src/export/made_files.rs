@@ -144,6 +144,7 @@ pub(crate) fn answer(
             status: 503,
             content_type: "text/plain; charset=utf-8",
             body: "This is being made. Please try again soon.\n".into(),
+            location: None,
             error: Some("the pages for it are still being made, or the site has changed".into()),
             warnings: Vec::new(),
         };
@@ -160,6 +161,7 @@ pub(crate) fn answer(
         status: 200,
         content_type: file.content_type(),
         body,
+        location: None,
         error: None,
         warnings: told.warnings,
     }

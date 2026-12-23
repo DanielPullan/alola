@@ -17,7 +17,7 @@ mod own_files;
 mod plan;
 mod report;
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -33,6 +33,7 @@ use crate::static_files::{is_html, open_own};
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
+pub(crate) use links::spelt;
 use links::{Links, Place, folder_of};
 use names::Names;
 use notes::AllSeen;
@@ -122,10 +123,12 @@ fn build_into(
     let planned = plan::pages(&site, &found.files, &mut names, report);
     let made = made_files::plan(&site, address.as_deref(), &mut names, report);
     let files = plan::files(&site, found, &mut names, report)?;
-    let known = files.keys().cloned().collect();
+    let redirects = plan::redirects(&site, address.as_deref(), &mut names, report);
+    let known = files.keys().chain(redirects.keys()).cloned().collect();
     let links = Links::new(&site, &known, host, address.as_deref(), made);
     let mut folder = OutFolder::new(out, limits.output)?;
-    let result = write_all(limits, &site, &links, planned, &files, &mut folder, report);
+    let all = (&files, &redirects);
+    let result = write_all(limits, &site, &links, planned, all, &mut folder, report);
     if result.is_err() {
         folder.undo();
     }
@@ -209,7 +212,7 @@ fn write_all(
     site: &Site,
     links: &Links,
     mut planned: Vec<PlannedPage>,
-    files: &Files,
+    (files, redirects): (&Files, &BTreeMap<String, String>),
     folder: &mut OutFolder,
     report: &mut Report,
 ) -> Result<()> {
@@ -269,6 +272,22 @@ fn write_all(
         report.made.push(name.to_owned());
         if *file == MadeFile::Feed {
             seen.feeds.push(file.name().into());
+        }
+    }
+    for (file, old) in redirects {
+        let Some(page) = site.redirect(old, None) else {
+            continue;
+        };
+        let (page, mut linked) = html::write(links, Place::of_file(file), &page.body);
+        // The pages of the site say so already, if it matters.
+        linked.wants_address = false;
+        match folder.write(file, &mut page.as_bytes())? {
+            Written::Yes => {
+                seen.add(old, linked, false);
+                report.assets += 1;
+                report.made.push(file.clone());
+            }
+            Written::Taken => plan::note_taken(old, report),
         }
     }
     look_in_files(links, files, &mut seen);

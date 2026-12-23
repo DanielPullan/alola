@@ -242,6 +242,39 @@ pub(super) fn files(
     Ok(files)
 }
 
+/// The old addresses that lead to new ones, by the files for them. `address` is where
+/// the export will be.
+pub(super) fn redirects(
+    site: &Site,
+    address: Option<&str>,
+    names: &mut Names,
+    report: &mut Report,
+) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    for old in site.redirects.all() {
+        if site.redirect(old, address).is_none() {
+            continue;
+        }
+        let file = match old {
+            "" => FRONT.to_owned(),
+            old if is_html(old) => old.to_owned(),
+            old => format!("{old}/{FRONT}"),
+        };
+        match names.claim(&file) {
+            Claim::Taken(_) => note_taken(old, report),
+            Claim::Free | Claim::Alike(_) => {
+                files.insert(file, old.to_owned());
+            }
+        }
+    }
+    files
+}
+
+pub(super) fn note_taken(old: &str, report: &mut Report) {
+    let text = format!("no redirect from /{old}, as the export has something else there");
+    report.note("other", text);
+}
+
 /// Names that Windows can't have.
 pub(super) fn note_names(planned: &[PlannedPage], files: &Files, report: &mut Report) {
     let all = planned.iter().map(|page| &page.file).chain(files.keys());

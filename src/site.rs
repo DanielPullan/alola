@@ -13,11 +13,11 @@ use minijinja::value::Value;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value as Json};
 
-use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
+use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out, url_path};
 use crate::content::{
     ContentError, ContentTree, Converter, MarkdownOptions, MetaOptions, Page, PageFile, Refused,
-    Resolution, YamlCount, build_pages, line_ends, page_url, safe_segments, safe_url_segments,
-    without_index,
+    Resolution, YamlCount, build_pages, encoded_url, line_ends, page_url, safe_segments,
+    safe_url_segments, without_index,
 };
 use crate::date::{self, Basis};
 use crate::export::made_files::{self, Listing};
@@ -26,8 +26,9 @@ use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
+use crate::stand_ins::redirects::{Redirects, To, inside};
 use crate::stand_ins::search::{self, Wanted};
-use crate::stand_ins::{MadeFile, StandIns};
+use crate::stand_ins::{MadeFile, REDIRECTS, StandIns};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData};
 use crate::theme::version::{ThemeVersion, is_unreadable};
@@ -88,6 +89,7 @@ pub struct Site {
     pub(crate) error_pages: Vec<Page>,
     not_found: Page,
     pub(crate) stand_ins: StandIns,
+    pub(crate) redirects: Redirects,
     /// The pages that the server has found for the sitemap and the feed.
     pub(crate) listing: Listing,
 }
@@ -122,6 +124,8 @@ pub struct PageResponse {
     pub status: u16,
     pub content_type: &'static str,
     pub body: String,
+    /// Where the visitor should go instead. Only if the status is 301.
+    pub location: Option<String>,
     /// Why there is no page, as plain text for the log. Only if the status is
     /// 500 or 503.
     pub error: Option<String>,
@@ -423,7 +427,7 @@ impl Site {
         if export.is_none() {
             warnings.extend(closed_warnings(&files, root, &data));
         }
-        Ok(Site {
+        let mut site = Site {
             files,
             markdown_warnings,
             own_address,
@@ -448,8 +452,13 @@ impl Site {
             warnings,
             error_pages,
             stand_ins,
+            redirects: Redirects::default(),
             listing: Listing::default(),
-        })
+        };
+        if site.stand_ins.has(REDIRECTS) {
+            site.read_redirects();
+        }
+        Ok(site)
     }
 
     /// Makes the page a visitor asked for. It never fails: a page which
@@ -470,6 +479,12 @@ impl Site {
             return made_files::answer(self, file, &self.base_url(req), may_list);
         }
         let shown = self.find(req);
+        if shown.at.is_none()
+            && let Some(names) = self.names(req)
+            && let Some(page) = self.redirect(&names, Some(&self.base_url(req)))
+        {
+            return page;
+        }
         if let Some(at) = shown.at
             && verdict(&self.files.top(), &self.pages[at]).access == Access::Closed
         {
@@ -491,6 +506,7 @@ impl Site {
             status,
             content_type: HTML,
             body,
+            location: None,
             error,
             warnings: request.take_warnings(),
         }
@@ -692,14 +708,90 @@ impl Site {
         }
     }
 
-    /// What a plugin shows at an address for which the site has no page.
-    fn find_more(&self, req: &PageRequest) -> Option<Shown<'_>> {
+    /// The address that a visitor asks for, decoded.
+    fn names(&self, req: &PageRequest) -> Option<String> {
         let names = match self.asked(req) {
             Asked::Nothing => None,
             Asked::Path(path) => safe_url_segments(path),
             Asked::Name(name) => safe_segments(name.split('/').map(str::to_owned)),
         }?;
-        let address = names.join("/");
+        Some(names.join("/"))
+    }
+
+    fn read_redirects(&mut self) {
+        // The query names a page in any case.
+        let asked = |address: &str| PageRequest {
+            query: Some(encoded_url(address, "", false)[1..].to_owned()),
+            ..PageRequest::default()
+        };
+        let top = self.cfg.base_url.as_deref().map_or("/", url_path);
+        let why_not = |old: &str| {
+            let is_page = self.find(&asked(old)).at.is_some();
+            if is_page || self.made_file(&asked(old)).is_some() {
+                return Some("there is a page at this address, and it comes first");
+            }
+            if !old.is_empty() && self.root.join(old).symlink_metadata().is_ok() {
+                return Some("there is a file or folder at this address, and it comes first");
+            }
+            match self.files.target(&encoded_url(old, top, true)) {
+                Target::Page(_) => None,
+                _ => Some("this is in a folder for files, where only files count"),
+            }
+        };
+        let mut warnings = Vec::new();
+        self.redirects = Redirects::new(
+            &self.cfg.raw[REDIRECTS],
+            &self.pages,
+            self.own_address.as_deref(),
+            |address| self.find(&asked(address)).at,
+            why_not,
+            &mut warnings,
+        );
+        self.warnings.extend(warnings);
+    }
+
+    /// What leads visitors from this old address to the new one, if there is one.
+    /// `own` is the address of the site, if it is known.
+    pub(crate) fn redirect(&self, old: &str, own: Option<&str>) -> Option<PageResponse> {
+        let to = self.redirects.get(old)?;
+        let top = self.files.top();
+        let is_closed = match to {
+            To::Page(at, _) => verdict(&top, &self.pages[*at]).access == Access::Closed,
+            // It could lead back here, and nobody knew before.
+            To::Web(url) => own.and_then(|own| inside(url, own)).is_some_and(|path| {
+                let path = path.split(['?', '#']).next().unwrap_or("");
+                let names = safe_url_segments(path).unwrap_or_default();
+                self.redirects.get(&names.join("/")).is_some()
+            }),
+            To::Path(_) => false,
+        };
+        if is_closed || !self.is_export && top.page(old).access == Access::Closed {
+            return None;
+        }
+        let base_url = match own {
+            Some(own) if !self.is_export => own.to_owned(),
+            _ => self.base_url(&PageRequest::default()),
+        };
+        let url = to.url(&self.pages, &base_url, self.cfg.rewrite_url.unwrap_or(true));
+        let shown = escape(&url).ok()?;
+        Some(PageResponse {
+            status: 301,
+            content_type: HTML,
+            body: format!(
+                "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Moved</title>\n\
+                 <link rel=\"canonical\" href=\"{shown}\">\n\
+                 <meta http-equiv=\"refresh\" content=\"0; url={shown}\">\n</head>\n\
+                 <body><p>This page has <a href=\"{shown}\">moved</a>.</p></body>\n</html>\n"
+            ),
+            location: Some(url),
+            error: None,
+            warnings: Vec::new(),
+        })
+    }
+
+    /// What a plugin shows at an address for which the site has no page.
+    fn find_more(&self, req: &PageRequest) -> Option<Shown<'_>> {
+        let address = self.names(req)?;
         let short = self.data.extras.short.get(&address);
         let short = short.map(|at| self.on(*at));
         short

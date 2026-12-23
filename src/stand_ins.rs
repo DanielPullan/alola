@@ -1,9 +1,12 @@
 //! The plugins of Pico whose work Alola does itself. It does so where Pico would, or
 //! where the site's own setting asks for it. Some make files, and
 //! `export::made_files` has their texts. The others give templates more.
+//!
+//! The same setting switches on what only Alola has.
 
 pub(crate) mod pagination;
 mod prefixes;
+pub(crate) mod redirects;
 pub(crate) mod search;
 pub(crate) mod tags;
 
@@ -45,6 +48,11 @@ const ALL: [&str; 9] = [
     XML_SITEMAP,
     RSS,
 ];
+
+pub(crate) const REDIRECTS: &str = "Redirects";
+
+/// What only Alola has. A plugin of Pico with such a name does something else.
+const OWN: [&str; 1] = [REDIRECTS];
 
 /// Those that are off if nothing is said.
 const ASLEEP: [&str; 3] = [RSS, EXCERPT, CONTENT];
@@ -90,9 +98,13 @@ pub(crate) fn is_known(plugin: &str) -> bool {
     ALL.contains(&plugin)
 }
 
-/// Whether a plugin has this setting under a name of its own.
+/// Whether this is the name of one, or a setting that one has under another name.
 pub(crate) fn has_setting(name: &str) -> bool {
-    name.starts_with(pagination::PREFIX) || [search::EXCLUDES, EXCERPT_LENGTH].contains(&name)
+    let plugin = name.strip_suffix(".enabled").unwrap_or(name);
+    is_known(plugin)
+        || OWN.contains(&plugin)
+        || name.starts_with(pagination::PREFIX)
+        || [search::EXCLUDES, EXCERPT_LENGTH].contains(&name)
 }
 
 /// What the plugins that a site has give to its pages and templates.
@@ -148,14 +160,23 @@ impl StandIns {
                 ));
                 continue;
             };
-            match ALL.into_iter().find(|known| *known == name) {
+            match ALL.into_iter().chain(OWN).find(|known| *known == name) {
                 Some(known) if is_off(known, &cfg.raw) => {}
                 Some(known) if found.has(known) => {}
                 Some(known) => found.0.push(known),
                 None => warnings.push(format!(
                     "setting \"{SETTING}\": Alola has no plugin \"{name}\" (hint: it can be {})",
-                    ALL.join(", ")
+                    [&ALL[..], &OWN].concat().join(", ")
                 )),
+            }
+        }
+        for name in OWN {
+            let is_set =
+                is_truthy(&cfg.raw[name]) || is_truthy(&cfg.raw[format!("{name}.enabled")]);
+            if is_set && !found.has(name) && !is_off(name, &cfg.raw) {
+                warnings.push(format!(
+                    "setting \"{name}\" has no effect (hint: `{SETTING}: [{name}]` switches it on)"
+                ));
             }
         }
         let there = installed(root);
@@ -185,6 +206,9 @@ impl StandIns {
         }
         if self.has(TAGS) {
             headers.extend(tags::HEADERS);
+        }
+        if self.has(REDIRECTS) {
+            headers.push(redirects::HEADER);
         }
         headers
     }

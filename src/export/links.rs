@@ -29,7 +29,7 @@ const NOT_IN_URLS: &AsciiSet = &CONTROLS
 
 /// An address that is spelt as `page_url` spells what follows it. The host stays, as
 /// it is written in another way. A path alone starts with a `/`.
-pub(super) fn spelt(url: &str) -> String {
+pub(crate) fn spelt(url: &str) -> String {
     let start = url.find("//").filter(|_| !url.starts_with('/'));
     let host = start.map_or(0, |at| at + 2);
     let path = url[host..].find(['/', '?', '#']);

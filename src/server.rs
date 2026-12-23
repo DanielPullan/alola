@@ -15,7 +15,7 @@ use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{
     ALLOW, CONTENT_LENGTH, CONTENT_TYPE, HOST, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED,
-    RETRY_AFTER, X_CONTENT_TYPE_OPTIONS,
+    LOCATION, RETRY_AFTER, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::Response;
@@ -352,6 +352,9 @@ impl Server {
                 let status = StatusCode::from_u16(page.status);
                 let status = status.unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
                 let mut response = whole(status, page.content_type, page.body);
+                if let Some(url) = page.location.and_then(|url| url.parse().ok()) {
+                    response.headers_mut().insert(LOCATION, url);
+                }
                 if status == StatusCode::SERVICE_UNAVAILABLE {
                     retry_later(&mut response);
                 }

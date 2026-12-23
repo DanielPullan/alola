@@ -407,6 +407,31 @@ Alola. A line says so each time. Take such pages out, or put a password on them 
 
 PicoDeprecated is named as well, but [old themes](#themes) work without it. Plugins for older Pico and an old `config.php` don't.
 
+## More than Pico
+
+These are Alola's own. Each is off unless the setting names it, in the same list as the plugins above:
+
+    alola_plugins: [Redirects]
+
+With PHP and Pico, the site has none of them.
+
+### Redirects
+
+Old addresses that lead to new ones. A page can name its own old addresses in its header, with a `,` between them:
+
+    Aliases: 2016/hello, old/hello.html
+
+All others go in `config/`, also for other sites:
+
+    Redirects:
+        /old/page: /new/page
+        /shop: https://shop.example/
+
+`alola serve` answers with a 301. An export has a small page at the old address that sends visitors on, with a canonical link for search
+engines. A page or file of the site at an old address comes first, and what goes round in a circle is left out. A line says so.
+
+Not covered: old addresses with a `?`, patterns for many addresses at once, and folders for files such as `assets/`.
+
 ## Settings
 
 Alola reads `config/config.yml`, then the other `.yml` files in alphabetical order. The first file to set a name wins, as in Pico.
