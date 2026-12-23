@@ -1150,16 +1150,16 @@ fn hold_back(
     };
     let mut held = HashSet::new();
     for page in pages.iter() {
-        let is_unclear = page.local_time(zone, now).is_err();
-        if is_unclear {
+        let unclear = page.local_time(zone, now).err();
+        if let Some(why) = &unclear {
             let file = tree.files.iter().find(|file| file.id == page.id);
             let file = file.map_or(page.id.clone(), |file| file.path.display().to_string());
             warnings.push(format!(
-                "{file}: left out, as its date can't be read, so nobody knows when it is due (hint: \
-                 write it like 2027-01-05 09:00)"
+                "{file}: left out, as {why}, so nobody knows when it is due (hint: write it like \
+                 2027-01-05 or 2027-01-05 09:00)"
             ));
         }
-        if is_unclear || later(page).is_some() {
+        if unclear.is_some() || later(page).is_some() {
             held.insert(page.id.clone());
         }
     }

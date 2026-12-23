@@ -435,7 +435,7 @@ The same pages are found in the same order as with `alola serve`, but:
 - The list stands at the end of `<main>`, or else of the page. For another place, put an element with `id="alola-search"` there. What
   is in it goes when somebody searches. For your style sheet, the list is `ol.search-results`, and the line above it `.search-status`.
 - Hidden pages are never found. Nor are words that only the header has, but for `Title`, `Description`, `Author`, `Date`, `Tags` and
-  `Category`. **Everybody can read the list**, and it has all other words of a page's file, also those of comments.
+  `Category`, and without the comments beside them. **Everybody can read the list**, and it has all other words of a page's file, also those of comments.
 - An old address such as `/search/words` only leads to the search with `--address`, and if the host shows `404.html`.
 - The script's own words are English. It needs JavaScript and a web server: files that are opened from a disk can't search, and the
   page says so. With a `Content-Security-Policy`, `script-src 'self'; connect-src 'self'` is enough.
@@ -582,7 +582,8 @@ Not covered: old addresses with a `?`, patterns for many addresses at once, and 
     Date: 2027-01-05 09:00
 
 A page with a date in the future isn't there until then: no address, and nothing in lists, the feed, the sitemap, search or tags. The
-setting `timezone` counts, and a date without a time means midnight. A page whose date can't be read is left out too, with a warning.
+setting `timezone` counts, and a date without a time means midnight. A page is left out too, with a warning, if its
+date can't be read or is only a number, as in `Date: 2027`, or if the header is written another way, such as `DATE:`.
 
 `alola serve` shows the page when its time comes. Plain files can't, so `alola build` says how many pages it left out and when the next
 one is due: make a new export then. Not covered: files that belong to such a page, such as its pictures, are there from the start.

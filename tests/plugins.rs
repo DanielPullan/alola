@@ -569,7 +569,7 @@ fn the_list_for_the_search_has_only_what_visitors_can_see() {
     // A header that themes don't show could be a secret.
     let seen = found.iter().find(|page| page[0] == "../seen/").unwrap();
     assert_eq!(seen[1], "<b>Seen</b>");
-    assert_eq!(seen[2], "- - <b>seen</b> one tags: title: two word");
+    assert_eq!(seen[2], "<b>seen</b> one tags: title: two word");
 }
 
 #[test]
@@ -718,6 +718,33 @@ fn a_search_of_many_pages_takes_linear_time() {
             assert!(text(&site, "/search/some%20text%20999").contains("P999"));
         },
     );
+}
+
+/// Comments of the header are for nobody, and the values are as `alola serve` finds them.
+#[test]
+fn the_list_for_the_search_has_no_comments_of_the_header() {
+    let page = "---\nTitle: \"Heads # up\" # zzsecret\n# zzwhole\nTags: [one, two] # zztags\n\
+                Date: 2020-02-03 # zzdate\nDescription: >\n  Folded\n  text\nOwn: zzown\n---\nBody # stays";
+    let zone = ("config/zz.yml", "timezone: Pacific/Honolulu");
+    let made = export(&folder(
+        &[SEARCHED, &[("content/a.md", page), zone]].concat(),
+    ));
+    let found = list(&made, "search");
+    let words = &*found.iter().find(|page| page[1] == "Heads # up").unwrap()[2];
+    assert!(!words.contains("zz"), "{words}");
+    for word in [
+        "heads",
+        "up",
+        "one",
+        "two",
+        "2020-02-03",
+        "folded",
+        "text",
+        "body",
+        "stays",
+    ] {
+        assert!(words.split(' ').any(|own| own == word), "{word}: {words}");
+    }
 }
 
 /// Anyone can ask, and as often as they like.
@@ -1438,12 +1465,20 @@ fn scheduled_posts_never_come_early() {
         "Date:\n  2099-01-05",
         "Date: \"2099-01-05\"",
         "Date: 2099-01-05 10:00",
-        "Date: 4070908800",
         "Date: 5 January, 2099",
+        "date: 2099-01-05",
         // Nobody can tell when these are due.
         "Date: soonish",
         "Date: 2099-13-45",
         "Date: [2099-01-05]",
+        "Date: 20990105",
+        "Date: 2099",
+        "Date: 2099 # a year",
+        "Date: \"2030\"",
+        "Date:\n  20990105",
+        "\"Date\": 4070908800",
+        "DATE: 2099-01-05",
+        "dAte: 2099",
     ] {
         let page = format!("---\nTitle: Later\n{header}\n---\nx");
         let files = [
@@ -1469,10 +1504,31 @@ fn scheduled_posts_never_come_early() {
             .warnings
             .join("\n")
             .contains("content/a.md: left out, as");
-        let wanted = ["soon", "-13-", "["]
+        let is_number = ["20990105", "2099 #", "\"2030", "4070908800"];
+        let is_number =
+            is_number.iter().any(|part| header.contains(part)) || header == "Date: 2099";
+        let is_named = header.starts_with("DATE") || header.starts_with("dAte");
+        let is_lost = ["soon", "-13-", "["]
             .iter()
             .any(|part| header.contains(part));
+        let wanted = is_number || is_named || is_lost;
         assert_eq!(is_unclear, wanted, "{header}: {:?}", site.warnings);
+        let warnings = site.warnings.join("\n");
+        assert_eq!(
+            warnings.contains("is only a number"),
+            is_number,
+            "{header}: {warnings}"
+        );
+        assert_eq!(
+            warnings.contains("only `Date` counts"),
+            is_named,
+            "{header}: {warnings}"
+        );
+        assert_eq!(
+            warnings.contains("write it like 2027-01-05"),
+            wanted,
+            "{warnings}"
+        );
     }
     // A clock that is hours behind that of UTC, and a date that YAML reads as UTC.
     let hour_ago = (jiff::Timestamp::now().as_second() - 3600).to_string();
@@ -1480,7 +1536,10 @@ fn scheduled_posts_never_come_early() {
     let at = at.strftime("%Y-%m-%d %H:%M:%S").to_string();
     for (header, wanted) in [
         (format!("\"Date\": {at}"), 404),
-        (format!("Date: {hour_ago}"), 200),
+        (format!("Time: {hour_ago}"), 200),
+        ("Date: 2020-01-01\nDATE: 2099-01-01".into(), 200),
+        ("DATE:".into(), 200),
+        ("Date:\n  2020-01-01".into(), 200),
         (format!("Date: {at} +00:00"), 200),
         ("Date: 1970-01-01 00:00 +00:00".into(), 200),
         ("Event:\n  date: 2099-01-01\nDate: 2020-01-01".into(), 200),

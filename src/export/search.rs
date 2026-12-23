@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::folder::{OutFolder, Written};
 use super::html::{RAW, attributes, escaped, is_html, markup_end, name_at, raw_end, unescaped};
@@ -13,8 +13,9 @@ use super::links::{Links, Place, folder_of};
 use super::names::{Claim, Names};
 use super::plan::PlannedPage;
 use super::report::Report;
-use crate::config::url_path;
+use crate::config::{is_truthy, url_path};
 use crate::content::{Page, page_url};
+use crate::php;
 use crate::site::Site;
 use crate::stand_ins::search::{Search, Wanted};
 
@@ -222,7 +223,7 @@ fn list(search: &Search, folder: &str, listed: &[&Page]) -> String {
 /// The words of a page in order of the alphabet, each as often as the search counts
 /// it. As it looks for words without spaces, it finds the same in them as in the text.
 fn words(page: &Page) -> String {
-    let text = format!("{}\n{}", shown_headers(page.header()), page.body()).to_lowercase();
+    let text = format!("{}\n{}", shown_headers(page), page.body()).to_lowercase();
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for word in text.split_whitespace() {
         if word.len() <= LONGEST || !word.is_ascii() {
@@ -235,15 +236,22 @@ fn words(page: &Page) -> String {
     words.collect::<Vec<_>>().join(" ")
 }
 
-/// The lines of the front matter that belong to `HEADERS`.
-fn shown_headers(header: &str) -> String {
-    let mut is_shown = false;
-    let shown = header.lines().filter(|line| {
-        if !line.starts_with([' ', '\t', '-']) && !line.trim().is_empty() {
-            let name = line.split(':').next().unwrap_or("").trim().to_lowercase();
-            is_shown = HEADERS.contains(&&*name);
+/// The headers of `HEADERS` that the page has, without comments. A list is in a line.
+fn shown_headers(page: &Page) -> String {
+    let texts = |value: &Value| match value {
+        Value::Array(list) => list.iter().filter_map(php::to_text).collect(),
+        value => Vec::from_iter(php::to_text(value)),
+    };
+    let mut shown = String::new();
+    for (name, value) in &page.meta {
+        let lower = name.to_lowercase();
+        if HEADERS.contains(&&*lower) && !page.is_filled(name) && is_truthy(value) {
+            let texts = match page.written_date().filter(|_| lower == "date") {
+                Some(date) => vec![date.to_owned()],
+                None => texts(value),
+            };
+            shown += &format!("{name}: {}\n", texts.join(" "));
         }
-        is_shown && *line != "---"
-    });
-    shown.collect::<Vec<_>>().join("\n")
+    }
+    shown
 }
