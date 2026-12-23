@@ -360,8 +360,10 @@ impl PageWriter<'_, '_> {
         if name == "form" {
             let is_dialog = value("method").is_some_and(|how| how.eq_ignore_ascii_case("dialog"));
             let action = value("action");
-            self.seen.has_form |=
-                !is_dialog && self.links.is_own_form(action.as_deref(), &self.place);
+            let is_post = value("method").is_some_and(|how| how.eq_ignore_ascii_case("post"));
+            self.seen.has_form |= !is_dialog
+                && self.links.is_own_form(action.as_deref(), &self.place)
+                && (is_post || !self.links.is_search_form(action.as_deref(), &self.place));
         }
         let whole = needs_whole(&name, &value);
         let is_refresh = name == "meta"

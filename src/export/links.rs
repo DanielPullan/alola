@@ -11,7 +11,7 @@ use super::html::{self, style_addresses};
 use super::own_files::INDEXES;
 use super::pictures::Pictures;
 use crate::config::url_path;
-use crate::content::{encoded_url, page_url, without_index};
+use crate::content::{URL_ENCODED, encoded_url, page_url, without_index};
 use crate::site::Site;
 use crate::stand_ins::MadeFile;
 
@@ -667,12 +667,24 @@ impl<'a> Links<'a> {
                 path.push('/');
             }
             is_same = place.id.as_deref() == Some(address);
+            let is_search = self.site.is_search(address);
             seen.pages.insert(id.into_owned());
+            if is_search
+                && !is_named
+                && let Some(words) = self.site.words_in(&own.path)
+            {
+                let words = utf8_percent_encode(&words, URL_ENCODED);
+                query = Some(format!("q={words}"));
+            }
             if is_named {
                 // The first part of the query is the page.
                 query = query.and_then(|query| Some(query.split_once('&')?.1.to_owned()));
             }
-            if let Some(query) = query.as_ref().filter(|query| !query.is_empty()) {
+            let does_nothing = |query: &&String| {
+                let is_words = |part: &str| is_search && part.starts_with("q=");
+                !query.is_empty() && !query.split('&').any(is_words)
+            };
+            if let Some(query) = query.as_ref().filter(does_nothing) {
                 seen.queries.insert(format!("{path}?{query}"));
             }
         }
@@ -776,6 +788,21 @@ impl<'a> Links<'a> {
             || action.starts_with(['?', '#'])
             || !(has_scheme(action) || action.starts_with("//"))
             || self.own(action, place).is_some()
+    }
+
+    /// Whether a form leads to a page where a script searches in the browser.
+    pub(super) fn is_search_form(&self, action: Option<&str>, place: &Place) -> bool {
+        let action = action.unwrap_or("").trim();
+        if action.is_empty() {
+            return place
+                .id
+                .as_deref()
+                .is_some_and(|id| self.site.is_search(id));
+        }
+        match self.own(action, place).map(|own| self.target(&own)) {
+            Some(Target::Page(id, _)) => self.site.is_search(self.site.address_of(&id)),
+            _ => false,
+        }
     }
 
     /// Takes the page's own `<base>` into account. Returns what stands for it.

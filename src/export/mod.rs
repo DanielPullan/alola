@@ -17,6 +17,7 @@ mod own_files;
 mod pictures;
 mod plan;
 mod report;
+mod search;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Read;
@@ -42,6 +43,7 @@ use pictures::Pictures;
 use plan::{Files, PlannedPage};
 use report::Rank;
 pub use report::{MadePage, Note, Report, Skipped};
+use search::SearchPages;
 
 /// The page for what isn't there.
 const NOT_FOUND: &str = "404.html";
@@ -132,6 +134,7 @@ fn build_into(
     let mut names = Names::default();
     let found = own_files::find(&site).context("cannot read the site's files")?;
     let planned = plan::pages(&site, &found.files, &mut names, report);
+    let search = SearchPages::plan(&site, &planned, &mut names, report);
     let made = made_files::plan(&site, address.as_deref(), &mut names, report);
     let files = plan::files(&site, found, &mut names, report)?;
     let redirects = plan::redirects(&site, address.as_deref(), &mut names, report);
@@ -142,7 +145,7 @@ fn build_into(
         links.pictures = Some(Pictures::new(settings, &files, names, limits));
     }
     let mut folder = OutFolder::new(out, limits.output)?;
-    let all = (&files, &redirects);
+    let all = (&files, &redirects, &search);
     let result = write_all(limits, &site, &links, planned, all, &mut folder, report);
     if result.is_err() {
         folder.undo();
@@ -227,7 +230,7 @@ fn write_all(
     site: &Site,
     links: &Links,
     mut planned: Vec<PlannedPage>,
-    (files, redirects): (&Files, &BTreeMap<String, String>),
+    (files, redirects, search): (&Files, &BTreeMap<String, String>, &SearchPages),
     folder: &mut OutFolder,
     report: &mut Report,
 ) -> Result<()> {
@@ -238,7 +241,9 @@ fn write_all(
     while let Some(page) = planned.get(next) {
         next += 1;
         let start = Instant::now();
-        listed.extend(write_page(site, links, page, folder, &mut seen, report)?);
+        listed.extend(write_page(
+            site, links, page, search, folder, &mut seen, report,
+        )?);
         if let Some(pictures) = &links.pictures {
             pictures.write(folder, report)?;
         }
@@ -274,6 +279,7 @@ fn write_all(
     // The pages come in another order than on the site.
     listed.sort_unstable();
     let listed: Vec<&Page> = listed.iter().map(|at| &site.pages[*at]).collect();
+    search.write(site, &listed, folder, report)?;
     for file in links.made() {
         let (text, linked) = made_files::write(site, *file, links, &listed, report);
         seen.used.extend(linked.used);
@@ -401,6 +407,7 @@ fn write_page(
     site: &Site,
     links: &Links,
     page: &PlannedPage,
+    search: &SearchPages,
     folder: &mut OutFolder,
     all: &mut AllSeen,
     report: &mut Report,
@@ -410,9 +417,10 @@ fn write_page(
     let Some(made) = site.make(id) else {
         return Ok(None);
     };
+    let has_lists = !links.made().is_empty() || !search.is_empty();
     let listed = page
         .at
-        .filter(|at| !links.made().is_empty() && made_files::can_be_seen(site, &site.pages[*at]));
+        .filter(|at| has_lists && made_files::can_be_seen(site, &site.pages[*at]));
     for warning in made.warnings {
         let warning = without_root(&warning, &site.root);
         if all.warnings.insert(warning.clone()) {
@@ -433,7 +441,9 @@ fn write_page(
     if !html::is_html(&body) {
         all.feeds.push(page.name.clone());
     }
-    all.add(&page.name, seen, made.reads_query);
+    let is_search = address.is_some_and(|address| site.is_search(address));
+    all.add(&page.name, seen, made.reads_query && !is_search);
+    let body = search.add(links, address, body);
     let body = html::in_utf_8(body);
     match folder.write(&page.file, &mut body.as_bytes())? {
         Written::Yes => {

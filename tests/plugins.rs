@@ -494,13 +494,200 @@ fn search_ranks_the_pages() {
     assert_eq!(get(&site, "/bread/search/cake").status, 404);
 }
 
+/// Each page of a list for the search, as its address, its title and its words.
+fn list(made: &Export, folder: &str) -> Vec<[String; 3]> {
+    let list = made.text(&format!("{folder}/alola-search.json"));
+    let list: serde_json::Value = serde_json::from_str(&list).unwrap();
+    let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+    let pages = list["pages"].as_array().unwrap().iter();
+    pages
+        .map(|page| [text(&page[0]), text(&page[1]), text(&page[2])])
+        .collect()
+}
+
 #[test]
-fn search_is_left_out_of_an_export() {
-    let link = ("content/index.md", "[find](%base_url%/search)");
-    let made = export(&folder(&[SEARCHED, &[link]].concat()));
-    assert!(!made.has("search") && !made.has("blog/search") && made.has("bread/index.html"));
+fn an_export_has_lists_for_its_search_pages() {
+    let made = export(&folder(SEARCHED));
+    let addresses = |folder: &str| -> Vec<String> {
+        let pages = list(&made, folder).into_iter();
+        pages.map(|[address, ..]| address).collect()
+    };
+    // Not the page that the setting excludes.
+    assert_eq!(
+        addresses("search"),
+        [
+            "../",
+            "../blog/cake/",
+            "../blog/search/",
+            "../blog/tea/",
+            "../bread/",
+            "../search/"
+        ]
+    );
+    assert_eq!(
+        addresses("blog/search"),
+        ["../../blog/cake/", "../../blog/search/", "../../blog/tea/"]
+    );
+    // The words are in order, and each is there three times at most.
+    let bread = &list(&made, "search")[4];
+    assert_eq!(bread[1], "Bread");
+    assert_eq!(bread[2], "bread but caf\u{e9} no pancakes, title:");
+    let page = made.text("blog/search/index.html");
+    let script = "<script src=\"../../alola-search.js\" defer></script>";
+    for part in ["<div id=\"alola-search\">", "<noscript>", script] {
+        assert_eq!(page.matches(part).count(), 1, "{part}: {page}");
+    }
+    let files = ["alola-search.js", "blog/search/alola-search.json"];
+    let is_made = |file: &&str| made.report.made.iter().any(|name| name == file);
+    assert!(files.iter().all(is_made), "{:?}", made.report.made);
+    // Without the address of the site, the page for what isn't there can't have it.
+    for file in ["404.html", "bread/index.html"] {
+        assert!(!made.text(file).contains("alola-search"), "{file}");
+    }
+}
+
+#[test]
+fn the_list_for_the_search_has_only_what_visitors_can_see() {
+    let files = [
+        ("content/hidden.md", "---\nHidden: true\n---\nword"),
+        ("content/_folder/draft.md", "word"),
+        ("content/broken.md", "---\nTemplate: broken\n---\nword"),
+        ("themes/default/broken.twig", "{{ 1 % 0 }}"),
+        (
+            "content/seen.md",
+            "---\nTitle: <b>Seen</b>\nPassword: >\n  abc\nTags:\n- one\n- two\n# no\nPlace: x\n---\nword",
+        ),
+    ];
+    let made = export(&folder(&[LATER, &files].concat()));
+    let found = list(&made, "search");
+    let words = found.iter().filter(|page| page[2].contains("word"));
+    let addresses: Vec<&str> = words.map(|page| &*page[0]).collect();
+    assert_eq!(addresses, ["../now/", "../seen/"]);
+    // A header that themes don't show could be a secret.
+    let seen = found.iter().find(|page| page[0] == "../seen/").unwrap();
+    assert_eq!(seen[1], "<b>Seen</b>");
+    assert_eq!(seen[2], "- - <b>seen</b> one tags: title: two word");
+}
+
+#[test]
+fn the_script_goes_where_the_theme_wants_it() {
+    let placed = |template: &str| {
+        let theme = [SEARCHED[0], ("themes/default/search.twig", template)];
+        let on = ("config/z.yml", "alola_plugins: PicoSearch");
+        export(&folder(&[&theme[..], &[on]].concat())).text("search/index.html")
+    };
+    let page = placed("<body><main>x<!-- </main> --></main><footer></footer></body>");
+    assert!(page.contains("--><div id=\"alola-search\">"), "{page}");
+    assert!(page.contains("</script></main><footer>"), "{page}");
+    let page = placed("<body>x<script>'</body>'</script></body>");
+    assert!(page.contains("</script></body>"), "{page}");
+    assert!(page.contains("'</body>'</script><div"), "{page}");
+    let page = placed("<body><div class=a id='alola-search'>x</div></body>");
+    assert_eq!(page.matches("alola-search").count(), 2, "{page}");
+    assert_eq!(placed("{\"a\": 1}"), "{\"a\": 1}");
+}
+
+#[test]
+fn links_and_forms_lead_to_the_search_of_an_export() {
+    let form = "<form action=\"%base_url%/search\"><input name=\"q\"></form>";
+    let text = format!(
+        "[a](%base_url%/search/a+caf%C3%A9%26) [b](%base_url%/blog/search?q=b) \
+         [c](%base_url%/search) [d](%base_url%/search?d=1)\n\n{form}"
+    );
+    let files = [SEARCHED, &[("content/index.md", &*text)]].concat();
+    let root = folder(&files);
+    let made = export(&root);
+    let page = made.text("index.html");
+    for link in [
+        "href=\"search/?q=a%20caf%C3%A9%26\"",
+        "href=\"blog/search/?q=b\"",
+        "href=\"search/\"",
+        "action=\"search/\"",
+    ] {
+        assert!(page.contains(link), "{link}: {page}");
+    }
     let notes = made.notes();
-    assert!(notes.contains("a search needs a server"), "{notes}");
+    assert!(!notes.contains("a form needs a server"), "{notes}");
+    assert!(notes.contains("the link search/?d=1 leads"), "{notes}");
+    assert!(!notes.contains("?q="), "{notes}");
+
+    // Then the page for what isn't there can lead old addresses on.
+    let out = tempfile::tempdir().unwrap();
+    let report = build(root.path(), out.path(), Some("https://x.example/a"));
+    let page = Export { out, report }.text("404.html");
+    let script = "<script src=\"/a/alola-search.js\" data-search=\"blog/search search\" defer>";
+    assert!(page.contains(script), "{page}");
+}
+
+/// Every file of an export with what is in it.
+fn all_files(made: &Export) -> Vec<(String, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut folders = vec![made.out.path().to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(made.out.path()).unwrap();
+                files.push((name.display().to_string(), fs::read(&path).unwrap()));
+            }
+        }
+    }
+    files.sort_unstable();
+    files
+}
+
+#[test]
+fn without_the_plugin_a_page_called_search_is_like_any_other() {
+    let text = "---\nTitle: Find\n---\n<form><input name=\"q\"></form> [a](%base_url%/search?q=a)";
+    let theme = ("themes/default/index.twig", "<main>{{ content }}</main>");
+    let files = |name: &'static str| [(name, text), theme, ("content/index.md", "x")];
+    for (more, is_on) in ways("PicoSearch") {
+        let more: Vec<(&str, &str)> = more.iter().map(|(name, text)| (&**name, &**text)).collect();
+        let made = export(&folder(&[&files("content/search.md")[..], &more].concat()));
+        let page = made.text("search/index.html");
+        assert_eq!(page.contains("alola-search"), is_on);
+        assert_eq!(made.has("alola-search.js"), is_on);
+        assert_eq!(made.notes().contains("a form needs a server"), !is_on);
+        if is_on {
+            continue;
+        }
+        // The same page under another name gives the same, but for that name.
+        let other = export(&folder(&[&files("content/finder.md")[..], &more].concat()));
+        let page = other.text("finder/index.html").replace("../search/", "./");
+        assert_eq!(made.text("search/index.html"), page);
+        let names = |made: &Export| all_files(made).len();
+        assert_eq!(names(&made), names(&other));
+    }
+}
+
+#[test]
+fn a_large_list_for_the_search_gets_a_note() {
+    let root = folder(SEARCHED);
+    let words =
+        |from: usize| -> String { (from..from + 70_000).map(|n| format!("w{n} ")).collect() };
+    write(root.path(), "content/a.md", &words(100_000));
+    assert!(!export(&root).notes().contains("the list for the search"));
+    write(root.path(), "content/b.md", &words(200_000));
+    // A picture in the text isn't a word.
+    let picture = format!("![](data:image/png;base64,{})", "A".repeat(2_000_000));
+    write(root.path(), "content/c.md", &picture);
+    let notes = export(&root).notes();
+    let wanted = "the list for the search, search/alola-search.json, has 1.1 MB";
+    assert!(notes.contains(wanted), "{notes}");
+}
+
+#[test]
+fn a_list_of_many_pages_takes_linear_time() {
+    let theme = [SEARCHED[0], ("themes/default/search.twig", RESULTS)];
+    takes_linear_time(
+        |count| posts(count, "alola_plugins: [PicoSearch]", &theme),
+        |root| {
+            let out = tempfile::tempdir().unwrap();
+            assert_eq!(build(root, out.path(), None).error, None);
+        },
+    );
 }
 
 #[test]

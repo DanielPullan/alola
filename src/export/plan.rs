@@ -60,12 +60,6 @@ pub(super) fn pages(
             report.skip(id, "hidden-name", &format!("{file_name}: {text}"));
             continue;
         }
-        if site.is_search(page) {
-            let text = "left out, as a search needs a server. Links and forms that lead to it don't \
-                        work (hint: `alola serve` has the search)";
-            report.skip(id, "search", &format!("{file_name}: {text}"));
-            continue;
-        }
         let url = page_url(&page.address, "/", true);
         if site
             .leads_to(&url, None)

@@ -108,7 +108,7 @@ The new folder can't be inside the site.
 - **Drafts aren't made into pages**, as with Pico.
 - **If a page and a file or folder of yours have the same address, yours wins**, and a note names the page.
 - **Links on the disk aren't followed.** A note names them.
-- **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
+- **Read the notes that it prints.** They name what a site without a server can't do, such as forms and plugins,
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
 
 The web page runs this same program, and gives the same files.

@@ -191,7 +191,7 @@ try {
   check('plugins', plugins(), [], report => {
     const urls = report.pages.map(page => page.url).join(' ')
     const isFine = /page\/3/.test(urls) && /blog\/post5/.test(urls) && /open to everybody/.test(report.notes[0].text)
-    if (!['old/index.html', 'assets/photo-40.png', 'plugins/TableOfContents/style.css'].every(file => report.made.includes(file))) return [`only ${report.made} is made`]
+    if (!['old/index.html', 'assets/photo-40.png', 'plugins/TableOfContents/style.css', 'alola-search.js', 'search/alola-search.json'].every(file => report.made.includes(file))) return [`only ${report.made} is made`]
     return isFine ? [] : [`a plugin's work is missing: ${urls} ${report.notes[0].text}`]
   })
   check('deep', deep(), [], report => (report.skipped.length > 20 ? [] : ['nothing was too deep']))

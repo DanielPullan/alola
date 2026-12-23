@@ -16,7 +16,7 @@ pub struct MadePage {
 #[derive(Debug)]
 pub struct Skipped {
     pub what: String,
-    /// `error`, `hidden-name`, `error-page`, `no-address`, `search` or `clash`.
+    /// `error`, `hidden-name`, `error-page`, `no-address` or `clash`.
     pub why: &'static str,
     pub text: String,
     pub file: Option<String>,
@@ -71,7 +71,8 @@ pub struct Report {
     pub pages: Vec<MadePage>,
     /// How many other files there are.
     pub assets: usize,
-    /// Those of them that nobody has written: robots.txt, the sitemap and the feed.
+    /// Those of them that nobody has written: robots.txt, the sitemap, the feed
+    /// and what the search needs.
     pub made: Vec<String>,
     pub skipped: Vec<Skipped>,
     pub notes: Vec<Note>,

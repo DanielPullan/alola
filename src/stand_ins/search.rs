@@ -15,7 +15,7 @@ pub(crate) const EXCLUDES: &str = "search_excludes";
 const PAGE: &str = "search";
 
 /// More than these don't count.
-const MOST: usize = 3;
+pub(crate) const MOST: usize = 3;
 
 /// The plugin's settings.
 #[derive(Debug)]
@@ -66,6 +66,14 @@ impl Wanted {
         })
     }
 
+    /// Nothing yet, but where the page with this address looks for it.
+    pub(crate) fn in_area_of(address: &str) -> Wanted {
+        Wanted {
+            terms: String::new(),
+            area: address.strip_suffix(PAGE).unwrap_or(address).to_owned(),
+        }
+    }
+
     /// The address of the page that shows it.
     pub(crate) fn page(&self) -> String {
         format!("{}{PAGE}", self.area)
@@ -83,6 +91,11 @@ impl Search {
             excluded: texts(&settings[EXCLUDES]),
             low: low.iter().map(|word| word.to_lowercase()).collect(),
         }
+    }
+
+    /// The words that say little.
+    pub(crate) fn low(&self) -> &[String] {
+        &self.low
     }
 
     pub(crate) fn may_find(&self, page: &Page, wanted: &Wanted) -> bool {

@@ -276,7 +276,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoExcerpt | `page.excerpt`, the first words of each page | `PicoExcerpt.enabled: true`, or its name in `alola_plugins` |
 | PicoParsePagesContent | `page.content`, the HTML of each page | The same |
 | PicoFilePrefixes | `/blog/hello` for `content/blog/20160707.hello.md` | Nothing. Reads its settings |
-| PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
+| PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template |
 | TableOfContents (iridescent-dev) | `[toc]` in a page, `toc` in a template: a list of the page's headings | Nothing. Reads its settings and the page header `TOC` |
 | PicoPagesList (nliautaud) | `nested_pages`, and the filters `navigation`, `exclude` and `only` | A theme that uses them |
 | at_navigation (ahmet2106) | `at_navigation.navigation`, a nested menu | An old theme that uses it. Reads its settings |
@@ -365,17 +365,36 @@ An address such as `/tags?tag=blog` works with `alola serve`. Plain files can't 
 As in [PontusHorn/Pico-Search](https://github.com/PontusHorn/Pico-Search), `content/search.md` has `Template: search`, and
 `search.twig` shows what was found:
 
-    {% for page in pages|apply_search %}
-      <a href="{{ page.url }}">{{ page.title }}</a>
-    {% else %}
-      Nothing found for {{ search_terms }}.
-    {% endfor %}
+    {% if search_terms %}
+      {% for page in pages|apply_search %}
+        <a href="{{ page.url }}">{{ page.title }}</a>
+      {% else %}
+        Nothing found for {{ search_terms }}.
+      {% endfor %}
+    {% endif %}
 
 The settings `search_excludes` and `PicoSearch.low_value_words` count. A form with a field `q` gets its answer at once, without the
 plugin's redirect. As with the plugin, hidden pages are found too, unless the template tests `page.hidden`.
 
-A search needs a server, so `alola build` leaves out every page called `search`, and says so. Not covered: versions from before 2020,
-and mwgg's plugin with the same name.
+Not covered: versions from before 2020, and mwgg's plugin with the same name.
+
+**In plain files** the visitor's browser searches, and what a visitor looks for stays there. There is nothing to set up. `alola build`
+and the web page add a script, `alola-search.js`, and a list of all words next to each search page, `search/alola-search.json`. A form
+with a field `q` and links such as `/search/words` lead there. The list is loaded only when somebody searches. For 1,000 posts of 400
+words it has about 2 MB, which most hosts send compressed, and a note names it if it is larger than 1 MB. `search_excludes` makes it
+smaller.
+
+The same pages are found in the same order as with `alola serve`, but:
+
+- The results are a plain list, and not what your template makes of them. In a page without words, `search_terms` is empty, so test
+  it as above.
+- The list stands at the end of `<main>`, or else of the page. For another place, put an element with `id="alola-search"` there. What
+  is in it goes when somebody searches. For your style sheet, the list is `ol.search-results`, and the line above it `.search-status`.
+- Hidden pages are never found. Nor are words that only the header has, but for `Title`, `Description`, `Author`, `Date`, `Tags` and
+  `Category`. **Everybody can read the list**, and it has all other words of a page's file, also those of comments.
+- An old address such as `/search/words` only leads to the search with `--address`, and if the host shows `404.html`.
+- The script's own words are English. It needs JavaScript and a web server: files that are opened from a disk can't search, and the
+  page says so. With a `Content-Security-Policy`, `script-src 'self'; connect-src 'self'` is enough.
 
 ### PicoExcerpt and PicoParsePagesContent
 

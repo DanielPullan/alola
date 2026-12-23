@@ -66,6 +66,11 @@ impl Page {
         &self.raw_content[self.body_start..]
     }
 
+    /// The front matter with the lines around it.
+    pub(crate) fn header(&self) -> &str {
+        &self.raw_content[..self.body_start]
+    }
+
     /// The page's date in Unix time, by the clock of the site. Pico takes a date
     /// without quotes for UTC, whatever the site's time zone is.
     pub(crate) fn local_time(&self, zone: &TimeZone) -> Option<i64> {

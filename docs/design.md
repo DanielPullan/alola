@@ -26,7 +26,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/site.rs` | Turns a request into a page |
 | `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
 | `src/export/convert.rs` | Copies a site without Pico and PHP, and compares the pages of both |
-| `src/stand_ins.rs`, `src/stand_ins/`, `src/export/made_files.rs` | Do the work of fourteen plugins, such as the sitemap, pagination and tags, and have the five things that only Alola has |
+| `src/stand_ins.rs`, `src/stand_ins/`, `src/export/made_files.rs`, `src/export/search.rs` | Do the work of fourteen plugins, such as the sitemap, pagination and tags, and have the five things that only Alola has |
 | `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
 | `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |

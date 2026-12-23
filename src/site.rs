@@ -28,7 +28,7 @@ use crate::php;
 use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::redirects::{Redirects, To, inside};
-use crate::stand_ins::search::{self, Wanted};
+use crate::stand_ins::search::{self, Search, Wanted};
 use crate::stand_ins::{MadeFile, PAGES_IMAGES, REDIRECTS, ROBOTS, SCHEDULED_POSTS, StandIns};
 use crate::stand_ins::{images, toc};
 use crate::static_files::{StaticFiles, Target};
@@ -840,9 +840,24 @@ impl Site {
         })
     }
 
-    /// Whether this page is for the plugin PicoSearch, which needs a server.
-    pub(crate) fn is_search(&self, page: &Page) -> bool {
-        self.data.extras.search.is_some() && search::is_page(without_index(&page.id))
+    /// The plugin PicoSearch, if the site has it.
+    pub(crate) fn search(&self) -> Option<&Search> {
+        self.data.extras.search.as_ref()
+    }
+
+    /// Whether the page with this address shows what PicoSearch finds.
+    pub(crate) fn is_search(&self, address: &str) -> bool {
+        self.search().is_some() && search::is_page(without_index(address))
+    }
+
+    /// The words in an address such as `search/words`, still percent-encoded.
+    pub(crate) fn words_in(&self, path: &str) -> Option<String> {
+        self.search()?;
+        let request = PageRequest {
+            path: format!("/{path}"),
+            ..PageRequest::default()
+        };
+        Some(self.find(&request).wanted?.terms)
     }
 
     fn resolve(&self, req: &PageRequest) -> Resolution {

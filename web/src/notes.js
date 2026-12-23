@@ -44,11 +44,12 @@ const NOTES = [
   [/^some rules of robots\.txt start with the site's old folder (.+?), and do nothing .*?\): (.*)/s, 'address', (_, folder, rules) => `Some rules of robots.txt start with ${folder}, where your site was before. They do nothing at the new address, so change them in the settings of PicoRobots: ${rules}`],
   [/^the sitemap leaves out (.*), which the setting "PicoRobots" names/s, 'dead', (_, links) => `The settings of PicoRobots name addresses where visitors get nothing, so the sitemap leaves them out: ${links}`],
   [/^a template looks at what follows a `\?`/, 'query', () => 'A template looks at what comes after a “?” in the address, as for a search or older posts. A static site always shows the page as it is without.'],
+  [/^the list for the search, (.+?), has ([\d.]+ MB)\./, 'other', (_, file, size) => `The search loads a list of all pages, ${named(file)}, when a visitor first searches. It has ${size}, and most web hosts send it compressed.`],
   [/^the link .* leads to the page, but the part after/, 'query', () => 'The part of a link after its “?” does nothing on a static site. The link still opens its page.'],
 ];
 
 /// The group for each reason that isn't a fault. `hidden-name` is a `_` in front.
-const NO_FAULT = { 'hidden-name': 'drafts', 'error-page': 'unused', 'no-address': 'unused', search: 'unused' };
+const NO_FAULT = { 'hidden-name': 'drafts', 'error-page': 'unused', 'no-address': 'unused' };
 
 /// The template that a page asks for and the theme lacks, or ''. Only the
 /// page's own choice counts, for which the engine names the page and tries two

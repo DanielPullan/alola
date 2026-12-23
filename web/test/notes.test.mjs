@@ -200,3 +200,9 @@ test('what a link to a folder can lead to has plain words', () => {
   assert.match(capital, /link to “CV”, but the name is “cv”/);
   assert.match(shop, /Rename “shop\/Index\.HTML”/);
 });
+
+test('a large list for the search has plain words', () => {
+  const [group] = sortNotes([], [note("the list for the search, search/alola-search.json, has 2.1 MB. A visitor's browser loads it for the first search.")]);
+  assert.equal(group.heading, 'Also');
+  assert.match(group.items[0].text, /“search\/alola-search\.json”, .* It has 2\.1 MB/);
+});
