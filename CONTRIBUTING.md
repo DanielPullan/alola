@@ -31,9 +31,10 @@ The same program runs in the [web page](web/README.md), so CI checks that too. T
     node web/test/browser.mjs --profile /tmp/alola-chrome --shots /tmp/alola-shots
     node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
 
-CI runs the tests on Windows too, with what is different there in `tests/windows.rs`. Some tests need links or rights that
-only Linux and macOS have, so they don't run there. What Alola makes of the names of Windows is in `src/windows.rs`. Its
-tests run on every system. To see whether a change compiles for Windows, from any system:
+CI runs Alola's own tests on Windows too, but not those of `xtask/`. What is different there is in `tests/windows.rs`.
+Some tests need links or rights that only Linux and macOS have, so they don't run there. What Alola makes of the names
+of Windows is in `src/windows.rs`. Its tests run on every system. To see whether a change compiles for Windows, from any
+system:
 
     rustup target add x86_64-pc-windows-msvc
     cargo clippy --locked --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings

@@ -67,7 +67,9 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.89.0 --profile minimal
       - run: rustup default 1.89.0
-      - run: cargo test --locked --release --workspace
+      # One run shows all that is wrong. Without `--workspace`, as the tools in `xtask/` are for
+      # Linux and macOS.
+      - run: cargo test --locked --release --no-fail-fast
         env:
           ALOLA_OPTIMISED: "true"
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
