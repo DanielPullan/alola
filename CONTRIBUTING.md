@@ -79,8 +79,8 @@ a tag.
 
    If the tag and `Cargo.toml` differ, the run stops.
 4. The run makes a draft release. Look at its notes and files, try a program, and publish it by hand.
-5. At the first release, change `README.md`: take out "There is no release yet", say where the releases are, and that
-   the web page needn't be built by hand.
+5. `README.md` and `docs/guide.md` have the version in their links and commands. Change it there together with `Cargo.toml`; a test
+   compares them. The links work once the release is published.
 
 The README in the archives is `scripts/release-readme.md`, and `scripts/release-readme-web.md` for the web page.
 

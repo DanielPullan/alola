@@ -57,21 +57,37 @@ Pages with `Hidden: true` are made, as Pico shows them to anyone who has the add
 
 ## Install
 
-There is no release yet, so build it from source. You need [Rust](https://rustup.rs); it is tested with 1.89, on Linux, macOS and Windows.
-On Windows, Rust also asks for the C++ build tools of Visual Studio.
+Get the program for your system from the [releases](https://github.com/DanielPullan/alola/releases), or as in the
+[README](../README.md#install). It is one file and needs no PHP, no Rust and no libraries. On a server with Linux:
+
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-linux-x86_64.tar.gz | tar -xz
+    sudo install alola-0.2.0-linux-x86_64/alola /usr/local/bin/
+
+    $ alola --version
+    alola 0.2.0
+
+**To check what you got**, put the archive and `SHA256SUMS` of the release into one folder. On Linux, and with `shasum -a 256` in place of
+`sha256sum` on a Mac:
+
+    sha256sum --check --ignore-missing SHA256SUMS
+
+It has to print the name of your archive with `OK`. That shows that the file arrived whole. It doesn't show who made it.
+
+**On a Mac**, the program isn't signed with an Apple developer's certificate. If the archive came through a browser, macOS may say that
+"alola" was not opened because Apple could not verify that it is free of malware. Don't move it to the Bin. If you trust where it came from,
+choose "Open Anyway" under System Settings, Privacy & Security. Or take the mark of the download off it:
+
+    xattr -d com.apple.quarantine alola
+
+**From source**, with [Rust](https://rustup.rs) 1.89 or later. On Windows, Rust also asks for the C++ build tools of Visual Studio:
 
     git clone https://github.com/DanielPullan/alola
     cd alola
     cargo install --locked --path .
 
-That puts `alola` into `~/.cargo/bin`. For a server, copy the one file to `/usr/local/bin`; it needs no PHP and no other files.
-
-    $ alola --version
-    alola 0.1.4
-
 ### On Windows
 
-Releases will have a `.zip` for Windows on ordinary PCs (`windows-x86_64`) and one for PCs with an ARM chip (`windows-arm64`).
+There is a `.zip` for Windows on ordinary PCs (`windows-x86_64`) and one for PCs with an ARM chip (`windows-arm64`).
 `alola.exe` needs nothing else. Unpack the zip, open PowerShell in that folder, and start it there:
 
     .\alola.exe serve --root "C:\Users\me\my site"
