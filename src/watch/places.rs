@@ -177,6 +177,9 @@ impl Places {
             return Change::Nothing;
         }
         let change = |path: &PathBuf| {
+            if is_only_from_inside(&event.kind) && path.is_dir() {
+                return None;
+            }
             self.folders
                 .iter()
                 .map(|folder| folder.change(path, &self.wanted.content_ext, known))
@@ -256,6 +259,13 @@ impl Places {
         }
         error
     }
+}
+
+/// Whether this only tells of a folder that something in it changed. Windows does so
+/// beside each change inside, also for a file that doesn't matter. A folder that is
+/// new, moved or gone has an event of another kind.
+fn is_only_from_inside(kind: &EventKind) -> bool {
+    cfg!(windows) && *kind == EventKind::Modify(ModifyKind::Any)
 }
 
 /// Reading files must not count, as reading the site would then never end.
@@ -349,6 +359,11 @@ mod tests {
         let noted = EventKind::Modify(ModifyKind::Metadata(MetadataKind::Extended));
         let renamed = EventKind::Modify(ModifyKind::Name(RenameMode::From));
         let removed = EventKind::Remove(RemoveKind::File);
+        let inside = EventKind::Modify(ModifyKind::Any);
+        let from_inside = match cfg!(windows) {
+            true => Change::Nothing,
+            false => Change::Folders,
+        };
         for (kind, name, wanted) in [
             (written, "content/index.md", Change::Files),
             (closed, "content/index.md", Change::Files),
@@ -369,6 +384,8 @@ mod tests {
             // A folder which was there, and one which is.
             (renamed, "content/sub.d", Change::Files),
             (any, "content/new", Change::Folders),
+            (inside, "content/new", from_inside),
+            (inside, "content/index.md", Change::Files),
             (renamed, "content", Change::Folders),
             (written, "themes/default/index.twig", Change::Files),
             (removed, "themes/default/gone.twig", Change::Files),
