@@ -3,6 +3,7 @@
 use memchr::memmem;
 use serde_json::{Map, Value};
 
+use super::page::without_index;
 use crate::php;
 
 /// How many bytes placeholders may add to a page. Values can hold other
@@ -21,6 +22,8 @@ pub struct PlaceholderCtx<'a> {
     pub theme_url: &'a str,
     pub assets_url: &'a str,
     pub site_title: &'a str,
+    /// The page that the text is of, if it is of one.
+    pub page_id: Option<&'a str>,
     pub meta: &'a Map<String, Value>,
     /// The site's settings, as a map.
     pub config: &'a Value,
@@ -52,6 +55,15 @@ pub fn substitute(body: &str, ctx: &PlaceholderCtx) -> (String, Option<String>) 
     page.replace("%themes_url%", &trim(ctx.themes_url));
     page.replace("%assets_url%", &trim(ctx.assets_url));
     page.replace("%theme_url%", ctx.theme_url);
+    // These are new in Pico 3.
+    if let Some(id) = ctx.page_id {
+        page.replace("%page_id%", id);
+        page.replace("%page_url%", without_index(id));
+        page.replace(
+            "%page_path%",
+            id.rsplit_once('/').map_or("", |(path, _)| path),
+        );
+    }
     page.replace_all("%meta.", ctx.meta);
     if let Value::Object(config) = ctx.config {
         page.replace_all("%config.", config);

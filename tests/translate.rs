@@ -322,7 +322,10 @@ const CASES: &[(&str, &str)] = &[
         "{{ a|reduce((c, v) => c, 1) }}",
         "{{ a|reduce(twig_arrow('twig_result(c)', ['c', 'v'], {}), 1) }}",
     ),
-    ("{{ a|map(v => v.x) }}", "{{ a|map(none) }}"),
+    (
+        "{{ a|map(v => v.x) }}",
+        "{{ a|map(twig_arrow('twig_result(v.x)', ['v'], {})) }}",
+    ),
     // A loop whose condition reads what the loop sets.
     (
         "{% for a in b if not c %}{% set c = 1 %}{% endfor %}",

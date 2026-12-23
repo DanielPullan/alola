@@ -405,22 +405,3 @@ fn a_template_that_is_not_there_is_named_at_the_start() {
         "{warnings}"
     );
 }
-
-#[test]
-fn a_function_for_map_is_named() {
-    let site = site(&[(
-        "themes/default/index.twig",
-        "\n{{ [1]|map(x => x + 1)|join }}{{ pages|map('title')|join }}",
-    )]);
-    assert!(get(&site, "/").body.starts_with("\n1"));
-    let warnings = site.warnings.join("\n");
-    assert!(
-        warnings.contains("index.twig:2: `map` gives the list back as it is"),
-        "{warnings}"
-    );
-    assert_eq!(
-        warnings.matches("gives the list back").count(),
-        1,
-        "{warnings}"
-    );
-}

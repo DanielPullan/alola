@@ -390,10 +390,24 @@ fn by_date(a: &Page, b: &Page) -> Ordering {
     key(a).cmp(&key(b)).then_with(|| by_name(a, b))
 }
 
-/// By one meta value, whether hidden or not. Pages without it come last.
+/// By one meta value, whether hidden or not. Pages without it come last. As in
+/// Pico 3, `author.info` is the value `info` in `author`.
 fn by_meta(a: &Page, b: &Page, name: &str) -> Ordering {
-    let value = |meta| Map::get(meta, name).filter(|v| !v.is_null());
-    let order = match (value(&a.meta), value(&b.meta)) {
+    fn value<'a>(page: &'a Page, name: &str) -> Option<&'a Value> {
+        let in_it = || {
+            let (first, others) = name.split_once('.')?;
+            others
+                .split('.')
+                .try_fold(page.meta.get(first)?, |value, key| match value {
+                    Value::Object(map) => map.get(key),
+                    Value::Array(list) => list.get(key.parse::<usize>().ok()?),
+                    _ => None,
+                })
+        };
+        let value = page.meta.get(name).or_else(in_it);
+        value.filter(|value| !value.is_null())
+    }
+    let order = match (value(a, name), value(b, name)) {
         (Some(a), Some(b)) => php::compare(a, b),
         (a, b) => a.is_none().cmp(&b.is_none()),
     };

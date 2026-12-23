@@ -60,11 +60,11 @@ Pages with `Hidden: true` are made, as Pico shows them to anyone who has the add
 Get the program for your system from the [releases](https://github.com/DanielPullan/alola/releases), or as in the
 [README](../README.md#install). It is one file and needs no PHP, no Rust and no libraries. On a server with Linux:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-linux-x86_64.tar.gz | tar -xz
-    sudo install alola-0.2.0-linux-x86_64/alola /usr/local/bin/
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-linux-x86_64.tar.gz | tar -xz
+    sudo install alola-0.2.1-linux-x86_64/alola /usr/local/bin/
 
     $ alola --version
-    alola 0.2.0
+    alola 0.2.1
 
 **To check what you got**, put the archive and `SHA256SUMS` of the release into one folder. On Linux, and with `shasum -a 256` in place of
 `sha256sum` on a Mac:
@@ -728,11 +728,17 @@ Different without an error:
 
 - `form_param` is always empty, as Alola takes no forms. A POST gets the status 405.
 - Values are compared as in PHP 8, so `0 == 'a'` is false. In PHP 7 it is true.
-- `|map(x => …)` gives the list back as it is, with a warning. Pico has a `map` of its own, for `|map('title')`.
+- `|map(x => …)` works, as in Pico 3. In Pico 2 it gives the list back as it is.
 - `loop` in some nested loops and blocks can differ. You get a warning with the place.
 
 The other filters, functions and tags of Twig 1.x and Pico work, with arrow functions, macros, `sort_by`, `pages()` and whitespace
 control. A few rare forms of them are refused, each with a hint.
+
+### Pico 3
+
+Pico 3 was never finished, but some sites use it. These parts of it work: `%page_id%`, `%page_url%` and `%page_path%` in pages,
+the function `page('blog/first')`, `|map(x => …)`, and `pages_order_by_meta` with a dot, such as `author.name`. All else is as in
+Pico 2.1.
 
 ### Markdown
 

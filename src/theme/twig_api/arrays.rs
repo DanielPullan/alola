@@ -8,7 +8,7 @@ use super::value::{
     Builder, Php, array, check_count, entries, fail, is_array, item, key, list, note_keys,
     null_if_missing, number, php, renumbered, text, truth, values, whole,
 };
-use super::{Args, Helper, filter, function};
+use super::{Args, Helper, arrows, filter, function};
 use crate::php::Num;
 
 pub(super) const HELPERS: &[Helper] = &[
@@ -51,6 +51,9 @@ pub(super) const HELPERS: &[Helper] = &[
     }),
     filter("length", &[], length),
     filter("map", &["mapKeyPath"], |state, args| {
+        if let Some(mapped) = arrows::map(state, args)? {
+            return Ok(mapped);
+        }
         let mut items = args.array(0, "map")?;
         for (_, value) in &mut items {
             if let Some(found) = key_of(state, value, args.get(1))? {

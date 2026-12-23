@@ -375,6 +375,7 @@ fn fill_with_warning(
         theme_url: "http://x/themes/default",
         assets_url: "http://x/assets/",
         site_title: "My Site",
+        page_id: Some("sub/index"),
         meta: meta.as_object().unwrap_or(&empty),
         config: &config,
         version: "2.1.4",
@@ -402,6 +403,7 @@ fn placeholders() {
             "http://x/assets/a http://x/themes/default/b",
         ),
         ("%version% %config.theme%", "2.1.4 default"),
+        ("%page_id%|%page_url%|%page_path%", "sub/index|sub|sub"),
         (
             "[%meta.yes%|%meta.no%|%meta.none%|%config.debug%]",
             "[1|||]",
@@ -463,4 +465,33 @@ fn many_placeholders_on_a_long_page_are_quick() {
     let is_optimised = !cfg!(debug_assertions) || std::env::var_os("ALOLA_OPTIMISED").is_some();
     let limit = if is_optimised { 5 } else { 30 };
     assert!(took < Duration::from_secs(limit), "took {took:?}");
+}
+
+/// As in Pico 3.
+#[test]
+fn order_by_a_value_in_a_value() {
+    let site = ranked(&[
+        ("a", "{x: {y: 3}, list: [1]}"),
+        ("b", "{x: {y: 1}, list: [3]}"),
+        ("c", "{x: 5}"),
+        ("d", ""),
+        ("e", "{x: {y: 2}, list: [2]}"),
+    ]);
+    let order = |name: &str, order: &str| {
+        let config =
+            format!("pages_order_by: meta\npages_order_by_meta: {name}\npages_order: {order}\n");
+        site.ids(&config).join("")
+    };
+    assert_eq!(order("Rank.x.y", "asc"), "beacd");
+    assert_eq!(order("Rank.x.y", "desc"), "dcaeb");
+    assert_eq!(order("Rank.list.0", "asc"), "aebcd");
+    assert_eq!(order("Rank.none.y", "asc"), "abcde");
+
+    // Pico 2 only knows whole names.
+    let site = Site::new(&[
+        ("a", "---\nx.y: 2\nx: {y: 1}\n---\n"),
+        ("b", "---\nx.y: 1\nx: {y: 2}\n---\n"),
+    ]);
+    let config = "pages_order_by: meta\npages_order_by_meta: x.y\n";
+    assert_eq!(site.ids(config), ["b", "a"]);
 }

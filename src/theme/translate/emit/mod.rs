@@ -34,7 +34,6 @@ pub(super) struct Emitted {
     pub(super) named: Vec<FileTag>,
     pub(super) loop_uses: Vec<(usize, LoopUse)>,
     pub(super) odd_loops: Vec<(usize, OddLoop, Shown)>,
-    pub(super) odd_maps: Vec<usize>,
 }
 
 /// The template as minijinja source. `code` is what `pieces` were read from.
@@ -69,7 +68,6 @@ pub(super) fn emit(code: &str, pieces: &[Piece]) -> Result<Emitted, Fail> {
                 named: emitter.named,
                 loop_uses: emitter.loop_uses,
                 odd_loops: emitter.odd_loops,
-                odd_maps: emitter.odd_maps,
             });
         }
         // It only ever grows, and one pass finds all there is.
@@ -321,7 +319,6 @@ struct Emitter {
     in_list: Option<bool>,
     loop_uses: Vec<(usize, LoopUse)>,
     odd_loops: Vec<(usize, OddLoop, Shown)>,
-    odd_maps: Vec<usize>,
 }
 
 /// Text, comments and the outside of tags.

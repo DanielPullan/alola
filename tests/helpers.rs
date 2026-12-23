@@ -1054,6 +1054,7 @@ fn arrows_and_context_that_fail() {
         ("{{ word|filter(v => v) }}", "!lists and maps"),
         ("{{ missing|reduce((c, v) => v) }}", "!lists and maps"),
         ("{{ missing|map(v => v) }}", "!lists and maps"),
+        ("{{ list|map((a, b, c) => a) }}", "!takes 3 arguments"),
         ("{{ list|filter((a, b, c) => a) }}", "!takes 3 arguments"),
         ("{{ list|reduce((c, v, k) => c) }}", "!takes 3 arguments"),
         ("{{ [[1]]|filter(v => v + 1) }}", "!not a number"),

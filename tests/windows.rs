@@ -321,7 +321,10 @@ fn the_commands_work_with_folders_of_windows() {
             assert_eq!(run.status.code(), Some(1), "{name}: {said}");
             assert!(
                 // Some versions of Windows refuse `con` before Alola does.
-                said.contains("Windows can't have a folder") || said.contains("cannot use con:"),
+                said.contains("Windows can't have a folder")
+                    || said.contains("cannot use con:")
+                    // The drive `a:`, which isn't there.
+                    || (name == "a:b" && said.contains("a:b")),
                 "{name}: {said}"
             );
         }

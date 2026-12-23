@@ -677,3 +677,31 @@ fn include_takes_maps_and_empty_lists_as_twig_does() {
         }
     }
 }
+
+/// What Pico 3 has besides.
+#[test]
+fn names_of_pico_3() {
+    let index = "{% for page in ['index', 'sub/a', 'none'] %}[{{ page(page).title }}]{% endfor %}\
+        {{ page('none') is null ? 'null' }}{{ page('sub/a').meta.title }}\
+        {{ [1, 2]|map(v => v * 2)|join(',') }}{{ {a: 1}|map((v, k) => k ~ v)|json_encode|raw }}\
+        {{ pages|map(p => p.id)|join(',') }}|{{ pages|map('id')|join(',') }}{{ content }}\
+        {{ 'sub/a'|content }}{{ '%page_id%'|markdown }}";
+    let site = site(&[
+        ("themes/default/pico-theme.yml", "api_version: 4"),
+        ("themes/default/index.twig", index),
+        (
+            "content/index.md",
+            "---\nTitle: Home\n---\n[%page_id%][%page_url%][%page_path%]",
+        ),
+        (
+            "content/sub/a.md",
+            "---\nTitle: A\n---\n[%page_id%][%page_url%][%page_path%]",
+        ),
+    ]);
+    assert_eq!(
+        get(&site, "/").body,
+        "[Home][A][]nullA2,4{\"a\":\"a1\"}index,sub/a|index,sub/a<p>[index][][]</p>\
+         <p>[sub/a][sub/a][sub]</p><p>%page_id%</p>"
+    );
+    assert!(site.warnings.is_empty(), "{:?}", site.warnings);
+}

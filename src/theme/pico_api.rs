@@ -66,6 +66,13 @@ pub(crate) const HELPERS: &[Helper] = &[
     function("pages", PAGES_PARAMS, |state, args| {
         pages(state, &request()?, args)
     }),
+    // It is new in Pico 3.
+    function("twig_page", &["id"], |state, args| {
+        let id = text(args.get(0))?;
+        charge(state, 10 + id.len() / 8)?;
+        let request = request()?;
+        Ok(request.page(request.site.find(&id)))
+    }),
     function("url_param", PARAM_PARAMS, |state, args| {
         let request = request()?;
         let name = text(args.get(0))?;
@@ -753,7 +760,11 @@ fn html_of(
     let names = request.names_in(body, meta);
     let work = |length: usize| names.saturating_mul(1 + length / 64);
     count(body.len() / 64 + work(body.len()))?;
-    let filled = request.fill(body, meta, name);
+    let page_id = match source {
+        Source::Page(page) => Some(&*page.id),
+        Source::Filter(_) => None,
+    };
+    let filled = request.fill(body, meta, page_id, name);
     let longer = filled.len().saturating_sub(body.len());
     count(work(longer) + markdown_work(&filled))?;
     let html = request

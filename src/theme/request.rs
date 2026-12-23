@@ -341,8 +341,15 @@ impl Request {
         settings + if has_meta { meta.len() } else { 0 }
     }
 
-    /// Replaces placeholders. `name` says where, for the warnings.
-    pub(crate) fn fill(&self, body: &str, meta: &Map<String, Json>, name: &str) -> String {
+    /// Replaces placeholders, those of `page_id` too if the text is of a page.
+    /// `name` says where, for the warnings.
+    pub(crate) fn fill(
+        &self,
+        body: &str,
+        meta: &Map<String, Json>,
+        page_id: Option<&str>,
+        name: &str,
+    ) -> String {
         // Working out the settings takes time, and few pages use them.
         let config = if body.contains('%') {
             self.config_json()
@@ -359,6 +366,7 @@ impl Request {
                 theme_url: &self.theme_url,
                 assets_url: &self.assets_url,
                 site_title: &self.site.site_title,
+                page_id,
                 meta,
                 config,
                 version: PICO_VERSION,
@@ -390,7 +398,12 @@ impl Request {
 
     /// The HTML for `body`, a text of `page`.
     pub(crate) fn html(&self, body: &str, page: &Page) -> Result<Arc<str>, String> {
-        let text = self.fill(body, &page.meta, &self.site.file_name(&page.id));
+        let text = self.fill(
+            body,
+            &page.meta,
+            Some(&page.id),
+            &self.site.file_name(&page.id),
+        );
         Ok(self.convert(&text, &Source::Page(page), false)?.html.into())
     }
 

@@ -429,10 +429,10 @@ pub const PRINTS: &[(&str, &str)] = &[
         "{% set a %}0{% endset %}{{ [a, 0]|filter(v => v)|length }}{{ [html]|reduce((c, v) => c ~ v, '') }}{{ [html]|reduce((c, v) => v) }}{{ [a]|reduce((c, v) => v) }}",
         "1&lt;b&gt;&lt;b&gt;0",
     ),
-    // Pico's own `map` takes the place of Twig's, and does nothing with a function.
+    // Pico's own `map` takes the place of Twig's.
     (
-        "{{ map|map((v, k) => k ~ v)|join(',') }}{{ [1, 2]|map(v => 5)|join }}{{ list|map('x')|join }}{{ [{a: 1}, {a: 2}]|map('a')|join }}",
-        "v1,v212abc12",
+        "{{ list|map('x')|join }}{{ [{a: 1}, {a: 2}]|map('a')|join }}",
+        "abc12",
     ),
     // Loops whose condition reads what they set.
     (

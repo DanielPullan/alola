@@ -12,7 +12,7 @@ use minijinja::value::{Object, ObjectRepr, Value};
 use minijinja::{Error, Expression, State};
 
 use super::value::{array, charge, check_depth, fail, null_if_missing, truth, values};
-use super::{Helper, filter, function};
+use super::{Args, Helper, filter, function};
 
 /// What starting on one item counts for.
 const CALL_WORK: usize = 20;
@@ -54,6 +54,21 @@ pub(super) const HELPERS: &[Helper] = &[
         Ok(result)
     }),
 ];
+
+/// What `map` gives for a function, as Twig does. Nothing if it has the name of
+/// a key, which is for Pico's own `map`.
+pub(super) fn map(state: &State, args: &Args) -> Result<Option<Value>, Error> {
+    if args.get(1).downcast_object_ref::<Arrow>().is_none() {
+        return Ok(None);
+    }
+    let mut items = args.array(0, "map")?;
+    let arrow = Compiled::new(state, args.get(1))?;
+    for (key, value) in &mut items {
+        *value = arrow.call(state, &[value, key])?;
+        check_depth(state, value)?;
+    }
+    Ok(Some(array(items)))
+}
 
 thread_local! {
     /// The work of the body which was worked out last.

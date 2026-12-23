@@ -759,10 +759,10 @@
         },
         {
             "files": {
-                "a.twig": "{{ map|map((v, k) => k ~ v)|join(',') }}{{ [1, 2]|map(v => 5)|join }}{{ list|map('x')|join }}{{ [{a: 1}, {a: 2}]|map('a')|join }}"
+                "a.twig": "{{ list|map('x')|join }}{{ [{a: 1}, {a: 2}]|map('a')|join }}"
             },
             "autoescape": true,
-            "twig": "v1,v212abc12"
+            "twig": "abc12"
         },
         {
             "files": {

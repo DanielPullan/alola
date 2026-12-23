@@ -456,16 +456,8 @@ impl Emitter {
         for (at, (index, value)) in args.iter().enumerate() {
             let is_first = index.unwrap_or(at) == 0;
             let value = match (rule.name, &value.kind) {
-                ("filter" | "reduce", Kind::Arrow { params, body }) if is_first => {
+                ("filter" | "map" | "reduce", Kind::Arrow { params, body }) if is_first => {
                     self.arrow(params, body)?
-                }
-                // Pico has its own `map` in the place of Twig's. It takes the
-                // name of a key, and gives back the items as they are for a
-                // function.
-                ("map", Kind::Arrow { params, body }) if is_first => {
-                    self.arrow(params, body)?;
-                    self.odd_maps.push(value.at);
-                    "none".into()
                 }
                 ("filter" | "reduce", _) if is_first => {
                     let msg = format!("`{}` without an arrow function", rule.name);

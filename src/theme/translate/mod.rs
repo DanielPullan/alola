@@ -52,8 +52,6 @@ pub(crate) struct Translated {
     /// With their lines.
     pub(crate) loop_uses: Vec<(usize, LoopUse)>,
     pub(crate) odd_loops: Vec<(usize, OddLoop, Shown)>,
-    /// The lines where `map` has a function.
-    pub(crate) odd_maps: Vec<usize>,
 }
 
 /// How `loop` differs from Twig's in some place.
@@ -123,7 +121,6 @@ pub(crate) fn translate_and_list(src: &str, file: &str) -> Result<Translated, Tr
             .into_iter()
             .map(|(at, kind, shown)| (line_at(at), kind, shown))
             .collect(),
-        odd_maps: emitted.odd_maps.into_iter().map(line_at).collect(),
         named: emitted
             .named
             .into_iter()
@@ -315,13 +312,14 @@ pub(crate) const ESCAPES: [&str; 5] = ["html", "html_attr", "js", "css", "url"];
 
 /// `include`, `block`, `parent` and `attribute` are not here: they become
 /// something else.
-const FUNCTIONS: [Rule; 11] = [
+const FUNCTIONS: [Rule; 12] = [
     renamed(rule("cycle", &["values", "position"], 2), "twig_cycle"),
     renamed(rule("date", &["date", "timezone"], 0), "twig_date"),
     rule("form_param", &["name", "filter", "options", "flags"], 1),
     renamed(rule("get_all_tags", &[], 0), "twig_all_tags"),
     renamed(rule("max", MANY, 1), "twig_max"),
     renamed(rule("min", MANY, 1), "twig_min"),
+    renamed(rule("page", &["id"], 1), "twig_page"),
     rule("pages", &["start", "depth", "depthOffset", "offset"], 0),
     renamed(rule("random", &["values", "max"], 0), "twig_random"),
     renamed(rule("range", &["low", "high", "step"], 2), "twig_range"),

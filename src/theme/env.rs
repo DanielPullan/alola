@@ -500,7 +500,6 @@ impl Builder {
             errors,
             broken,
             uses,
-            warnings,
             ..
         } = &mut self.theme;
         let translated = source.and_then(|source| translate_and_list(source, &file));
@@ -526,13 +525,6 @@ impl Builder {
                         (format!("{place}:{line}"), kind, Part::all(shown))
                     });
                     self.odd_loops.extend(odd);
-                    warnings.extend(translated.odd_maps.iter().map(|line| {
-                        format!(
-                            "{place}:{line}: `map` gives the list back as it is, as Pico has a `map` of \
-                             its own that takes no function (hint: `|map('title')` gives one value of \
-                             each item, and a loop does all else)"
-                        )
-                    }));
                     uses.extend(translated.named.into_iter().map(|named| Use {
                         template: name.to_owned(),
                         place: format!("{place}:{}", named.line),
