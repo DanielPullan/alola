@@ -31,6 +31,11 @@ The same program runs in the [web page](web/README.md), so CI checks that too. T
     node web/test/browser.mjs --profile /tmp/alola-chrome --shots /tmp/alola-shots
     node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
 
+CI also tries what makes the [releases](#make-a-release):
+
+    python3 scripts/test_release.py
+    python3 scripts/release.py check target/release/alola
+
 The folders for `--profile` must be new, never your own profile. On Linux, say where Chrome is: `--chrome FILE` for
 `browser.mjs`, and `--program FILE` for `ways-out.mjs`. If you change the preview, run `ways-out.mjs` with
 `--browser firefox` too, as CI doesn't.
@@ -43,6 +48,32 @@ If a change is about what Pico does, add a case for it, and let real Pico give t
     cargo xtask corpus
 
 `cargo xtask --help` lists the other tools.
+
+## Make a release
+
+This is for the owner. [The release workflow](.github/workflows/release.yml) builds the programs for Linux and macOS and
+the web page, tries them, and packs them with their licences and a file of checksums. It never publishes anything.
+
+1. Set the new version in `Cargo.toml`, run `cargo build` so that `Cargo.lock` has it too, and get both into `main`. See
+   that CI passes there.
+2. Try it by hand if you like: on GitHub, under Actions, start "Release" on `main`. It only builds. The archives are with
+   the run, under `release`.
+3. Tag that commit of `main` with the same version, with a `v` before it, and push the tag:
+
+       git tag v1.2.3
+       git push origin v1.2.3
+
+   If the tag and `Cargo.toml` differ, the run stops.
+4. The run makes a draft release. Look at its notes and files, try a program, and publish it by hand.
+
+If the run fails after the draft was made, delete the draft before you run it again. The macOS programs aren't signed with
+an Apple developer's certificate, nor notarised.
+
+To make an archive on your own computer, for the system it has (here a Mac with Apple's chip):
+
+    program=$(python3 scripts/release.py build --target aarch64-apple-darwin)
+    python3 scripts/release.py check "$program"
+    python3 scripts/release.py pack --target aarch64-apple-darwin --program "$program" --out target/dist
 
 ## Licences
 

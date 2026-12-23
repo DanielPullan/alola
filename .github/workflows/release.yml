@@ -1,0 +1,147 @@
+# Makes the archives of a release. A version tag, such as v1.2.3, also makes a
+# DRAFT release with them. Nothing is published: that is done by hand. Started by
+# hand, it only builds and keeps the archives with the run. What it does to them
+# is in scripts/release.py. It uses no caches.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # A tag has to be the version in Cargo.toml.
+      - run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 scripts/release.py version --tag "$GITHUB_REF_NAME"
+          else
+            python3 scripts/release.py version
+          fi
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: rustup default 1.89.0
+      # The licences that go into the archives have to be those of these crates.
+      - run: cargo fetch --locked
+      - run: python3 scripts/third_party_licenses.py --check
+      - run: python3 scripts/test_release.py
+
+  program:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          # Each is built and tried on a system of its own kind.
+          - target: x86_64-unknown-linux-musl
+            system: ubuntu-latest
+          - target: aarch64-unknown-linux-musl
+            system: ubuntu-24.04-arm
+          - target: aarch64-apple-darwin
+            system: macos-15
+          - target: x86_64-apple-darwin
+            system: macos-15-intel
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 45
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: rustup default 1.89.0
+      - run: rustup target add "$TARGET"
+      - run: |
+          program=$(python3 scripts/release.py build --target "$TARGET")
+          python3 scripts/release.py check "$program"
+          python3 scripts/release.py pack --target "$TARGET" --program "$program" --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  page:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: rustup default 1.89.0
+      - run: rustup target add wasm32-wasip1
+      - run: web/build-engine.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node web/build.mjs
+      # The page that is packed, in the Chrome that is already on the runner.
+      - run: node web/test/browser.mjs --chrome "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome" --shots "$RUNNER_TEMP/shots"
+      - run: python3 scripts/release.py web --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-web-page
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  checksums:
+    needs: [program, page]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          merge-multiple: true
+          path: dist
+      # Stops if an archive is missing.
+      - run: python3 scripts/release.py sums --dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  draft:
+    needs: checksums
+    # Only for a tag that was pushed, never for a run started by hand.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The only job that may write. It runs nothing from the repository.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "There is a release for this tag already. Delete the draft and run this job again." >&2
+            exit 1
+          fi
+          cd dist
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Alola ${GITHUB_REF_NAME#v}" \
+            --notes "The programs for macOS are not signed or notarised by Apple. SHA256SUMS has the checksums of the archives." \
+            ./*

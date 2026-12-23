@@ -34,6 +34,9 @@ jobs:
       - run: rustup target add wasm32-wasip1
       - run: web/build-engine.sh
       - run: cargo build --locked --release
+      # What the release workflow does with a program and its archives.
+      - run: python3 scripts/test_release.py
+      - run: python3 scripts/release.py check target/release/alola
       # The tests of the page need a WebSocket, which Node has since 22.
       - uses: actions/setup-node@v4
         with:

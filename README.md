@@ -17,6 +17,39 @@ Alola is an independent project. It is not made by, or connected with, the Pico 
 
 It is an early version. Try it on your own computer first, and compare the pages with your old site.
 
+## Install it from an archive
+
+**There is no release yet.** Until there is one, [build it](#build-it) yourself. A release will have one archive for each
+of these, a file `SHA256SUMS`, and the web page as `alola-VERSION-web-page.tar.gz`:
+
+| Your computer | Archive |
+|---|---|
+| Linux, Intel or AMD | `alola-VERSION-linux-x86_64.tar.gz` |
+| Linux, ARM | `alola-VERSION-linux-arm64.tar.gz` |
+| Mac with Apple's chip | `alola-VERSION-macos-arm64.tar.gz` |
+| Mac with an Intel chip | `alola-VERSION-macos-x86_64.tar.gz` |
+
+Get the archive and `SHA256SUMS` into one folder, and check the archive there. On a Mac:
+
+    shasum -a 256 --check --ignore-missing SHA256SUMS
+
+On Linux it is `sha256sum --check --ignore-missing SHA256SUMS`. It has to print the name of your archive with `OK`. That
+shows that the file arrived whole. It doesn't show who made it, so get both files from the same trusted place.
+
+Then unpack it and put the program where you like. With `VERSION` and the system as in your file:
+
+    tar -xzf alola-VERSION-linux-x86_64.tar.gz
+    alola-VERSION-linux-x86_64/alola --version
+
+The Linux programs need no libraries of the system.
+
+**On a Mac.** The program isn't signed with an Apple developer's certificate, and Apple hasn't checked it. If you got the
+archive with a browser, macOS may refuse to start it, and say that "alola" was not opened because Apple could not verify
+that it is free of malware. Don't move it to the Bin. If you trust where it came from and the checksum is right, try to
+start it once, then choose "Open Anyway" under System Settings, Privacy & Security. Or take the mark of the download off it:
+
+    xattr -d com.apple.quarantine alola-VERSION-macos-arm64/alola
+
 ## Build it
 
 You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux and macOS. In Alola's folder:
