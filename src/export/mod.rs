@@ -389,6 +389,7 @@ fn write_page(
         all.feeds.push(page.name.clone());
     }
     all.add(&page.name, seen, made.reads_query);
+    let body = html::in_utf_8(body);
     match folder.write(&page.file, &mut body.as_bytes())? {
         Written::Yes => {
             report.pages.push(MadePage {

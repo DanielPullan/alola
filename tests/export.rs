@@ -6,10 +6,12 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use alola::export::{Report, build};
+use alola::site::Site;
 use serde_json::Value as Json;
-use support::{folder, write};
+use support::{folder, get, write};
 use tempfile::TempDir;
 
 /// What came of an export.
@@ -31,9 +33,15 @@ impl Export {
         Export { site, out, report }
     }
 
-    fn text(&self, file: &str) -> String {
+    fn raw(&self, file: &str) -> String {
         let path = self.out.path().join(file);
         fs::read_to_string(path).unwrap_or_else(|e| panic!("{file}: {e}, of {:?}", self.files()))
+    }
+
+    /// Without what says that it is UTF-8, as most tests are about the rest.
+    fn text(&self, file: &str) -> String {
+        let text = self.raw(file).replacen(META, "", 1);
+        text.trim_start_matches('\u{feff}').to_owned()
     }
 
     fn files(&self) -> Vec<String> {
@@ -2718,4 +2726,129 @@ fn an_htaccess_above_the_site_is_named() {
     assert!(!text.contains("above the site"), "{text}");
     // Its rules aren't judged.
     assert!(out.path().join("out/assets/secret/a.png").exists());
+}
+
+/// What the page that a template gives is as a file.
+fn with_template(template: &str) -> String {
+    let files = [
+        ("themes/default/index.twig", template),
+        ("content/index.md", "x"),
+    ];
+    Export::of(&files, None).raw("index.html")
+}
+
+const META: &str = "<meta charset=\"utf-8\">";
+
+/// Many hosts don't say it, and then browsers guess.
+#[test]
+fn pages_say_that_they_are_utf_8() {
+    let comment = format!("<!-- {} -->", "é".repeat(600));
+    let far = format!("<head>|{comment}<meta charset=utf-8></head>");
+    // The `|` is where it goes.
+    let rows = [
+        "<!DOCTYPE html>\n<html>\n<head>|\n<title>é</title></head>",
+        "<!doctype html><HTML LANG=en><HEAD data-a='>' prefix=\"og: x\">|<title>é</title>",
+        // Without a doctype at the start, browsers go into another mode.
+        "<!-- <head> --> <!DOCTYPE html> <!-- a --> <html><!-- <head> --><head>|é",
+        "<?xml version=\"1.0\"?>\n<!DOCTYPE html PUBLIC \"a\" \"b\"><html xmlns=\"c\"><head>|</head>",
+        "<!--><!DOCTYPE html><head>|",
+        "<!-- a --!><!DOCTYPE html><head>|",
+        // No head.
+        "<!DOCTYPE html>\n|<title>é</title><p>é",
+        "<!DOCTYPE html><html>|<body class=a>é</body></html>",
+        "<!DOCTYPE html><html>|<header>é</header><head></head>",
+        "<!DOCTYPE html>|é<p>",
+        "<!DOCTYPE html>|<script>'<head>'</script><head></head>",
+        "<!DOCTYPE html>|",
+        "|<p>é</p>",
+        "\n |<header>é</header>",
+        // These don't count.
+        "<head>|<!-- <meta charset=utf-8> --><title><meta charset=utf-8></title>",
+        "<head>|<script>'<meta charset=utf-8>'</script>",
+        "<head>|<noscript><meta charset=utf-8></noscript>",
+        "<head>|<metadata charset=utf-8><meta name=charset content=utf-8>",
+        "<head>|<meta content='text/html; charset=utf-8'>",
+        "<head>|<meta http-equiv=content-type content=text/html>",
+        "<head>|<meta data-charset=utf-8>",
+        // The first one counts, and it is wrong.
+        "<head>|<meta charset=\"iso-8859-1\"><meta charset=utf-8>",
+        "|<meta charset=latin1><head></head>",
+        "<head>|<meta http-equiv=Content-Type content='text/html; charset=windows-1252'>",
+        &far,
+    ];
+    for row in rows {
+        let source = row.replacen('|', "", 1);
+        assert_eq!(with_template(&source), row.replacen('|', META, 1), "{row}");
+    }
+    let near = format!(
+        "<head><title>{}</title><meta charset=utf-8></head>",
+        "a".repeat(900)
+    );
+    for row in [
+        &*near,
+        "<head><title>é</title><META CharSet = 'UTF-8' ></head>",
+        "<head><meta charset=utf8></head>",
+        "<head><meta/charset=\"utf-8\"/></head>",
+        "<html><meta content=\"text/html; CHARSET = 'utf-8'\" http-equiv=\"Content-type\">",
+        "\u{feff}<!DOCTYPE html><head></head>é",
+        "",
+        "<!-- é",
+        "<!DOCTYPE html",
+        "<rss><title>é</title></rss>",
+        "{\"a\": \"é\"}",
+    ] {
+        assert_eq!(with_template(row), row);
+    }
+    // The tag has to be over by then.
+    let start = "<head><title></title>".len();
+    for (length, is_near) in [(1024, true), (1025, false)] {
+        let meta = "<meta charset=utf-8>";
+        let title = "a".repeat(length - start - meta.len());
+        let made = with_template(&format!("<head><title>{title}</title>{meta}"));
+        assert_eq!(!made.contains(META), is_near, "{length}");
+    }
+}
+
+/// Scripts can read such a page, and a tag would be wrong there. A byte order mark
+/// isn't, and browsers trust it as well.
+#[test]
+fn a_page_that_starts_with_text_gets_a_mark() {
+    for text in ["var words = ['é', '<b>'];", " é <b>é</b>"] {
+        assert_eq!(with_template(text), format!("\u{feff}{text}"));
+    }
+}
+
+#[test]
+fn the_page_for_what_is_not_there_is_utf_8_and_files_stay() {
+    let own = "<head></head>é";
+    let files = [
+        ("themes/default/index.twig", "<head></head>{{ content }}"),
+        ("themes/default/own.html", own),
+        ("assets/own.html", own),
+    ];
+    let export = Export::of(&files, Some("https://e.example"));
+    for page in ["index.html", "404.html"] {
+        let wanted = format!("<head>{META}</head>");
+        assert!(export.raw(page).starts_with(&wanted), "{page}");
+    }
+    assert_eq!(export.raw("assets/own.html"), own);
+    let site = Site::load(export.site.path()).unwrap();
+    assert!(!get(&site, "/").body.contains("charset"));
+}
+
+#[test]
+fn many_comments_take_no_long_time() {
+    for part in [
+        "<!---->",
+        "<!-- - -- ",
+        "<html>",
+        "<html a",
+        "<!a>",
+        "<meta ",
+        "<",
+    ] {
+        let start = Instant::now();
+        with_template(&part.repeat(100_000));
+        assert!(start.elapsed() < Duration::from_secs(10), "{part}");
+    }
 }

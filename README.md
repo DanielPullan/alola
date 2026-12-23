@@ -58,6 +58,7 @@ The new folder can't be inside the site.
 
 - **The new folder works anywhere**, also in a folder of a host. Each page is a folder with an `index.html`, and its links
   start at the page.
+- **Each page says that it is in UTF-8**, as many web hosts don't. If its theme doesn't, Alola adds `<meta charset="utf-8">`.
 - **Say where it will be**, if you know, with `--address https://example.com/notes/`. Search engines, feeds and previews of
   links want whole addresses, and so does `404.html`.
 - **It takes the pages, the theme's files and `assets/`.** Files in `content/` that aren't pages stay at home.
