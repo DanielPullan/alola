@@ -306,6 +306,9 @@ server has to send it.
               changefreq: weekly
               priority: 0.3
 
+As in the plugin, a rule with neither `disallow` nor `allow`, or with an empty list, closes the whole site. Alola warns if that
+shuts out all search engines. `allow: /` lets them in.
+
 A page can say more in its header, or stay out with `Sitemap: false` or `Robots: noindex`:
 
     Sitemap: { lastmod: 2026-12-02, changefreq: monthly, priority: 0.8 }

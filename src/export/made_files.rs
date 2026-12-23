@@ -279,6 +279,42 @@ fn all(value: &Value) -> Vec<&Value> {
     }
 }
 
+/// The lines that a rule for robots.txt has of this kind.
+fn texts(rule: &Value, name: &str) -> Vec<String> {
+    let texts = all(&rule[name]).into_iter().filter_map(php::to_text);
+    // A line of its own could be another rule.
+    let one_line = |text: String| text.replace(char::is_control, " ");
+    texts.map(one_line).collect()
+}
+
+/// The search engines that a rule is for.
+fn agents(rule: &Value) -> Vec<String> {
+    let agents = texts(rule, "user_agents");
+    match agents.is_empty() {
+        true => vec!["*".into()],
+        false => agents,
+    }
+}
+
+/// A warning if a rule closes the whole site only because it says nothing. The
+/// plugin does the same.
+pub(crate) fn closed_unasked(settings: &Value) -> Option<String> {
+    let mut rules = all(&settings[ROBOTS]["robots"]).into_iter();
+    let is_closed = rules.any(|rule| {
+        ["disallow", "allow"]
+            .iter()
+            .all(|name| texts(rule, name).is_empty())
+            && agents(rule).iter().any(|agent| agent == "*")
+    });
+    is_closed.then(|| {
+        format!(
+            "setting \"{ROBOTS}\": robots.txt keeps all search engines from the whole site, as a rule \
+             for all of them has neither `disallow` nor `allow` (hint: write \"allow: /\" to let them \
+             in, or \"disallow: /\" if you mean it)"
+        )
+    })
+}
+
 fn robots(site: &Site, links: &Links, told: &mut Told) -> String {
     let mut out = String::new();
     // As the owner wrote it.
@@ -297,17 +333,8 @@ fn robots(site: &Site, links: &Links, told: &mut Told) -> String {
         out += &format!("Sitemap: {}sitemap.xml\n", front);
     }
     for rule in all(&site.cfg.raw[ROBOTS]["robots"]) {
-        let texts = |name: &str| -> Vec<String> {
-            let texts = all(&rule[name]).into_iter().filter_map(php::to_text);
-            // A line of its own could be another rule.
-            let one_line = |text: String| text.replace(char::is_control, " ");
-            texts.map(one_line).collect()
-        };
-        let (mut agents, mut closed, open) =
-            (texts("user_agents"), texts("disallow"), texts("allow"));
-        if agents.is_empty() {
-            agents.push("*".into());
-        }
+        let (agents, mut closed, open) =
+            (agents(rule), texts(rule, "disallow"), texts(rule, "allow"));
         if closed.is_empty() && open.is_empty() {
             closed.push("/".into());
         }

@@ -29,7 +29,7 @@ use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::redirects::{Redirects, To, inside};
 use crate::stand_ins::search::{self, Wanted};
-use crate::stand_ins::{MadeFile, REDIRECTS, SCHEDULED_POSTS, StandIns};
+use crate::stand_ins::{MadeFile, REDIRECTS, ROBOTS, SCHEDULED_POSTS, StandIns};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData};
 use crate::theme::version::{ThemeVersion, is_unreadable};
@@ -467,6 +467,10 @@ impl Site {
         };
         if site.stand_ins.has(REDIRECTS) {
             site.read_redirects();
+        }
+        if site.stand_ins.has(ROBOTS) && !site.has_own(MadeFile::Robots) {
+            let warning = made_files::closed_unasked(&site.cfg.raw);
+            site.warnings.extend(warning);
         }
         Ok(site)
     }

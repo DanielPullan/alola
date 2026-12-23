@@ -374,6 +374,35 @@ fn robots_txt_has_the_rules_of_the_settings() {
 }
 
 #[test]
+fn a_rule_that_shuts_all_search_engines_out_unasked_is_named() {
+    let shut_out = |rule: &str, more: &[(&str, &str)]| {
+        let rules = format!("PicoRobots:\n  robots:\n    - {rule}\n");
+        let root = with(&[&[ROBOTS, ("config/r.yml", &rules)], more]);
+        let site = load(&root);
+        let wanted = "robots.txt keeps all search engines from the whole site";
+        let is_named = site.warnings.join("\n").contains(wanted);
+        assert_eq!(
+            export(&root, Some("https://new.example"))
+                .notes()
+                .contains(wanted),
+            is_named
+        );
+        is_named
+    };
+    for rule in [
+        "user_agents: '*'",
+        "disallow: []",
+        "{user_agents: [A, '*']}",
+    ] {
+        assert!(shut_out(rule, &[]), "{rule}");
+        assert!(!shut_out(rule, &[("robots.txt", "x")]), "{rule}");
+    }
+    for rule in ["user_agents: BadBot", "disallow: /", "allow: /"] {
+        assert!(!shut_out(rule, &[]), "{rule}");
+    }
+}
+
+#[test]
 fn a_feed_has_the_dated_pages_in_the_reverse_order_of_the_site() {
     let root = with(&[PAGES, &[FEED, FEED_ON]]);
     write(
