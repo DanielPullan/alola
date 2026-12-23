@@ -71,7 +71,7 @@ a tag.
 1. Set the new version in `Cargo.toml`, run `cargo build` so that `Cargo.lock` has it too, and get both into `main`. See
    that CI passes there.
 2. Try it by hand if you like: on GitHub, under Actions, start "Release" on `main`. It only builds. The archives are with
-   the run, under `release`, for five days. While the repository is private, such a run costs about a dollar.
+   the run, under `release`, for five days.
 3. Tag that commit of `main` with the same version, with a `v` before it, and push the tag:
 
        git tag v1.2.3
@@ -79,7 +79,7 @@ a tag.
 
    If the tag and `Cargo.toml` differ, the run stops.
 4. The run makes a draft release. Look at its notes and files, try a program, and publish it by hand.
-5. `README.md` and `docs/guide.md` have the version in their links and commands. Change it there together with `Cargo.toml`; a test
+5. `README.md`, `docs/guide.md` and `docs/first-blog.md` have the version in their links and commands. Change it there together with `Cargo.toml`; a test
    compares them. The links work once the release is published.
 
 The README in the archives is `scripts/release-readme.md`, and `scripts/release-readme-web.md` for the web page.

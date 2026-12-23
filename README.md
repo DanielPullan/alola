@@ -18,7 +18,8 @@ static HTML and CSS sites, or runs them as they are, without PHP.
 **In your browser:** drop your site on <https://alola.3264.uk>, look through the pages and save a zip. Nothing is uploaded, and
 you can [check that yourself](web/README.md).
 
-**On your computer**, [once it is installed](#install):
+**On your computer**, [once it is installed](#install). If you are new to this, take
+[Your first blog, step by step](docs/first-blog.md), which explains each step:
 
     alola new my-blog                        # make a small blog
     alola serve --root my-blog               # see it at http://127.0.0.1:8080

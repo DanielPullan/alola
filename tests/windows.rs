@@ -298,7 +298,9 @@ fn the_commands_work_with_folders_of_windows() {
     let made = alola(dir.path(), &["new", r"a\my blog"]);
     assert!(made.status.success(), "{made:?}");
     let said = String::from_utf8_lossy(&made.stdout);
-    assert!(said.contains(r#"alola serve --root "a\my blog""#), "{said}");
+    let program = env!("CARGO_BIN_EXE_alola");
+    let command = format!(r#"    {program} serve --root "a\my blog""#);
+    assert!(said.contains(&command), "{said}");
     for arguments in [
         &["convert", "--root", r"a\my blog", "--out", "copy"][..],
         &["build", "--root", "a/my blog", "--out", r".\one"],

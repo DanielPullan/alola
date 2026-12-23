@@ -136,15 +136,50 @@ fn main() -> ExitCode {
     }
 }
 
+/// How to start this program again: as it was started this time.
+#[cfg(not(target_os = "wasi"))]
+fn program() -> String {
+    const NAME: &str = "alola";
+    let Some(typed) = std::env::args_os().next().map(PathBuf::from) else {
+        return NAME.into();
+    };
+    // A name alone was looked up in PATH.
+    let Some(folder) = typed.parent().filter(|folder| *folder != Path::new("")) else {
+        return NAME.into();
+    };
+    // PowerShell gives the whole path, whatever was typed.
+    if cfg!(windows) {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        if std::env::split_paths(&path).any(|known| known == folder) {
+            return NAME.into();
+        }
+        if std::env::current_dir().is_ok_and(|here| here == folder)
+            && let Some(file) = typed.file_name()
+        {
+            return format!(r".\{}", file.display());
+        }
+    }
+    let typed = typed.display().to_string();
+    let is_plain = |c: char| c.is_alphanumeric() || r"/\:._-+".contains(c);
+    match typed.chars().all(is_plain) {
+        true => typed,
+        // PowerShell only starts a word in quotes after a `&`.
+        false if cfg!(windows) => format!("& {}", quoted(&typed)),
+        false => quoted(&typed),
+    }
+}
+
 #[cfg(not(target_os = "wasi"))]
 fn new(folder: &Path) -> anyhow::Result<()> {
     alola::starter::make(folder)?;
     let name = quoted(&folder.display().to_string());
+    let alola = program();
     println!(
         "Made a blog in {}. Its name and menu are in config/config.yml, and its posts in content/blog/.\n\n\
-         To see it while you write:\n    alola serve --root {name}\n\n\
+         To see it while you write:\n    {alola} serve --root {name}\n\
+         Then open http://127.0.0.1:8080/ in a browser. Ctrl-C stops it.\n\n\
          To make plain files for a web host, into a new folder:\n    \
-         alola build --root {name} --out FOLDER --address https://example.com/",
+         {alola} build --root {name} --out FOLDER --address https://example.com/",
         folder.display()
     );
     Ok(())

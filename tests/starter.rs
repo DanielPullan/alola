@@ -126,3 +126,30 @@ fn a_folder_that_has_something_stays_as_it_is() {
     fs::create_dir(dir.path().join("empty")).unwrap();
     assert!(new(dir.path(), "empty").status.success());
 }
+
+/// The commands that it prints start Alola as it was started.
+#[test]
+fn the_commands_work_as_they_are() {
+    use std::os::unix::process::CommandExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    for (at, (typed, wanted)) in [
+        ("alola", "alola"),
+        ("./alola", "./alola"),
+        ("/home/me/alola-try/alola", "/home/me/alola-try/alola"),
+        ("/home/me/my tools/alola", "'/home/me/my tools/alola'"),
+        ("./it's/alola", r"'./it'\''s/alola'"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_alola"));
+        let command = command.arg0(typed).current_dir(dir.path());
+        let made = command.args(["new", &format!("blog{at}")]).output();
+        let said = String::from_utf8(made.unwrap().stdout).unwrap();
+        for next in ["serve", "build"] {
+            let line = format!("\n    {wanted} {next} --root 'blog{at}'");
+            assert!(said.contains(&line), "{typed}: {said}");
+        }
+    }
+}

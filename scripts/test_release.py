@@ -384,17 +384,18 @@ class Links(unittest.TestCase):
         systems = {"linux-x86_64.tar.gz", "linux-arm64.tar.gz", "macos-x86_64.tar.gz", "macos-arm64.tar.gz",
                    "windows-x86_64.zip", "windows-arm64.zip"}
         named = {}
-        for name in ["README.md", "docs/guide.md"]:
+        for name in ["README.md", "docs/guide.md", "docs/first-blog.md"]:
             text = (ROOT / name).read_text(encoding="utf-8")
             named[name] = set()
             for tag, archive in re.findall(r"/releases/download/v([^/]+)/([\w.-]+)", text):
                 self.assertEqual(tag, version, name)
                 self.assertTrue(archive.startswith(f"alola-{version}-"), archive)
                 named[name].add(archive.removeprefix(f"alola-{version}-"))
-            for other in re.findall(r"alola-(\d[\d.]*\d)-", text) + re.findall(r"^ +alola (\d\S+)$", text, re.M):
+            for other in re.findall(r"alola-(\d[\d.]*\d)-", text) + re.findall(r"(?:^ +|`)alola (\d[\d.]*\d)`?", text, re.M):
                 self.assertEqual(other, version, name)
         self.assertEqual(named["README.md"], systems)
         self.assertLessEqual(named["docs/guide.md"], systems)
+        self.assertLessEqual(named["docs/first-blog.md"], systems)
 
 
 if __name__ == "__main__":

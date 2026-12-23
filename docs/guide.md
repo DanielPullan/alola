@@ -1,7 +1,7 @@
 # Guide
 
 For people who have a Pico 2.x site and want it without PHP. You know Pico, Markdown, Twig, a shell and your web server, so
-this doesn't explain them.
+this doesn't explain them. If you don't, start with [Your first blog, step by step](first-blog.md).
 
 - [Quick start](#quick-start)
 - [Install](#install)
