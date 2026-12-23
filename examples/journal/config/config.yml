@@ -1,0 +1,14 @@
+site_title: Slack Water
+theme: silt
+timezone: Europe/London
+
+# Oldest first, so that "before" and "after" in the theme are simple.
+pages_order_by: date
+pages_order: asc
+
+# The theme reads its menu from here. Each page is named by its file in content/, without .md.
+theme_config:
+    menu:
+        - { page: index, name: Slack Water }
+        - { page: words, name: Words for mud }
+        - { page: about, name: About }

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 350" width="480" height="350">
+<style>
+:root{--i:#111;--a:#c4301a;--w:#dfe5e6}
+@media (prefers-color-scheme:dark){:root{--i:#e4e4e0;--a:#ff8463;--w:#2c363b}}
+.o{fill:none;stroke:var(--i);stroke-width:2.5}.t{fill:none;stroke:var(--i);stroke-width:1}.e{fill:none;stroke:var(--a);stroke-width:2;stroke-dasharray:5 5}
+text{font:16px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:var(--i)}.r{fill:var(--a)}
+</style>
+<path fill="var(--w)" d="M60 180H260C262 230 256 284 246 322H74C64 284 58 230 60 180z"/>
+<path class="o" d="M74 40C52 130 52 236 74 322H246C268 236 268 130 246 40z"/>
+<path class="o" d="M62 28H258V40H62z"/>
+<path class="t" d="M60 180H260"/>
+<path class="r" d="M136 40H184V58H136z"/>
+<path class="e" d="M150 62L124 176M170 62L196 176"/>
+<path class="t" d="M270 40H400M270 180H330M256 322H400M310 46V174M310 186V316M384 46V316"/>
+<path fill="var(--i)" d="M310 41l-4 11h8zM310 179l-4-11h8zM310 181l-4 11h8zM310 321l-4-11h8zM384 41l-4 11h8zM384 321l-4-11h8z"/>
+<text x="320" y="115">gap</text><text x="320" y="256">depth</text><text x="394" y="187">0.95 m</text>
+<text x="194" y="60" class="r">SH-04</text>
+</svg>

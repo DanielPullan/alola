@@ -1,0 +1,15 @@
+site_title: Ida Quennock
+theme: pegboard
+timezone: Europe/London
+
+# The jobs hang on the board in the order of `place` in their headers.
+pages_order_by: meta
+pages_order_by_meta: place
+pages_order: asc
+
+theme_config:
+    tagline: will have a go
+    menu:
+        - { page: index, name: The board }
+        - { page: about, name: About me }
+        - { page: asking, name: Asking me }

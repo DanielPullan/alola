@@ -1,0 +1,121 @@
+/* A page from a book of data sheets: white, black, thin rules and one loud colour for part numbers. */
+:root {
+  color-scheme: light dark;
+  --page: #fff; --ink: #131313; --soft: #55595a; --rule: #a9afaf; --tint: #eff1f0;
+  --part: #c4301a; --band: #c4301a; --tab: #131313; --tab-ink: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #15181a; --ink: #e4e4e0; --soft: #a3a9a9; --rule: #4a5155; --tint: #202528;
+    --part: #ff8463; --band: #a92813; --tab: #2f373b; --tab-ink: #e4e4e0;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--page); -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--ink); font: 1rem/1.55 "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; overflow-wrap: break-word; }
+a { color: inherit; text-decoration-color: var(--part); text-decoration-thickness: 2px; text-underline-offset: .2em; }
+a:hover { color: var(--part); }
+:focus-visible { outline: 3px solid var(--part); outline-offset: 3px; }
+.past { position: absolute; left: 1rem; top: -5rem; z-index: 3; padding: .5rem 1rem; background: var(--page); }
+.past:focus { top: .5rem; }
+
+body { --side: clamp(1rem, 4vw, 4rem); overflow-x: clip; }
+/* On a very wide page the text stops, but these two bands go on to the edge: a border picture, which takes no room, continues them. */
+.cover { border-image: conic-gradient(var(--band) 0 0) fill 0 / 0 / 0 100vw 0 0; } .glance { border-image: conic-gradient(var(--tint) 0 0) fill 0 / 0 / 0 100vw 0 0; }
+.masthead { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; justify-content: space-between; padding: .8rem var(--side); border-bottom: 5px solid var(--ink); }
+.masthead p { margin: 0; font-weight: 700; }
+.masthead nav { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
+.masthead a { text-decoration: none; padding: .15rem 0; }
+.masthead nav a:hover, .masthead [aria-current] { text-decoration: underline; text-decoration-color: var(--part); text-decoration-thickness: 3px; }
+
+/* The tabs: a row at the top of a narrow page, and on the edge of a wide one. */
+.thumbs { display: flex; }
+.thumbs a { flex: 1; padding: .5rem 0; text-align: center; font-weight: 700; text-decoration: none; background: var(--tab); color: var(--tab-ink); border-left: 1px solid var(--page); }
+.thumbs a:first-child { border: 0; }
+.thumbs span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.thumbs a:hover, .thumbs [aria-current] { background: var(--band); color: #fff; }
+.thumbs a:focus-visible { outline-offset: -5px; outline-color: #fff; }
+
+main { padding: 0 var(--side); max-width: 80rem; }
+h1 { margin: 0; font-size: clamp(2rem, 1.2rem + 3.2vw, 3.75rem); line-height: 1.02; letter-spacing: -.03em; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 1.25rem; line-height: 1.25; font-weight: 700; }
+.number { font-weight: 700; color: var(--part); white-space: nowrap; }
+
+.plate { display: grid; gap: .5rem 2rem; padding: clamp(1.5rem, 4vw, 3rem) 0 1.5rem; }
+.plate p { margin: 0; }
+.plate .number { grid-row: 1; font-size: 1.5rem; line-height: 1; }
+.does { font-size: 1.1875rem; line-height: 1.45; max-width: 38rem; }
+.facts { display: grid; grid-template-columns: repeat(2, 1fr); margin: 0; border-top: 2px solid var(--ink); }
+.facts div { padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--rule); }
+.facts dt { color: var(--soft); font-size: .9375rem; } .facts dd { margin: 0; font-weight: 700; }
+td a { white-space: nowrap; }
+.struck { color: var(--part); }
+
+.glance { display: grid; gap: 1rem 3rem; background: var(--tint); margin: 0 calc(-1 * var(--side)); padding: 1.25rem var(--side) 1.75rem; }
+.glance h2 { margin: .5rem 0; }
+.glance ul { margin: 0; padding: 0; list-style: none; }
+.glance li { padding: .35rem 0 .35rem 1.4rem; position: relative; line-height: 1.4; }
+.glance li::before { content: ""; position: absolute; left: 0; top: .72em; width: .55rem; height: .55rem; background: var(--part); }
+
+table { border-collapse: collapse; width: 100%; line-height: 1.4; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 700; border-bottom: 2px solid var(--ink); }
+th, td { padding: .45rem .9rem .45rem 0; vertical-align: top; }
+td { border-bottom: 1px solid var(--rule); }
+th:last-child, td:last-child { padding-right: 0; }
+
+.print { padding-top: 1.5rem; }
+.print > * { max-width: 44rem; }
+.print > table, .print > pre { max-width: 52rem; }
+.print h2 { margin: 2.75rem 0 .75rem; }
+.print > h2:first-child { margin-top: .75rem; }
+.print p, .print pre, .print table, .print ul { margin: 0 0 1.1rem; }
+.print img { display: block; width: 100%; max-width: 30rem; height: auto; margin: 1.5rem 0; }
+.numbered { counter-reset: section; }
+.numbered h2 { display: flex; }
+.numbered h2::before { counter-increment: section; content: counter(section); flex: none; width: 2.25rem; color: var(--part); }
+code { font: .9em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+:not(pre) > code { background: var(--tint); padding: .1em .3em; }
+pre { overflow-x: auto; padding: 1rem 1.1rem; background: var(--tint); border-left: 5px solid var(--part); }
+pre code { font-size: .875rem; }
+.footnotes { font-size: .9375rem; color: var(--soft); }
+.footnotes hr { width: 6rem; margin: 2rem 0 .75rem; border: 0; border-top: 1px solid var(--rule); }
+.footnotes ol { padding-left: 1.25rem; }
+sup { line-height: 0; }
+
+/* The front page. */
+.cover { margin: 0 calc(-1 * var(--side)); padding: clamp(3rem, 12vw, 9rem) var(--side) 1.25rem; background: var(--band); color: #fff; }
+.cover h1 { font-size: clamp(3.25rem, 13vw, 10.5rem); line-height: .85; letter-spacing: -.055em; max-width: 6em; margin-left: -.05em; }
+.cover p { margin: 1.5rem 0 0; font-weight: 700; }
+.over { font-size: 1.75rem; margin: 2.5rem 0 .75rem; }
+.choose span { display: block; color: var(--soft); }
+.choose a { font-weight: 700; font-size: 1.125rem; }
+.choose tr:hover td { background: var(--tint); }
+@media (max-width: 39.99rem) {
+  .choose thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; }
+  .choose, .choose tbody { display: block; } .choose tbody { border-top: 2px solid var(--ink); }
+  .choose tr { display: grid; grid-template-columns: 4.25rem 1fr auto; gap: .1rem .5rem; padding: .75rem 0; border-bottom: 1px solid var(--rule); }
+  .choose td { border: 0; padding: 0; }
+  .choose td:nth-child(2) { grid-column: 2 / 4; } .choose td:nth-child(3) { grid-column: 2; }
+  /* A wide table moves sideways in its own box, and not the whole page. */
+  .print > table { display: block; overflow-x: auto; }
+}
+
+@media (min-width: 48rem) {
+  .plate { grid-template-columns: 1fr auto; }
+  .plate .number { grid-row: 1; grid-column: 2; font-size: clamp(2rem, 1.2rem + 3.2vw, 3.75rem); line-height: 1.02; letter-spacing: -.03em; }
+  .facts { grid-template-columns: repeat(4, 1fr); }
+  .glance { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 64rem) {
+  body { padding-right: 4.5rem; --side: clamp(2rem, 4vw, 4rem); }
+  .thumbs { position: fixed; z-index: 2; right: 0; top: 0; bottom: 0; width: 4.5rem; flex-direction: column; background: var(--page); }
+  .thumbs a { display: grid; place-content: center; border: 0; border-top: 3px solid var(--page); font-size: 1.25rem; }
+  /* Headings stand in a margin of their own, so that they are quick to find. */
+  .print { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2rem; }
+  .print > * { grid-column: 2; }
+  .print > h2, .print > h2:first-child { grid-column: 1; margin: 2rem 0 0; }
+  .print > h2 + * { margin-top: 2rem; }
+}
+footer { margin-top: 3rem; padding: .8rem var(--side) 1.5rem; border-top: 1px solid var(--rule); color: var(--soft); font-size: .9375rem; }
+footer p { margin: 0; }
+@media print { .thumbs, .masthead nav { display: none; } body { padding: 0; } }

@@ -75,6 +75,8 @@ To use another port, add `--listen`:
 
     target/release/alola serve --root /path/to/your/site --listen 127.0.0.1:9000
 
+There are three finished sites to try and to copy from in `examples/`: a [journal](examples/journal/README.md), a [portfolio](examples/portfolio/README.md) and a [tech blog](examples/techblog/README.md).
+
 Ctrl-C stops it. `alola serve --help` shows the options.
 
 - **It never changes your site's files.** It only reads them.

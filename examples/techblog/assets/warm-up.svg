@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 306" width="480" height="306">
+<style>
+:root{--i:#111;--a:#c4301a;--g:#b9bebe}
+@media (prefers-color-scheme:dark){:root{--i:#e4e4e0;--a:#ff8463;--g:#454b50}}
+.t{stroke:var(--g);stroke-width:1}.l{fill:none;stroke:var(--a);stroke-width:3;stroke-linejoin:round}
+text{font:15px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:var(--i)}
+</style>
+<path class="t" d="M44 250H458"/><text x="36" y="255" text-anchor="end">0</text><path class="t" d="M44 176H458"/><text x="36" y="181" text-anchor="end">10</text><path class="t" d="M44 102H458"/><text x="36" y="107" text-anchor="end">20</text><path class="t" d="M44 28H458"/><text x="36" y="33" text-anchor="end">30</text><text x="44" y="272" text-anchor="middle">0</text><text x="182" y="272" text-anchor="middle">60</text><text x="320" y="272" text-anchor="middle">120</text><text x="458" y="272" text-anchor="middle">180</text>
+<text x="52" y="22">°C</text><text x="251" y="298" text-anchor="middle">Minutes since it was switched on</text>
+<text x="190" y="84">The bulb goes on and off by itself</text>
+<path class="l" d="M44 220.4L62 186.4L81 153.8L99 124.2L118 97.6L136 76.1L150 62.8L159 57.6L166 54.6L175 52.4L189 54.6L203 60.6L207 61.3L214 59.8L228 54.6L235 53.2L249 54.6L262 60.6L267 61.3L274 59.8L288 54.6L295 53.2L308 54.6L322 60.6L327 61.3L334 59.8L348 54.6L354 53.2L368 54.6L382 60.6L387 61.3L394 59.8L407 54.6L414 53.2L428 54.6L442 60.6L446 61.3L453 59.8"/>
+</svg>

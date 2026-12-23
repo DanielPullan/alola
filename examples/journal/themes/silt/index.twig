@@ -1,0 +1,38 @@
+{# Every page without a `Template` in its header gets this one. The others extend it and fill its blocks. #}
+{% import 'river.twig' as river %}
+{# pages('entries') is what is in content/entries/, in the order that config.yml asks for: oldest first. #}
+{% set newest = pages('entries')|last %}
+{% set shown = current_page.id == 'index' ? newest.meta : meta %}
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if current_page.id != 'index' %}{{ meta.title }} – {% endif %}{{ site_title }}</title>
+<meta name="description" content="{{ meta.description }}">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="{{ assets_url }}/staff.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{ theme_url }}/css/silt.css">
+</head>
+<body>
+<a class="ashore" href="#reading">Skip to the text</a>
+<header class="sky">
+  <nav aria-label="Pages">
+    {% for item in config.theme_config.menu %}
+    <a href="{{ item.page|link }}"{% if item.page == current_page.id %} aria-current="page"{% endif %}>{{ item.name }}</a>
+    {% endfor %}
+  </nav>
+  {{ river.view(shown.tide) }}
+</header>
+<main id="reading">
+{% block reading %}
+<article class="leaf">
+  <h1>{{ meta.title }}</h1>
+  <div class="margin"><p>Drawn at {{ meta.tide|number_format(1) }} metres, {{ meta.turning }}</p></div>
+  <div class="prose">{{ content }}</div>
+</article>
+{% endblock %}
+</main>
+<footer><p>Written at Tansy Hythe, which isn’t on any map. An example site for Alola.</p></footer>
+</body>
+</html>
