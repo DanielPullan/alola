@@ -1,0 +1,14 @@
+{% extends 'index.twig' %}
+{% import 'tools.twig' as tools %}
+{% block work %}
+<div class="opener">
+  <h1>{{ site_title }} <span>{{ config.theme_config.tagline }}</span></h1>
+  <div class="says">{{ content }}</div>
+</div>
+<ul class="board">
+{# pages('jobs') is what is in content/jobs/. A new file there hangs itself on the board. #}
+{% for job in pages('jobs') if not job.hidden %}
+  <li class="peg peg-{{ job.meta.tool }}"><a href="{{ job.url }}">{{ tools.hung(job.meta.tool) }}<b>{{ job.meta.short }}</b></a></li>
+{% endfor %}
+</ul>
+{% endblock %}

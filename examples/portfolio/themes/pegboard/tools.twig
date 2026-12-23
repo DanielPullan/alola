@@ -1,0 +1,50 @@
+{# The tools. `hung('brush')` gives one with its painted outline behind it, and `outline('brush')` just the outline.
+   To add a tool, draw it in `shape`, give its size in `sizes`, and name it as `tool` in the header of a job. #}
+
+{% macro shape(tool) %}
+{% if tool == 'brush' %}
+  <path class="wood" d="M80 14C62 14 60 40 62 70C66 150 56 230 50 330H110C104 230 94 150 98 70C100 40 98 14 80 14zM80 34a8 8 0 1 1-.1 0z" fill-rule="evenodd"/>
+  <path class="metal" d="M44 326h72v74H44z"/>
+  <path class="dark" d="M46 400h68c5 40 7 70 5 104l-30 14h-20l-28-10c-2-36 0-72 5-108z"/>
+  <path class="paint" d="M41 508c26-16 50 12 78-6c0 26-3 52-9 76c-8 22-20 32-30 36c-10-4-22-14-30-36c-5-22-8-46-9-70z"/>
+{% elseif tool == 'mallet' %}
+  <path class="pale" d="M102 110h36l6 176c-10 8-38 8-48 0z"/>
+  <path class="wood" d="M14 24h212l-10 98H24z"/>
+  <path class="dark" d="M14 24h22l8 98H24zM204 24h22l-10 98h-20z"/>
+{% elseif tool == 'dividers' %}
+  <path class="metal" d="M84 78L36 560l2 52l16-50L112 96z"/>
+  <path class="metal" d="M116 78l48 482l-2 52l-16-50L88 96z"/>
+  <path class="line" d="M56 372Q100 330 144 372"/>
+  <circle class="dark" cx="100" cy="74" r="30"/>
+  <path class="wood" d="M88 14h24v34H88z"/>
+  <circle class="metal" cx="100" cy="74" r="9"/>
+{% elseif tool == 'needle' %}
+  <path class="line" d="M199 38C150 6 96 30 104 78S176 128 160 172S92 176 76 208"/>
+  <path class="metal" d="M190 26l22-10l-6 24L62 246l-24 40l12-46z"/>
+  <path class="wood" d="M128 196h84v18h-84zM128 268h84v18h-84z"/>
+  <path class="paint" d="M138 214h64v54h-64z"/>
+{% elseif tool == 'spanner' %}
+  <g transform="rotate(24 120 150)">
+    <path class="metal" d="M98 4V42L120 56L142 42V4C172 18 174 66 142 86V214C174 234 172 282 142 296V258L120 244L98 258V296C68 282 66 234 98 214V86C66 66 68 18 98 4z"/>
+    <path class="dark" d="M112 106h16v88h-16z"/>
+  </g>
+{% elseif tool == 'shears' %}
+  <path class="metal" d="M104 116L146 270l12 26l0-30L136 112z"/>
+  <path class="metal" d="M136 116L94 270l-12 26l0-30L104 112z"/>
+  <path class="ring" d="M112 120C100 104 106 96 98 78C86 48 74 14 48 20C20 28 24 82 54 92C78 100 92 96 106 122"/>
+  <path class="ring" d="M128 120C140 104 134 96 142 78C154 48 166 14 192 20C220 28 216 82 186 92C162 100 148 96 134 122"/>
+  <circle class="dark" cx="120" cy="140" r="8"/>
+{% endif %}
+{% endmacro %}
+
+{% macro outline(tool) %}
+{% import _self as tools %}
+{% set sizes = { brush: '160 630', dividers: '200 630' } %}
+<svg viewBox="0 0 {{ sizes[tool]|default('240 304') }}" aria-hidden="true"><g class="outline">{{ tools.shape(tool) }}</g></svg>
+{% endmacro %}
+
+{% macro hung(tool) %}
+{% import _self as tools %}
+{% set sizes = { brush: '160 630', dividers: '200 630' } %}
+<svg viewBox="0 0 {{ sizes[tool]|default('240 304') }}" aria-hidden="true"><g class="outline">{{ tools.shape(tool) }}</g><g class="tool">{{ tools.shape(tool) }}</g></svg>
+{% endmacro %}
