@@ -57,49 +57,45 @@ Three whole sites to try, and to copy from. Each folder says how it is made.
 
 ## Install
 
-**There is no release yet.** Until there is one, [build it](#build-it) yourself. A release will have one archive for each
-of these, a file `SHA256SUMS`, and the web page as `alola-VERSION-web-page.tar.gz`:
+Alola is one program. You need nothing else: no Rust, no PHP and no libraries. **Download it for your computer:**
 
-| Your computer | Archive |
-|---|---|
-| Linux, Intel or AMD | `alola-VERSION-linux-x86_64.tar.gz` |
-| Linux, ARM | `alola-VERSION-linux-arm64.tar.gz` |
-| Mac with Apple's chip | `alola-VERSION-macos-arm64.tar.gz` |
-| Mac with an Intel chip | `alola-VERSION-macos-x86_64.tar.gz` |
-| Windows, Intel or AMD (most PCs) | `alola-VERSION-windows-x86_64.zip` |
-| Windows, ARM | `alola-VERSION-windows-arm64.zip` |
+| | Most computers | ARM |
+|---|---|---|
+| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-windows-arm64.zip) |
+| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-macos-x86_64.tar.gz) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-macos-arm64.tar.gz) |
+| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-linux-arm64.tar.gz) |
 
-Get the archive and `SHA256SUMS` into one folder, and check the archive there. On a Mac:
+Unpack it, open a terminal in the new folder, and start it with `./alola --help`, or `.\alola.exe --help` on Windows.
+[All releases](https://github.com/DanielPullan/alola/releases) also have the checksums and the web page.
 
-    shasum -a 256 --check --ignore-missing SHA256SUMS
+**The programs aren't signed**, so a Mac or Windows may refuse one that came through a browser. They don't if you get it in a
+terminal, such as on a Mac with Apple's chip:
 
-On Linux it is `sha256sum --check --ignore-missing SHA256SUMS`. It has to print the name of your archive with `OK`. That
-shows that the file arrived whole. It doesn't show who made it, so get both files from the same trusted place.
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-macos-arm64.tar.gz | tar -xz
+    cd alola-0.2.0-macos-arm64
+    ./alola new my-blog
 
-Then unpack it and put the program where you like. With `VERSION` and the system as in your file:
+or in PowerShell:
 
-    tar -xzf alola-VERSION-linux-x86_64.tar.gz
-    alola-VERSION-linux-x86_64/alola --version
+    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.2.0/alola-0.2.0-windows-x86_64.zip -OutFile alola.zip
+    Expand-Archive alola.zip .
+    cd alola-0.2.0-windows-x86_64
+    .\alola.exe new my-blog
 
-The Linux programs need no libraries of the system.
+The [guide](docs/guide.md#install) says what to do if a browser's download is refused, and how to check the checksum.
 
-**On a Mac.** The program isn't signed with an Apple developer's certificate, and Apple hasn't checked it. If you got the
-archive with a browser, macOS may refuse to start it, and say that "alola" was not opened because Apple could not verify
-that it is free of malware. Don't move it to the Bin. If you trust where it came from and the checksum is right, try to
-start it once, then choose "Open Anyway" under System Settings, Privacy & Security. Or take the mark of the download off it:
-
-    xattr -d com.apple.quarantine alola-VERSION-macos-arm64/alola
-
-**On Windows.** Unpack the zip and start `alola.exe` in a terminal. It isn't signed either. If Windows says "Windows protected your PC" and
-you trust where it came from, choose More info, then Run anyway. For a public site, Linux is what we test most.
-
-### Build it
+<details>
+<summary>Build it yourself, if you want to change something</summary>
 
 You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, macOS and Windows.
 
     git clone https://github.com/DanielPullan/alola
     cd alola
     cargo install --locked --path .
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+
+</details>
 
 ## Before you put a site online
 
