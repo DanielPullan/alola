@@ -732,6 +732,62 @@ fn prefixes_open_nothing_that_is_closed() {
     }
 }
 
+/// A page with a `_` in front of its name or its folder's stays a draft, whatever makes
+/// addresses and lists.
+#[test]
+fn drafts_have_no_address_with_any_plugin() {
+    let on = "alola_plugins: [PicoRobots, RssMaker, Pagination, PicoTags, PicoSearch, PicoFilePrefixes, \
+              Redirects, RelatedPosts]\nRedirects: {to-draft: blog/secret, to-file: blog/_2020.secret}\n\
+              PicoFilePrefixes: {recursiveDirs: [.]}";
+    let draft = "---\nTitle: SECRET\nDate: 2020-01-01\nTags: a\nAliases: old\n---\nword";
+    let list = "{{ content }}{% for page in pages|apply_search if not page.hidden %}{{ page.title }}{% endfor %}\
+                {% for page in paged_pages if not page.hidden %}{{ page.title }}{% endfor %}\
+                {% for page in related_pages %}{{ page.title }}{% endfor %}";
+    let files = [
+        ("config/z.yml", on),
+        (
+            "content/a.md",
+            "---\nTitle: A\nDate: 2020-01-01\nTags: a\n---\nword",
+        ),
+        ("content/search.md", "x"),
+        ("content/blog/_2020.secret.md", draft),
+        ("content/blog/_priv/2020.secret3.md", draft),
+        ("content/_2020.top.md", draft),
+        ("themes/default/index.twig", list),
+    ];
+    let root = folder(&files);
+    let site = load(&root);
+    for url in [
+        "blog/secret",
+        "blog/_2020.secret",
+        "blog/_priv/secret3",
+        "blog/_priv/2020.secret3",
+        "top",
+        "old",
+        "blog/secret/page/1",
+        "to-draft",
+        "to-file",
+    ] {
+        for url in [format!("/{url}"), format!("/?{url}")] {
+            let page = get(&site, &url);
+            let is_shown = page.status == 200 && page.body.contains("word");
+            assert!(!is_shown, "{url}");
+            assert!(!page.body.contains("SECRET"), "{url}: {}", page.body);
+            // The owner may name one in the settings. It leads to a 404.
+            assert!(page.status != 301 || url.contains("to-"), "{url}");
+        }
+    }
+    for url in ["/", "/a", "/search/word", "/feed", "/sitemap.xml"] {
+        let page = text(&site, url);
+        assert!(
+            !page.contains("SECRET") && !page.contains("secret"),
+            "{url}: {page}"
+        );
+    }
+    let made = export(&root);
+    assert!(!made.has("blog") && !made.has("top") && !made.has("old"));
+}
+
 #[test]
 fn prefixes_follow_the_switch() {
     follows_the_switch("PicoFilePrefixes", &PREFIXED[..1], |site| {

@@ -1151,8 +1151,7 @@ fn hold_back(
         }
     }
     // Drafts aren't shown then either.
-    let is_draft = |page: &&Page| page.id.split('/').any(|name| name.starts_with('_'));
-    let times = pages.iter().filter(|page| !is_draft(page));
+    let times = pages.iter().filter(|page| !page.is_draft());
     let times: Vec<i64> = times.filter_map(later).collect();
     pages.retain(|page| !held.contains(&page.id));
     let scheduled = times.iter().min().map(|next| Scheduled {

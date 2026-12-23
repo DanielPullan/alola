@@ -70,8 +70,7 @@ impl Redirects {
             }
         }
         // Nobody can get the others.
-        let open = |page: &&Page| !page.id.split('/').any(|name| name.starts_with('_'));
-        for (place, page) in pages.iter().enumerate().filter(|(_, page)| open(page)) {
+        for (place, page) in (pages.iter().enumerate()).filter(|(_, page)| !page.is_draft()) {
             for old in listed(&page.meta, HEADER.1) {
                 add(&old, Ok(To::Page(place, String::new())));
             }

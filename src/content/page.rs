@@ -61,6 +61,11 @@ pub struct Page {
 }
 
 impl Page {
+    /// Whether nobody can get the page, as its name or that of a folder starts with `_`.
+    pub(crate) fn is_draft(&self) -> bool {
+        self.id.split('/').any(|name| name.starts_with('_'))
+    }
+
     /// The page without its front matter. Empty if the page has an error.
     pub fn body(&self) -> &str {
         &self.raw_content[self.body_start..]

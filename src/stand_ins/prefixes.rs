@@ -27,7 +27,11 @@ pub(crate) fn shorten(pages: &mut [Page], settings: &Value) {
     };
     let ids: HashSet<&str> = pages.iter().map(|page| &*page.id).collect();
     let mut short: HashMap<String, usize> = HashMap::new();
-    for (at, page) in pages.iter().enumerate() {
+    for (at, page) in pages
+        .iter()
+        .enumerate()
+        .filter(|(_, page)| !page.is_draft())
+    {
         let (folder, name) = page.id.rsplit_once('/').unwrap_or((".", &page.id));
         let Some((_, name)) = name.split_once('.').filter(|_| counts(folder)) else {
             continue;
