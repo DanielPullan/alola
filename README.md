@@ -55,6 +55,10 @@ Three whole sites to try, and to copy from. Each folder says how it is made.
 |---|---|---|
 | <img src="docs/pictures/journal.png" alt="Slack Water: a boat in a creek, a tide staff and a cottage"> | <img src="docs/pictures/portfolio.png" alt="Ida Quennock will have a go: painted tools on a yellow pegboard"> | <img src="docs/pictures/techblog.png" alt="The Shed Databook: a red cover like that of an old book of parts"> |
 
+## Made with AI
+
+Alola was written with AI tools. If that's not for you, we'd rather be upfront about it.
+
 ## Install
 
 Alola is one program. You need nothing else: no Rust, no PHP and no libraries. **Download it for your computer:**
