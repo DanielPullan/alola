@@ -278,6 +278,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoFilePrefixes | `/blog/hello` for `content/blog/20160707.hello.md` | Nothing. Reads its settings |
 | PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
 | TableOfContents (iridescent-dev) | `[toc]` in a page, `toc` in a template: a list of the page's headings | Nothing. Reads its settings and the page header `TOC` |
+| pico_categories_page (julindra) | `pico_categories_page`, all pages with a `Category` in their header | A theme that uses it |
 | PicoPagesImages (nliautaud) | `images`, the pictures in the folder of the page | Pictures in `images/`. Reads its setting |
 
 In an export, the first three need `--address`.
@@ -432,6 +433,19 @@ What `image.meta` has comes from a file such as `beach.jpg.meta.yml` next to `be
 itself, so a folder there saves you a rule for your web server. JPEG, PNG and GIF are found, as in the plugin.
 
 Different from the plugin: a picture without a `.meta.yml` has none, and not that of the one before.
+
+### pico_categories_page
+
+As in [julindra/pico_categories_page](https://github.com/julindra/pico_categories_page), a page has `Category: My story` in its header,
+and a theme has the addresses of all such pages:
+
+    {% for category, pages_of_it in pico_categories_page %}
+      <h4>{{ category }}</h4>
+      {% for title, url in pages_of_it %}<a href="{{ url }}">{{ title }}</a>{% endfor %}
+    {% endfor %}
+
+Both are in the order of the alphabet. `meta.category` and `page.category` are there too. Of two pages with the same category and
+title only the last is listed, as with the plugin.
 
 ### All others
 

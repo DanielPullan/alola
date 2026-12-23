@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use minijinja::value::{Enumerator, Object, ObjectRepr, Value};
 use minijinja::{Error, State};
@@ -12,7 +12,7 @@ use super::filter_var;
 use super::page_tree::{base_name, folder_name};
 use super::request::{Request, Source};
 use super::twig_api::value::{
-    Php, charge, check_length, entries as items, fail, is_array, item, key, list, note,
+    Php, array, charge, check_length, entries as items, fail, is_array, item, key, list, note,
     null_if_missing, php, text, text_key, truth, whole,
 };
 use super::twig_api::{Args, Helper, filter, form_query, function, strip_tags};
@@ -300,6 +300,11 @@ impl PageObject {
                     Err(error) => error.into(),
                 }
             }
+            // Not among the keys either.
+            "category" => {
+                site.extras.categories.as_ref()?;
+                meta(key)
+            }
             "reading_time" => site.extras.minutes.as_ref()?[self.at].into(),
             "previous_page" => self.request.page(site.siblings(self.at).0),
             "next_page" => self.request.page(site.siblings(self.at).1),
@@ -419,6 +424,70 @@ impl Object for Children {
     }
 }
 
+/// A map that takes long to make, for all or most pages of a site. So it is made
+/// when a template asks for it.
+struct Later {
+    make: Box<dyn Fn() -> Vec<(Value, Value)> + Send + Sync>,
+    made: OnceLock<Vec<(Value, Value)>>,
+}
+
+impl Later {
+    fn value(make: impl Fn() -> Vec<(Value, Value)> + Send + Sync + 'static) -> Value {
+        Value::from_object(Later {
+            make: Box::new(make),
+            made: OnceLock::new(),
+        })
+    }
+
+    fn entries(&self) -> &[(Value, Value)] {
+        self.made.get_or_init(&self.make)
+    }
+}
+
+impl std::fmt::Debug for Later {
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+        out.write_str("Later")
+    }
+}
+
+impl Object for Later {
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        let key = text_key(&text(key).ok()?);
+        let entries = self.entries();
+        note(entries.len());
+        let found = entries.iter().find(|(name, _)| *name == key)?;
+        Some(found.1.clone())
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        Enumerator::Values(self.entries().iter().map(|(key, _)| key.clone()).collect())
+    }
+
+    fn enumerator_len(self: &Arc<Self>) -> Option<usize> {
+        Some(self.entries().len())
+    }
+}
+
+/// The variable of the plugin pico_categories_page: the addresses of pages by their
+/// titles, and those by their categories.
+pub(crate) fn categories(request: &Arc<Request>) -> Option<Value> {
+    request.site.extras.categories.as_ref()?;
+    let request = request.clone();
+    Some(Later::value(move || {
+        let site = &request.site;
+        let all = site.extras.categories.iter().flatten();
+        let links = |pages: &[(String, usize)]| {
+            let link = |(title, at): &(String, usize)| {
+                let url = request.page_url(&site.pages[*at].address);
+                (text_key(title), url.into())
+            };
+            array(pages.iter().map(link).collect())
+        };
+        all.map(|(name, pages)| (text_key(name), links(pages)))
+            .collect()
+    }))
+}
+
 fn tree_node(request: &Arc<Request>, at: usize) -> Value {
     Value::from_object(TreeNode {
         request: request.clone(),
@@ -440,6 +509,9 @@ pub(crate) fn entries(value: &Value) -> Option<Vec<(Value, Value)>> {
     }
     if let Some(children) = value.downcast_object_ref::<Children>() {
         return Some(children.entries());
+    }
+    if let Some(later) = value.downcast_object_ref::<Later>() {
+        return Some(later.entries().to_vec());
     }
     let node = value.downcast_object_ref::<TreeNode>()?;
     let items = NODE_KEYS.iter();
@@ -463,7 +535,10 @@ pub(crate) fn is_pages(value: &Value) -> bool {
 
 /// Whether `value` is one of the objects above. None of them is deep.
 pub(crate) fn is_pico(value: &Value) -> bool {
-    is_opaque(value) || is_pages(value) || value.downcast_object_ref::<Children>().is_some()
+    is_opaque(value)
+        || is_pages(value)
+        || value.downcast_object_ref::<Children>().is_some()
+        || value.downcast_object_ref::<Later>().is_some()
 }
 
 /// Whether both are the same page or the same place in the tree.

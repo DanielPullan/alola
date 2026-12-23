@@ -4,6 +4,7 @@
 //!
 //! The same setting switches on what only Alola has.
 
+mod categories;
 pub(crate) mod images;
 pub(crate) mod pagination;
 mod prefixes;
@@ -22,6 +23,7 @@ use crate::config::{Config, is_truthy};
 use crate::content::Page;
 use crate::left_out::{composer_plugins, installed, is_off};
 use crate::php;
+use categories::Categories;
 use pagination::Pagination;
 use related::Related;
 use search::Search;
@@ -35,6 +37,7 @@ pub(crate) const ROBOTS: &str = "PicoRobots";
 pub(crate) const XML_SITEMAP: &str = "PicoXMLSitemap";
 pub(crate) const RSS: &str = "RssMaker";
 
+const CATEGORIES: &str = "pico_categories_page";
 const CONTENT: &str = "PicoParsePagesContent";
 const EXCERPT: &str = "PicoExcerpt";
 const FILE_PREFIXES: &str = "PicoFilePrefixes";
@@ -44,8 +47,9 @@ pub(crate) const SEARCH: &str = "PicoSearch";
 pub(crate) const TAGS: &str = "PicoTags";
 pub(crate) const TOC: &str = "TableOfContents";
 
-const ALL: [&str; 11] = [
+const ALL: [&str; 12] = [
     PAGINATION,
+    CATEGORIES,
     EXCERPT,
     FILE_PREFIXES,
     PAGES_IMAGES,
@@ -143,6 +147,7 @@ pub(crate) fn has_setting(name: &str) -> bool {
 /// What the plugins that a site has give to its pages and templates.
 #[derive(Debug, Default)]
 pub(crate) struct Extras {
+    pub(crate) categories: Option<Categories>,
     /// How many words the excerpt of a page has.
     pub(crate) excerpt: Option<usize>,
     /// Whether each page has its HTML.
@@ -257,6 +262,9 @@ impl StandIns {
         } else if self.has(RELATED_POSTS) {
             headers.push(tags::HEADERS[0]);
         }
+        if self.has(CATEGORIES) {
+            headers.extend(categories::HEADERS);
+        }
         if self.has(TOC) {
             headers.push(toc::HEADER);
         }
@@ -277,6 +285,7 @@ impl StandIns {
         let length = php::to_text(&cfg.raw[EXCERPT_LENGTH]);
         let length = length.and_then(|length| length.trim().parse().ok());
         Extras {
+            categories: self.has(CATEGORIES).then(|| categories::of_pages(pages)),
             excerpt: self.has(EXCERPT).then_some(length.unwrap_or(50)),
             // The other one needs it.
             has_contents: self.has(CONTENT) || self.has(EXCERPT),

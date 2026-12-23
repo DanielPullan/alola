@@ -32,6 +32,7 @@ use crate::stand_ins::search::{self, Wanted};
 use crate::stand_ins::{MadeFile, PAGES_IMAGES, REDIRECTS, ROBOTS, SCHEDULED_POSTS, StandIns};
 use crate::stand_ins::{images, toc};
 use crate::static_files::{StaticFiles, Target};
+use crate::theme::pico_api;
 use crate::theme::request::{Request, SiteData};
 use crate::theme::version::{ThemeVersion, is_unreadable};
 use crate::theme::{
@@ -1049,6 +1050,7 @@ impl Site {
                 from_json(&found.map_err(|reason| anyhow!(reason))?),
             ));
         }
+        own.extend(pico_api::categories(request).map(|all| ("pico_categories_page", all)));
         own.extend(toc.map(|toc| ("toc", toc)));
         if self.data.extras.search.is_some() {
             let terms = request.wanted.as_ref().map(|wanted| &*wanted.terms);

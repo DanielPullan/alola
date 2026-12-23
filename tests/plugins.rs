@@ -1277,6 +1277,80 @@ fn the_pictures_of_many_pages_take_linear_time() {
     );
 }
 
+/// The template is the plugin's own example.
+const CATEGORIES: &[(&str, &str)] = &[
+    (
+        "themes/default/index.twig",
+        "{% if meta.purpose == \"pico_categories_page\" %}<ul>
+         {% for cat, cated_pages in pico_categories_page %}<li><h4>{{ cat }}</h4><ul>
+         {% for cated_page_title, cated_page_link in cated_pages %}
+         <li><a href=\"{{ cated_page_link }}\">{{ cated_page_title }}</a></li>
+         {% endfor %}</ul></li>{% endfor %}</ul>
+         {% else %}{{ meta.category }}{% endif %}",
+    ),
+    (
+        "content/index.md",
+        "---\nPurpose: pico_categories_page\n---\n",
+    ),
+    ("content/one.md", "---\nTitle: One\nCategory: Story\n---\n"),
+    ("content/two.md", "---\nTitle: Two\nCategory: Story\n---\n"),
+    (
+        "content/sub/a.md",
+        "---\nTitle: 9 lives\nCategory: Cats & more\n---\n",
+    ),
+    ("content/sub/b.md", "---\nTitle: 10\nCategory: 2026\n---\n"),
+    ("content/sub/c.md", "---\nTitle: 9\nCategory: 2026\n---\n"),
+    ("content/plain.md", "---\nTitle: Plain\n---\n"),
+];
+
+#[test]
+fn pages_are_listed_by_category() {
+    let named = ("config/z.yml", "alola_plugins: [pico_categories_page]");
+    let root = folder(&[CATEGORIES, &[named]].concat());
+    let link = |url: &str, title: &str| format!("<li><a href=\"http://x/{url}\">{title}</a></li>");
+    let category = |name: &str, links: String| format!("<li><h4>{name}</h4><ul>{links}</ul></li>");
+    let list = [
+        category("2026", link("sub/c", "9") + &link("sub/b", "10")),
+        category("Cats &amp; more", link("sub/a", "9 lives")),
+        category("Story", link("one", "One") + &link("two", "Two")),
+    ];
+    let site = load(&root);
+    assert_eq!(text(&site, "/"), format!("<ul>{}</ul>", list.concat()));
+    assert_eq!(text(&site, "/one"), "Story");
+    let made = export(&root).text("index.html");
+    assert!(made.contains("<a href=\"one/\">One</a>"), "{made}");
+}
+
+#[test]
+fn categories_follow_the_switch() {
+    follows_the_switch("pico_categories_page", CATEGORIES, |site| {
+        text(site, "/").contains(">Two</a>")
+    });
+}
+
+#[test]
+fn many_categories_take_linear_time() {
+    takes_linear_time(
+        |count| {
+            let root = folder(CATEGORIES);
+            write(
+                root.path(),
+                "config/z.yml",
+                "alola_plugins: pico_categories_page",
+            );
+            for n in 0..count {
+                let page = format!("---\nTitle: P{n}\nCategory: C{}\n---\nx", n / 2);
+                write(root.path(), &format!("content/more/{n}.md"), &page);
+            }
+            root
+        },
+        |root| {
+            let out = tempfile::tempdir().unwrap();
+            assert_eq!(build(root, out.path(), None).error, None);
+        },
+    );
+}
+
 const TOC: &[(&str, &str)] = &[
     (
         "themes/default/index.twig",

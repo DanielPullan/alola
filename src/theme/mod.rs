@@ -3,7 +3,7 @@
 mod env;
 mod filter_var;
 mod page_tree;
-mod pico_api;
+pub(crate) mod pico_api;
 pub(crate) mod request;
 pub mod translate;
 mod twig_api;
