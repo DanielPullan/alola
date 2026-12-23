@@ -2835,6 +2835,7 @@ fn a_part_of_a_page_gets_a_mark() {
         "<!-- a --><li>é</li>",
         "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>é</title></svg>",
         "<opml><head><title>é</title></head></opml>",
+        "<!DOCTYPE svg PUBLIC \"a\" \"b\"><svg><title>é</title></svg>",
         "<meta charset=latin1><p>é</p>",
     ] {
         assert_eq!(with_template(text), format!("\u{feff}{text}"));
