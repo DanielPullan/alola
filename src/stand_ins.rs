@@ -51,9 +51,10 @@ const ALL: [&str; 9] = [
 
 pub(crate) const REDIRECTS: &str = "Redirects";
 pub(crate) const SCHEDULED_POSTS: &str = "ScheduledPosts";
+pub(crate) const SMALLER_PICTURES: &str = "SmallerPictures";
 
 /// What only Alola has. A plugin of Pico with such a name does something else.
-const OWN: [&str; 2] = [REDIRECTS, SCHEDULED_POSTS];
+const OWN: [&str; 3] = [REDIRECTS, SCHEDULED_POSTS, SMALLER_PICTURES];
 
 /// Those that are off if nothing is said.
 const ASLEEP: [&str; 3] = [RSS, EXCERPT, CONTENT];

@@ -9,6 +9,7 @@ use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_enco
 use super::address::{Form, cleaned, encoded, find};
 use super::html::{self, style_addresses};
 use super::own_files::INDEXES;
+use super::pictures::Pictures;
 use crate::config::url_path;
 use crate::content::{encoded_url, page_url, without_index};
 use crate::site::Site;
@@ -54,6 +55,8 @@ pub(super) struct Links<'a> {
     targets: RefCell<HashMap<String, Target<'a>>>,
     /// The folders that `files` are in.
     folders: OnceCell<HashSet<&'a str>>,
+    /// If the site wants smaller versions of them.
+    pub(super) pictures: Option<Pictures<'a>>,
 }
 
 /// The page that is being written.
@@ -65,6 +68,8 @@ pub(super) struct Place {
     /// The folders that a link such as `a.jpg` could start from, as the page's
     /// address in Pico says. `None` if the page sets one on another site.
     folders: Option<Vec<Vec<String>>>,
+    /// Whether it is a file of the owner's, which stays as it is.
+    is_file: bool,
 }
 
 /// What the owner should know about a page.
@@ -139,6 +144,7 @@ impl Place {
             } else {
                 vec![above]
             }),
+            is_file: false,
         }
     }
 
@@ -150,6 +156,7 @@ impl Place {
             id: None,
             up: "../".repeat(folder.len()),
             folders: Some(vec![folder]),
+            is_file: true,
         }
     }
 
@@ -296,6 +303,7 @@ impl<'a> Links<'a> {
             is_export: true,
             targets: RefCell::default(),
             folders: OnceCell::new(),
+            pictures: None,
         }
     }
 
@@ -599,6 +607,14 @@ impl<'a> Links<'a> {
         seen.needs_top |= is_from_top(link);
         self.look(&own, seen);
         Some(self.written(&own, place, whole, seen))
+    }
+
+    /// The link to the smaller version of a picture, if there is one.
+    pub(super) fn smaller(&self, link: &str, place: &Place, seen: &mut Seen) -> Option<String> {
+        let pictures = self.pictures.as_ref().filter(|_| !place.is_file)?;
+        let name = pictures.smaller(&self.own(link.trim(), place)?.decoded())?;
+        let own = Own::new(&encoded_url(&name, "", true));
+        Some(self.written(&own, place, false, seen))
     }
 
     /// Makes a link that is known to lead to something, for places which may

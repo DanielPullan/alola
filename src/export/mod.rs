@@ -14,6 +14,7 @@ pub(crate) mod made_files;
 mod names;
 mod notes;
 mod own_files;
+mod pictures;
 mod plan;
 mod report;
 
@@ -28,7 +29,7 @@ use crate::content::Page;
 use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
-use crate::stand_ins::MadeFile;
+use crate::stand_ins::{MadeFile, SMALLER_PICTURES};
 use crate::static_files::{is_html, open_own};
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
@@ -37,6 +38,7 @@ pub(crate) use links::spelt;
 use links::{Links, Place, folder_of};
 use names::Names;
 use notes::AllSeen;
+use pictures::Pictures;
 use plan::{Files, PlannedPage};
 use report::Rank;
 pub use report::{MadePage, Note, Report, Skipped};
@@ -53,6 +55,8 @@ struct Limits {
     output: Option<u64>,
     /// For making all pages.
     time: Option<Duration>,
+    /// For making pictures smaller.
+    pictures: Option<Duration>,
 }
 
 /// A browser keeps the export in its memory, and the site may be anybody's.
@@ -60,12 +64,14 @@ struct Limits {
 const LIMITS: Limits = Limits {
     output: Some(1024 * 1024 * 1024),
     time: Some(Duration::from_secs(10 * 60)),
+    pictures: Some(Duration::from_secs(2 * 60)),
 };
 
 #[cfg(not(target_os = "wasi"))]
 const LIMITS: Limits = Limits {
     output: None,
     time: None,
+    pictures: None,
 };
 
 /// The most time that counts for one page.
@@ -125,7 +131,11 @@ fn build_into(
     let files = plan::files(&site, found, &mut names, report)?;
     let redirects = plan::redirects(&site, address.as_deref(), &mut names, report);
     let known = files.keys().chain(redirects.keys()).cloned().collect();
-    let links = Links::new(&site, &known, host, address.as_deref(), made);
+    let mut links = Links::new(&site, &known, host, address.as_deref(), made);
+    if site.stand_ins.has(SMALLER_PICTURES) {
+        let settings = &site.cfg.raw[SMALLER_PICTURES];
+        links.pictures = Some(Pictures::new(settings, &files, names, limits.pictures));
+    }
     let mut folder = OutFolder::new(out, limits.output)?;
     let all = (&files, &redirects);
     let result = write_all(limits, &site, &links, planned, all, &mut folder, report);
@@ -224,6 +234,9 @@ fn write_all(
         next += 1;
         let start = Instant::now();
         listed.extend(write_page(site, links, page, folder, &mut seen, report)?);
+        if let Some(pictures) = &links.pictures {
+            pictures.write(folder, report)?;
+        }
         // A computer that slept in between didn't work for all that time.
         work += start.elapsed().min(PAGE_TIME);
         if limits.time.is_some_and(|limit| work > limit) {
@@ -289,6 +302,9 @@ fn write_all(
             }
             Written::Taken => plan::note_taken(old, report),
         }
+    }
+    if let Some(pictures) = &links.pictures {
+        pictures.report(report);
     }
     look_in_files(links, files, &mut seen);
     plan::note_names(&planned, files, report);
@@ -506,7 +522,14 @@ mod tests {
             fs::write(path, text).unwrap();
         }
         let out = dir.path().join("out");
-        let run = |output, time| build_within(&Limits { output, time }, &root, &out, None).error;
+        let run = |output, time| {
+            let limits = Limits {
+                output,
+                time,
+                pictures: None,
+            };
+            build_within(&limits, &root, &out, None).error
+        };
         let error = run(Some(5000), None).unwrap();
         assert!(
             error.contains("too large, and stopped at long/index.html"),

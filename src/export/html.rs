@@ -373,7 +373,13 @@ impl PageWriter<'_, '_> {
             self.text(attribute.start, false);
             let given = &html[attribute.start..attribute.end];
             let text = unescaped(given);
-            let changed = self.value(&name, &attribute.name, &text, whole, is_refresh);
+            // With a `srcset`, the owner has smaller ones already.
+            let is_picture = name == "img" && attribute.name == "src" && value("srcset").is_none();
+            let smaller = is_picture
+                .then(|| self.links.smaller(&text, &self.place, &mut self.seen))
+                .flatten();
+            let changed =
+                smaller.or_else(|| self.value(&name, &attribute.name, &text, whole, is_refresh));
             match changed.filter(|changed| *changed != text) {
                 Some(changed) => {
                     let changed = self

@@ -36,6 +36,8 @@ For:
 - timelib 2018: reading dates, as a port
     Copyright (c) 2015-2019 Derick Rethans
     Copyright (c) 2017-2019 MongoDB, Inc.
+- adler2 2.0.1
+    Authors: Jonas Schievink, oyvindln
 - anstyle 1.0.15
     Copyright (c) Individual contributors
 - anyhow 1.0.105
@@ -50,8 +52,12 @@ For:
     Copyright (c) 2019–2025 axum Contributors
 - bitflags 2.13.2
     Copyright (c) 2014 The Rust Project Developers
+- byteorder-lite 0.1.0
+    Copyright (c) 2015 Andrew Gallant
 - bytes 1.12.2
     Copyright (c) 2018 Carl Lerche
+- cfg-if 1.0.5
+    Copyright (c) 2014 Alex Crichton
 - clap 4.6.10
     Copyright (c) Individual contributors
 - clap_builder 4.6.10
@@ -60,11 +66,17 @@ For:
     Copyright (c) Individual contributors
 - clap_lex 1.1.2
     Copyright (c) Individual contributors
+- crc32fast 1.5.6
+    Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors
 - equivalent 1.0.3
     Copyright (c) 2016--2023
     No authors named. See https://github.com/indexmap-rs/equivalent
 - errno 0.3.15
     Copyright (c) 2014 Chris Wong
+- fdeflate 0.3.7
+    Authors: The image-rs Developers
+- flate2 1.1.11
+    Copyright (c) 2014-2026 Alex Crichton
 - futures-core 0.3.34
     Copyright (c) 2016 Alex Crichton
     Copyright (c) 2017 The Tokio Authors
@@ -95,6 +107,8 @@ For:
     Copyright (c) 2014-2026 Sean McArthur
 - hyper-util 0.1.22
     Copyright (c) 2023-2025 Sean McArthur
+- image 0.25.10
+    Authors: The image-rs Developers
 - indexmap 2.15.0
     Copyright (c) 2016--2017
     No authors named. See https://github.com/indexmap-rs/indexmap
@@ -118,14 +132,38 @@ For:
     Copyright (c) 2015 Andrew Gallant
 - mime 0.3.18
     Copyright (c) 2014 Sean McArthur
+- miniz_oxide 0.8.9
+    Copyright 2013-2014 RAD Game Tools and Valve Software
+    Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+    Copyright (c) 2017 Frommi
+    Copyright (c) 2017-2024 oyvindln
+- miniz_oxide 0.8.9
+    Copyright 2013-2014 RAD Game Tools and Valve Software
+    Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+    Copyright (c) 2017 Frommi
+    Copyright (c) 2017-2024 oyvindln
+- miniz_oxide 0.9.1
+    Copyright 2013-2014 RAD Game Tools and Valve Software
+    Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+    Copyright (c) 2017 Frommi
+    Copyright (c) 2017-2024 oyvindln
+- miniz_oxide 0.9.1
+    Copyright 2013-2014 RAD Game Tools and Valve Software
+    Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+    Copyright (c) 2017 Frommi
+    Copyright (c) 2017-2024 oyvindln
 - mio 1.2.6
     Copyright (c) 2014 Carl Lerche and other MIO contributors
 - notify-types 2.2.0
     Copyright (c) 2023 Notify Contributors
+- num-traits 0.2.19
+    Copyright (c) 2014 The Rust Project Developers
 - percent-encoding 2.3.2
     Copyright (c) 2013-2025 The rust-url developers
 - pin-project-lite 0.2.19
     No authors named. See https://github.com/taiki-e/pin-project-lite
+- png 0.18.1
+    Copyright (c) 2015 nwin
 - proc-macro2 1.0.107
     Authors: David Tolnay, Alex Crichton
 - quote 1.0.47
@@ -140,6 +178,8 @@ For:
     No authors named. See https://github.com/serde-rs/json
 - signal-hook-registry 1.4.9
     Copyright (c) 2017 tokio-jsonrpc developers
+- simd-adler32 0.3.10
+    Copyright (c) [2021] [Marvin Countryman]
 - slab 0.4.12
     Copyright (c) 2019 Carl Lerche
 - smallvec 1.16.7
@@ -185,6 +225,10 @@ For:
     Copyright (c) Microsoft Corporation.
 - zmij 1.0.23
     Authors: David Tolnay
+- zune-core 0.5.6
+    Copyright (c) zune-image developers
+- zune-jpeg 0.5.19
+    Copyright (c) zune-image developers
 - objc2-core-foundation 0.3.2
     It has no licence file, so this is the standard text of the licence it names.
     No authors named. See https://github.com/madsmtm/objc2
@@ -266,6 +310,23 @@ Licence: MIT, in other words
 
 For:
 
+- bytemuck 1.25.2
+    Copyright (c) 2019 Daniel "Lokathor" Gee.
+
+--------------------------------------------------------------------------------
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next paragraph) shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+Licence: MIT, in other words
+================================================================================
+
+For:
+
 - libxml2 2.9.10: how its HTML parser mends HTML inside of Markdown
     Copyright (c) 1998-2017 Daniel Veillard <daniel@veillard.com>
 
@@ -318,7 +379,60 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ================================================================================
+Licence: ISC, in other words
+================================================================================
+
+For:
+
+- adler2 2.0.1
+    Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
+
+--------------------------------------------------------------------------------
+
+Permission to use, copy, modify, and/or distribute this software for
+any purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
+OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+================================================================================
 Licence: Zlib
+================================================================================
+
+For:
+
+- zlib-rs 0.6.10
+    No authors named. See https://github.com/trifectatechfoundation/zlib-rs
+
+--------------------------------------------------------------------------------
+
+(C) 2024 Trifecta Tech Foundation
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+================================================================================
+Licence: Zlib, in other words
 ================================================================================
 
 For:
@@ -348,6 +462,44 @@ the following restrictions:
 
 ================================================================================
 Licence: BSD-3-Clause
+================================================================================
+
+For:
+
+- moxcms 0.8.2
+    Copyright (c) Radzivon Bartoshyk. All rights reserved.
+- pxfm 0.2.3
+    Copyright (c) Radzivon Bartoshyk. All rights reserved.
+
+--------------------------------------------------------------------------------
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1.  Redistributions of source code must retain the above copyright notice, this
+    list of conditions and the following disclaimer.
+
+2.  Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+3.  Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Licence: BSD-3-Clause, in other words
 ================================================================================
 
 For:

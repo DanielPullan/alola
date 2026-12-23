@@ -125,6 +125,7 @@ PREFERRED = [
     "Unlicense",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
+    "0BSD",
 ]
 
 # How the text of a licence is told, tried in this order.

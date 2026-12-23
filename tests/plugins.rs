@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use alola::export::{Report, build, convert};
 use alola::site::Site;
+use image::ImageFormat;
 use support::{folder, get, write};
 use tempfile::TempDir;
 
@@ -1141,4 +1142,161 @@ fn many_scheduled_posts_take_linear_time() {
         },
         |root| assert_eq!(get(&Site::load(root).unwrap(), "/later/1").status, 404),
     );
+}
+
+/// A picture that is red on its left half and blue on the right.
+fn picture(width: u32, height: u32, format: ImageFormat) -> Vec<u8> {
+    let color = |x: u32, y: u32| {
+        // Some noise, so that a smaller one needs fewer bytes.
+        let noise = (x * 7919 + y * 104_729) % 60;
+        match x < width / 2 {
+            true => image::Rgb([255 - noise as u8, 0, 0]),
+            false => image::Rgb([0, 0, 255 - noise as u8]),
+        }
+    };
+    let mut out = std::io::Cursor::new(Vec::new());
+    let picture = image::RgbImage::from_fn(width, height, color);
+    picture.write_to(&mut out, format).unwrap();
+    out.into_inner()
+}
+
+/// The same JPEG, but a camera says that it was held on its side.
+fn turned(mut jpeg: Vec<u8>) -> Vec<u8> {
+    let exif =
+        b"\xff\xe1\x00\x22Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+    jpeg.splice(2..2, exif.iter().copied());
+    jpeg
+}
+
+fn write_bytes(root: &TempDir, name: &str, bytes: &[u8]) {
+    write(root.path(), name, "");
+    fs::write(root.path().join(name), bytes).unwrap();
+}
+
+const PICTURES: &[(&str, &str)] = &[
+    (
+        "config/z.yml",
+        "alola_plugins: [SmallerPictures]\nSmallerPictures: {width: 100}",
+    ),
+    (
+        "content/a.md",
+        "![one](%assets_url%/photo.jpg) [all](%assets_url%/photo.jpg) ![two](%assets_url%/a%20b.png)
+![small](%assets_url%/small.jpg) ![turned](%assets_url%/turned.jpg?v=1) ![taken](%assets_url%/taken.jpg)
+<img src=\"%assets_url%/own.jpg\" srcset=\"%assets_url%/own.jpg 2x\">",
+    ),
+    ("content/b.md", "![again](%assets_url%/photo.jpg)"),
+];
+
+fn pictures(settings: &str) -> TempDir {
+    let root = folder(PICTURES);
+    if !settings.is_empty() {
+        write(root.path(), "config/z.yml", settings);
+    }
+    let photo = picture(400, 200, ImageFormat::Jpeg);
+    for name in ["photo", "taken", "own", "unused"] {
+        write_bytes(&root, &format!("assets/{name}.jpg"), &photo);
+    }
+    write_bytes(&root, "assets/taken-100.jpg", b"x");
+    write_bytes(&root, "assets/turned.jpg", &turned(photo));
+    write_bytes(&root, "assets/a b.png", &picture(300, 90, ImageFormat::Png));
+    write_bytes(
+        &root,
+        "assets/small.jpg",
+        &picture(100, 300, ImageFormat::Jpeg),
+    );
+    root
+}
+
+#[test]
+fn pictures_get_a_smaller_version_for_pages() {
+    let root = pictures("");
+    let made = export(&root);
+    let page = made.text("a/index.html");
+    for shown in [
+        "<img src=\"../assets/photo-100.jpg\"",
+        "<a href=\"../assets/photo.jpg\">",
+        "<img src=\"../assets/a%20b-100.png\"",
+        "<img src=\"../assets/small.jpg\"",
+        "<img src=\"../assets/turned-100.jpg\"",
+        "<img src=\"../assets/taken.jpg\"",
+        "<img src=\"../assets/own.jpg\"",
+    ] {
+        assert!(page.contains(shown), "{shown}: {page}");
+    }
+    assert!(made.text("b/index.html").contains("photo-100.jpg"));
+    let open = |name: &str| image::open(made.out.path().join("assets").join(name)).unwrap();
+    let size = |name: &str| (open(name).width(), open(name).height());
+    assert_eq!(size("photo-100.jpg"), (100, 50));
+    assert_eq!(size("a b-100.png"), (100, 30));
+    // It stands upright now, with its left side on top.
+    assert_eq!(size("turned-100.jpg"), (100, 200));
+    let upright = open("turned-100.jpg").to_rgb8();
+    assert!(upright.get_pixel(50, 20)[0] > 150 && upright.get_pixel(50, 180)[2] > 150);
+    for name in ["photo.jpg", "turned.jpg", "taken-100.jpg"] {
+        let read = |root: &Path| fs::read(root.join("assets").join(name)).unwrap();
+        assert_eq!(read(made.out.path()), read(root.path()), "{name}");
+    }
+    assert!(!made.has("assets/unused-100.jpg") && !made.has("assets/own-100.jpg"));
+    assert_eq!(
+        made.report.made,
+        [
+            "assets/photo-100.jpg",
+            "assets/a b-100.png",
+            "assets/turned-100.jpg"
+        ]
+    );
+    let notes = made.notes();
+    assert!(
+        notes.contains("3 pictures have a smaller version"),
+        "{notes}"
+    );
+    // The server sends the pictures as they are.
+    assert!(text(&load(&root), "/a").contains("http://x/assets/photo.jpg\" alt"));
+}
+
+#[test]
+fn a_picture_that_cannot_be_read_is_only_a_note() {
+    let root = pictures("");
+    let mut huge = picture(400, 200, ImageFormat::Jpeg);
+    let size = huge.windows(2).position(|two| two == [0xff, 0xc0]).unwrap() + 5;
+    huge[size..size + 4].copy_from_slice(&[0xea, 0x60, 0xea, 0x60]);
+    write_bytes(&root, "assets/photo.jpg", &huge);
+    write_bytes(
+        &root,
+        "assets/a b.png",
+        &picture(300, 90, ImageFormat::Png)[..200],
+    );
+    write_bytes(&root, "assets/small.jpg", b"no picture");
+    let made = export(&root);
+    let page = made.text("a/index.html");
+    assert!(
+        page.contains("assets/photo.jpg\" alt") && page.contains("a%20b.png"),
+        "{page}"
+    );
+    assert!(made.has("assets/turned-100.jpg"));
+    let files: Vec<&str> = made
+        .report
+        .notes
+        .iter()
+        .filter_map(|note| note.file.as_deref())
+        .collect();
+    assert_eq!(
+        files,
+        ["assets/photo.jpg", "assets/a b.png", "assets/small.jpg"]
+    );
+    assert!(
+        made.notes().contains("100 million pixels"),
+        "{}",
+        made.notes()
+    );
+}
+
+#[test]
+fn pictures_are_only_made_smaller_if_named() {
+    // The width is the one that counts if nothing is set.
+    let photo = picture(1700, 100, ImageFormat::Jpeg);
+    is_only_on_if_named("SmallerPictures", &PICTURES[2..], |site| {
+        write_bytes(site, "assets/photo.jpg", &photo);
+        export(site).has("assets/photo-1600.jpg")
+    });
 }

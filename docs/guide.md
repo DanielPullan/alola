@@ -442,6 +442,23 @@ setting `timezone` counts, and a date without a time means midnight.
 `alola serve` shows the page when its time comes. Plain files can't, so `alola build` says how many pages it left out and when the next
 one is due: make a new export then. Not covered: files that belong to such a page, such as its pictures, are there from the start.
 
+### SmallerPictures
+
+For exports only, with the command and on the web page. A JPEG or PNG in an `<img>` that is wider than 1600 pixels gets a smaller
+version, such as `photo-1600.jpg` for `photo.jpg`, and the page shows that one. For another width:
+
+    SmallerPictures:
+        width: 1200
+
+The original stays, and links to it lead to it as before. Photos keep the right way up and their colours, and the smaller version has no
+place or camera in it. A picture that can't be read is shown as it is, with a note.
+
+A phone's photo takes a fifth of a second, on the web page twice that. The web page stops after two minutes of this and says so. If your
+theme doesn't limit how wide pictures are, they now show at the smaller size.
+
+Not covered: pictures in style sheets, in `srcset` or `data-src`, moving pictures, those with colours for printing, and other kinds such
+as WebP. `alola serve` sends pictures as they are.
+
 ## Settings
 
 Alola reads `config/config.yml`, then the other `.yml` files in alphabetical order. The first file to set a name wins, as in Pico.

@@ -22,6 +22,8 @@ anyhow = "1.0.105"
 arc-swap = { version = "1.9.5", optional = true }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# For smaller pictures: only these two kinds, and on one thread.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 # The time zone data is built in, so it does not depend on the server.
 jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tz-fat", "tzdb-bundle-always"] }
 memchr = "2.8.4"
