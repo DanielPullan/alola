@@ -2,27 +2,28 @@
 //! have the addresses and the pages that Pico's plugins give them, but never a page
 //! that visitors can't get. `stand_ins` says when they are there.
 //!
-//! The text of a page is only in the feed if the page itself shows it, as a
-//! template can keep it for some visitors. So each page has to be made first. An
-//! export does that anyway. The server does it once, when someone asks.
+//! Whether a page has an error only shows when it is made. An export makes all of
+//! them anyway. The server does so when someone asks, and keeps what it finds for a
+//! while.
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use super::address;
 use super::html;
-use super::links::{Links, Place, Seen};
+use super::links::{Links, Seen};
 use super::names::{Claim, Names};
-use super::report::{Report, pages};
+use super::report::Report;
 use crate::config::{is_truthy, url_path};
 use crate::content::{Page, page_url};
 use crate::date::{self, Zone};
 use crate::htaccess::Access;
 use crate::left_out::listed;
 use crate::php::{self, float_text};
-use crate::site::{Made, PageResponse, Site};
+use crate::site::{PageResponse, Site};
 use crate::stand_ins::{MadeFile, ROBOTS, XML_SITEMAP};
 
 /// What a sitemap can say about how often a page changes.
@@ -32,32 +33,69 @@ const FREQUENCIES: [&str; 7] = [
 
 const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 
-/// A page that visitors can get.
+/// How long the server uses the pages that it has found. Whether a page can be
+/// made can change with the time, without a change to the site.
+const LIFE: Duration = Duration::from_secs(60);
+
+/// And how many times longer than it took to find them. So this takes a tenth of
+/// the time of one thread at most, however large the site is.
+const TIMES: u32 = 9;
+
+/// The pages of a site that visitors can get, by their places.
+#[derive(Debug, Default)]
+pub(crate) struct Listing(Mutex<Option<Found>>);
+
 #[derive(Debug)]
-pub(crate) struct Listed {
-    /// Its place among the pages of the site.
-    at: usize,
-    text: Text,
+struct Found {
+    pages: Arc<Vec<usize>>,
+    until: Instant,
 }
 
-/// The text of a page, for the feed.
-#[derive(Debug)]
-enum Text {
-    /// The feed doesn't have this page.
-    Unused,
-    /// The page doesn't show it as it is.
-    Kept,
-    Shown {
-        html: Arc<str>,
-        /// The page's own `<base>`, from where its links start.
-        base: Option<String>,
-    },
-}
-
-impl Listed {
-    pub(super) fn place(&self) -> usize {
-        self.at
+impl Listing {
+    fn found(&self) -> MutexGuard<'_, Option<Found>> {
+        // Nothing can fail while it is locked.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn fresh(&self) -> Option<Arc<Vec<usize>>> {
+        let found = self.found();
+        let found = found.as_ref().filter(|found| Instant::now() < found.until);
+        found.map(|found| found.pages.clone())
+    }
+
+    /// The pages, which `find` gives if they aren't known. If it can't, those from
+    /// before.
+    fn get(
+        &self,
+        may_list: &dyn Fn() -> bool,
+        find: impl FnOnce() -> Option<Vec<usize>>,
+    ) -> Option<Arc<Vec<usize>>> {
+        if let Some(pages) = self.fresh() {
+            return Some(pages);
+        }
+        if may_list() {
+            // Another one may just have ended.
+            if let Some(pages) = self.fresh() {
+                return Some(pages);
+            }
+            let start = Instant::now();
+            if let Some(pages) = find() {
+                let pages = Arc::new(pages);
+                let end = Instant::now();
+                *self.found() = Some(Found {
+                    pages: pages.clone(),
+                    until: end + life(end - start),
+                });
+                return Some(pages);
+            }
+        }
+        self.found().as_ref().map(|found| found.pages.clone())
+    }
+}
+
+/// How long pages count that took so long to find.
+fn life(took: Duration) -> Duration {
+    LIFE.max(took * TIMES)
 }
 
 /// What came of making a file.
@@ -67,28 +105,9 @@ struct Told {
     seen: Seen,
 }
 
-/// Looks at a page once it is made. `None` if visitors can't get it, or if it is
-/// hidden. The rules of an `.htaccess` are left for later, as they count at once.
-pub(super) fn look(site: &Site, at: usize, made: &Made) -> Option<Listed> {
-    let body = made.body.as_ref().ok()?;
-    let page = &site.pages[at];
-    if !can_be_seen(site, page) {
-        return None;
-    }
-    let text = match &made.content {
-        _ if !site.stand_ins.makes(MadeFile::Feed) || !has_date(page) => Text::Unused,
-        Some(html) if body.contains(html.trim()) => Text::Shown {
-            html: html.clone(),
-            base: html::base(body),
-        },
-        _ => Text::Kept,
-    };
-    Some(Listed { at, text })
-}
-
 /// Whether a page is for visitors, but for the rules of an `.htaccess`, and errors
 /// that only show when it is made.
-fn can_be_seen(site: &Site, page: &Page) -> bool {
+pub(super) fn can_be_seen(site: &Site, page: &Page) -> bool {
     // With an old theme, `HIDDEN` counts too, but only for the page itself.
     let is_hidden = page.hidden || page.meta.get("hidden").is_some_and(is_truthy);
     if is_hidden || page.error.is_some() {
@@ -108,31 +127,33 @@ fn has_date(page: &Page) -> bool {
 }
 
 /// The answer of the server. `base_url` is the site's address for this visitor.
-pub(crate) fn answer(site: &Site, file: MadeFile, base_url: &str) -> PageResponse {
+/// `may_list` is asked before each page that has to be made for it.
+pub(crate) fn answer(
+    site: &Site,
+    file: MadeFile,
+    base_url: &str,
+    may_list: &dyn Fn() -> bool,
+) -> PageResponse {
     let listed = match file {
-        MadeFile::Robots => Ok(Arc::default()),
-        _ => site.listed(|| look_at_all(site)),
+        MadeFile::Robots => Some(Arc::default()),
+        _ => site.listing.get(may_list, || list(site, may_list)),
     };
-    let listed = match listed {
-        Ok(listed) => listed,
-        Err(reason) => {
-            return PageResponse {
-                status: 503,
-                content_type: "text/plain; charset=utf-8",
-                body: "The server is too busy. Please try again soon.\n".into(),
-                error: Some(reason),
-                warnings: Vec::new(),
-            };
-        }
+    let Some(listed) = listed else {
+        return PageResponse {
+            status: 503,
+            content_type: "text/plain; charset=utf-8",
+            body: "This is being made. Please try again soon.\n".into(),
+            error: Some("the pages for it are still being made, or the site has changed".into()),
+            warnings: Vec::new(),
+        };
     };
     let files = HashSet::new();
     let links = Links::for_server(site, &files, address::HOSTS[0], base_url);
     let top = site.files.top();
-    let is_open = |listed: &&Listed| {
-        let id = &site.pages[listed.at].id;
-        top.page(id).access != Access::Closed
-    };
-    let open: Vec<&Listed> = listed.iter().filter(is_open).collect();
+    let listed = listed.iter().map(|at| &site.pages[*at]);
+    let open: Vec<&Page> = listed
+        .filter(|page| top.page(&page.id).access != Access::Closed)
+        .collect();
     let (body, told) = text(site, file, &links, &open);
     PageResponse {
         status: 200,
@@ -143,23 +164,21 @@ pub(crate) fn answer(site: &Site, file: MadeFile, base_url: &str) -> PageRespons
     }
 }
 
-/// Makes every page. If the server is too busy, the reason.
-fn look_at_all(site: &Site) -> Result<Vec<Listed>, String> {
+/// Makes every page to see whether it can be made. `None` if this has to stop.
+fn list(site: &Site, may_list: &dyn Fn() -> bool) -> Option<Vec<usize>> {
     let mut listed = Vec::new();
     for (at, page) in site.pages.iter().enumerate() {
         if !can_be_seen(site, page) {
             continue;
         }
-        let Some(made) = site.make_at(Some(&page.id), address::base(address::HOSTS[0])) else {
-            continue;
-        };
-        match &made.body {
-            Ok(_) => listed.extend(look(site, at, &made)),
-            Err(reason) if made.is_busy => return Err(reason.clone()),
-            Err(_) => {}
+        if !may_list() {
+            return None;
+        }
+        if site.can_show(Some(&page.id))? {
+            listed.push(at);
         }
     }
-    Ok(listed)
+    Some(listed)
 }
 
 /// The file of an export.
@@ -222,22 +241,29 @@ pub(super) fn write(
     site: &Site,
     file: MadeFile,
     links: &Links,
-    listed: &[&Listed],
+    listed: &[&Page],
     report: &mut Report,
 ) -> (String, Seen) {
     let (text, told) = text(site, file, links, listed);
     for warning in told.warnings {
         report.note("other", warning);
     }
+    if file == MadeFile::Sitemap && !text.contains("<url>") {
+        report.note(
+            "other",
+            "the sitemap has no pages, as each page asks to be left out or can't be shown. Search \
+             engines may take an empty sitemap for a fault",
+        );
+    }
     (text, told.seen)
 }
 
-fn text(site: &Site, file: MadeFile, links: &Links, listed: &[&Listed]) -> (String, Told) {
+fn text(site: &Site, file: MadeFile, links: &Links, listed: &[&Page]) -> (String, Told) {
     let mut told = Told::default();
     let text = match file {
-        MadeFile::Robots => robots(site, links),
+        MadeFile::Robots => robots(site, links, &mut told),
         MadeFile::Sitemap => sitemap(site, links, listed, &mut told),
-        MadeFile::Feed => feed(site, links, listed, &mut told),
+        MadeFile::Feed => feed(site, links, listed),
     };
     (text, told)
 }
@@ -252,8 +278,16 @@ fn all(value: &Value) -> Vec<&Value> {
     }
 }
 
-fn robots(site: &Site, links: &Links) -> String {
+fn robots(site: &Site, links: &Links, told: &mut Told) -> String {
     let mut out = String::new();
+    let old = site.own_address.as_deref().map_or("/", url_path);
+    let new = url_path(links.front_address());
+    let is_old = |rule: &str| {
+        let is_below = rule.starts_with(old) || rule == old.trim_end_matches('/');
+        let still_counts = new.starts_with(rule) || new.starts_with(old) && rule.starts_with(new);
+        old != "/" && is_below && !still_counts
+    };
+    let mut lost = Vec::new();
     if links.made().contains(&MadeFile::Sitemap) || site.has_own(MadeFile::Sitemap) {
         out += &format!("Sitemap: {}sitemap.xml\n", links.front_address());
     }
@@ -282,8 +316,18 @@ fn robots(site: &Site, links: &Links) -> String {
         ] {
             for value in values {
                 out += &format!("{name}: {value}\n");
+                if name != "User-agent" && is_old(&value) {
+                    lost.push(value);
+                }
             }
         }
+    }
+    if !lost.is_empty() {
+        told.warnings.push(format!(
+            "some rules of robots.txt start with the site's old folder {old}, and do nothing at the \
+             new address (hint: change them in the setting \"{ROBOTS}\"): {}",
+            lost.join(", ")
+        ));
     }
     out
 }
@@ -321,10 +365,10 @@ fn last_change(site: &Site, given: &Value) -> Option<i64> {
     })
 }
 
-fn sitemap(site: &Site, links: &Links, listed: &[&Listed], told: &mut Told) -> String {
+fn sitemap(site: &Site, links: &Links, listed: &[&Page], told: &mut Told) -> String {
     let zone = Zone::new(&site.cfg.timezone);
     let mut out = format!("{XML}<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
-    let shown = listed.iter().map(|listed| &site.pages[listed.at]);
+    let shown = listed.iter().copied();
     // With both plugins, this one answers first.
     if site.stand_ins.has(XML_SITEMAP) {
         for page in shown {
@@ -387,35 +431,19 @@ fn is_kept_from_search(page: &Page) -> bool {
     robots.split(',').any(|word| word.trim() == "noindex")
 }
 
-fn feed(site: &Site, links: &Links, listed: &[&Listed], told: &mut Told) -> String {
+/// Without the text of the pages, as with the plugin: a template can show only a
+/// part of it, or ask for a password.
+fn feed(site: &Site, links: &Links, listed: &[&Page]) -> String {
     let zone = Zone::new(&site.cfg.timezone);
     let title = xml(&site.cfg.site_title);
     let front = xml(links.front_address());
     let mut out = format!(
-        "{XML}<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\" \
-         xmlns:content=\"http://purl.org/rss/1.0/modules/content/\">\n<channel>\n    \
+        "{XML}<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\">\n<channel>\n    \
          <title>{title}</title>\n    <link>{front}</link>\n    <description>{title}</description>\n    \
          <atom:link href=\"{}\" rel=\"self\" type=\"application/rss+xml\"/>\n",
         xml(&links.feed_address())
     );
-    let mut kept = Vec::new();
-    for Listed { at, text } in listed.iter().rev() {
-        let page = &site.pages[*at];
-        let html = match text {
-            Text::Unused => continue,
-            Text::Kept => {
-                kept.push(page.id.clone());
-                None
-            }
-            Text::Shown { html, base } => {
-                let mut place = Place::whole(&page.id);
-                if let Some(base) = base {
-                    links.set_base(base, &mut place);
-                }
-                // Its links are those of the page, which are looked at there.
-                Some(html::write(links, place, html).0)
-            }
-        };
+    for page in listed.iter().rev().filter(|page| has_date(page)) {
         let url = xml(&links.page_address(&page.id));
         let summary = page
             .meta
@@ -435,20 +463,7 @@ fn feed(site: &Site, links: &Links, listed: &[&Listed], told: &mut Told) -> Stri
         if let Some(date) = page.time.and_then(|time| written(time, "r", zone.as_ref())) {
             out += &format!("        <pubDate>{date}</pubDate>\n");
         }
-        if let Some(html) = html {
-            out += &format!(
-                "        <content:encoded>{}</content:encoded>\n",
-                xml(&html)
-            );
-        }
         out += "    </item>\n";
-    }
-    if !kept.is_empty() {
-        told.warnings.push(format!(
-            "the feed has no text for {}, as the page itself doesn't show it, or not as it is \
-             written",
-            pages(&kept)
-        ));
     }
     out + "</channel>\n</rss>\n"
 }
@@ -475,4 +490,70 @@ fn xml(text: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::fs;
+
+    use super::*;
+
+    fn site(files: &[(&str, &str)]) -> Site {
+        let root = tempfile::tempdir().unwrap();
+        let base = [
+            ("config/a.yml", "alola_plugins: PicoRobots"),
+            ("themes/default/index.twig", "{{ content }}"),
+            ("themes/default/pico-theme.yml", "api_version: 3"),
+            ("content/index.md", "x"),
+        ];
+        for (name, text) in base.iter().chain(files) {
+            let path = root.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        Site::load(root.path()).unwrap()
+    }
+
+    fn count(site: &Site, may_list: &dyn Fn() -> bool) -> Option<usize> {
+        let page = answer(site, MadeFile::Sitemap, "http://x/", may_list);
+        (page.status == 200).then(|| page.body.matches("<loc>").count())
+    }
+
+    fn end_life(site: &Site) {
+        site.listing.found().as_mut().unwrap().until = Instant::now();
+    }
+
+    #[test]
+    fn a_page_that_starts_to_work_is_found_after_a_while() {
+        let start = jiff::Timestamp::now().as_second() + 2;
+        let late = format!("{{% if 'now'|date('U') < {start} %}}{{{{ 1 % 0 }}}}{{% endif %}}");
+        let site = site(&[
+            ("content/late.md", "---\nTemplate: late\n---\nx"),
+            ("themes/default/late.twig", &late),
+        ]);
+        assert_eq!(count(&site, &|| true), Some(1));
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(count(&site, &|| true), Some(1));
+        end_life(&site);
+        // While another one is at it, the old answer will do.
+        assert_eq!(count(&site, &|| false), Some(1));
+        assert_eq!(count(&site, &|| true), Some(2));
+    }
+
+    #[test]
+    fn it_stops_in_between() {
+        let site = site(&[("content/a.md", "x"), ("content/b.md", "x")]);
+        let left = Cell::new(3);
+        let few = || left.replace(left.get() - 1) > 0;
+        assert_eq!(count(&site, &few), None);
+        assert_eq!(left.get(), -1);
+        assert_eq!(count(&site, &|| true), Some(3));
+    }
+
+    #[test]
+    fn what_took_long_is_kept_for_long() {
+        assert_eq!(life(Duration::from_millis(5)), Duration::from_secs(60));
+        assert_eq!(life(Duration::from_secs(45)), Duration::from_secs(405));
+    }
 }

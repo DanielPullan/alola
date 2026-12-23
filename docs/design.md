@@ -110,16 +110,23 @@ use. The [README](../README.md) says what they make, and what is different.
 **When.** If the plugin is in `plugins/` and Pico would run it, or if the setting `alola_plugins` names it. The setting has the
 names of plugins and not of files, as the two for sitemaps don't list the same pages. Themes don't see it among the settings.
 
-**One program for both.** The server and the export make the same text. Pages are made with the made-up host here too, and the links
-in the text of a page become whole addresses, by the same rules as in the page itself. The two only differ in how the address of a page
-ends: that of an export has a `/`.
+**One program for both.** The server and the export make the same text. The two only differ in how the address of a page ends: that of
+an export has a `/`.
 
 **Which pages.** Those that visitors can get, and that aren't hidden. Whether a page has an error only shows when it is made. An
-export makes all pages anyway. The server does it once, for the first visitor who asks, which can take a while on a large site.
-What an `.htaccess` closes is looked at each time.
+export makes all pages anyway. The server has to do it for the sitemap and the feed. What an `.htaccess` closes is looked at each time.
 
-**What a feed could give away.** A template can show only a part of a page, such as a request to sign in. So the text only goes into
-the feed if it is in the page as it is. Otherwise the feed has the title and the description, and a note names the page.
+**What this costs the server.** As much as if someone visited every page once. If each page has a menu of all pages, that grows with
+the square of their number, and can take many seconds for thousands of them. So visitors can't make the server do it at will:
+
+- One request at a time does it, for the whole server. It takes one of the places for making pages, and there are always two or more.
+- Others who ask meanwhile get the last answer. If there is none, they get the status 503, and are asked to come back in 5 seconds.
+- The answer is kept for a minute, or for nine times as long as it took, if that is more. So this takes a tenth of the time of one
+  processor at most. For that long, a page that starts or stops failing with the time is judged by the old answer.
+- It stops as soon as the site has changed, and the next request starts with the new site.
+
+**No text in the feed.** RssMaker has none either. A template can show only a part of a page, such as a request to sign in, and a
+feed would give the rest away.
 
 **No time of the file.** PicoRobots takes it for `lastmod`. It changes when a site is copied, and a browser doesn't know it.
 Then two exports of one site wouldn't be the same.

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::Ipv6Addr;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
 use jiff::Timestamp;
@@ -18,7 +18,7 @@ use crate::content::{
     Resolution, YamlCount, build_pages, line_ends,
 };
 use crate::date::{self, Basis};
-use crate::export::made_files::{self, Listed};
+use crate::export::made_files::{self, Listing};
 use crate::htaccess::Access;
 use crate::left_out;
 use crate::php;
@@ -83,8 +83,8 @@ pub struct Site {
     pub(crate) error_pages: Vec<Page>,
     not_found: Page,
     pub(crate) stand_ins: StandIns,
-    /// What the server has found out for the sitemap and the feed.
-    listed: OnceLock<Arc<Vec<Listed>>>,
+    /// The pages that the server has found for the sitemap and the feed.
+    pub(crate) listing: Listing,
 }
 
 /// What a visitor asks for.
@@ -131,10 +131,6 @@ pub(crate) struct Made {
     pub(crate) warnings: Vec<String>,
     /// Whether a template looks at what follows a `?` in the address.
     pub(crate) reads_query: bool,
-    /// The HTML of the page's own text.
-    pub(crate) content: Option<Arc<str>>,
-    /// Whether there is no HTML as the server is too busy.
-    pub(crate) is_busy: bool,
 }
 
 /// Where the site is on the server, as Pico tells it to old themes.
@@ -437,7 +433,7 @@ impl Site {
             warnings,
             error_pages,
             stand_ins,
-            listed: OnceLock::new(),
+            listing: Listing::default(),
         })
     }
 
@@ -445,8 +441,18 @@ impl Site {
     /// can't be made gives an error page with the status 500. The status 503
     /// means that the server is too busy, and nothing is wrong with the site.
     pub fn handle(&self, req: &PageRequest) -> PageResponse {
+        self.handle_while(req, &|| true)
+    }
+
+    /// The same, but `may_list` is asked before each page that is only made to
+    /// see whether it belongs into a sitemap or feed.
+    pub(crate) fn handle_while(
+        &self,
+        req: &PageRequest,
+        may_list: &dyn Fn() -> bool,
+    ) -> PageResponse {
         if let Some(file) = self.made_file(req) {
-            return made_files::answer(self, file, &self.base_url(req));
+            return made_files::answer(self, file, &self.base_url(req), may_list);
         }
         let shown = self.find(req);
         if let Some(at) = shown.at
@@ -478,23 +484,11 @@ impl Site {
     /// Makes the page with this id for an export. Without one, the page for
     /// what isn't there.
     pub(crate) fn make(&self, id: Option<&str>) -> Option<Made> {
-        self.make_at(id, self.base_url(&PageRequest::default()))
-    }
-
-    /// The same with this base URL.
-    pub(crate) fn make_at(&self, id: Option<&str>, base_url: String) -> Option<Made> {
         let shown = self.shown(id)?;
-        let request = Arc::new(Request::new(self.data.clone(), base_url, "", shown.at));
-        let body = self.show(&shown, &request);
-        let is_busy = matches!(&body, Err(e)
-            if matches!(e.downcast_ref(), Some(RenderError::Busy(_))));
+        let request = self.request(&PageRequest::default(), &shown);
+        let body = self.show(&shown, &request).map_err(|e| format!("{e:#}"));
         Some(Made {
-            content: match body {
-                Ok(_) => shown.at.and_then(|at| request.content(at).ok()),
-                Err(_) => None,
-            },
-            is_busy,
-            body: body.map_err(|e| format!("{e:#}")),
+            body,
             warnings: request.take_warnings(),
             reads_query: request.reads_query(),
         })
@@ -568,18 +562,6 @@ impl Site {
             Target::File(wanted) => matches!(self.files.open(&wanted), Ok(Some(_))),
             _ => false,
         }
-    }
-
-    /// What `find` gives, once for a site. An error isn't kept.
-    pub(crate) fn listed<E>(
-        &self,
-        find: impl FnOnce() -> Result<Vec<Listed>, E>,
-    ) -> Result<Arc<Vec<Listed>>, E> {
-        if let Some(listed) = self.listed.get() {
-            return Ok(listed.clone());
-        }
-        let found = Arc::new(find()?);
-        Ok(self.listed.get_or_init(|| found).clone())
     }
 
     /// Fills in the placeholders of an address in the settings.

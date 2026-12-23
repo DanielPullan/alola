@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 
+use crate::content::Page;
 use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
@@ -32,7 +33,6 @@ use crate::stand_ins::MadeFile;
 pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
 use links::{Links, Place, folder_of};
-use made_files::Listed;
 use names::Names;
 use notes::AllSeen;
 use plan::{Files, PlannedPage};
@@ -259,8 +259,8 @@ fn write_all(
         );
     }
     // The pages come in another order than on the site.
-    listed.sort_by_key(Listed::place);
-    let listed: Vec<&Listed> = listed.iter().collect();
+    listed.sort_unstable();
+    let listed: Vec<&Page> = listed.iter().map(|at| &site.pages[*at]).collect();
     for file in links.made() {
         let (text, linked) = made_files::write(site, *file, links, &listed, report);
         seen.used.extend(linked.used);
@@ -360,15 +360,14 @@ fn write_page(
     folder: &mut OutFolder,
     all: &mut AllSeen,
     report: &mut Report,
-) -> Result<Option<Listed>> {
+) -> Result<Option<usize>> {
     let id = page.id.as_deref();
     let Some(made) = site.make(id) else {
         return Ok(None);
     };
     let listed = page
         .at
-        .filter(|_| !links.made().is_empty())
-        .and_then(|at| made_files::look(site, at, &made));
+        .filter(|at| !links.made().is_empty() && made_files::can_be_seen(site, &site.pages[*at]));
     for warning in made.warnings {
         let warning = without_root(&warning, &site.root);
         if all.warnings.insert(warning.clone()) {

@@ -98,7 +98,15 @@ If the plugin is in `plugins/`, there is nothing to do. Without it, name it in `
 - **Only pages that visitors can get are in them.** Drafts, hidden pages, pages that an `.htaccess` closes and pages with an
   error never are.
 - **A file of the site's own comes first**, such as a `robots.txt` in its folder.
-- **The feed has the text of each page**, but only if the page itself shows it. In an export it is `feed/index.html`.
+- **The feed has the title and the description of each page, even if its template shows neither**, as with the plugin. It never has
+  the text.
+- **The feed has the order of the site, reversed**, as with the plugin. So the newest page only comes first with
+  `pages_order_by: date` in the settings.
+- **In an export the feed is `feed/index.html`**, so that `/feed` works on any host. Hosts send it as HTML. Many readers of feeds
+  take it all the same, but not all.
+- **After an export, readers of feeds may show old entries once more**, as each address now ends in `/`, and they know an entry by it.
+- **If a site moves out of its folder**, such as from `/pico/` to `/`, rules of `robots.txt` for the old folder do nothing. A note
+  names them.
 
 What is different from the plugins:
 
@@ -107,7 +115,7 @@ What is different from the plugins:
   the `lastmod` that a page or the settings name.
 - PicoRobots takes `robots.twig` and `sitemap.twig` from the theme if they are there. Alola doesn't, and warns.
 - An address in the settings of PicoRobots where visitors get nothing is left out, with a warning.
-- RssMaker has no text of the pages, only their descriptions. If it can't read a date, it writes a wrong one, and Alola none.
+- If RssMaker can't read a date, it writes a wrong one, and Alola none.
 
 Other plugins for these files, such as Pico_MultiRSS, or those made for Pico before 1.0, are named as missing.
 

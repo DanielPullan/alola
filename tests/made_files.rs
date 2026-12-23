@@ -94,14 +94,6 @@ fn is_well_formed(xml: &str) {
     assert!(open.is_empty(), "{open:?}");
 }
 
-fn unescaped(text: &str) -> String {
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
-}
-
 /// Pages of all kinds. Only some of them are for visitors.
 const PAGES: &[(&str, &str)] = &[
     (".htaccess", "RewriteRule ^closed(/|$) - [F]\n"),
@@ -265,6 +257,50 @@ fn pages_and_settings_say_more_about_a_sitemap() {
 }
 
 #[test]
+fn addresses_of_the_settings_are_encoded() {
+    let urls = [
+        "'%base_url%/assets/ä b.pdf'",
+        "'https://other.example/ü ber?q=é \"x\"#%20'",
+    ];
+    let config = format!(
+        "PicoRobots:\n  sitemap:\n    - url: {}\n    - url: {}\n",
+        urls[0], urls[1]
+    );
+    let root = folder(&[ROBOTS, ("assets/ä b.pdf", "x"), ("config/r.yml", &config)]);
+    let other = "https://other.example/%C3%BC%20ber?q=%C3%A9%20%22x%22#%20";
+    let xml = text(&load(&root), "/sitemap.xml").body;
+    let wanted = ["http://x/", "http://x/assets/%C3%A4%20b.pdf", other];
+    assert_eq!(all(&xml, "loc"), wanted);
+    let made = export(&root, Some(NEW));
+    let file = format!("{NEW}assets/%C3%A4%20b.pdf");
+    assert_eq!(all(&made.text("sitemap.xml"), "loc"), [NEW, &file, other]);
+    assert!(made.has("assets/ä b.pdf"));
+}
+
+#[test]
+fn an_export_names_rules_for_the_old_folder() {
+    let rules = "base_url: https://old.example/pico/\nPicoRobots:\n  robots:\n    \
+                 - disallow: [/pico/private/, /pico, /picoo, /]\n      allow: /pico/private/me\n";
+    let root = folder(&[ROBOTS, ("config/r.yml", rules)]);
+    let wanted = "start with the site's old folder /pico/";
+    for (address, is_noted) in [
+        ("https://new.example/", true),
+        (NEW, true),
+        ("https://new.example/pico", false),
+    ] {
+        let notes = export(&root, Some(address)).notes();
+        assert_eq!(notes.contains(wanted), is_noted, "{address}: {notes}");
+        assert_eq!(
+            notes.contains(": /pico/private/, /pico, /pico/private/me\n"),
+            is_noted,
+            "{address}: {notes}"
+        );
+    }
+    let site = load(&root);
+    assert!(text(&site, "/robots.txt").warnings.is_empty());
+}
+
+#[test]
 fn robots_txt_has_the_rules_of_the_settings() {
     let rules = "PicoRobots:\n  robots:\n    - user_agents: BadBot\n      disallow: /\n    \
                  - disallow: [/private/, '/a&b/']\n      allow: /private/me\n    - user_agents: [A, B]\n    \
@@ -287,7 +323,7 @@ fn robots_txt_has_the_rules_of_the_settings() {
 }
 
 #[test]
-fn a_feed_has_the_dated_pages_the_last_one_first() {
+fn a_feed_has_the_dated_pages_in_the_reverse_order_of_the_site() {
     let root = with(&[PAGES, &[FEED, FEED_ON]]);
     write(
         root.path(),
@@ -331,10 +367,6 @@ fn a_feed_has_the_dated_pages_the_last_one_first() {
         xml.contains("<description>1 &amp;lt; 2</description>"),
         "{xml}"
     );
-    assert_eq!(
-        unescaped(all(&xml, "content:encoded").last().unwrap()),
-        "<p><em>Hi</em></p>"
-    );
     assert!(
         xml.contains("<atom:link href=\"http://x/feed\" rel=\"self\""),
         "{xml}"
@@ -357,121 +389,37 @@ fn a_feed_has_the_dated_pages_the_last_one_first() {
 }
 
 #[test]
-fn links_in_a_feed_are_whole() {
-    let text_of_page = "---\nDate: 2020-01-01\n---\n[a](other) [b](%base_url%/notes/other#x) [c](#end) \
-                        [d](https://e.example/?a=1&b=2) ![e](%assets_url%/a%20b.png) [f](/top) [g](//cdn.example/x)\n\n\
-                        <img srcset=\"%assets_url%/a%20b.png 2x, /c.png 3x\" src=''>\n\nSee %base_url%/notes/other.";
-    let files = [
-        FEED,
-        FEED_ON,
-        ("content/notes/first.md", text_of_page),
-        ("content/notes/other.md", "x"),
-        ("assets/a b.png", "x"),
-    ];
-    let got = |xml: &str| unescaped(all(xml, "content:encoded")[0]);
-    let check = |html: &str, base: &str, top: &str, slash: &str| {
-        for wanted in [
-            format!("<a href=\"{base}notes/other{slash}\">a</a>"),
-            format!("<a href=\"{base}notes/other{slash}#x\">b</a>"),
-            format!("<a href=\"{base}notes/first{slash}#end\">c</a>"),
-            "<a href=\"https://e.example/?a=1&amp;b=2\">d</a>".to_owned(),
-            format!("src=\"{base}assets/a%20b.png\""),
-            format!("<a href=\"{top}top\">f</a>"),
-            ":cdn.example/x\">g</a>".replace(':', "://"),
-            format!("srcset=\"{base}assets/a%20b.png 2x, {top}c.png 3x\""),
-            format!("See <a href=\"{base}notes/other{slash}\">"),
-        ] {
-            assert!(html.contains(&wanted), "{wanted}\n{html}");
-        }
-    };
-    let root = folder(&files);
-    check(
-        &got(&text(&load(&root), "/feed").body),
-        "http://x/",
-        "http://x/",
-        "",
-    );
-    // In a folder of its host, both before and after.
-    write(
-        root.path(),
-        "config/z.yml",
-        "base_url: https://old.example/pico",
-    );
-    let xml = text(&load(&root), "/feed").body;
-    check(
-        &got(&xml),
-        "https://old.example/pico/",
-        "https://old.example/",
-        "",
-    );
-    let made = export(&root, Some(NEW));
-    let xml = made.text("feed/index.html");
-    check(&got(&xml), NEW, "https://new.example/", "/");
-}
-
-#[test]
-fn a_base_of_the_theme_counts_for_the_links_in_a_feed() {
-    let page = (
-        "content/notes/first.md",
-        "---\nDate: 2020-01-01\n---\n[a](about)",
-    );
-    let got = |xml: String| unescaped(all(&xml, "content:encoded")[0]);
-    for (base, wanted) in [
-        ("{{ base_url }}/", ""),
-        ("https://e.example/b/", "https://e.example/b/about"),
-    ] {
-        let theme = format!("<!-- <base href='x'> --><base href=\"{base}\">{{{{ content }}}}");
-        let theme = ("themes/default/index.twig", &*theme);
-        let root = folder(&[FEED, FEED_ON, page, theme, ("content/about.md", "x")]);
-        let or = |own: &str| {
-            if wanted.is_empty() {
-                own.to_owned()
-            } else {
-                wanted.to_owned()
-            }
-        };
-        let served = got(text(&load(&root), "/feed").body);
-        assert!(
-            served.contains(&format!("\"{}\"", or("http://x/about"))),
-            "{served}"
-        );
-        let made = got(export(&root, Some(NEW)).text("feed/index.html"));
-        assert!(
-            made.contains(&format!("\"{}\"", or(&format!("{NEW}about/")))),
-            "{made}"
-        );
-    }
-}
-
-/// Some templates only show a part of a page, or ask for a password.
-#[test]
-fn a_feed_has_no_text_that_the_page_does_not_show() {
+fn a_site_ordered_by_date_has_a_feed_with_the_newest_first() {
     let root = folder(&[
         FEED,
         FEED_ON,
-        (
-            "content/a.md",
-            "---\nTitle: A\nDate: 2020-01-01\nTemplate: members\n---\nSecret",
-        ),
-        (
-            "content/b.md",
-            "---\nTitle: B\nDate: 2020-01-02\n---\nPublic",
-        ),
-        ("themes/default/members.twig", "Please sign in"),
+        ("config/z.yml", "pages_order_by: date"),
+        ("content/a.md", "---\nDate: 2022-01-01\n---\nx"),
+        ("content/b.md", "---\nDate: 2020-01-01\n---\nx"),
+        ("content/c.md", "---\nDate: 2021-01-01\n---\nx"),
     ]);
-    let page = text(&load(&root), "/feed");
-    let made = export(&root, Some(NEW));
-    for xml in [&page.body, &made.text("feed/index.html")] {
-        assert!(!xml.contains("Secret") && xml.contains("Public"), "{xml}");
-        assert_eq!(all(xml, "title"), ["Pico", "B", "A"]);
-    }
-    let warning = "the feed has no text for page a, as the page itself doesn't show it";
-    assert!(
-        page.warnings.join("\n").contains(warning),
-        "{:?}",
-        page.warnings
+    let xml = text(&load(&root), "/feed").body;
+    assert_eq!(
+        all(&xml, "guid"),
+        ["http://x/a", "http://x/c", "http://x/b"]
     );
-    assert!(made.notes().contains(warning), "{}", made.notes());
+}
+
+/// As with the plugin. A template can keep the text for some visitors.
+#[test]
+fn a_feed_has_the_description_of_a_page_but_never_its_text() {
+    let page = "---\nTitle: A\nDescription: About it\nDate: 2020-01-01\n---\nSecret";
+    let root = folder(&[FEED, FEED_ON, ("content/a.md", page)]);
+    let served = text(&load(&root), "/feed").body;
+    let made = export(&root, Some(NEW)).text("feed/index.html");
+    for xml in [served, made] {
+        is_well_formed(&xml);
+        assert!(
+            !xml.contains("Secret") && !xml.contains("content:"),
+            "{xml}"
+        );
+        assert_eq!(all(&xml, "description")[1], "About it");
+    }
 }
 
 #[test]
@@ -504,6 +452,15 @@ fn an_empty_site_has_empty_files() {
         is_well_formed(&xml);
         assert!(all(&xml, item).is_empty(), "{xml}");
     }
+    write(
+        root.path(),
+        "content/index.md",
+        "---\nRobots: noindex\n---\nx",
+    );
+    let notes = export(&root, Some(NEW)).notes();
+    assert!(notes.contains("the sitemap has no pages"), "{notes}");
+    let notes = export(&folder(&[ROBOTS]), Some(NEW)).notes();
+    assert!(!notes.contains("the sitemap has no pages"), "{notes}");
 }
 
 #[test]
@@ -688,7 +645,6 @@ fn addresses_without_rewriting() {
     assert_eq!(all(&xml, "loc"), ["http://x/", "http://x/?a%20b"]);
     let xml = text(&site, "/?feed").body;
     assert_eq!(all(&xml, "guid"), ["http://x/?a%20b"]);
-    assert!(xml.contains("href=&quot;http://x/?a%20b&quot;"), "{xml}");
 }
 
 #[test]
@@ -734,4 +690,37 @@ fn a_new_rule_counts_at_once() {
     assert_eq!(has(), [false, false]);
     fs::remove_file(root.path().join(".htaccess")).unwrap();
     assert_eq!(has(), [true, true]);
+}
+
+/// A menu makes each page of a large site slow. A sitemap costs no more than all
+/// pages once.
+#[test]
+fn a_sitemap_takes_as_long_as_the_pages() {
+    let menu = "{% for p in pages %}<a href=\"{{ p.url }}\">{{ p.title }}</a>{% endfor %}";
+    let root = folder(&[ROBOTS, ("themes/default/index.twig", menu)]);
+    for n in 0..500 {
+        write(root.path(), &format!("content/p{n}.md"), "x");
+    }
+    let site = load(&root);
+    let start = Instant::now();
+    for n in 0..500 {
+        text(&site, &format!("/p{n}"));
+    }
+    let pages = start.elapsed();
+    let start = Instant::now();
+    text(&site, "/sitemap.xml");
+    let first = start.elapsed();
+    assert!(
+        first < pages * 3 + Duration::from_millis(200),
+        "{first:?} {pages:?}"
+    );
+    let start = Instant::now();
+    for _ in 0..5 {
+        text(&site, "/sitemap.xml");
+    }
+    let again = start.elapsed();
+    assert!(
+        again < pages + Duration::from_millis(200),
+        "{again:?} {pages:?}"
+    );
 }

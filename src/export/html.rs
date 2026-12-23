@@ -85,31 +85,6 @@ pub(super) fn write(links: &Links, place: Place, html: &str) -> (String, Seen) {
     (links.clean(out, &place, &mut seen), seen)
 }
 
-/// The address in the first `<base>` of a page.
-pub(super) fn base(html: &str) -> Option<String> {
-    let mut at = 0;
-    while let Some(next) = html[at..].find('<') {
-        at += next;
-        let rest = &html[at..];
-        if let Some(comment) = rest.strip_prefix("<!--") {
-            at += 4 + comment.find("-->")?;
-            continue;
-        }
-        let is_it = rest.get(1..6).is_some_and(|name| {
-            name[..4].eq_ignore_ascii_case("base") && name.ends_with(|c: char| c.is_whitespace())
-        });
-        if is_it {
-            let (found, _) = attributes(html, at + 5);
-            let link = found.iter().find(|attribute| attribute.name == "href");
-            if let Some(link) = link {
-                return Some(unescaped(&html[link.start..link.end]));
-            }
-        }
-        at += 1;
-    }
-    None
-}
-
 /// Whether this isn't a feed, a site map or JSON.
 pub(super) fn is_html(text: &str) -> bool {
     let mut text = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
