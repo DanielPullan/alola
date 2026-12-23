@@ -223,8 +223,68 @@ fn a_composer_install_names_the_plugins_of_composer() {
         ("vendor/picocms/pico/lib/Pico.php", "<?php"),
     ]);
     // This `lib` isn't Pico's.
-    assert_eq!(copy.files(), ["lib/own.js"]);
-    assert!(copy.made.notes[0].contains("PicoRobots is lost: it makes robots.txt"));
+    assert_eq!(copy.files(), ["config/alola.yml", "lib/own.js"]);
+    assert!(copy.made.notes[0].contains("robots.txt, sitemap.xml"));
+}
+
+/// The plugins that made them are gone.
+#[test]
+fn a_sitemap_and_a_feed_stay() {
+    let page = "---\nTitle: A\nDate: 2020-01-01\nText: |\n    x\nRobots: noindex\n---\nx";
+    let theme =
+        "{% for p in pages %}{{ p.meta.Text }}|{% endfor %}{{ content }}{{ config|keys|join }}";
+    let rows: [(&[(&str, &str)], &str); 4] = [
+        (
+            &[
+                ("plugins/PicoRobots/PicoRobots.php", "<?php"),
+                ("plugins/RssMaker.php", "<?php"),
+                (
+                    "config/a.yml",
+                    "RssMaker.enabled: true\nPicoRobots: {robots: [{allow: /x}]}",
+                ),
+            ],
+            "alola_plugins: [PicoRobots, RssMaker]\n",
+        ),
+        // Without other settings, too.
+        (
+            &[("plugins/PicoXMLSitemap.php", "<?php")],
+            "alola_plugins: [PicoXMLSitemap]\n",
+        ),
+        (&[("plugins/RssMaker.php", "<?php")], ""),
+        (
+            &[
+                ("config/a.yml", "alola_plugins: PicoRobots"),
+                ("plugins/PicoRobots.php", "<?php"),
+            ],
+            "",
+        ),
+    ];
+    for (files, wanted) in rows {
+        let more = [("content/a.md", page), ("themes/default/index.twig", theme)];
+        let copy = Copy::of(&[files, &more].concat());
+        let setting = fs::read_to_string(copy.out.path().join("config/alola.yml"));
+        assert!(setting.unwrap_or_default().ends_with(wanted), "{files:?}");
+        assert_eq!(
+            copy.out.path().join("config/alola.yml").exists(),
+            !wanted.is_empty()
+        );
+        copy.serves(&["/a", "/robots.txt", "/sitemap.xml", "/feed"]);
+        assert!(!copy.notes().contains("lost"), "{}", copy.notes());
+    }
+    let copy = Copy::of(&[("plugins/RssMaker.php", "<?php")]);
+    assert!(
+        copy.notes()
+            .contains("switched off, and are left out: RssMaker")
+    );
+    let site = folder(&[
+        ("config/a.yml", "alola_plugins: PicoXMLSitemap"),
+        ("plugins/PicoRobots.php", "<?php"),
+    ]);
+    let error = error(&site);
+    assert!(
+        error.contains("alola_plugins: [PicoRobots, PicoXMLSitemap]"),
+        "{error}"
+    );
 }
 
 /// An old theme only escapes text if there is a plugin. The copy has none.
@@ -497,12 +557,12 @@ fn the_command_says_what_it_did() {
     assert!(output.status.success(), "{output:?}");
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(
-        text.starts_with("Copied the site to copy: 1 page and 2 other"),
+        text.starts_with("Copied the site to copy: 1 page and 3 other"),
         "{text}"
     );
     let notes = String::from_utf8(output.stderr).unwrap();
     assert!(
-        notes.starts_with("note: the plugin PicoRobots is lost"),
+        notes.starts_with("note: keep the new file config/alola.yml"),
         "{notes}"
     );
     // The second time, it isn't empty.

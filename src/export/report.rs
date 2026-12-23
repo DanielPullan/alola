@@ -78,6 +78,8 @@ pub struct Report {
     pub pages: Vec<MadePage>,
     /// How many other files there are.
     pub assets: usize,
+    /// Those of them that nobody has written: robots.txt, the sitemap and the feed.
+    pub made: Vec<String>,
     pub skipped: Vec<Skipped>,
     pub notes: Vec<Note>,
     /// Why there is no export.
@@ -97,6 +99,7 @@ impl Report {
                 .map(|page| json!({ "url": page.url, "file": page.file }))
                 .collect::<Vec<_>>(),
             "assets": self.assets,
+            "made": self.made,
             "skipped": skipped
                 .map(|page| json!({
                     "what": page.what, "why": page.why, "text": page.text,

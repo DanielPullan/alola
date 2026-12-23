@@ -6,10 +6,12 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use alola::export::{Report, build};
+use alola::site::Site;
 use serde_json::Value as Json;
-use support::{folder, write};
+use support::{folder, get, write};
 use tempfile::TempDir;
 
 /// What came of an export.
@@ -31,9 +33,15 @@ impl Export {
         Export { site, out, report }
     }
 
-    fn text(&self, file: &str) -> String {
+    fn raw(&self, file: &str) -> String {
         let path = self.out.path().join(file);
         fs::read_to_string(path).unwrap_or_else(|e| panic!("{file}: {e}, of {:?}", self.files()))
+    }
+
+    /// Without what says that it is UTF-8, as most tests are about the rest.
+    fn text(&self, file: &str) -> String {
+        let text = self.raw(file).replacen(META, "", 1);
+        text.trim_start_matches('\u{feff}').to_owned()
     }
 
     fn files(&self) -> Vec<String> {
@@ -718,7 +726,6 @@ fn a_page_wins_over_a_file_with_its_address() {
             ("content/images.md", "page"),
             ("content/robots.txt.md", "page"),
             ("index.html", "file"),
-            ("images/index.html", "file"),
             ("images/a.jpg", "file"),
             ("robots.txt", "file"),
         ],
@@ -730,7 +737,7 @@ fn a_page_wins_over_a_file_with_its_address() {
     }
     assert_eq!(export.text("images/a.jpg"), "file");
     let notes = export.notes("left-out");
-    for file in ["index.html", "images/index.html", "robots.txt"] {
+    for file in ["index.html", "robots.txt"] {
         let note = format!("the file {file} is left out, as a page has the same address");
         assert!(notes.contains(&note), "{file}: {notes}");
     }
@@ -2718,4 +2725,506 @@ fn an_htaccess_above_the_site_is_named() {
     assert!(!text.contains("above the site"), "{text}");
     // Its rules aren't judged.
     assert!(out.path().join("out/assets/secret/a.png").exists());
+}
+
+/// What the page that a template gives is as a file.
+fn with_template(template: &str) -> String {
+    let files = [
+        ("themes/default/index.twig", template),
+        ("content/index.md", "x"),
+    ];
+    Export::of(&files, None).raw("index.html")
+}
+
+const META: &str = "<meta charset=\"utf-8\">";
+
+/// Many hosts don't say it, and then browsers guess.
+#[test]
+fn pages_say_that_they_are_utf_8() {
+    let comment = format!("<!-- {} -->", "é".repeat(600));
+    let far = format!("<head>|{comment}<meta charset=utf-8></head>");
+    // The `|` is where it goes.
+    let rows = [
+        "<!DOCTYPE html>\n<html>\n<head>|\n<title>é</title></head>",
+        "<!doctype html><HTML LANG=en><HEAD data-a='>' prefix=\"og: x\">|<title>é</title>",
+        // Without a doctype at the start, browsers go into another mode.
+        "<!-- <head> --> <!DOCTYPE html> <!-- a --> <html><!-- <head> --><head>|é",
+        "<?xml version=\"1.0\"?>\n<!DOCTYPE html PUBLIC \"a\" \"b\"><html xmlns=\"c\"><head>|</head>",
+        "<!--><!DOCTYPE html><head>|",
+        "<!-- a --!><!DOCTYPE html><head>|",
+        // No head.
+        "<!DOCTYPE html>\n|<title>é</title><p>é",
+        "<!DOCTYPE html><html>|<body class=a>é</body></html>",
+        "<!DOCTYPE html><html>|<header>é</header><head></head>",
+        "<!DOCTYPE html>|é<p>",
+        "<!DOCTYPE html>|<script>'<head>'</script><head></head>",
+        "<!DOCTYPE html>|",
+        "<!-- a -->|<body>é</body>",
+        // These don't count.
+        "<head>|<!-- <meta charset=utf-8> --><title><meta charset=utf-8></title>",
+        "<head>|<script>'<meta charset=utf-8>'</script>",
+        "<head>|<noscript><meta charset=utf-8></noscript>",
+        "<head>|<metadata charset=utf-8><meta name=charset content=utf-8>",
+        "<head>|<meta content='text/html; charset=utf-8'>",
+        "<head>|<meta http-equiv=content-type content=text/html>",
+        "<head>|<meta data-charset=utf-8>",
+        // The first one counts, and it is wrong.
+        "<head>|<meta charset=\"iso-8859-1\"><meta charset=utf-8>",
+        "<html>|<meta charset=latin1><head></head>",
+        // Browsers don't take these for UTF-8.
+        "<html><head>|</head x=\"<meta charset=utf-8>\"><body>é",
+        "<html><head>|</ <meta charset=utf-8>é",
+        "<html><head>|<plaintext><meta charset=utf-8>é",
+        "<head>|<meta charset=''utf-8''>",
+        "<head>|<meta charset='\u{a0}utf-8'>",
+        "<head>|<meta charset=utf-8",
+        "<head>|<meta http-equiv=' content-type' content='text/html; charset=utf-8'>",
+        "<head>|<meta http-equiv=content-type content=\"text/html; charset='utf-8\">",
+        "<head>|<meta http-equiv=content-type content=\"text/html; charset=''utf-8''\">",
+        "<head>|<meta http-equiv=content-type content='text/html; charset=\u{a0}utf-8'>",
+        "<head>|<meta http-equiv=content-type content='charset a; charset=latin1'><meta charset=utf-8>",
+        "<head>|<meta http-equiv=Content-Type content='text/html; charset=windows-1252'>",
+        &far,
+    ];
+    for row in rows {
+        let source = row.replacen('|', "", 1);
+        assert_eq!(with_template(&source), row.replacen('|', META, 1), "{row}");
+    }
+    let near = format!(
+        "<head><title>{}</title><meta charset=utf-8></head>",
+        "a".repeat(900)
+    );
+    for row in [
+        &*near,
+        "<head><title>é</title><META CharSet = 'UTF-8' ></head>",
+        "<head><meta charset=utf8></head>",
+        "<head><meta/charset=\"utf-8\"/></head>",
+        "<head><meta http-equiv=content-type content='charset a; charset=utf-8;a'></head>",
+        "<p>é</p><meta charset=utf-8>",
+        // XML has to start with this, and is in UTF-8 without a word.
+        "<?xml version=\"1.0\"?><svg><title>é</title></svg>",
+        "<html><meta content=\"text/html; CHARSET = 'utf-8'\" http-equiv=\"Content-type\">",
+        "\u{feff}<!DOCTYPE html><head></head>é",
+        "",
+        "<!-- é",
+        "<!DOCTYPE html",
+        "<rss><title>é</title></rss>",
+        "{\"a\": \"é\"}",
+    ] {
+        assert_eq!(with_template(row), row);
+    }
+    // The tag has to be over by then.
+    let start = "<head><title></title>".len();
+    for (length, is_near) in [(1024, true), (1025, false)] {
+        let meta = "<meta charset=utf-8>";
+        let title = "a".repeat(length - start - meta.len());
+        let made = with_template(&format!("<head><title>{title}</title>{meta}"));
+        assert_eq!(!made.contains(META), is_near, "{length}");
+    }
+}
+
+/// Scripts can read such a page, and a tag would be wrong there. A byte order mark
+/// isn't, and browsers trust it as well.
+#[test]
+fn a_part_of_a_page_gets_a_mark() {
+    for text in [
+        "var words = ['é', '<b>'];",
+        " é <b>é</b>",
+        "<p>é</p>",
+        "\n <header>é</header>",
+        "<!-- a --><li>é</li>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>é</title></svg>",
+        "<opml><head><title>é</title></head></opml>",
+        "<meta charset=latin1><p>é</p>",
+    ] {
+        assert_eq!(with_template(text), format!("\u{feff}{text}"));
+    }
+}
+
+#[test]
+fn the_page_for_what_is_not_there_is_utf_8_and_files_stay() {
+    let own = "<head></head>é";
+    let files = [
+        ("themes/default/index.twig", "<head></head>{{ content }}"),
+        ("themes/default/own.html", own),
+        ("assets/own.html", own),
+    ];
+    let export = Export::of(&files, Some("https://e.example"));
+    for page in ["index.html", "404.html"] {
+        let wanted = format!("<head>{META}</head>");
+        assert!(export.raw(page).starts_with(&wanted), "{page}");
+    }
+    assert_eq!(export.raw("assets/own.html"), own);
+    let site = Site::load(export.site.path()).unwrap();
+    assert!(!get(&site, "/").body.contains("charset"));
+}
+
+#[test]
+fn many_comments_take_no_long_time() {
+    for part in [
+        "<!---->",
+        "<!-- - -- ",
+        "<html>",
+        "<html a",
+        "<!a>",
+        "<meta ",
+        "<",
+    ] {
+        let start = Instant::now();
+        with_template(&part.repeat(100_000));
+        assert!(start.elapsed() < Duration::from_secs(10), "{part}");
+    }
+    // Each has another name.
+    let names: String = (0..150_000).map(|n| format!(" a{n}=b")).collect();
+    let start = Instant::now();
+    with_template(&format!("<head{names}><p{names}>"));
+    assert!(start.elapsed() < Duration::from_secs(10));
+}
+
+/// A folder of the owner's own, beside Pico's.
+const CV: &[(&str, &str)] = &[
+    (
+        "cv/index.html",
+        "<link rel=stylesheet href=cv.css><a href='cv%20long.pdf'>a</a><a href=../talks/>b</a>\
+         <script src=/js/_cv.js></script>",
+    ),
+    ("cv/cv.css", "a { b: url(_bg.png) }"),
+    ("cv/_bg.png", "x"),
+    ("cv/cv long.pdf", "x"),
+    ("cv/notes.pdf", "x"),
+    ("js/_cv.js", "x"),
+    (
+        "talks/index.htm",
+        "<a href='/cv'>back</a><a href=one/>one</a>",
+    ),
+    (
+        "talks/one/index.html",
+        "<a href='https://old.example/cv/'>back</a>",
+    ),
+    ("talks/two/index.html", "x"),
+];
+
+fn with_cv(more: &[(&str, &str)], address: Option<&str>) -> Export {
+    let settings = [("config/config.yml", "base_url: https://old.example/")];
+    Export::of(&[CV, &settings, more].concat(), address)
+}
+
+/// As a web server sends it.
+#[test]
+fn a_linked_folder_comes_along_with_its_index() {
+    let all = [
+        "cv/_bg.png",
+        "cv/cv long.pdf",
+        "cv/cv.css",
+        "cv/index.html",
+        "js/_cv.js",
+        "talks/index.htm",
+        "talks/one/index.html",
+    ];
+    for (link, wanted) in [
+        ("/cv", "../cv/"),
+        ("/cv/", "../cv/"),
+        ("../cv", "../cv/"),
+        ("cv/?a=b#c", "../cv/?a=b#c"),
+        ("https://old.example/cv", "../cv/"),
+        ("%base_url%/cv?print#c", "../cv/?print#c"),
+        ("/cv/index.html", "../cv/index.html"),
+    ] {
+        let page = format!("<a href=\"{link}\">x</a>");
+        let export = with_cv(
+            &[("content/about.md", &page), ("content/print.md", "x")],
+            None,
+        );
+        let made = export.text("about/index.html");
+        assert!(
+            made.contains(&format!("href=\"{wanted}\"")),
+            "{link}: {made}"
+        );
+        let files = export.files();
+        let own = ["cv/", "talks/", "js/"];
+        let own = files
+            .iter()
+            .filter(|name| own.iter().any(|top| name.starts_with(top)));
+        assert_eq!(Vec::from_iter(own), all, "{link}");
+        // It is the owner's, to the last byte.
+        assert_eq!(export.raw("cv/index.html"), CV[0].1);
+        let notes = export.notes("left-out");
+        for left in ["cv/notes.pdf", "talks/two/index.html"] {
+            assert!(notes.contains(left), "{notes}");
+        }
+        let others = export.notes("other");
+        assert!(!others.contains("isn't there"), "{others}");
+        assert!(
+            others.contains(
+                "start with `/` only work if the site is in the top folder of its host: \
+                             cv/index.html, talks/index.htm"
+            ),
+            "{others}"
+        );
+    }
+    let export = with_cv(&[("content/about.md", "[a](/talks)")], None);
+    let made = export.text("about/index.html");
+    // Not all hosts look for this name.
+    assert!(made.contains("href=\"../talks/index.htm\""), "{made}");
+    assert!(export.files().contains(&"cv/index.html".into()));
+
+    let export = with_cv(&[], None);
+    // A style sheet needs no link, but the page does.
+    assert_eq!(
+        export.files(),
+        ["404.html", "cv/_bg.png", "cv/cv.css", "index.html"]
+    );
+}
+
+#[test]
+fn a_linked_folder_with_nothing_to_show_is_noted() {
+    let export = Export::of(
+        &[
+            (
+                "content/index.md",
+                "[a](/photos) [b](/tool/) [c](/gone) [d](/assets/) [e](/list)",
+            ),
+            ("photos/a.jpg", "x"),
+            ("tool/index.php", "<?php"),
+            ("list/a.pdf", "x"),
+            ("assets/a.png", "x"),
+        ],
+        None,
+    );
+    let notes = export.notes("left-out");
+    for name in ["photos", "list"] {
+        let wanted = format!("{name} is a folder without an index.html");
+        assert!(notes.contains(&wanted), "{notes}");
+    }
+    let php = export.notes("php");
+    assert!(
+        php.contains("tool/index.php can't work") && php.contains("it is PHP"),
+        "{php}"
+    );
+    let others = export.notes("other");
+    assert!(others.contains("gone isn't there"), "{others}");
+    assert_eq!(others.matches("isn't there").count(), 1, "{others}");
+    assert!(!notes.contains("assets") && !export.files().contains(&"list/a.pdf".into()));
+}
+
+/// Pico's own rules only hand over what isn't there.
+#[test]
+fn a_folder_wins_over_a_page_with_its_address() {
+    let list = "{% for p in pages %}<a href='{{ p.url }}'></a>{% endfor %}{{ content }}";
+    let more = |rules: &'static str| {
+        [
+            (".htaccess", rules),
+            ("content/cv.md", "The page"),
+            ("content/cv/more.md", "More"),
+            ("content/talks/index.md", "The page"),
+            ("content/tool.md", "The page"),
+            ("tool/index.php", "<?php"),
+            ("themes/default/index.twig", list),
+        ]
+    };
+    for config in ["", "rewrite_url: false"] {
+        let mut more = more(PICO_RULES).to_vec();
+        more.push(("config/a.yml", config));
+        let export = with_cv(&more, None);
+        assert_eq!(export.raw("cv/index.html"), CV[0].1);
+        assert!(!export.files().contains(&"talks/index.html".into()));
+        assert!(export.files().contains(&"talks/index.htm".into()));
+        assert!(export.text("cv/more/index.html").contains("More"));
+        for page in ["cv", "talks/index"] {
+            assert_eq!(export.skipped(page), "no-address");
+        }
+        let front = export.text("index.html");
+        assert!(
+            front.contains("'cv/'") && front.contains("'talks/index.htm'"),
+            "{front}"
+        );
+        // Nobody can run this one, so the page is better than nothing.
+        assert!(export.text("tool/index.html").contains("The page"));
+        assert!(export.notes("php").contains("tool/index.php"));
+    }
+    // Here Pico answers for the folder.
+    let rules = "RewriteEngine on\nRewriteRule ^cv(/|$) index.php [L]\n";
+    let export = with_cv(&more(rules), None);
+    assert!(export.text("cv/index.html").contains("The page"));
+}
+
+/// Neither the file nor what it links to.
+#[test]
+fn a_closed_folder_stays_closed_if_it_is_linked() {
+    let secret = "<!-- SECRET --><img src=b.png><a href=deep/>a</a>";
+    let site = |rules: &str, own: &str, name: &str| {
+        let root = folder(&[
+            (".htaccess", &format!("{PICO_RULES}\n{rules}\n")),
+            ("content/index.md", &format!("[a](/{name}) [b](/{name}/)")),
+        ]);
+        write(root.path(), &format!("{name}/index.html"), secret);
+        write(root.path(), &format!("{name}/deep/index.html"), secret);
+        write(root.path(), &format!("{name}/b.pdf"), secret);
+        if !own.is_empty() {
+            write(root.path(), &format!("{name}/.htaccess"), own);
+        }
+        root
+    };
+    for (rules, own, name) in [
+        ("", "Require all denied", "cv"),
+        ("", "Deny from all", "cv"),
+        ("", "AuthType Basic\nRequire valid-user", "cv"),
+        ("", "SomethingNew yes", "cv"),
+        (
+            "",
+            "<Files index.html>\nRequire all denied\n</Files>\nRedirect 403 /",
+            "cv",
+        ),
+        (
+            "<FilesMatch \"\\.html$\">\nRequire all denied\n</FilesMatch>",
+            "",
+            "cv",
+        ),
+        ("RewriteRule ^cv/ - [F]", "", "cv"),
+        ("RewriteRule ^cv(/|$) index.php [L]", "", "cv"),
+        (
+            "RewriteRule ^cv(/|$) https://login.example/ [R,L]",
+            "",
+            "cv",
+        ),
+        ("Redirect 404 /cv", "", "cv"),
+        // Only the address of the folder.
+        ("RewriteRule ^cv/?$ - [F]", "", "cv"),
+        ("RewriteRule ^cv/?$ index.php [L]", "", "cv"),
+        ("RewriteRule ^cv/?$ gate.php [L]", "", "cv"),
+        ("RewriteRule ^cv$ - [F]", "", "cv"),
+        ("RedirectMatch 403 ^/cv/?$", "", "cv"),
+        ("RedirectMatch ^/cv/?$ /login", "", "cv"),
+        (
+            "RewriteCond %{HTTP_COOKIE} !session\nRewriteRule ^cv/?$ - [F]",
+            "",
+            "cv",
+        ),
+        (
+            "RewriteCond %{HTTPS} on\nRewriteRule ^cv/?$ - [F]",
+            "",
+            "cv",
+        ),
+        ("", "", "backup"),
+        ("", "", "drafts"),
+        ("", "", ".cv"),
+        ("", "", "vendor"),
+    ] {
+        let export = Export::from(site(rules, own, name), None);
+        assert_eq!(
+            export.files(),
+            ["404.html", "index.html"],
+            "{rules} {own} {name}"
+        );
+        let all: String = export
+            .report
+            .notes
+            .iter()
+            .map(|note| note.text.clone())
+            .collect();
+        assert!(!all.contains("SECRET"));
+        assert!(
+            all.contains(&format!("{name}/")) || all.contains(&format!("{name} is")),
+            "{all}"
+        );
+        assert!(!all.contains(&format!("{name} isn't there")), "{all}");
+    }
+    // The usual rules for the last `/` close nothing.
+    for rules in [
+        "",
+        "RewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^(.*[^/])$ /$1/ [R=301,L]",
+        "RewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule ^(.*)/$ /$1 [R=301,L]",
+    ] {
+        let export = Export::from(site(rules, "", "cv"), None);
+        assert!(
+            export.files().contains(&"cv/deep/index.html".into()),
+            "{rules}"
+        );
+    }
+}
+
+/// Links on the disk could lead anywhere.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_is_a_link_on_the_disk_stays_out() {
+    let away = folder(&[("in/index.html", "SECRET")]);
+    let site = folder(&[
+        ("content/index.md", "[a](/cv) [b](/one)"),
+        ("one/a.txt", "x"),
+    ]);
+    std::os::unix::fs::symlink(away.path().join("in"), site.path().join("cv")).unwrap();
+    let file = away.path().join("in/index.html");
+    std::os::unix::fs::symlink(file, site.path().join("one/index.html")).unwrap();
+    assert_eq!(Export::from(site, None).files(), ["404.html", "index.html"]);
+}
+
+#[test]
+fn many_folders_in_a_row_take_no_long_time() {
+    let site = folder(&[("content/index.md", "[a](/f/0)")]);
+    for n in 0..3000 {
+        let text = format!("<a href=../{}>a</a><a href=../0>b</a>", n + 1);
+        write(site.path(), &format!("f/{n}/index.html"), &text);
+    }
+    let start = Instant::now();
+    let export = Export::from(site, None);
+    assert_eq!(export.report.assets, 3000);
+    assert!(
+        start.elapsed() < Duration::from_secs(20),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+/// Pico's web server would send the page of the program.
+#[test]
+fn what_a_copied_page_needs_is_noted() {
+    let export = Export::of(
+        &[
+            ("content/index.md", "[a](/cv) [b](/both)"),
+            (
+                "cv/index.html",
+                "<base href=/pictures/><img src=a.png><a href=../gone.pdf>x</a>
+                 <form action=/send.php></form><a href=/both>x</a><img src=/content/b.png>",
+            ),
+            ("content/b.png", "x"),
+            ("pictures/a.png", "x"),
+            ("both/index.html", "x"),
+            ("both/index.php", "<?php"),
+            ("assets/demo/index.html", "<a href=/talk/>x</a>"),
+            ("talk/index.html", "x"),
+            // One of the theme's templates is no page of the owner's.
+            ("themes/default/old.html", "<a href=/never>x</a>"),
+        ],
+        Some("https://new.example/below"),
+    );
+    let files = export.files();
+    for name in ["both/index.html", "pictures/a.png", "talk/index.html"] {
+        assert!(files.contains(&name.into()), "{files:?}");
+    }
+    assert!(!files.contains(&"both/index.php".into()));
+    let notes: Vec<&str> = export.report.notes.iter().map(|note| &*note.text).collect();
+    let notes = notes.join("\n");
+    for text in [
+        "gone.pdf isn't there, but it is linked from cv/index.html",
+        "content/b.png is left out, but it is linked from cv/index.html",
+        "send.php can't work",
+        "both/index.php is left out, as it is PHP",
+    ] {
+        assert!(notes.contains(text), "{text}\n{notes}");
+    }
+    assert!(!notes.contains("never"), "{notes}");
+    // The note about whole addresses is for what Alola writes.
+    assert!(!notes.contains("want whole addresses"), "{notes}");
+}
+
+#[test]
+fn a_closed_address_of_a_folder_has_its_line_in_the_note() {
+    let rule = "RewriteRule ^cv/?$ - [F]";
+    let rules = format!("{PICO_RULES}\n{rule}\n");
+    let export = with_cv(&[(".htaccess", &rules), ("content/a.md", "[a](/cv)")], None);
+    let notes = export.notes("left-out");
+    let text = format!(
+        "cv/ is left out, but it is linked from a. The site's .htaccess closes its address with {rule}"
+    );
+    assert!(notes.contains(&text), "{notes}");
 }

@@ -24,6 +24,7 @@ use crate::left_out::{self, OLD_PLUGIN, listed};
 use crate::private_names::{FolderKind, folded, folder_kind, is_private_file};
 use crate::real_path::real_path;
 use crate::site::{Site, check_folder};
+use crate::stand_ins::{self, StandIns};
 use crate::static_files::{identity, open_file};
 
 /// What came of it.
@@ -41,7 +42,7 @@ pub struct Converted {
 }
 
 /// What some plugins do, by the names of their classes, as their authors say.
-const KNOWN: [(&str, &str); 11] = [
+const KNOWN: [(&str, &str); 10] = [
     (
         "PicoAuth",
         "it asks visitors to sign in. Without it, everybody can read the pages that it protects",
@@ -70,7 +71,6 @@ const KNOWN: [(&str, &str); 11] = [
         "PicoParsePagesContent",
         "it gives templates the finished text of all pages",
     ),
-    ("PicoRobots", "it makes robots.txt and sitemap.xml"),
 ];
 
 /// What belongs to Pico and Composer in the site's own folder.
@@ -409,6 +409,7 @@ impl<'a> Copier<'a> {
                  plugins, and this file stands for them"
             ));
         }
+        changed.extend(self.keep_made_files()?);
         let copy = load(self.out.place(), now).context("the copy can't be used")?;
         let compared = compare(self.site, &copy)?;
         #[cfg(unix)]
@@ -537,6 +538,43 @@ impl<'a> Copier<'a> {
                 .with_context(|| format!("cannot write {}", path.display()))?;
         }
         Ok(())
+    }
+
+    /// Without its plugins, a site only keeps its sitemap and feed if a setting asks
+    /// for them. Returns what to tell the owner.
+    fn keep_made_files(&mut self) -> Result<Option<String>> {
+        let wanted = &self.site.stand_ins;
+        let cfg = Config::load(self.out.place())?.0;
+        if StandIns::of(self.out.place(), &cfg, &mut Vec::new()) == *wanted {
+            return Ok(None);
+        }
+        let names = wanted.names().join(", ");
+        let setting = stand_ins::SETTING;
+        if !cfg.alola_plugins.is_null() {
+            bail!(
+                "setting \"{setting}\": the site has more plugins whose work Alola does, and the copy \
+                 would lose them (hint: change the setting to `{setting}: [{names}]`)"
+            );
+        }
+        let name = (1..).map(|n| match n {
+            1 => "config/alola.yml".to_owned(),
+            n => format!("config/alola-{n}.yml"),
+        });
+        let mut free = name.filter(|name| !self.out.place().join(name).exists());
+        let name = free
+            .next()
+            .context("no name is left for the new settings")?;
+        let text = format!(
+            "# Alola does what these plugins of Pico did. It makes: {}\n{setting}: [{names}]\n",
+            wanted.file_names()
+        );
+        self.out.write(&name, &mut text.as_bytes())?;
+        self.files += 1;
+        Ok(Some(format!(
+            "keep the new file {name}. With it, Alola makes these files itself, and the site needs no \
+             plugin for them: {}",
+            wanted.file_names()
+        )))
     }
 
     fn copy(&mut self) -> Result<()> {
@@ -901,9 +939,11 @@ fn plugin_notes(site: &Site) -> Vec<String> {
     all.extend(left_out::composer_plugins(&site.root));
     all.sort();
     all.dedup();
+    // Alola does what these did.
+    all.retain(|name| !site.stand_ins.has(name));
     let (off, on): (Vec<String>, Vec<String>) = all
         .into_iter()
-        .partition(|name| left_out::is_off(name, &site.cfg.raw));
+        .partition(|name| left_out::is_off(name, &site.cfg.raw) || stand_ins::is_known(name));
     let known = |name: &String| KNOWN.iter().find(|(known, _)| known == name);
     let mut notes: Vec<String> = on
         .iter()
@@ -1000,10 +1040,12 @@ impl Offered {
         let pages = pages.into_iter().map(|page| (page.file, "page".to_owned()));
         let skipped = report.skipped.into_iter();
         let skipped = skipped.map(|page| (page.what, page.why.to_owned()));
+        let made = site.stand_ins.files().filter(|file| site.offers(*file));
+        let made = made.map(|file| (file.name().to_owned(), "made".to_owned()));
         let fates = files.iter();
         let fates = fates.map(|(name, file)| (name.clone(), format!("{:?}", file.fate)));
         Offered {
-            names: pages.chain(skipped).chain(fates).collect(),
+            names: pages.chain(skipped).chain(fates).chain(made).collect(),
             files: files.keys().cloned().collect(),
             error,
         }
@@ -1065,7 +1107,10 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
         ..Compared::default()
     };
     let optional = HashSet::new();
-    let links = Links::new(site, &offers.files, &optional, address::HOSTS[0], None);
+    let made = site.stand_ins.files().filter(|file| site.offers(*file));
+    let made = made.collect();
+    let host = address::HOSTS[0];
+    let links = Links::new(site, &offers.files, &optional, host, None, made);
     for id in before.iter().map(Some).chain([None]) {
         let id = id.map(String::as_str);
         let name = id.map_or(NOWHERE.into(), |id| site.id_file_name(id));

@@ -1,5 +1,6 @@
 //! The HTTP server: turns requests into pages of a `Site` or static files.
 
+use std::cell::OnceCell;
 use std::future::IntoFuture;
 use std::io::{self, ErrorKind, Write as _};
 use std::net::SocketAddr;
@@ -69,8 +70,9 @@ fn router_with(site: Arc<ArcSwap<Site>>, log: Log) -> Router {
     with_server(Server {
         site,
         renders: Renders::new(cpus.max(2), QUEUE, PATIENCE),
+        listing: Arc::new(Semaphore::new(1)),
         log,
-        page: |site, request| site.handle(request),
+        page: Site::handle_while,
     })
 }
 
@@ -185,10 +187,15 @@ fn stop_signal() -> io::Result<impl Future<Output = ()>> {
 struct Server {
     site: Arc<ArcSwap<Site>>,
     renders: Renders,
+    /// To make all pages for a sitemap or feed. As there is one place for this, it
+    /// takes no more than one of the places in `renders`.
+    listing: Arc<Semaphore>,
     log: Log,
-    /// `Site::handle`. Tests use a slow one.
-    page: fn(&Site, &PageRequest) -> PageResponse,
+    /// `Site::handle_while`. Tests use another one.
+    page: MakePage,
 }
+
+type MakePage = fn(&Site, &PageRequest, &dyn Fn() -> bool) -> PageResponse;
 
 /// Limits how many pages are made at once.
 #[derive(Clone)]
@@ -305,8 +312,19 @@ impl Server {
     }
 
     async fn not_found(&self, site: Arc<Site>, url: String, request: PageRequest) -> Response {
-        let page = |site: &Site, request: &PageRequest| site.not_found(request.clone());
+        let page: MakePage = |site, request, _| site.not_found(request.clone());
         self.page(site, url, request, page).await
+    }
+
+    /// Tells one request at a time that it may make all pages of `site`, for as long
+    /// as the server has no newer one. It takes the place when it is first asked.
+    fn may_list(&self, site: &Arc<Site>) -> impl Fn() -> bool + Send + use<> {
+        let (places, current, site) = (self.listing.clone(), self.site.clone(), site.clone());
+        let place = OnceCell::new();
+        move || {
+            let place = place.get_or_init(|| places.clone().try_acquire_owned().ok());
+            place.is_some() && Arc::ptr_eq(&current.load(), &site)
+        }
     }
 
     /// `url` is what the visitor asked for, for the log.
@@ -315,11 +333,12 @@ impl Server {
         site: Arc<Site>,
         url: String,
         request: PageRequest,
-        make: fn(&Site, &PageRequest) -> PageResponse,
+        make: MakePage,
     ) -> Response {
         let (path, log) = (url.clone(), self.log.clone());
+        let may_list = self.may_list(&site);
         let work = move || {
-            let page = make(&site, &request);
+            let page = make(&site, &request, &may_list);
             for warning in &page.warnings {
                 log.line(&path, &format!("warning: {warning}"));
             }
@@ -449,6 +468,7 @@ mod tests {
             ("content/index.md", "Home"),
             ("assets/a.txt", "asset"),
             ("content/bad.md", "---\na: [\n---\n"),
+            ("config/a.yml", "alola_plugins: PicoRobots"),
         ] {
             let path = root.join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -458,10 +478,11 @@ mod tests {
         let server = Server {
             site: Arc::new(ArcSwap::from_pointee(Site::load(root).unwrap())),
             renders: Renders::new(1, 1, Duration::from_millis(50)),
+            listing: Arc::new(Semaphore::new(1)),
             log: Log::new(kept.clone(), 100),
-            page: |site, request| match &*request.path {
+            page: |site, request, may_list| match &*request.path {
                 "/panic" => panic!("as the test wants"),
-                _ => site.handle(request),
+                _ => site.handle_while(request, may_list),
             },
         };
         (server, kept)
@@ -613,7 +634,7 @@ mod tests {
     async fn a_long_path_is_cut_in_the_log() {
         let root = tempfile::tempdir().unwrap();
         let (mut server, kept) = server(root.path());
-        server.page = |site, request| {
+        server.page = |site, request, _| {
             let mut page = site.handle(request);
             page.warnings.push("odd".into());
             page
@@ -638,6 +659,30 @@ mod tests {
             let warning = needs_proxy(listen.parse().unwrap());
             assert_eq!(warning.is_some(), is_needed, "{listen}: {warning:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn one_at_a_time_makes_the_pages_for_a_sitemap() {
+        let root = tempfile::tempdir().unwrap();
+        let (server, _) = server(root.path());
+        let site = server.site.load_full();
+        let (first, second) = (server.may_list(&site), server.may_list(&site));
+        assert!(first() && first() && !second());
+        let (response, text) = get(&server, "/sitemap.xml").await;
+        assert_eq!(response.status(), 503, "{text}");
+        assert_eq!(response.headers()["retry-after"], "5");
+        for url in ["/", "/robots.txt"] {
+            assert_eq!(get(&server, url).await.0.status(), 200, "{url}");
+        }
+        // The old site is no longer worth it, and the place is free for the new one.
+        let new = Arc::new(Site::load(root.path()).unwrap());
+        server.site.store(new);
+        assert!(!first());
+        drop((first, second));
+        assert_eq!(get(&server, "/sitemap.xml").await.0.status(), 200);
+        // Now nothing has to be made.
+        let _busy = server.listing.clone().try_acquire_owned().unwrap();
+        assert_eq!(get(&server, "/sitemap.xml").await.0.status(), 200);
     }
 
     #[tokio::test]

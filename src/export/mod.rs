@@ -10,22 +10,26 @@ mod convert;
 mod folder;
 mod html;
 mod links;
+pub(crate) mod made_files;
 mod names;
 mod notes;
 mod own_files;
 mod plan;
 mod report;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 
+use crate::content::Page;
 use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
+use crate::stand_ins::MadeFile;
+use crate::static_files::is_html;
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
@@ -81,6 +85,7 @@ fn build_within(limits: &Limits, root: &Path, out: &Path, address: Option<&str>)
         report.error = Some(without_root(&format!("{e:#}"), root));
         report.pages.clear();
         report.assets = 0;
+        report.made.clear();
     }
     report.order_notes();
     for text in report
@@ -114,9 +119,10 @@ fn build_into(
 
     let mut names = Names::default();
     let planned = plan::pages(&site, &mut names, report);
+    let made = made_files::plan(&site, address.as_deref(), &mut names, report);
     let mut files = plan::files(&site, &mut names, report)?;
     let (known, optional) = (files.names(), files.optional());
-    let links = Links::new(&site, &known, &optional, host, address.as_deref());
+    let links = Links::new(&site, &known, &optional, host, address.as_deref(), made);
     let mut folder = OutFolder::new(out, limits.output)?;
     let result = write_all(
         limits,
@@ -216,9 +222,10 @@ fn write_all(
 ) -> Result<()> {
     let mut seen = AllSeen::default();
     let mut work = Duration::ZERO;
+    let mut listed = Vec::new();
     for page in planned {
         let start = Instant::now();
-        write_page(site, links, page, folder, &mut seen, report)?;
+        listed.extend(write_page(site, links, page, folder, &mut seen, report)?);
         // A computer that slept in between didn't work for all that time.
         work += start.elapsed().min(PAGE_TIME);
         if limits.time.is_some_and(|limit| work > limit) {
@@ -252,7 +259,28 @@ fn write_all(
             "the front page couldn't be made, so the export has no index.html at the top",
         );
     }
-    look_in_styles(site, links, files, &mut seen);
+    // The pages come in another order than on the site.
+    listed.sort_unstable();
+    let listed: Vec<&Page> = listed.iter().map(|at| &site.pages[*at]).collect();
+    for file in links.made() {
+        let (text, linked) = made_files::write(site, *file, links, &listed, report);
+        seen.used.extend(linked.used);
+        let name = made_files::file_of(*file);
+        if let Written::Taken = folder.write(name, &mut text.as_bytes())? {
+            report.skip(
+                file.name(),
+                "clash",
+                "this system takes its name for that of another file, so it is left out",
+            );
+            continue;
+        }
+        report.assets += 1;
+        report.made.push(name.to_owned());
+        if *file == MadeFile::Feed {
+            seen.feeds.push(file.name().into());
+        }
+    }
+    look_in_files(site, links, files, &mut seen);
     files.keep_linked(|name| seen.used.contains(name));
     files.note_taken(|name| seen.used.contains(name), report);
     plan::note_names(planned, files, report);
@@ -274,35 +302,44 @@ fn write_all(
     Ok(())
 }
 
-/// Looks at the links in the style sheets that are in the export. Those can
-/// bring in others.
-fn look_in_styles(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) {
-    let mut done = HashSet::new();
-    loop {
-        let is_next = |name: &&String| {
-            name.to_ascii_lowercase().ends_with(".css")
-                && !done.contains(*name)
-                && (!links.optional.contains(*name) || seen.used.contains(*name))
+/// Looks at the links in the style sheets and the owner's HTML files that are in
+/// the export. Those can bring in others.
+fn look_in_files(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) {
+    let is_read = |name: &String| {
+        let is_style = name.to_ascii_lowercase().ends_with(".css");
+        is_style || is_html(name) && files.all.get(name).is_some_and(|file| !file.is_template)
+    };
+    let stays = |name: &&String| !links.optional.contains(*name) || seen.used.contains(*name);
+    let first = files.all.keys().filter(stays);
+    let mut next: VecDeque<String> = first.filter(|name| is_read(name)).cloned().collect();
+    let mut known: HashSet<String> = next.iter().cloned().collect();
+    while let Some(name) = next.pop_front() {
+        let mut text = Vec::new();
+        // If it can't be read, writing it says so.
+        let Some(file) = files.all.get(&name) else {
+            continue;
         };
-        let next: Vec<&String> = files.all.keys().filter(is_next).collect();
-        if next.is_empty() {
-            return;
-        }
-        for name in next {
-            done.insert(name.clone());
-            let mut text = Vec::new();
-            // If it can't be read, writing it says so.
-            if let Ok(Some(mut found)) = site.files.open(&files.all[name].wanted)
-                && found.file.read_to_end(&mut text).is_ok()
-            {
-                let style = links.look_in_style(name, &String::from_utf8_lossy(&text));
-                if style.needs_top {
-                    seen.styles.push(name.clone());
-                }
-                seen.add(name, style.seen, false);
+        if let Ok(Some(mut found)) = site.files.open(&file.wanted)
+            && found.file.read_to_end(&mut text).is_ok()
+        {
+            let text = String::from_utf8_lossy(&text);
+            let (found, list) = match is_html(&name) {
+                true => (links.look_in_html(&name, &text), &mut seen.copied),
+                false => (links.look_in_style(&name, &text), &mut seen.styles),
+            };
+            if found.needs_top {
+                list.push(name.clone());
             }
+            for name in found.used.iter().filter(|name| is_read(name)) {
+                if known.insert(name.clone()) {
+                    next.push_back(name.clone());
+                }
+            }
+            seen.add(&name, found, false);
         }
     }
+    seen.styles.sort_unstable();
+    seen.copied.sort_unstable();
 }
 
 /// What was wrong when the site was read.
@@ -333,11 +370,14 @@ fn write_page(
     folder: &mut OutFolder,
     all: &mut AllSeen,
     report: &mut Report,
-) -> Result<()> {
+) -> Result<Option<usize>> {
     let id = page.id.as_deref();
     let Some(made) = site.make(id) else {
-        return Ok(());
+        return Ok(None);
     };
+    let listed = page
+        .at
+        .filter(|at| !links.made().is_empty() && made_files::can_be_seen(site, &site.pages[*at]));
     for warning in made.warnings {
         let warning = without_root(&warning, &site.root);
         if all.warnings.insert(warning.clone()) {
@@ -351,7 +391,7 @@ fn write_page(
             if let Some(skipped) = report.skipped.last_mut() {
                 skipped.id = page.id.clone();
             }
-            return Ok(());
+            return Ok(None);
         }
     };
     let (body, seen) = html::write(links, Place::new(id), &body);
@@ -359,18 +399,24 @@ fn write_page(
         all.feeds.push(page.name.clone());
     }
     all.add(&page.name, seen, made.reads_query);
+    let body = html::in_utf_8(body);
     match folder.write(&page.file, &mut body.as_bytes())? {
-        Written::Yes => report.pages.push(MadePage {
-            url: id.map_or("404", folder_of).to_owned(),
-            file: page.file.clone(),
-        }),
-        Written::Taken => report.skip(
-            &page.name,
-            "clash",
-            "this system takes the name of its file for that of another page",
-        ),
+        Written::Yes => {
+            report.pages.push(MadePage {
+                url: id.map_or("404", folder_of).to_owned(),
+                file: page.file.clone(),
+            });
+            Ok(listed)
+        }
+        Written::Taken => {
+            report.skip(
+                &page.name,
+                "clash",
+                "this system takes the name of its file for that of another page",
+            );
+            Ok(None)
+        }
     }
-    Ok(())
 }
 
 /// Checks the address of the new site, and ends it with a `/`.

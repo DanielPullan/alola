@@ -409,7 +409,7 @@ impl Request {
     }
 
     /// Pico's `substituteUrl`.
-    pub(super) fn fill_url(&self, url: &str) -> Result<String, Error> {
+    pub(crate) fn fill_url(&self, url: &str) -> Result<String, Error> {
         let trim = |url: &str| url.trim_end_matches('/').to_owned();
         let query = if self.site.rewrite { "" } else { "?" };
         let mut url = url.to_owned();

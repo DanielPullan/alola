@@ -175,3 +175,43 @@ test('links to a closed page and a closed front page are in plain words', () => 
   assert.equal(front.heading, 'Pages that your .htaccess closes');
   assert.match(front.items[0].text, /The rule is: RewriteRule \^\$ - \[F\]$/);
 });
+
+test('notes on sitemaps and feeds are in plain words, without the options of the command', () => {
+  const groups = sortNotes([], [
+    note("robots.txt, sitemap.xml: left out, as they need whole addresses, and the address of the new site isn't known (hint: give it with --address)"),
+    note("robots.txt only counts in the top folder of a host, and the address of the new site is a folder below. Search engines don't look for it there"),
+    note('the sitemap has no pages, as each page asks to be left out or can\'t be shown. Search engines may take an empty sitemap for a fault'),
+    note('some rules of robots.txt start with the site\'s old folder /my pico/, and do nothing at the new address (hint: change them in the setting "PicoRobots"): /pico/a, /pico/b'),
+    note('the sitemap leaves out %base_url%/x, which the setting "PicoRobots" names, as visitors can\'t get it here'),
+  ]);
+  const texts = groups.flatMap(({ items }) => items.map(({ text }) => text));
+  assert.deepEqual(groups.map(({ heading }) => heading), ['Links that lead nowhere', 'Also', 'Tip: fill in the address of your site']);
+  assert.match(texts[0], /leaves them out: %base_url%\/x$/);
+  assert.match(texts[1], /^The sitemap has no pages/);
+  assert.match(texts[2], /whole address of the site: robots\.txt, sitemap\.xml\. Fill it in at the start/);
+  assert.match(texts[3], /only look for robots\.txt in the top folder/);
+  assert.match(texts[4], /start with \/my pico\/, where your site was before.*: \/pico\/a, \/pico\/b$/);
+  assert.ok(texts.every((text) => !text.includes('--')));
+});
+
+test('folders with a page of their own have plain words', () => {
+  const shadowed = { ...page('cv', 'content/cv.md: the site has a folder with the address of this page, so visitors see cv/index.html there'), why: 'no-address' };
+  const from = 'it is linked from /';
+  const rule = 'RewriteRule ^club/?$ - [F]';
+  const groups = sortNotes([shadowed], [
+    note(`photos is a folder without an index.html, but ${from}. A web server has nothing to show there, and Alola doesn't make a list of its files`, 'left-out'),
+    note(`club/ is left out, but ${from}. The site's .htaccess closes its address with ${rule}`, 'left-out'),
+    note("both/index.php is left out, as it is PHP. Links to the folder lead to both/index.html: check that Pico's web server sends that one too", 'php'),
+    note("tool/index.php can't work on a static site, as it is PHP. So the address has the page content/tool.md, which Pico's web server doesn't show", 'php'),
+    note('some web hosts only send an index.html for the address of a folder, and not these: talks/index.htm'),
+  ]);
+  const texts = (heading) => groups.find((group) => group.heading === heading).items.map((item) => item.text);
+  assert.match(texts('Pages left out')[0], /visitors see “cv\/index\.html” there and not this page/);
+  const [photos, club] = texts('Links that lead nowhere');
+  assert.match(photos, /the folder “photos”, but it has no index\.html/);
+  assert.ok(club.startsWith('“club/” is left out') && club.endsWith(rule), club);
+  const [both, tool] = texts('PHP isn’t run');
+  assert.match(both, /^“both\/index\.php” is left out, .* lead to “both\/index\.html”/);
+  assert.match(tool, /shows the page “content\/tool\.md” instead/);
+  assert.match(texts('Also')[0], /not these: talks\/index\.htm\./);
+});

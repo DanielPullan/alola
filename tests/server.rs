@@ -1055,3 +1055,89 @@ async fn pages_that_the_top_htaccess_closes_are_not_served() {
         "{warnings}"
     );
 }
+
+#[tokio::test]
+async fn files_that_alola_makes_have_their_types() {
+    let root = folder(&[
+        ("config/a.yml", "alola_plugins: [PicoRobots, RssMaker]"),
+        ("config/config.yml", "base_url: https://e.example/pico/"),
+        ("content/a.md", "---\nDate: 2020-01-01\n---\nx"),
+    ]);
+    let app = open(root.path());
+    for (url, kind, part) in [
+        (
+            "/pico/robots.txt",
+            "text/plain",
+            "Sitemap: https://e.example/pico/sitemap.xml\n",
+        ),
+        (
+            "/pico/sitemap.xml",
+            "application/xml",
+            "<loc>https://e.example/pico/a</loc>",
+        ),
+        (
+            "/pico/feed",
+            "application/rss+xml",
+            "<link>https://e.example/pico/a</link>",
+        ),
+    ] {
+        let got = fetch(&app, url).await;
+        assert_eq!(got.status, 200, "{url}");
+        assert_eq!(got.header("content-type"), format!("{kind}; charset=utf-8"));
+        assert!(got.text().contains(part), "{}", got.text());
+        let head = send(&app, Method::HEAD, url, &[("host", "x")]).await;
+        assert_eq!(head.header("content-length"), got.body.len().to_string());
+    }
+    // A page that has the site's folder in its own address once more.
+    write(
+        root.path(),
+        "content/pico/a.md",
+        "---\nDate: 2020-01-01\n---\nx",
+    );
+    let xml = fetch(&open(root.path()), "/pico/sitemap.xml").await.text();
+    assert!(
+        xml.contains("<loc>https://e.example/pico/pico/a</loc>"),
+        "{xml}"
+    );
+}
+
+/// They would take all places for pages, and each would make the whole site.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn many_who_ask_for_a_sitemap_leave_room_for_pages() {
+    let menu = "{% for p in pages %}<a href=\"{{ p.url }}\">{{ p.title }}</a>{% endfor %}";
+    let root = folder(&[
+        ("config/a.yml", "alola_plugins: [PicoRobots, RssMaker]"),
+        ("themes/default/index.twig", menu),
+    ]);
+    for n in 0..600 {
+        write(root.path(), &format!("content/p{n}.md"), "x");
+    }
+    let app = open(root.path());
+    let asked: Vec<_> = (0..40)
+        .map(|n| {
+            let app = app.clone();
+            let url = ["/sitemap.xml", "/feed"][n % 2];
+            tokio::spawn(async move { fetch(&app, url).await })
+        })
+        .collect();
+    let pages = async {
+        for n in 0..20 {
+            assert_eq!(fetch(&app, &format!("/p{n}")).await.status, 200);
+        }
+    };
+    pages.await;
+    let mut made = 0;
+    for asked in asked {
+        let got = asked.await.unwrap();
+        if got.status == 200 {
+            made += 1;
+        } else {
+            assert_eq!(got.status, 503);
+            assert_eq!(got.header("retry-after"), "5");
+        }
+    }
+    assert!((1..40).contains(&made), "{made}");
+    // Once it is known, everybody gets it.
+    assert_eq!(fetch(&app, "/sitemap.xml").await.status, 200);
+    assert_eq!(fetch(&app, "/feed").await.status, 200);
+}

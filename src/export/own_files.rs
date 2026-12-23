@@ -19,6 +19,9 @@
 //!    `_`, if it is in a technical folder, or if a line in the site's own
 //!    `.htaccess` isn't clear.
 //!
+//! A link to a folder counts for its index. Links in the HTML files and style
+//! sheets that go along count too.
+//!
 //! Whether something links to a file is only known when the pages are made. Rules
 //! 2, 5 and the last sentence of 6 count for linked files too, and a note names
 //! those. The files in `assets/` and the theme have rules of their own, in

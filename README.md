@@ -58,6 +58,7 @@ The new folder can't be inside the site.
 
 - **The new folder works anywhere**, also in a folder of a host. Each page is a folder with an `index.html`, and its links
   start at the page.
+- **Each page says that it is in UTF-8**, as many web hosts don't. If its theme doesn't, Alola adds `<meta charset="utf-8">`.
 - **Say where it will be**, if you know, with `--address https://example.com/notes/`. Search engines, feeds and previews of
   links want whole addresses, and so does `404.html`.
 - **It takes the pages, the theme's files and `assets/`.** Files in `content/` that aren't pages stay at home.
@@ -65,6 +66,9 @@ The new folder can't be inside the site.
   files such as `robots.txt`. Others, such as PDFs, `prices.csv` or what is in `js/vendor/`, come along if a page or a style
   sheet links to them. Keys, settings, databases, logs and copies never do, nor does anything in a folder that is private by
   its name, such as `backup/` or `drafts/`.
+- **A folder of your own with an `index.html` comes along if something links to it**, as with `/cv` for `cv/index.html`. So
+  does what that page links to, step by step. Alola copies your HTML files as they are. If `content/cv.md` has the same
+  address, the folder wins, as with Pico. An `index.php` isn't run, and a note names it.
 - **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. The rules in the site's own
   `.htaccess` count too, such as `RewriteRule ^members/ - [F]`. If Alola can't tell what one of them closes, it takes only linked
   files from the site's own folder, and the first note says so. It doesn't read an `.htaccess` in a folder above the site, but
@@ -79,6 +83,45 @@ The new folder can't be inside the site.
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
 
 The web page runs this same program, and gives the same files.
+
+## Sitemap, robots.txt and feed
+
+Three plugins of Pico make such files. Alola doesn't run them, but does what they do, in `alola serve` and in an export:
+
+| Plugin | What it makes |
+|---|---|
+| [PicoRobots](https://github.com/PhrozenByte/pico-robots) | `/robots.txt` and `/sitemap.xml`, with its settings and the header `Sitemap` of a page |
+| [PicoXMLSitemap](https://github.com/DaveKin/Pico_Sitemap) | `/sitemap.xml` |
+| [RssMaker](https://github.com/MattByName/Pico-RssMaker) | `/feed`, an RSS feed of all pages with a date. As in Pico, it needs `RssMaker.enabled: true` |
+
+If the plugin is in `plugins/`, there is nothing to do. Without it, name it in `config/config.yml`:
+
+    alola_plugins: [PicoRobots, RssMaker]
+
+- **An export needs `--address`** for them, as they have whole addresses in them. Without it they are left out, and a note says so.
+- **Only pages that visitors can get are in them.** Drafts, hidden pages, pages that an `.htaccess` closes and pages with an
+  error never are.
+- **A file of the site's own comes first**, such as a `robots.txt` in its folder.
+- **The feed has the title and the description of each page, even if its template shows neither**, as with the plugin. It never has
+  the text.
+- **The feed has the order of the site, reversed**, as with the plugin. So the newest page only comes first with
+  `pages_order_by: date` in the settings.
+- **In an export the feed is `feed/index.html`**, so that `/feed` works on any host. Hosts send it as HTML. Many readers of feeds
+  take it all the same, but not all.
+- **After an export, readers of feeds may show old entries once more**, as each address now ends in `/`, and they know an entry by it.
+- **If a site moves out of its folder**, such as from `/pico/` to `/`, rules of `robots.txt` for the old folder do nothing. A note
+  names them.
+
+What is different from the plugins:
+
+- The plugins list pages with `Hidden: true` in the sitemap. Alola doesn't.
+- PicoRobots gives the time at which a page's file was changed. Alola leaves it out, as copying a site changes it. It gives
+  the `lastmod` that a page or the settings name.
+- PicoRobots takes `robots.twig` and `sitemap.twig` from the theme if they are there. Alola doesn't, and warns.
+- An address in the settings of PicoRobots where visitors get nothing is left out, with a warning.
+- If RssMaker can't read a date, it writes a wrong one, and Alola none.
+
+Other plugins for these files, such as Pico_MultiRSS, or those made for Pico before 1.0, are named as missing.
 
 ## Leave Pico and PHP behind
 
@@ -96,6 +139,7 @@ From then on, change your pages, settings and theme in the new folder, and use `
   Git stay behind. Alola prints what was left out, and which plugins you lose. A file with another ending that has PHP code in
   it, such as `form.html`, goes along, and Alola names it. It doesn't name `.js`, `.json`, `.map`, `.md`, `.mjs`, `.pdf`,
   `.twig`, `.yaml` and `.yml` files, as these mostly only show such code.
+- **Its sitemap, `robots.txt` and feed stay**, if they come from one of the plugins above. The new file `config/alola.yml` asks for them.
 - **It is checked.** Alola makes each page from both folders. If one isn't the same, you get an error with its name and no copy.
   Pages that can't be made from either are named, with the reason.
 - **Links on the disk that lead out of the site aren't followed.** Alola names them.
@@ -104,7 +148,7 @@ From then on, change your pages, settings and theme in the new folder, and use `
 
 ## What isn't there yet
 
-- **Plugins.** None are run. The ones you have are named at the start.
+- **Plugins.** None are run. The ones you have are named at the start, but for the three whose files Alola makes itself.
 - **HTML in a page that isn't in order**, such as a `<div>` without its end. Pico mends it in its own way. Alola does
   much the same, but the page may differ, and you get a warning with the file and line. All other Markdown looks as in
   Pico, with footnotes, abbreviations, `{.class}` and `markdown="1"`.
