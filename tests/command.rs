@@ -5,7 +5,6 @@ mod support;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::{OpenOptionsExt, symlink};
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
@@ -235,42 +234,40 @@ fn a_reload_which_fails_for_a_while_is_tried_again() {
     assert!(page.ends_with("<p>Edited</p>"), "{page}");
 }
 
-/// The pipe holds up the reload for ever.
+/// So many pages take a while to read.
 #[test]
 fn a_reload_holds_up_neither_requests_nor_the_stop() {
     let root = folder(&[]);
-    let theme = root.path().join("themes/default");
-    let args = ["serve", "--listen", "127.0.0.1:0"];
-    let server = Server::start(root.path(), &args);
-    let pipe = theme.join("pipe");
-    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
-    assert!(made.success());
-    symlink("pipe", theme.join("next")).unwrap();
-    std::fs::rename(theme.join("next"), theme.join("pico-theme.yml")).unwrap();
-    // This only works once the reload has opened the pipe to read it.
-    let start = Instant::now();
-    let _writer = loop {
-        let mut options = std::fs::File::options();
-        match options
-            .write(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&pipe)
-        {
-            Ok(writer) => break writer,
-            Err(e) => assert!(start.elapsed() < Duration::from_secs(30), "{e}"),
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-
-    let get = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
-    for _ in 0..50 {
-        assert!(read_all(server.send(get)).ends_with("<p>Welcome</p>"));
+    for n in 0..20_000 {
+        let page = "---\nTitle: One of many\nDate: 2020-01-01\n---\nx";
+        write(root.path(), &format!("later/{n}.md"), page);
     }
+    let mut server = Server::start(root.path(), &["serve", "--listen", "127.0.0.1:0"]);
+    let log = server.log();
+    let content = root.path().join("content");
+    std::fs::rename(root.path().join("later"), content.join("more")).unwrap();
+    let get = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+    let mut answers = 0;
+    let line = loop {
+        let start = Instant::now();
+        assert!(read_all(server.send(get)).ends_with("<p>Welcome</p>"));
+        assert!(start.elapsed() < Duration::from_secs(5));
+        answers += 1;
+        let mut lines = log.try_iter();
+        if let Some(line) = lines.find(|line| line.contains("pages: 200")) {
+            break line;
+        }
+        assert!(answers < 1_000_000, "it was never read again");
+    };
+    // The reload alone takes as long as many answers.
+    assert!(answers > 50, "{answers}: {line}");
+    // The next one has begun by then, or is about to.
+    write(root.path(), "content/index.md", "Changed");
+    std::thread::sleep(Duration::from_millis(400));
     let start = Instant::now();
     server.signal("-TERM");
-    let (is_success, log) = server.end();
-    assert!(is_success, "{log}");
-    assert!(start.elapsed() < Duration::from_secs(4), "{log}");
+    assert!(server.child.wait().unwrap().success());
+    assert!(start.elapsed() < Duration::from_secs(4));
 }
 
 /// Then the pipe fills up. No request may wait for it.
@@ -319,7 +316,7 @@ fn a_site_which_cannot_load_is_an_error() {
     let root = tempfile::tempdir().unwrap();
     let output = alola(root.path(), &["serve", "--listen", "127.0.0.1:0"]).output();
     let error = error_of(output.unwrap());
-    assert!(error.contains("themes/default"), "{error}");
+    assert!(error.contains("has no site"), "{error}");
 }
 
 #[test]
