@@ -66,6 +66,9 @@ The new folder can't be inside the site.
   files such as `robots.txt`. Others, such as PDFs, `prices.csv` or what is in `js/vendor/`, come along if a page or a style
   sheet links to them. Keys, settings, databases, logs and copies never do, nor does anything in a folder that is private by
   its name, such as `backup/` or `drafts/`.
+- **A folder of your own with an `index.html` comes along if something links to it**, as with `/cv` for `cv/index.html`. So
+  does what that page links to, step by step. Alola copies your HTML files as they are. If `content/cv.md` has the same
+  address, the folder wins, as with Pico. An `index.php` isn't run, and a note names it.
 - **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. The rules in the site's own
   `.htaccess` count too, such as `RewriteRule ^members/ - [F]`. If Alola can't tell what one of them closes, it takes only linked
   files from the site's own folder, and the first note says so. It doesn't read an `.htaccess` in a folder above the site, but

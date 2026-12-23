@@ -1,14 +1,15 @@
 //! Where a link in a page leads, and how the exported page says so.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
 
 use super::address::{Form, cleaned, encoded, find};
-use super::html::style_addresses;
+use super::html::{self, style_addresses};
 use crate::config::url_path;
 use crate::content::{encoded_url, page_url, without_index};
+use crate::htaccess::Access;
 use crate::site::Site;
 use crate::stand_ins::MadeFile;
 
@@ -52,7 +53,12 @@ pub(super) struct Links<'a> {
     /// If not, the pages have the addresses that the server gives them.
     is_export: bool,
     targets: RefCell<HashMap<String, Target<'a>>>,
+    /// The folders that `files` are in.
+    folders: OnceCell<HashSet<&'a str>>,
 }
+
+/// What web servers send for the address of a folder: the first that is there.
+pub(super) const INDEXES: [&str; 2] = ["index.html", "index.htm"];
 
 /// The page that is being written.
 pub(super) struct Place {
@@ -83,12 +89,10 @@ pub(super) struct Seen {
     pub(super) used: BTreeSet<String>,
     /// Links to what isn't in the export, as decoded addresses.
     pub(super) missing: BTreeSet<String>,
-}
-
-/// What was seen in a style sheet.
-#[derive(Default)]
-pub(super) struct StyleSeen {
-    pub(super) seen: Seen,
+    /// Links to folders for whose address the export has nothing.
+    pub(super) folders: BTreeSet<String>,
+    /// The files that stand for the folders which are linked.
+    pub(super) indexes: BTreeSet<String>,
     /// It has an address that starts at the top folder of the host.
     pub(super) needs_top: bool,
 }
@@ -109,6 +113,9 @@ enum Target<'a> {
     /// The same for a file that Alola makes.
     Made(MadeFile, bool),
     File,
+    /// A folder of the site with the file that a web server sends for it, and
+    /// whether the query names it.
+    Folder(&'a str, bool),
     Nothing,
 }
 
@@ -136,6 +143,17 @@ impl Place {
             } else {
                 vec![above]
             }),
+        }
+    }
+
+    /// That of a file which is sent as it is.
+    pub(super) fn of_file(name: &str) -> Place {
+        let mut folder: Vec<String> = name.split('/').map(str::to_owned).collect();
+        folder.pop();
+        Place {
+            id: None,
+            up: "../".repeat(folder.len()),
+            folders: Some(vec![folder]),
         }
     }
 
@@ -238,6 +256,12 @@ impl Own {
     }
 }
 
+/// Whether an address starts at the top folder of the host.
+fn is_from_top(link: &str) -> bool {
+    let link = link.trim_start();
+    link.starts_with('/') && !link.starts_with("//")
+}
+
 /// Whether the text starts with a scheme, such as `mailto:`.
 fn has_scheme(link: &str) -> bool {
     link.split_once(':').is_some_and(|(scheme, _)| {
@@ -277,6 +301,7 @@ impl<'a> Links<'a> {
             made,
             is_export: true,
             targets: RefCell::default(),
+            folders: OnceCell::new(),
         }
     }
 
@@ -352,7 +377,7 @@ impl<'a> Links<'a> {
         };
         let is_there = match self.target(&own) {
             Target::Page(id, _) => is_seen(id),
-            Target::Made(..) | Target::File => true,
+            Target::Made(..) | Target::File | Target::Folder(..) => true,
             Target::Nothing => false,
         };
         is_there.then(|| spelt(&self.written(&own, &place, true, seen)))
@@ -376,6 +401,10 @@ impl<'a> Links<'a> {
         if self.files.contains(&own.decoded()) {
             return Target::File;
         }
+        // The web server looks for a folder before it asks Pico.
+        if let Some(index) = self.index_of(own.decoded().trim_end_matches('/')) {
+            return Target::Folder(index, false);
+        }
         let top = match self.is_export {
             true => "/",
             false => self.site.own_address.as_deref().map_or("/", url_path),
@@ -392,19 +421,44 @@ impl<'a> Links<'a> {
         let page = self.site.leads_to(&path, own.query.as_deref());
         // To Pico, `/about?print` is a page called `print`.
         let page = page.or_else(|| self.site.leads_to(&path, None));
-        page.map_or(Target::Nothing, |(id, is_named)| Target::Page(id, is_named))
+        page.map_or(Target::Nothing, |(id, is_named)| {
+            // The export has only one place for the two.
+            match self.index_of(folder_of(id)) {
+                Some(index) => Target::Folder(index, is_named),
+                None => Target::Page(id, is_named),
+            }
+        })
+    }
+
+    /// The file that a web server sends for the address of this folder.
+    fn index_of(&self, folder: &str) -> Option<&'a str> {
+        if !self.is_export || folder.is_empty() {
+            return None;
+        }
+        let mut names = INDEXES.iter().map(|index| format!("{folder}/{index}"));
+        let index = names.find_map(|name| self.files.get(&name))?;
+        // A rule can close the address and forget the file.
+        let access = self.site.files.top().folder(folder).access;
+        (access == Access::Open).then_some(index)
     }
 
     /// Whether some file is below this address.
     fn is_folder(&self, own: &Own) -> bool {
-        let folder = own.decoded();
-        let folder = format!("{}/", folder.trim_end_matches('/'));
-        self.files.iter().any(|file| file.starts_with(&folder))
+        let folders = self.folders.get_or_init(|| {
+            let files = self.files.iter();
+            let above = |file: &'a String| file.match_indices('/').map(|(at, _)| &file[..at]);
+            files.flat_map(above).collect()
+        });
+        folders.contains(own.decoded().trim_end_matches('/'))
     }
 
     /// Notes where a link leads, if that is a file which the export lacks.
     fn look(&self, own: &Own, seen: &mut Seen) {
-        if own.path.is_empty() || self.is_known(own) || self.is_folder(own) {
+        if own.path.is_empty() || self.is_known(own) {
+            return;
+        }
+        if self.is_folder(own) {
+            seen.folders.insert(own.decoded());
             return;
         }
         let (scripts, missing) = (&mut seen.scripts, &mut seen.missing);
@@ -413,26 +467,36 @@ impl<'a> Links<'a> {
     }
 
     /// Looks where the links in a style sheet lead. It is sent as it is.
-    pub(super) fn look_in_style(&self, name: &str, text: &str) -> StyleSeen {
-        let mut folder: Vec<String> = name.split('/').map(str::to_owned).collect();
-        folder.pop();
-        let place = Place {
-            id: None,
-            up: String::new(),
-            folders: Some(vec![folder]),
-        };
-        let mut found = StyleSeen::default();
+    pub(super) fn look_in_style(&self, name: &str, text: &str) -> Seen {
+        let place = Place::of_file(name);
+        let mut seen = Seen::default();
         for link in style_addresses(text) {
-            found.needs_top |= link.starts_with('/') && !link.starts_with("//");
+            seen.needs_top |= is_from_top(&link);
             if let Some(own) = self.own(link.trim(), &place) {
-                self.look(&own, &mut found.seen);
-                self.note_used(&own, &mut found.seen);
+                self.look(&own, &mut seen);
+                self.note_used(&own, &mut seen);
             }
         }
-        found
+        seen
+    }
+
+    /// The same for an HTML file of the owner's, which is sent as it is too.
+    pub(super) fn look_in_html(&self, name: &str, text: &str) -> Seen {
+        let seen = html::write(self, Place::of_file(name), text).1;
+        Seen {
+            // These are about what Alola writes.
+            wants_address: false,
+            has_changed: false,
+            ..seen
+        }
     }
 
     fn note_used(&self, own: &Own, seen: &mut Seen) {
+        if let Target::Folder(index, _) = self.target(own) {
+            seen.used.insert(index.to_owned());
+            seen.indexes.insert(index.to_owned());
+            return;
+        }
         let name = own.decoded();
         if self.files.contains(&name) {
             seen.used.insert(name);
@@ -536,6 +600,7 @@ impl<'a> Links<'a> {
         {
             return None;
         }
+        seen.needs_top |= is_from_top(link);
         self.look(&own, seen);
         Some(self.written(&own, place, whole, seen))
     }
@@ -568,6 +633,13 @@ impl<'a> Links<'a> {
                 file => file.name().to_owned(),
             };
             query = query.filter(|_| !is_named);
+        }
+        if let Target::Folder(index, is_named) = target {
+            // Not all hosts look for an `index.htm`.
+            path = encoded_url(index.strip_suffix(INDEXES[0]).unwrap_or(index), "", true);
+            if is_named {
+                query = query.and_then(|query| Some(query.split_once('&')?.1.to_owned()));
+            }
         }
         if let Target::Page(id, is_named) = target
             && self.is_export

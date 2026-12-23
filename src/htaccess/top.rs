@@ -165,6 +165,8 @@ enum Does {
 enum Asked {
     File,
     Page,
+    /// A folder that is there.
+    Folder,
 }
 
 #[derive(Debug)]
@@ -367,6 +369,50 @@ impl Top {
                 Some(false) => {}
                 None => add(Access::Unclear, rule),
                 Some(true) => add(Access::Closed, rule),
+            }
+        }
+        found
+    }
+
+    /// About the address of the folder with this path, such as `/cv` or `/cv/`.
+    /// The server sends the folder's index there. That file has its own verdict.
+    /// It is also closed if Pico answers instead.
+    pub(crate) fn folder(&self, path: &str) -> Verdict {
+        let both = |name: &str| [name.to_owned(), format!("{name}/")];
+        let (own, others) = (both(path), both("no-such-page"));
+        let hits = |rule: &Rule, addresses: &[String; 2]| {
+            [0, 1].map(|at| rule.is_for(&addresses[at], self, Asked::Folder))
+        };
+        let mut found = Verdict::default();
+        let mut has_stopped = [false; 2];
+        let rewrites = self.rewrites.iter().map(|rule| (rule, true));
+        let redirects = self.redirects.iter().map(|rule| (rule, false));
+        for (rule, is_rewrite) in rewrites.chain(redirects) {
+            let hit = hits(rule, &own);
+            // It only adds the last `/` or takes it away.
+            let is_slash = matches!(rule.does, Does::Moves | Does::Leaves)
+                && hit.contains(&Some(false))
+                && hits(rule, &others) == hit;
+            if is_slash {
+                continue;
+            }
+            for at in [0, 1] {
+                if is_rewrite && has_stopped[at] {
+                    continue;
+                }
+                let access = match (hit[at], rule.does) {
+                    (Some(false), _) | (None, Does::Stops) => continue,
+                    (Some(true), Does::Stops) => {
+                        has_stopped[at] = true;
+                        continue;
+                    }
+                    (Some(true), _) => Access::Closed,
+                    (None, _) => Access::Unclear,
+                };
+                if access > found.access {
+                    found.access = access;
+                    found.line = Some(rule.line.clone());
+                }
             }
         }
         found
@@ -963,6 +1009,7 @@ impl Condition {
                     Asked::File => *is_file,
                     Asked::Page if *is_file => top.root.join(path).is_file(),
                     Asked::Page => top.root.join(path).is_dir(),
+                    Asked::Folder => !*is_file,
                 };
                 Some(is_there != *is_not)
             }

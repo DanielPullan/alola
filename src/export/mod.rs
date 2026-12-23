@@ -17,7 +17,7 @@ mod own_files;
 mod plan;
 mod report;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -29,6 +29,7 @@ use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
 use crate::stand_ins::MadeFile;
+use crate::static_files::is_html;
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
@@ -279,7 +280,7 @@ fn write_all(
             seen.feeds.push(file.name().into());
         }
     }
-    look_in_styles(site, links, files, &mut seen);
+    look_in_files(site, links, files, &mut seen);
     files.keep_linked(|name| seen.used.contains(name));
     files.note_taken(|name| seen.used.contains(name), report);
     plan::note_names(planned, files, report);
@@ -301,35 +302,44 @@ fn write_all(
     Ok(())
 }
 
-/// Looks at the links in the style sheets that are in the export. Those can
-/// bring in others.
-fn look_in_styles(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) {
-    let mut done = HashSet::new();
-    loop {
-        let is_next = |name: &&String| {
-            name.to_ascii_lowercase().ends_with(".css")
-                && !done.contains(*name)
-                && (!links.optional.contains(*name) || seen.used.contains(*name))
+/// Looks at the links in the style sheets and the owner's HTML files that are in
+/// the export. Those can bring in others.
+fn look_in_files(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) {
+    let is_read = |name: &String| {
+        let is_style = name.to_ascii_lowercase().ends_with(".css");
+        is_style || is_html(name) && files.all.get(name).is_some_and(|file| !file.is_template)
+    };
+    let stays = |name: &&String| !links.optional.contains(*name) || seen.used.contains(*name);
+    let first = files.all.keys().filter(stays);
+    let mut next: VecDeque<String> = first.filter(|name| is_read(name)).cloned().collect();
+    let mut known: HashSet<String> = next.iter().cloned().collect();
+    while let Some(name) = next.pop_front() {
+        let mut text = Vec::new();
+        // If it can't be read, writing it says so.
+        let Some(file) = files.all.get(&name) else {
+            continue;
         };
-        let next: Vec<&String> = files.all.keys().filter(is_next).collect();
-        if next.is_empty() {
-            return;
-        }
-        for name in next {
-            done.insert(name.clone());
-            let mut text = Vec::new();
-            // If it can't be read, writing it says so.
-            if let Ok(Some(mut found)) = site.files.open(&files.all[name].wanted)
-                && found.file.read_to_end(&mut text).is_ok()
-            {
-                let style = links.look_in_style(name, &String::from_utf8_lossy(&text));
-                if style.needs_top {
-                    seen.styles.push(name.clone());
-                }
-                seen.add(name, style.seen, false);
+        if let Ok(Some(mut found)) = site.files.open(&file.wanted)
+            && found.file.read_to_end(&mut text).is_ok()
+        {
+            let text = String::from_utf8_lossy(&text);
+            let (found, list) = match is_html(&name) {
+                true => (links.look_in_html(&name, &text), &mut seen.copied),
+                false => (links.look_in_style(&name, &text), &mut seen.styles),
+            };
+            if found.needs_top {
+                list.push(name.clone());
             }
+            for name in found.used.iter().filter(|name| is_read(name)) {
+                if known.insert(name.clone()) {
+                    next.push_back(name.clone());
+                }
+            }
+            seen.add(&name, found, false);
         }
     }
+    seen.styles.sort_unstable();
+    seen.copied.sort_unstable();
 }
 
 /// What was wrong when the site was read.

@@ -76,6 +76,11 @@ the start of its head, or a byte order mark if it starts with text, as a script 
 - From `assets/` and the theme comes what `alola serve` sends. Files with a private name need a link.
 - In the site's own folder, only pictures, fonts, styles and scripts come along by themselves. The comment at the top of
   `src/export/own_files.rs` has all rules, in their order.
+- A link to a folder leads to its `index.html`, or else its `index.htm`, as a web server looks there before it asks Pico. So the
+  folder wins over a page with its address. Alola also looks for links in the HTML files and style sheets that go along, and
+  takes what they lead to by these same rules. It changes nothing in them, and doesn't read `DirectoryIndex`.
+- The address of such a folder has rules of its own: `^cv/?$` closes `/cv`, though it doesn't name `cv/index.html`. If a
+  rule closes the address or may do so, a link to the folder brings nothing along. If it hands over to `index.php`, Pico's page shows.
 - What an `.htaccess` closes stays out, linked or not. This counts for one in a folder, and for the rules in the site's
   own one that end at `index.php`, at another address, or with an error such as 403 or 404. `alola serve` doesn't send
   those files either.

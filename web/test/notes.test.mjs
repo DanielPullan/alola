@@ -193,3 +193,25 @@ test('notes on sitemaps and feeds are in plain words, without the options of the
   assert.match(texts[4], /start with \/pico\/, where your site was before.*: \/pico\/a, \/pico\/b$/);
   assert.ok(texts.every((text) => !text.includes('--')));
 });
+
+test('folders with a page of their own have plain words', () => {
+  const shadowed = { ...page('cv', 'content/cv.md: the site has a folder with the address of this page, so visitors see cv/index.html there'), why: 'no-address' };
+  const from = 'it is linked from /';
+  const rule = 'RewriteRule ^club/?$ - [F]';
+  const groups = sortNotes([shadowed], [
+    note(`photos is a folder without an index.html, but ${from}. A web server has nothing to show there, and Alola doesn't make a list of its files`, 'left-out'),
+    note(`club/ is left out, but ${from}. The site's .htaccess closes its address with ${rule}`, 'left-out'),
+    note("both/index.php is left out, as it is PHP. Links to the folder lead to both/index.html: check that Pico's web server sends that one too", 'php'),
+    note("tool/index.php can't work on a static site, as it is PHP. So the address has the page content/tool.md, which Pico's web server doesn't show", 'php'),
+    note('some web hosts only send an index.html for the address of a folder, and not these: talks/index.htm'),
+  ]);
+  const texts = (heading) => groups.find((group) => group.heading === heading).items.map((item) => item.text);
+  assert.match(texts('Pages left out')[0], /visitors see “cv\/index\.html” there and not this page/);
+  const [photos, club] = texts('Links that lead nowhere');
+  assert.match(photos, /the folder “photos”, but it has no index\.html/);
+  assert.ok(club.startsWith('“club/” is left out') && club.endsWith(rule), club);
+  const [both, tool] = texts('PHP isn’t run');
+  assert.match(both, /^“both\/index\.php” is left out, .* lead to “both\/index\.html”/);
+  assert.match(tool, /shows the page “content\/tool\.md” instead/);
+  assert.match(texts('Also')[0], /not these: talks\/index\.htm\./);
+});

@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use anyhow::{Context, Result, bail};
 
-use super::links::folder_of;
+use super::links::{INDEXES, folder_of};
 use super::names::{Claim, Names, fits_windows};
-use super::own_files::{self, Fate, Left, UNREAD};
+use super::own_files::{self, Fate, Left, OwnFiles, UNREAD};
 use super::report::{Rank, Report, Skipped};
 use super::{FRONT, NOT_FOUND};
 use crate::content::{Page, page_url};
@@ -34,6 +34,8 @@ pub(super) struct PlannedPage {
 pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<PlannedPage> {
     let mut planned = Vec::new();
     let top = site.files.top();
+    // Few sites have such a folder.
+    let mut indexes = None;
     for (at, page) in site.pages.iter().enumerate() {
         let id = &*page.id;
         let file_name = site.file_name(page);
@@ -70,6 +72,33 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
             continue;
         }
         let folder = folder_of(id);
+        let is_there =
+            |index: &str| !folder.is_empty() && site.root.join(folder).join(index).is_file();
+        // The web server only asks Pico for what isn't there.
+        if INDEXES.iter().any(|index| is_there(index)) {
+            let indexes = indexes.get_or_insert_with(|| folder_indexes(site));
+            if let Some(index) = indexes.get(folder)
+                && top.folder(folder).access == Access::Open
+            {
+                report.skip(
+                    id,
+                    "no-address",
+                    &format!(
+                        "{file_name}: the site has a folder with the address of this page, so \
+                         visitors see {index} there"
+                    ),
+                );
+                continue;
+            }
+        } else if is_there("index.php") && top.folder(folder).access == Access::Open {
+            report.note(
+                "php",
+                format!(
+                    "{folder}/index.php can't work on a static site, as it is PHP. So the address \
+                     has the page {file_name}, which Pico's web server doesn't show"
+                ),
+            );
+        }
         let file = match folder {
             "" => FRONT.to_owned(),
             folder => format!("{folder}/index.html"),
@@ -138,6 +167,44 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
     planned
 }
 
+/// The folders whose index visitors can get, each with that file.
+fn folder_indexes(site: &Site) -> BTreeMap<String, String> {
+    // If the site's files can't be read, planning them says so.
+    let served = site.files.all().map(|served| served.files);
+    let served = served.into_iter().flatten();
+    let own = own_files(site).map(|own| own.files).unwrap_or_default();
+    let own = own.into_iter().map(|file| (file.name, file.wanted));
+    let mut found: BTreeMap<String, String> = BTreeMap::new();
+    for (name, wanted) in served.chain(own) {
+        let Some((folder, last)) = name.rsplit_once('/') else {
+            continue;
+        };
+        if !INDEXES.contains(&last) || !matches!(site.files.open(&wanted), Ok(Some(_))) {
+            continue;
+        }
+        let first = found.entry(folder.to_owned()).or_insert(name.clone());
+        if last == INDEXES[0] {
+            *first = name;
+        }
+    }
+    found
+}
+
+/// What may go along from the site's own folder.
+fn own_files(site: &Site) -> Result<OwnFiles> {
+    let root = real_path(&site.root)?;
+    let tops = own_files::top_names(&root, site)?;
+    let is_page = |path: &std::path::Path| {
+        // As the site's own folder can be the one with the content.
+        let content = real_path(&site.cfg.content_dir);
+        content.is_ok_and(|dir| dir == root)
+            && path
+                .to_str()
+                .is_some_and(|name| name.ends_with(&site.cfg.content_ext))
+    };
+    Ok(own_files::find(&root, &tops, site.files.top(), is_page)?)
+}
+
 fn note_alike(file: &str, other: &str, report: &mut Report) {
     report.note(
         "other",
@@ -155,7 +222,7 @@ pub(super) struct PlannedFile {
     /// The folder that only goes along if something links into it.
     folder: Option<String>,
     /// Whether the note about what is left out needn't name it.
-    is_template: bool,
+    pub(super) is_template: bool,
     /// Whether `alola serve` doesn't send it, but Pico's web server does.
     pub(super) is_own: bool,
 }
@@ -171,17 +238,7 @@ pub(super) struct Files {
 /// from the site's own folder.
 pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Result<Files> {
     let served = site.files.all().context("cannot read the site's files")?;
-    let root = real_path(&site.root)?;
-    let tops = own_files::top_names(&root, site)?;
-    let is_page = |path: &std::path::Path| {
-        // As the site's own folder can be the one with the content.
-        let content = real_path(&site.cfg.content_dir);
-        content.is_ok_and(|dir| dir == root)
-            && path
-                .to_str()
-                .is_some_and(|name| name.ends_with(&site.cfg.content_ext))
-    };
-    let own = own_files::find(&root, &tops, site.files.top(), is_page)?;
+    let own = own_files(site)?;
     let top = site.files.top();
     let mut unclear = own.unclear;
     // Pages go along, but the owner has to know.
