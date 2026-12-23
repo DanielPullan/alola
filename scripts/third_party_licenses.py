@@ -458,6 +458,13 @@ def add_rust_library(texts, crates, parts):
             f"the Rust library's {folder} has the licence {licence!r}, which this script doesn't know")
         texts.add(kind, text, f"The Rust library: {folder}", lambda holders, named=named: named)
 
+    # COPYRIGHT-library.html doesn't name this one. The lines are those at the
+    # start of the file in Rust 1.89.0, whose code is in every program.
+    credit = ["Original implementation taken from rust-memchr.",
+              "Copyright 2015 Andrew Gallant, bluss and Nicolas Koch"]
+    texts.add("MIT", mit, "The Rust library: library/core/src/slice/memchr.rs",
+              lambda holders: credit)
+
     for name, (version, block) in sorted(crates.items()):
         who = f"{name} {version}"
         files = [html.unescape(body).strip("\n") for body in

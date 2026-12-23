@@ -202,6 +202,10 @@ For:
     Copyright (c) The Rust Project Contributors
     Copyright: 2019 The Crossbeam Project Developers
     Copyright: The Rust Project Developers (see https://thanks.rust-lang.org)
+- The Rust library: library/core/src/slice/memchr.rs
+    Copyright (c) The Rust Project Contributors
+    Original implementation taken from rust-memchr.
+    Copyright 2015 Andrew Gallant, bluss and Nicolas Koch
 - cfg-if 1.0.1, in the Rust library
     Copyright (c) 2014 Alex Crichton
 - gimli 0.32.0, in the Rust library

@@ -87,6 +87,14 @@ class Notices(unittest.TestCase):
             self.assertIn(f"\n- The Rust library: {folder}\n", notices)
         self.assertNotIn("come with the Rust compiler", notices)
 
+    def test_the_code_taken_from_rust_memchr_keeps_its_credit(self):
+        notices = (ROOT / "THIRD-PARTY-LICENSES.txt").read_text(encoding="utf-8")
+        self.assertIn(
+            "\n- The Rust library: library/core/src/slice/memchr.rs\n"
+            "    Copyright (c) The Rust Project Contributors\n"
+            "    Original implementation taken from rust-memchr.\n"
+            "    Copyright 2015 Andrew Gallant, bluss and Nicolas Koch\n", notices)
+
 
 class Check(unittest.TestCase):
     """--check stops if the Rust of this repository isn't the one the notices are of."""
