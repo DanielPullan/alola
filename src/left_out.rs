@@ -45,6 +45,35 @@ const OWN: [&str; 20] = [
     "desktop.ini",
 ];
 
+/// What people and programs add to the name of a file for a copy.
+const BACKUP: [&str; 14] = [
+    "backup", "bak", "bkp", "copy", "disabled", "dist", "new", "old", "orig", "original", "sav",
+    "save", "swp", "tmp",
+];
+
+/// Whether a file is PHP by its name, or a copy of such a file. The last ending
+/// counts, so `guide.php8.pdf` isn't.
+pub(crate) fn is_php(name: &str) -> bool {
+    let name = name.to_lowercase();
+    if name == ".user.ini" {
+        return true;
+    }
+    for ending in name.split('.').skip(1).collect::<Vec<_>>().iter().rev() {
+        let word = ending.split(|c: char| !c.is_ascii_alphanumeric()).next();
+        let word = word.unwrap_or("");
+        let is_number = |text: &str| text.bytes().all(|b| b.is_ascii_digit());
+        if ["phtml", "phar", "phps"].contains(&word)
+            || word.strip_prefix("php").is_some_and(is_number)
+        {
+            return true;
+        }
+        if !BACKUP.contains(&word) && !is_number(word) {
+            return false;
+        }
+    }
+    false
+}
+
 /// The names in a folder that aren't hidden, in order, and whether each is a
 /// folder. Empty if it can't be read: most sites need none of these folders.
 fn names_in(folder: &Path) -> Vec<(String, bool)> {

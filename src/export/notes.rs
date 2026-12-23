@@ -1,17 +1,15 @@
 //! What the owner should know about an export, from what was seen in its pages.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::NOT_FOUND;
-use super::disk::Disk;
 use super::links::Seen;
+use super::own_files::INDEXES;
 use super::plan::Files;
 use super::report::{Rank, Report, pages};
-use crate::htaccess::{Access, INDEXES};
-use crate::left_out::{self, listed};
+use crate::left_out::listed;
+use crate::private_names::folded;
 use crate::site::Site;
-use crate::static_files::is_html;
 
 /// What was seen in all pages. Most of it is the same on many of them, as it
 /// comes from the theme.
@@ -30,9 +28,6 @@ pub(super) struct AllSeen {
     missing: BTreeMap<String, Vec<String>>,
     folders: BTreeMap<String, Vec<String>>,
     pub(super) used: BTreeSet<String>,
-    /// Those of them that only came with the owner's HTML files, each with the file
-    /// that links to it.
-    pub(super) through: BTreeMap<String, String>,
     /// Each linked page, with the first of the pages that link to it, and how
     /// many there are. A large site has very many of these links.
     linked: BTreeMap<String, (Vec<String>, usize)>,
@@ -91,7 +86,7 @@ impl AllSeen {
         files: &Files,
         report: &mut Report,
     ) {
-        self.sort_folders(site, files, report);
+        self.sort_scripts(site);
         if !self.forms.is_empty() {
             report.note(
                 "form",
@@ -134,6 +129,7 @@ impl AllSeen {
         }
         self.note_indexes(site, report);
         self.note_dead(site, report);
+        self.note_folders(site, files, report);
         self.note_missing(site, files, report);
         for (count, what) in [
             (self.queries.len(), "links with a `?`"),
@@ -205,59 +201,16 @@ impl AllSeen {
     }
 }
 
-const CLOSED: &str = "the site's .htaccess closes it";
-
 impl AllSeen {
-    /// Links that only differ from something by their capitals.
-    fn note_other_case(&mut self, disk: &Disk, site: &Site, report: &mut Report) {
-        let mut count = 0;
-        self.missing.retain(|link, on| {
-            let path = link.trim_end_matches('/');
-            let top = path.split('/').next().unwrap_or("");
-            let Some(real) = disk.other_case(path) else {
-                return true;
-            };
-            // Nothing in these is for visitors, whatever its name.
-            let real_top = real.split('/').next().unwrap_or("");
-            if left_out::is_own(top) || left_out::is_own(real_top) && real_top != "themes" {
-                return true;
-            }
-            if draft(site, link).is_some() {
-                return true;
-            }
-            count += 1;
-            if count <= NAMED {
-                report.note(
-                    "other",
-                    format!(
-                        "{link} isn't there, but {real} is, and most web servers tell capitals from \
-                         small letters. It is linked from {} (hint: change the link)",
-                        listed(on)
-                    ),
-                );
-            }
-            false
-        });
-        if count > NAMED {
-            let more = count - NAMED;
-            report.note(
-                "other",
-                format!("{more} more links with other capitals than the file or folder has"),
-            );
-        }
-    }
-
     /// Folders for which hosts can send something else.
     fn note_indexes(&self, site: &Site, report: &mut Report) {
         let mut old = Vec::new();
-        let top = site.files.top();
         for index in &self.indexes {
             let Some((folder, last)) = index.rsplit_once('/') else {
                 continue;
             };
             let script = format!("{folder}/index.php");
-            // If a line says what is sent, there is nothing to check.
-            if site.root.join(&script).is_file() && !top.sent_for(folder).is_sure {
+            if site.root.join(&script).is_file() {
                 report.note(
                     "php",
                     format!(
@@ -282,122 +235,25 @@ impl AllSeen {
         }
     }
 
-    /// Links to folders of the site that lead nowhere in the export.
-    fn sort_folders(&mut self, site: &Site, files: &Files, report: &mut Report) {
-        let disk = Disk::new(site.root.clone());
-        let mut found = std::mem::take(&mut self.folders);
-        self.note_other_case(&disk, site, report);
-        // Nothing of an empty folder can go along, nor of one that is closed.
-        self.missing.retain(|link, on| {
-            let is_folder = is_own_folder(site, &disk, link.trim_end_matches('/'));
-            if is_folder {
-                found.entry(link.clone()).or_default().append(on);
-            }
-            !is_folder
-        });
-        let mut both: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (link, on) in found {
-            let folder = link.trim_end_matches('/');
-            both.entry(folder.to_owned()).or_default().extend(on);
-        }
-        let top = site.files.top();
-        let served = files.all.iter().filter(|(_, file)| !file.is_own);
-        let above = |name: &'_ str| -> Vec<String> {
-            let ends = name.match_indices('/');
-            ends.map(|(at, _)| name[..at].to_owned()).collect()
-        };
-        let served: HashSet<String> = served.flat_map(|(name, _)| above(name)).collect();
-        let mut count = 0;
-        for (folder, mut on) in both {
-            on.sort_unstable();
-            on.dedup();
-            // Themes make addresses out of those of `assets/` and of their own.
-            if !is_own_folder(site, &disk, &folder) || served.contains(&*folder) {
-                continue;
-            }
-            let from = format!("it is linked from {}", listed(&on));
-            if files.left.has(&format!("{folder}/")) {
-                // The note about private files says more.
-                self.missing.insert(folder, on);
-                continue;
-            }
-            let sent = top.sent_for(&folder);
-            let index = sent.index.map(|index| format!("{folder}/{index}"));
-            let there = INDEXES.iter().map(|index| format!("{folder}/{index}"));
-            let there: Vec<String> = there.filter(|index| disk.has(index)).collect();
-            let text = if let Some(line) = sent.line {
-                let does = match sent.access {
-                    Access::Closed => "closes",
-                    _ => "may close",
-                };
-                match there.iter().find(|index| files.all.contains_key(*index)) {
-                    Some(index) => format!(
-                        "{folder}/ may not be public, but {from}. The site's .htaccess {does} its \
-                         address with {line}. {index} goes along all the same, as something links \
-                         to it by its name, and web hosts send it for the folder too"
-                    ),
-                    None => format!(
-                        "{folder}/ is left out, but {from}. The site's .htaccess {does} its address \
-                         with {line}"
-                    ),
+    /// Folders that only have a page made by PHP.
+    fn sort_scripts(&mut self, site: &Site) {
+        for links in [&mut self.missing, &mut self.folders] {
+            links.retain(|link, on| {
+                let script = format!("{}/index.php", link.trim_end_matches('/'));
+                let is_script = is_there(site, &script);
+                if is_script {
+                    self.scripts.entry(script).or_default().append(on);
                 }
-            } else if let Some(index) = index {
-                if is_html(&index) {
-                    self.missing.insert(folder, on);
-                } else {
-                    self.scripts.insert(index, on);
-                }
-                continue;
-            } else if !there.is_empty() {
-                format!(
-                    "{folder} is a folder without a page of its own, but {from}. A DirectoryIndex in \
-                     an .htaccess doesn't name {}",
-                    there.join(" or ")
-                )
-            } else {
-                let other = INDEXES.iter().map(|index| format!("{folder}/{index}"));
-                let other = other.filter_map(|index| disk.other_case(&index)).next();
-                let hint = other.map_or(String::new(), |other| {
-                    format!(" (hint: rename {other}, as its name has to be in small letters)")
-                });
-                format!(
-                    "{folder} is a folder without an index.html, but {from}. A web server has \
-                     nothing to show there, and Alola doesn't make a list of its files{hint}"
-                )
-            };
-            count += 1;
-            if count <= NAMED {
-                report.note_early(Rank::Linked, "left-out", text);
-            }
-        }
-        if count > NAMED {
-            let more = count - NAMED;
-            report.note(
-                "other",
-                format!("{more} more links to folders that show nothing in the export"),
-            );
+                !is_script
+            });
         }
     }
 
     /// Links to pages that aren't made. Their titles are in menus and lists.
     fn note_dead(&self, site: &Site, report: &mut Report) {
-        let failed: Vec<(String, &str)> = report
-            .skipped
-            .iter()
-            .filter_map(|page| {
-                let why = match page.why {
-                    "error" => "it gave an error",
-                    "closed" => CLOSED,
-                    _ => return None,
-                };
-                Some((page.id.clone()?, why))
-            })
-            .collect();
-        for (id, why) in failed {
-            let shown = match why {
-                CLOSED => "title or description",
-                _ => "title",
-            };
+        let failed = report.skipped.iter().filter(|page| page.why == "error");
+        let failed: Vec<String> = failed.filter_map(|page| page.id.clone()).collect();
+        for id in failed {
             let Some((on, count)) = self.linked.get(&id) else {
                 continue;
             };
@@ -409,7 +265,7 @@ impl AllSeen {
                 Rank::Dead,
                 "left-out",
                 format!(
-                    "The page {} isn't in the export, as {why}, but its {shown} may show, \
+                    "The page {} isn't in the export, as it gave an error, but its title may show, \
                      with a dead link, on: {}{more}",
                     site.id_file_name(&id),
                     on.join(", ")
@@ -432,55 +288,97 @@ impl AllSeen {
         }
     }
 
-    /// Links to files that the export lacks, and what else was left out.
+    /// Links to folders of the site that have no page of their own.
+    fn note_folders(&mut self, site: &Site, files: &Files, report: &mut Report) {
+        let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (link, on) in std::mem::take(&mut self.folders) {
+            let folder = link.trim_end_matches('/').to_owned();
+            found.entry(folder).or_default().extend(on);
+        }
+        // Themes make addresses out of those of `assets/` and of their own.
+        found.retain(|folder, _| {
+            let is_in =
+                |one: &str, other: &str| format!("{one}/").starts_with(&format!("{other}/"));
+            let mut places = site.files.places();
+            !places.any(|(place, _)| is_in(folder, &place) || is_in(&place, folder))
+        });
+        let count = found.len();
+        for (folder, mut on) in found.into_iter().take(NAMED) {
+            on.sort_unstable();
+            on.dedup();
+            let start = format!("{folder}/");
+            let below = files.range(start.clone()..);
+            let mut below = below
+                .map(|(name, _)| name)
+                .take_while(|name| name.starts_with(&start));
+            let is_index = |name: &&String| INDEXES.contains(&&*name[start.len()..].to_lowercase());
+            let hint = below.find(is_index).map_or(String::new(), |other| {
+                format!(" (hint: rename {other}, as its name has to be in small letters)")
+            });
+            report.note_early(
+                Rank::Linked,
+                "left-out",
+                format!(
+                    "{folder} is a folder without an index.html, but it is linked from {}. A web \
+                     server has nothing to show there, and Alola doesn't make a list of its \
+                     files{hint}",
+                    listed(&on)
+                ),
+            );
+        }
+        if count > NAMED {
+            let more = count - NAMED;
+            report.note(
+                "other",
+                format!("{more} more links to folders that show nothing in the export"),
+            );
+        }
+    }
+
+    /// Links to what the export lacks.
     fn note_missing(&self, site: &Site, files: &Files, report: &mut Report) {
-        let is_there = |dir: &Path, path: &str| {
-            !path.is_empty()
-                && !path.starts_with('/')
-                && path.split('/').all(|name| name != "..")
-                && dir.join(path).symlink_metadata().is_ok()
-        };
-        let content = &site.cfg.content_dir;
-        let mut own = Vec::new();
-        let mut named = BTreeSet::new();
-        let mut lost = Vec::new();
-        for (link, on) in &self.missing {
-            if draft(site, link).is_some() {
+        let mut alike: HashMap<String, &str> = HashMap::new();
+        if !self.missing.is_empty() {
+            for name in files.keys() {
+                let folders = name.match_indices('/').map(|(at, _)| &name[..at]);
+                alike.extend(folders.chain([&**name]).map(|name| (folded(name), name)));
+            }
+        }
+        let lost = self.missing.iter();
+        let lost = lost.filter(|(link, _)| draft(site, link).is_none());
+        let mut count = 0;
+        for (link, on) in lost {
+            count += 1;
+            if count > NAMED {
                 continue;
             }
             let path = link.trim_end_matches('/');
-            let from = format!("linked from {}", listed(on));
-            let is_at_root = is_there(&site.root, path);
-            if is_there(content, path) || is_at_root && site.root.join(path).starts_with(content) {
-                report.note_early(
-                    Rank::Linked,
-                    "left-out",
+            let on = listed(on);
+            if let Some(real) = alike.get(&folded(path)) {
+                report.note(
+                    "other",
                     format!(
-                        "{path} is left out, but it is {from}. It is in the content folder, which \
-                         Pico's web server keeps private (hint: move it to assets/, and change the \
-                         link)"
+                        "{link} isn't there, but {real} is, and most web servers tell capitals from \
+                         small letters. It is linked from {on} (hint: change the link)"
                     ),
                 );
-            } else if is_at_root && files.left.has(path) {
-                own.push(format!("{path} ({from})"));
-                named.insert(path);
-            } else if is_at_root {
+            } else if is_there(site, path) {
                 report.note_early(
                     Rank::Linked,
                     "left-out",
                     format!(
-                        "{path} is left out, but it is {from}. Files with such a name or place stay \
-                         private (hint: if it may be public, move it to assets/ under another name, \
+                        "{path} is left out, but it is linked from {on}. An export has nothing that \
+                         belongs to Pico, no PHP, nothing hidden, no empty folders and no links on \
+                         the disk (hint: if visitors need it, put it in assets/ under a plain name, \
                          and change the link)"
                     ),
                 );
             } else {
-                lost.push(format!("{link} isn't there, but it is {from}"));
+                report.note(
+                    "other",
+                    format!("{link} isn't there, but it is linked from {on}"),
+                );
             }
-        }
-        let count = lost.len();
-        for text in lost.into_iter().take(NAMED) {
-            report.note("other", text);
         }
         if count > NAMED {
             let more = count - NAMED;
@@ -489,40 +387,15 @@ impl AllSeen {
                 format!("{more} more links to what isn't in the export"),
             );
         }
-        let others = files.left.texts(&named);
-        let (rank, hint) = match own.is_empty() {
-            true => (Rank::Own, ""),
-            false => (
-                Rank::Linked,
-                " (hint: if a linked file may be public, move it to assets/ under a plain name, and \
-                 change the link)",
-            ),
-        };
-        own.extend(others);
-        if !own.is_empty() {
-            report.note_early(
-                rank,
-                "left-out",
-                format!(
-                    "left out, as they may be private or nothing links to them: {}{hint}",
-                    own.join("; ")
-                ),
-            );
-        }
     }
 }
 
-/// Whether this is a folder in the site's own folder, but none of Pico's.
-fn is_own_folder(site: &Site, disk: &Disk, path: &str) -> bool {
-    let top = path.split('/').next().unwrap_or("");
-    let place = site.root.join(path);
-    !left_out::is_own(top)
+/// Whether the site's folder has something with this path.
+fn is_there(site: &Site, path: &str) -> bool {
+    !path.is_empty()
         && !path.starts_with('/')
-        && !path.is_empty()
         && path.split('/').all(|name| name != "..")
-        && !place.starts_with(&site.cfg.content_dir)
-        && place.symlink_metadata().is_ok_and(|meta| meta.is_dir())
-        && disk.has(path)
+        && site.root.join(path).symlink_metadata().is_ok()
 }
 
 /// The page that a link leads to in vain, as its name starts with `_`.

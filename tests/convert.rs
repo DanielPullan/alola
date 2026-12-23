@@ -819,24 +819,6 @@ fn folders_and_files_keep_their_rights_and_times() {
     assert_eq!(mode(&mine), 0o700);
 }
 
-/// The rule closes the picture only while the PHP file is there.
-#[test]
-fn a_file_that_visitors_would_newly_get_is_an_error() {
-    let site = folder(&[
-        (
-            ".htaccess",
-            "RewriteEngine on\nRewriteCond %{REQUEST_FILENAME}.php -f\nRewriteRule ^assets/ - [F]\n",
-        ),
-        ("assets/a.png", "x"),
-        ("assets/a.png.php", "<?php"),
-    ]);
-    let error = error(&site);
-    assert!(
-        error.contains("visitors") && error.contains("assets/a.png"),
-        "{error}"
-    );
-}
-
 /// One of two texts each time. A single second look would often not find the
 /// same.
 #[test]
@@ -931,20 +913,6 @@ fn a_linked_folder_in_the_content_gets_a_hint_once() {
         "{notes}"
     );
     assert_eq!(notes.matches("content/far").count(), 1, "{notes}");
-}
-
-/// `alola build` then makes no export, and the copy is no better.
-#[test]
-fn a_theme_that_is_closed_is_said() {
-    let copy = Copy::of(&[
-        ("themes/default/.htaccess", "Deny from all"),
-        ("themes/default/a.css", "x"),
-    ]);
-    assert!(
-        copy.notes().contains("none of the theme's files"),
-        "{}",
-        copy.notes()
-    );
 }
 
 #[test]
@@ -1111,17 +1079,12 @@ fn a_copy_builds_to_the_same_files() {
             all.collect::<Vec<_>>()
         });
         let names: Vec<&str> = before.iter().map(|(_, name)| &**name).collect();
-        for name in ["cv/index.html", "cv/_c.png", "cv/cv.pdf"] {
+        for name in ["closed/index.html", "cv/index.html", "cv/other.pdf"] {
             assert!(names.contains(&name), "{names:?}");
         }
         for name in ["feed/index.html", "robots.txt", "sitemap.xml"] {
             assert_eq!(names.contains(&name), address.is_some(), "{names:?}");
         }
-        assert!(
-            !names
-                .iter()
-                .any(|name| name.contains("closed") || name.contains("other"))
-        );
         let front = before
             .iter()
             .find(|(_, name)| name == "index.html")

@@ -21,6 +21,7 @@ const notes = [
   note("old.pdf isn't there, but it is linked from about"),
   note('to Pico the date "7 July, 2016" is another day: PHP counts it from the present, so it moves with the clock (hint: write it like 2016-07-07)', 'other', 'content/a.md', 3),
   note("tool.php is left out, but it is linked from about", 'left-out'),
+  note("left out, as Alola doesn't follow links on the disk: old, assets/a.png", 'left-out'),
   note("The draft content/_plan.md isn't in the export, but its title may show, with a dead link, on: /", 'left-out'),
   note('a kind that is new', 'surprise'),
 ];
@@ -29,7 +30,7 @@ const group = (heading) => groups.find((group) => group.heading === heading);
 
 test('the most pressing comes first, unknown settings last', () => {
   assert.deepEqual(groups.map(({ heading }) => heading), [
-    'Links that lead nowhere', 'Pages that couldn’t be made', 'Pages whose template isn’t there', 'Pages left out', 'Forms need a server', 'Dates', 'Also', 'Drafts, left out as Pico does', 'Settings that Alola doesn’t know',
+    'Links that lead nowhere', 'Pages that couldn’t be made', 'Pages whose template isn’t there', 'Pages left out', 'Files left out', 'Forms need a server', 'Dates', 'Also', 'Drafts, left out as Pico does', 'Settings that Alola doesn’t know',
   ]);
   assert.ok(groups.at(-1).isFolded);
   assert.match(groups.at(-1).items[0].text, /: motto, season$/);
@@ -46,6 +47,10 @@ test('common notes are in plain words, with the engine’s own as the detail', (
   assert.match(group('Dates').items[0].text, /“7 July, 2016” .* Write it like 2016-07-07\.$/);
   assert.match(group('Links that lead nowhere').items[0].text, /^“old\.pdf” doesn’t exist/);
   assert.equal(group('Links that lead nowhere').items[1].text, '“tool.php” isn’t in the zip, but there is a link to it.');
+});
+
+test('links on the disk are named', () => {
+  assert.match(group('Files left out').items[0].text, /links to other places on the disk.* the zip: old, assets\/a\.png$/);
 });
 
 test('drafts are told apart from pages that couldn’t be made', () => {
@@ -147,7 +152,7 @@ test('notes on sitemaps and feeds are in plain words, without the options of the
 });
 
 test('folders with a page of their own have plain words', () => {
-  const shadowed = { ...page('cv', 'content/cv.md: the site has a folder with the address of this page, so visitors see cv/index.html there'), why: 'no-address' };
+  const shadowed = { ...page('cv', 'content/cv.md: the site has a file or folder with the address of this page, so visitors see cv/index.html there'), why: 'no-address' };
   const from = 'it is linked from /';
   const groups = sortNotes([shadowed], [
     note(`photos is a folder without an index.html, but ${from}. A web server has nothing to show there, and Alola doesn't make a list of its files`, 'left-out'),
@@ -169,16 +174,14 @@ test('what a link to a folder can lead to has plain words', () => {
   const page = (text) => ({ what: 'cv', why: 'no-address', text, file: 'content/cv.md', line: null });
   const from = 'it is linked from /';
   const groups = sortNotes([
-    page('the site has a folder with the address of this page, so visitors see cv/index.html there. Pico also shows the page at ?cv, and that is lost'),
-    page("the site has the folder cv/ with the address of this page, so visitors don't get the page. The folder's own page isn't in the export either, as cv/index.php is PHP"),
+    page('the site has a file or folder with the address of this page, so visitors see cv/index.html there. Pico also shows the page at ?cv, and that is lost'),
   ], [
     note('CV isn\'t there, but cv is, and most web servers tell capitals from small letters. It is linked from / (hint: change the link)'),
     note(`shop is a folder without an index.html, but ${from}. A web server has nothing to show there, and Alola doesn't make a list of its files (hint: rename shop/Index.HTML, as its name has to be in small letters)`, 'left-out'),
   ]);
   const texts = (heading) => groups.find((group) => group.heading === heading).items.map((item) => item.text);
-  const [lost, neither] = texts('Pages left out');
+  const [lost] = texts('Pages left out');
   assert.match(lost, /at “\?cv”, and the zip can’t\.$/);
-  assert.match(neither, /“cv\/” with the same address.* isn’t in the zip, as cv\/index\.php is PHP\.$/);
   const [capital, shop] = texts('Links that lead nowhere');
   assert.match(capital, /link to “CV”, but the name is “cv”/);
   assert.match(shop, /Rename “shop\/Index\.HTML”/);

@@ -7,12 +7,11 @@ use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_enco
 
 use super::address::{Form, cleaned, encoded, find};
 use super::html::{self, style_addresses};
+use super::own_files::INDEXES;
 use crate::config::url_path;
 use crate::content::{encoded_url, page_url, without_index};
-use crate::htaccess::{Access, INDEXES};
 use crate::site::Site;
 use crate::stand_ins::MadeFile;
-use crate::static_files::is_html;
 
 /// What an address can't have as it is. A `%` is a part of what is encoded already.
 const NOT_IN_URLS: &AsciiSet = &CONTROLS
@@ -43,8 +42,6 @@ pub(super) struct Links<'a> {
     site: &'a Site,
     /// The other files of the export, by their address.
     files: &'a HashSet<String>,
-    /// Those of `files` which only come along if something links to them.
-    pub(super) optional: &'a HashSet<String>,
     /// The made-up host that the pages have.
     pub(super) host: &'static str,
     /// Where the export will be, with a `/` at the end, if that is known.
@@ -285,7 +282,6 @@ impl<'a> Links<'a> {
     pub(super) fn new(
         site: &'a Site,
         files: &'a HashSet<String>,
-        optional: &'a HashSet<String>,
         host: &'static str,
         address: Option<&'a str>,
         made: Vec<MadeFile>,
@@ -293,7 +289,6 @@ impl<'a> Links<'a> {
         Links {
             site,
             files,
-            optional,
             host,
             address,
             made,
@@ -315,7 +310,7 @@ impl<'a> Links<'a> {
         let made = made.collect();
         Links {
             is_export: false,
-            ..Links::new(site, none, none, host, Some(address), made)
+            ..Links::new(site, none, host, Some(address), made)
         }
     }
 
@@ -433,11 +428,9 @@ impl<'a> Links<'a> {
         if !self.is_export || !self.folders().contains(folder) {
             return None;
         }
-        // A rule can close the address and forget the file.
-        let sent = self.site.files.top().sent_for(folder);
-        let index = sent.index.filter(|index| is_html(index))?;
-        let index = self.files.get(&format!("{folder}/{index}"))?;
-        (sent.access == Access::Open).then_some(index)
+        let mut indexes = INDEXES.iter();
+        let index = indexes.find_map(|index| self.files.get(&format!("{folder}/{index}")));
+        index.map(String::as_str)
     }
 
     /// The folders that the files are in.

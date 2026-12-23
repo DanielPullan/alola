@@ -79,6 +79,7 @@ pub struct Site {
     pub(crate) markdown_warnings: Vec<String>,
     /// The site's own `base_url`. An export uses another one.
     pub(crate) own_address: Option<String>,
+    is_export: bool,
     /// The `404` files, which aren't in `pages`.
     pub(crate) error_pages: Vec<Page>,
     not_found: Page,
@@ -413,6 +414,7 @@ impl Site {
             files,
             markdown_warnings,
             own_address,
+            is_export: export.is_some(),
             theme_source,
             escapes,
             theme_files,
@@ -544,11 +546,11 @@ impl Site {
     }
 
     /// Whether Alola makes this file. As in Pico, one that the site has comes
-    /// first, and its `.htaccess` can close the address.
+    /// first. On the server, its `.htaccess` can close the address.
     pub(crate) fn offers(&self, file: MadeFile) -> bool {
         self.stand_ins.makes(file)
             && !self.has_own(file)
-            && self.files.top().page(file.name()).access != Access::Closed
+            && (self.is_export || self.files.top().page(file.name()).access != Access::Closed)
     }
 
     /// Whether the site has a file or folder with this name.

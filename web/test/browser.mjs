@@ -134,6 +134,8 @@ writeFileSync(join(plugged, 'content/index.md'), '[tides](%assets_url%/tides.csv
 writeFileSync(join(plugged, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
 writeFileSync(join(plugged, 'assets/tides.csv'), '06:12\n');
 writeFileSync(join(plugged, 'vendor/pico-plugin.php'), "<?php return ['a/b' => ['installerName' => 'PicoRobots']];\n");
+mkdirSync(join(ruled, 'old'));
+writeFileSync(join(ruled, 'old/copy.zip'), 'nothing links to it');
 const sites = [sample, ...(options.site ?? [])];
 
 let failed = 0;
@@ -333,7 +335,7 @@ try {
   // Whichever way a folder comes, the same is in the zip, and before the
   // download the owner is asked to look through it.
   writeFileSync(join(temporary, 'ruled.zip'), zipSync(Object.fromEntries(filesUnder(ruled))));
-  const parts = ['assets', 'config', 'content', 'themes'].map((name) => join(ruled, name));
+  const parts = ['assets', 'config', 'content', 'old', 'themes'].map((name) => join(ruled, name));
   const ways = [
     ['a folder that is chosen', (tab) => tab.choose('folder', [ruled])],
     ['a folder that is dropped', (tab) => tab.drop([ruled])],
@@ -355,7 +357,7 @@ try {
       await bring(tab);
       await tab.settle();
       const names = (await tab.run('!result.hidden')) ? await tab.save(join(temporary, `${where}-${number}`), 'ruled.zip') : [await tab.run('failure.innerText')];
-      check(['assets/tides.csv', 'assets/logbook/crew.csv'].every((name) => names.includes(name)) && !names.some((name) => name.includes('htaccess')), `${where}, ${way}: all is in the zip but what is hidden`, names.join(' '));
+      check(['assets/tides.csv', 'assets/logbook/crew.csv', 'old/copy.zip'].every((name) => names.includes(name)) && !names.some((name) => name.includes('htaccess')), `${where}, ${way}: all is in the zip but what is hidden`, names.join(' '));
       check(await tab.run(IS_ASKED), `${where}, ${way}: before the download, the owner is asked to look through the files`);
       if (number === 0) {
         const count = await tab.run(`document.getElementById('result-count').textContent`);
@@ -367,7 +369,7 @@ try {
     if (!browser.dropOn) continue;
     for (const [way, path] of [['a folder', ruled], ['a zip', join(temporary, 'ruled.zip')]]) {
       const { text, own } = await browser.dropOn(url, [path], `return { text: (result.hidden ? failure : result).innerText, own: document.getElementById('own-list').textContent };`);
-      check(/is ready/.test(text) && /crew\.csv/.test(own) && /tides\.csv/.test(own) && !/htaccess/.test(own), `${where}, ${way} that is dropped: all is in the zip but what is hidden`, `${text} ${own}`);
+      check(/is ready/.test(text) && /crew\.csv/.test(own) && /tides\.csv/.test(own) && /old\/copy\.zip/.test(own) && !/htaccess/.test(own), `${where}, ${way} that is dropped: all is in the zip but what is hidden`, `${text} ${own}`);
     }
   }
 

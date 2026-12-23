@@ -17,17 +17,17 @@ use super::folder::{self, OutFolder, Written};
 use super::links::{Links, Place};
 use super::names::Names;
 use super::notes::AllSeen;
-use super::own_files::{entries, is_litter};
+use super::own_files::{self, Found, entries, is_litter};
 use super::plan::Files;
 use super::report::Report;
 use super::{address, html, look_in_files, plan, without_root};
 use crate::config::{Config, config_files};
-use crate::left_out::{self, OLD_PLUGIN, listed};
-use crate::private_names::{FolderKind, folded, folder_kind, is_private_file};
+use crate::left_out::{self, OLD_PLUGIN, is_php, listed};
+use crate::private_names::{folded, is_private_file, is_private_folder};
 use crate::real_path::real_path;
 use crate::site::{Site, check_folder};
 use crate::stand_ins::{self, StandIns};
-use crate::static_files::{identity, open_file};
+use crate::static_files::{identity, open_file, open_own};
 
 /// What came of it.
 #[derive(Debug)]
@@ -109,12 +109,6 @@ const VERSION_CONTROL: [&str; 9] = [
     ".hg",
     ".hgignore",
     ".svn",
-];
-
-/// What people and programs add to the name of a file for a copy.
-const BACKUP: [&str; 14] = [
-    "backup", "bak", "bkp", "copy", "disabled", "dist", "new", "old", "orig", "original", "sav",
-    "save", "swp", "tmp",
 ];
 
 /// Files that can have PHP code in them only to show it, by their endings.
@@ -711,9 +705,8 @@ impl<'a> Copier<'a> {
         if !is_plain {
             self.odd.0.insert(shown, ", whose name isn't valid UTF-8");
         } else if kind.is_dir() {
-            let is_private = self.is_beside_pages(&path)
-                && full != "config"
-                && folder_kind(&name) == FolderKind::Private;
+            let is_private =
+                self.is_beside_pages(&path) && full != "config" && is_private_folder(&name);
             let private = folder.private.clone();
             folders.push(Folder {
                 path,
@@ -939,29 +932,6 @@ impl Read for Watched {
     }
 }
 
-/// Whether a file is PHP by its name, or a copy of such a file. The last ending
-/// counts, so `guide.php8.pdf` isn't.
-fn is_php(name: &str) -> bool {
-    let name = name.to_lowercase();
-    if name == ".user.ini" {
-        return true;
-    }
-    for ending in name.split('.').skip(1).collect::<Vec<_>>().iter().rev() {
-        let word = ending.split(|c: char| !c.is_ascii_alphanumeric()).next();
-        let word = word.unwrap_or("");
-        let is_number = |text: &str| text.bytes().all(|b| b.is_ascii_digit());
-        if ["phtml", "phar", "phps"].contains(&word)
-            || word.strip_prefix("php").is_some_and(is_number)
-        {
-            return true;
-        }
-        if !BACKUP.contains(&word) && !is_number(word) {
-            return false;
-        }
-    }
-    false
-}
-
 /// The plugins that the site loses, each with what is known of it.
 fn plugin_notes(site: &Site) -> Vec<String> {
     let mut all = left_out::installed(&site.root);
@@ -1061,9 +1031,14 @@ impl Offered {
     fn of(site: &Site) -> Offered {
         let mut report = Report::default();
         let mut names = Names::default();
-        let pages = plan::pages(site, &mut names, &mut report);
-        let (files, error) = match plan::files(site, &mut names, &mut report) {
-            Ok(files) => (files, None),
+        let found = own_files::find(site).context("cannot read the site's files");
+        let (found, unread) = match found {
+            Ok(found) => (found, None),
+            Err(error) => (Found::default(), Some(format!("{error:#}"))),
+        };
+        let pages = plan::pages(site, &found.files, &mut names, &mut report);
+        let (files, error) = match plan::files(site, found, &mut names, &mut report) {
+            Ok(files) => (files, unread),
             Err(error) => (Files::default(), Some(format!("{error:#}"))),
         };
         let pages = pages.into_iter().map(|page| (page.file, "page".to_owned()));
@@ -1071,10 +1046,9 @@ impl Offered {
         let skipped = skipped.map(|page| (page.what, page.why.to_owned()));
         let made = site.stand_ins.files().filter(|file| site.offers(*file));
         let made = made.map(|file| (file.name().to_owned(), "made".to_owned()));
-        let fates = files.all.iter();
-        let fates = fates.map(|(name, file)| (name.clone(), format!("{:?}", file.fate)));
+        let others = files.keys().map(|name| (name.clone(), "file".to_owned()));
         Offered {
-            names: pages.chain(skipped).chain(fates).chain(made).collect(),
+            names: pages.chain(skipped).chain(others).chain(made).collect(),
             files,
             error,
         }
@@ -1135,11 +1109,11 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
         no_files: offers.error.map(|error| without_root(&error, &site.root)),
         ..Compared::default()
     };
-    let (known, optional) = (offers.files.names(), offers.files.optional());
+    let known = offers.files.keys().cloned().collect();
     let made = site.stand_ins.files().filter(|file| site.offers(*file));
     let made = made.collect();
     let host = address::HOSTS[0];
-    let links = Links::new(site, &known, &optional, host, None, made);
+    let links = Links::new(site, &known, host, None, made);
     let mut seen = AllSeen::default();
     for id in before.iter().map(Some).chain([None]) {
         let id = id.map(String::as_str);
@@ -1198,9 +1172,9 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
         };
         bail!("{name}: this page would not be the same in the copy, so there is none. {what}");
     }
-    look_in_files(site, &links, &offers.files, &mut seen);
+    look_in_files(&links, &offers.files, &mut seen);
     for name in &seen.used {
-        if !is_same_file((site, &offers.files), (copy, &copied.files), name)? {
+        if !is_same_file(&offers.files, &copied.files, name)? {
             bail!("the copy isn't the same as the site, as {name} isn't the same in it");
         }
     }
@@ -1212,10 +1186,9 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
 }
 
 /// Whether a file is the same in both sites, to the last byte.
-fn is_same_file(site: (&Site, &Files), copy: (&Site, &Files), name: &str) -> Result<bool> {
-    let open = |(site, files): (&Site, &Files)| {
-        let file = files.all.get(name);
-        let file = file.map(|file| site.files.open(&file.wanted)).transpose();
+fn is_same_file(site: &Files, copy: &Files, name: &str) -> Result<bool> {
+    let open = |files: &Files| {
+        let file = files.get(name).map(open_own).transpose();
         file.with_context(|| format!("cannot read {name}"))
     };
     let (Some(Some(one)), Some(Some(other))) = (open(site)?, open(copy)?) else {
