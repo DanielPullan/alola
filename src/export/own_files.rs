@@ -189,8 +189,12 @@ impl Left {
 
     /// Whether the note names this file, or a folder that it is in.
     pub(super) fn has(&self, name: &str) -> bool {
-        let mut names = self.0.values().flat_map(BTreeMap::keys);
-        names.any(|left| left == name || left.ends_with('/') && name.starts_with(&**left))
+        let top = name.split_once('/').map(|(top, _)| format!("{top}/"));
+        let Some(names) = self.0.get(top.as_deref().unwrap_or(name)) else {
+            return false;
+        };
+        let mut above = name.match_indices('/').map(|(at, _)| &name[..=at]);
+        names.contains_key(name) || above.any(|folder| names.contains_key(folder))
     }
 
     /// `reason` follows the name in the note.

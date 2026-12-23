@@ -7,6 +7,7 @@
 mod address;
 #[cfg(not(target_os = "wasi"))]
 mod convert;
+mod disk;
 mod folder;
 mod html;
 mod links;
@@ -282,7 +283,7 @@ fn write_all(
     }
     look_in_files(site, links, files, &mut seen);
     files.keep_linked(|name| seen.used.contains(name));
-    files.note_taken(|name| seen.used.contains(name), report);
+    files.note_taken(|name| seen.used.contains(name), &seen.through, report);
     plan::note_names(planned, files, report);
     for (name, file) in &files.all {
         // It could be read when the files were planned.
@@ -313,6 +314,9 @@ fn look_in_files(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) 
     let first = files.all.keys().filter(stays);
     let mut next: VecDeque<String> = first.filter(|name| is_read(name)).cloned().collect();
     let mut known: HashSet<String> = next.iter().cloned().collect();
+    // If nobody can tell what a line closes, only a page of the site says that
+    // something is meant for visitors.
+    let is_unread = !site.files.top().unread.is_empty();
     while let Some(name) = next.pop_front() {
         let mut text = Vec::new();
         // If it can't be read, writing it says so.
@@ -323,12 +327,30 @@ fn look_in_files(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) 
             && found.file.read_to_end(&mut text).is_ok()
         {
             let text = String::from_utf8_lossy(&text);
-            let (found, list) = match is_html(&name) {
+            let (mut found, list) = match is_html(&name) {
                 true => (links.look_in_html(&name, &text), &mut seen.copied),
                 false => (links.look_in_style(&name, &text), &mut seen.styles),
             };
             if found.needs_top {
                 list.push(name.clone());
+            }
+            if is_html(&name) || seen.through.contains_key(&name) {
+                let is_new =
+                    |file: &String| links.optional.contains(file) && !seen.used.contains(file);
+                let new: Vec<String> = found
+                    .used
+                    .iter()
+                    .filter(|file| is_new(file))
+                    .cloned()
+                    .collect();
+                for file in new {
+                    if is_unread {
+                        found.used.remove(&file);
+                        found.missing.insert(file);
+                    } else {
+                        seen.through.insert(file, name.clone());
+                    }
+                }
             }
             for name in found.used.iter().filter(|name| is_read(name)) {
                 if known.insert(name.clone()) {

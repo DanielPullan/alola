@@ -1,6 +1,6 @@
 //! The files of an export, and which of their names get in each other's way.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::private_names::folded;
 
@@ -12,6 +12,8 @@ const DEVICES: [&str; 4] = ["aux", "con", "nul", "prn"];
 pub(super) struct Names {
     /// By the name as a system sees it for which `A` and `a` are the same.
     used: HashMap<String, Use>,
+    /// The files that visitors see in the place of a page. They count as linked.
+    pub(super) before_pages: HashSet<String>,
 }
 
 struct Use {

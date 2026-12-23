@@ -215,3 +215,29 @@ test('folders with a page of their own have plain words', () => {
   assert.match(tool, /shows the page “content\/tool\.md” instead/);
   assert.match(texts('Also')[0], /not these: talks\/index\.htm\./);
 });
+
+test('what a link to a folder can lead to has plain words', () => {
+  const page = (text) => ({ what: 'cv', why: 'no-address', text, file: 'content/cv.md', line: null });
+  const from = 'it is linked from /';
+  const groups = sortNotes([
+    page('the site has a folder with the address of this page, so visitors see cv/index.html there. Pico also shows the page at ?cv, and that is lost'),
+    page("the site has the folder cv/ with the address of this page, so visitors don't get the page. The folder's own page isn't in the export either, as the site's .htaccess may close its address with SomethingNew yes"),
+  ], [
+    note('CV isn\'t there, but cv is, and most web servers tell capitals from small letters. It is linked from / (hint: change the link)'),
+    note(`cv/ may not be public, but ${from}. The site's .htaccess may close its address with RewriteRule ^cv/?$ - [F]. cv/index.html goes along all the same, as something links to it by its name, and web hosts send it for the folder too`, 'left-out'),
+    note(`old is a folder without a page of its own, but ${from}. A DirectoryIndex in an .htaccess doesn't name old/index.html`, 'left-out'),
+    note(`shop is a folder without an index.html, but ${from}. A web server has nothing to show there, and Alola doesn't make a list of its files (hint: rename shop/Index.HTML, as its name has to be in small letters)`, 'left-out'),
+    note('taken although no page of Pico links to them, as other files of the site do: cv/a.pdf (linked from cv/index.html): check that they may be public', 'left-out'),
+  ]);
+  const texts = (heading) => groups.find((group) => group.heading === heading).items.map((item) => item.text);
+  const [lost, neither] = texts('Pages left out');
+  assert.match(lost, /at “\?cv”, and the zip can’t\.$/);
+  assert.match(neither, /“cv\/” with the same address.* may close its address with SomethingNew yes\.$/);
+  const [capital, old, shop] = texts('Links that lead nowhere');
+  assert.match(capital, /link to “CV”, but the name is “cv”/);
+  assert.match(old, /doesn’t name old\/index\.html/);
+  assert.match(shop, /Rename “shop\/Index\.HTML”/);
+  const [doubt, through] = texts('Check these are meant to be public');
+  assert.match(doubt, /^“cv\/index\.html” is in the zip.* may close “cv\/”: RewriteRule \^cv\/\?\$ - \[F\]$/);
+  assert.match(through, /step by step: cv\/a\.pdf \(linked from cv\/index\.html\)$/);
+});
