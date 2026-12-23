@@ -26,7 +26,8 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/site.rs` | Turns a request into a page |
 | `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
 | `src/export/convert.rs` | Copies a site without Pico and PHP, and compares the pages of both |
-| `src/stand_ins.rs`, `src/stand_ins/`, `src/export/made_files.rs` | Do the work of nine plugins, such as the sitemap, pagination and tags |
+| `src/stand_ins.rs`, `src/stand_ins/`, `src/export/made_files.rs` | Do the work of nine plugins, such as the sitemap, pagination and tags, and have the five things that only Alola has |
+| `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
 | `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |
 | `web/` | The web page that does the same in a browser |
@@ -138,6 +139,19 @@ what they do and what isn't covered.
 - An export makes `page/2` once a page that it has made links there. So a theme decides which lists have parts.
 - What needs all pages, such as the order of a list, is worked out once when the site is read.
 - A search counts towards the work that a page may take, so a long one can't stop the server.
+
+## What only Alola has
+
+Redirects, scheduled posts, smaller pictures, related posts and reading time. The [guide](guide.md#more-than-pico) has them all. A site
+that asks for none gets the pages that Pico makes, so each is off until `alola_plugins` names it. A plugin of Pico with such a name
+doesn't count, as it does something else.
+
+- **Redirects** are looked at last, once no page, file or plugin has the address. Where one leads to another, they are followed when the
+  site is read, so visitors get to the end at once and never go round in a circle.
+- **Scheduled posts** are taken out before anything else sees the pages. So no list can forget to look at the date. The server reads the site
+  again at the moment when the next one is due. Pico takes a date without quotes for UTC. Here the site's `timezone` counts.
+- **Smaller pictures** are made with the crate `image`, only for JPEG and PNG, and only for those that a page shows. The number of pixels is
+  checked before anything is unpacked. It adds 370 kB to the web page.
 
 ## How a site leaves Pico behind
 

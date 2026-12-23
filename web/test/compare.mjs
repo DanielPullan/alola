@@ -47,19 +47,24 @@ function plugins() {
   const site = join(work, 'plugins')
   const files = {
     'config/config.yml':
-      'alola_plugins: [Pagination, PicoTags, PicoSearch, PicoExcerpt, PicoFilePrefixes]\npagination_limit: 2\n',
+      'alola_plugins: [Pagination, PicoTags, PicoSearch, PicoExcerpt, PicoFilePrefixes, Redirects, ScheduledPosts, SmallerPictures, RelatedPosts, ReadingTime]\n' +
+      'pagination_limit: 2\nRedirects: {old: search}\nSmallerPictures: {width: 40}\n',
     'plugins/PicoAuth.php': '<?php',
     'themes/default/pico-theme.yml': 'api_version: 3\n',
     'themes/default/index.twig':
       '{% for page in paged_pages %}<a href="{{ page.url }}">{{ page.title }}</a>{{ page.excerpt|raw }}{% endfor %}' +
-      '{{ pagination_links|raw }}{{ get_all_tags()|join }}{{ (pages|apply_search)|length }}',
-    'content/index.md': 'Front',
+      '{{ pagination_links|raw }}{{ get_all_tags()|join }}{{ (pages|apply_search)|length }}' +
+      '{{ content }}{{ current_page.reading_time }}{% for page in related_pages %}{{ page.title }}{% endfor %}',
+    'content/index.md': 'Front ![photo](%assets_url%/photo.png)',
+    'content/later.md': '---\nDate: 2999-01-01\n---\nx',
     'content/search.md': 'Search',
   }
   for (let n = 1; n < 6; n++) {
     files[`content/blog/${n}.post${n}.md`] = `---\nTitle: P${n}\nDate: 2016-07-0${n}\nTags: a, b${n}\n---\nText ${n}`
   }
   write(site, files)
+  mkdirSync(join(site, 'assets'))
+  cpSync(join(top, 'charts/pictures/dorset-1290x2796.png'), join(site, 'assets/photo.png'))
   return site
 }
 
@@ -183,6 +188,7 @@ try {
   check('plugins', plugins(), [], report => {
     const urls = report.pages.map(page => page.url).join(' ')
     const isFine = /page\/3/.test(urls) && /blog\/post5/.test(urls) && /open to everybody/.test(report.notes[0].text)
+    if (!['old/index.html', 'assets/photo-40.png'].every(file => report.made.includes(file))) return [`only ${report.made} is made`]
     return isFine ? [] : [`a plugin's work is missing: ${urls} ${report.notes[0].text}`]
   })
   check('deep', deep(), [], report => (report.skipped.length > 20 ? [] : ['nothing was too deep']))

@@ -1081,8 +1081,7 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
         no_files: offers.error.map(|error| without_root(&error, &site.root)),
         ..Compared::default()
     };
-    let old = site.redirects.all().into_iter().map(str::to_owned);
-    let known = offers.files.keys().cloned().chain(old).collect();
+    let known = offers.files.keys().cloned().collect();
     let made = site.stand_ins.files().filter(|file| site.offers(*file));
     let made = made.collect();
     let host = address::HOSTS[0];

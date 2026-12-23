@@ -176,6 +176,11 @@ From then on, change your pages, settings and theme in the new folder, and use `
 - **Don't put the copy on a web host.** It can have private files, and Alola names those that look so. `alola build` makes the
   files for a host. Look through those too.
 
+## More than Pico
+
+Five things that Pico doesn't have, each off until a setting asks for it: redirects from old addresses, posts that wait for their date,
+smaller versions of large photos, related posts, and reading time. The [guide](docs/guide.md#more-than-pico) says how.
+
 ## What isn't there yet
 
 - **Plugins.** None are run. The ones you have are named at the start, but for the nine whose work Alola does itself: the three above, and

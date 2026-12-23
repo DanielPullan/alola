@@ -46,6 +46,7 @@ What is there:
   that. The tests for this run in Chrome and Firefox.
 - **Sitemaps and feeds:** Alola does the work of PicoRobots, PicoXMLSitemap and RssMaker, or does so without them if a setting asks for it.
 - **Other plugins:** Alola also does the work of Pagination, PicoTags, PicoSearch, PicoExcerpt, PicoParsePagesContent and PicoFilePrefixes.
+- **More than Pico:** redirects, scheduled posts, smaller pictures, related posts and reading time, each only if a setting asks for it.
 - **Leaving Pico behind:** `alola convert` makes a clean copy of a site without Pico and PHP, and names the plugins that are lost.
 
 What is planned:

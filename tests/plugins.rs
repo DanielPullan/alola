@@ -1417,3 +1417,51 @@ fn reading_time_of_many_pages_takes_linear_time() {
         |root| assert!(text(&Site::load(root).unwrap(), "/").contains("111")),
     );
 }
+
+/// They are asked for in the site's own settings, and those go along.
+#[test]
+fn a_copy_keeps_what_only_alola_has() {
+    let settings =
+        "alola_plugins: [Redirects, ScheduledPosts, SmallerPictures, RelatedPosts, ReadingTime]
+Redirects: {old: hello}
+SmallerPictures: {width: 100}";
+    let root = folder(&[
+        ("config/z.yml", settings),
+        (
+            "content/hello.md",
+            "---\nTags: a\n---\n![x](%assets_url%/photo.jpg) [old](%base_url%/old)",
+        ),
+        ("content/more.md", "---\nTags: a\nTitle: More\n---\nx"),
+        ("content/later.md", "---\nDate: 2999-01-01\n---\nx"),
+        (
+            "themes/default/index.twig",
+            "{{ content }}{{ current_page.reading_time }}{% for page in related_pages %}{{ page.title }}{% endfor %}",
+        ),
+    ]);
+    write_bytes(
+        &root,
+        "assets/photo.jpg",
+        &picture(400, 200, ImageFormat::Jpeg),
+    );
+    let out = tempfile::tempdir().unwrap();
+    let converted = convert(root.path(), out.path()).unwrap();
+    let notes = converted.notes.join("\n");
+    assert!(
+        !notes.contains("isn't there") && !notes.contains("lost"),
+        "{notes}"
+    );
+    for root in [&root, &out] {
+        assert_eq!(
+            leads(&load(root), "/old").as_deref(),
+            Some("http://x/hello")
+        );
+        let made = export(root);
+        assert!(made.report.skipped.is_empty(), "{}", made.notes());
+        assert!(made.has("old/index.html") && !made.has("later"));
+        let page = made.text("hello/index.html");
+        assert!(
+            page.contains("photo-100.jpg") && page.ends_with("1More"),
+            "{page}"
+        );
+    }
+}

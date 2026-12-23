@@ -423,7 +423,12 @@ impl<'a> Links<'a> {
         let page = self.site.leads_to(&path, own.query.as_deref());
         // To Pico, `/about?print` is a page called `print`.
         let page = page.or_else(|| self.site.leads_to(&path, None));
-        page.map_or(Target::Nothing, |(id, is_named)| {
+        // An old address leads on from there.
+        let nothing = match self.site.redirects.get(own.decoded().trim_matches('/')) {
+            Some(_) => Target::File,
+            None => Target::Nothing,
+        };
+        page.map_or(nothing, |(id, is_named)| {
             // The export has only one place for the two.
             match self.index_of(folder_of(self.site.address_of(&id))) {
                 Some(index) => Target::Folder(index, is_named),
