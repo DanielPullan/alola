@@ -131,6 +131,13 @@ test('every file from the site’s own folder is named', () => {
   assert.deepEqual(ownFiles(files, [{ url: '', file: 'index.html' }]), ['.well-known/security.txt', 'assets/a.png', 'images/b.png', 'old/index.html']);
 });
 
+test('files that Alola made itself are not named as the owner’s', () => {
+  const files = ['index.html', 'robots.txt', 'sitemap.xml', 'feed/index.html', 'assets/feed/index.html'];
+  const pages = [{ url: '', file: 'index.html' }];
+  assert.deepEqual(ownFiles(files, pages, ['robots.txt', 'sitemap.xml', 'feed/index.html']), ['assets/feed/index.html']);
+  assert.deepEqual(ownFiles(files, pages, ['sitemap.xml', 'feed/index.html']), ['assets/feed/index.html', 'robots.txt']);
+});
+
 test('a rule that Alola can’t judge is said in plain words', () => {
   const text =
     "the site's .htaccess may keep something private, and Alola can't tell what: RewriteCond %{REMOTE_ADDR} !^10\\.; RewriteRule ^x/ - [F]. So files of the site's own folder that this could close are only taken if a page links to them. Check that everything in the export may be public";

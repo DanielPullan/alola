@@ -45,3 +45,13 @@ test('rules above the site come with a chosen and a dropped folder', async () =>
   const dropped = await gatherDropped([folder('par', file('.htaccess'), folder('pico', file('.htaccess'), folder('content', file('index.md'))))]);
   assert.deepEqual(dropped.rulesAbove, ['par/.htaccess']);
 });
+
+test('of the programs only Composer’s list of plugins is opened', async () => {
+  const file = (name) => ({ name, isFile: true, file: (done) => done({ name }) });
+  const shut = (name) => ({ name, createReader: () => assert.fail(`${name} was opened`) });
+  const folder = (name, ...children) => ({ name, createReader: () => ({ readEntries: (done) => done(children.splice(0)) }) });
+  const site = folder('site', folder('content', file('index.md')), folder('vendor', shut('picocms'), file('autoload.php'), file('pico-plugin.php')), shut('node_modules'));
+  const { files, folders } = await gatherDropped([site]);
+  assert.deepEqual(files.map(([path]) => path), ['content/index.md', 'vendor/pico-plugin.php']);
+  assert.deepEqual(folders, ['content']);
+});

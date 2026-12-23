@@ -6,6 +6,10 @@ import { isClutter } from './names.js';
 /// Folders at the top of a site that hold programs, not the site.
 export const LEFT_OUT = ['.git', 'node_modules', 'vendor', 'lib'];
 
+/// Composer's list of the site's plugins. Alola reads the names in it, as it does
+/// the work of some, so this one file is taken all the same.
+export const PLUGIN_LIST = 'vendor/pico-plugin.php';
+
 const DEEPEST = 2;
 
 /// The folder that has `content/` or `config/`: `''`, `a/` or `a/b/`.
@@ -84,5 +88,5 @@ export function isWanted(path, root, inUse) {
   if (!path.startsWith(root) || isClutter(path)) return false;
   const parts = path.slice(root.length).split('/');
   if (parts.includes('.git')) return false;
-  return !LEFT_OUT.includes(parts[0]) || inUse.has(parts[0]);
+  return !LEFT_OUT.includes(parts[0]) || inUse.has(parts[0]) || path === root + PLUGIN_LIST;
 }

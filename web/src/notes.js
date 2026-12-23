@@ -182,9 +182,10 @@ export function sayLeftOut(skipped) {
 export const isHidden = (page) => ['closed', 'drafts', 'no-template'].includes(groupOf(page));
 
 /// The files in the zip that are no page and no part of a theme: they come from
-/// the site's own folder, and their owner may not know of each.
-export function ownFiles(files, pages) {
-  const made = new Set(pages.map((page) => page.file));
+/// the site's own folder, and their owner may not know of each. `others` are
+/// those that Alola made itself, such as a sitemap.
+export function ownFiles(files, pages, others = []) {
+  const made = new Set([...pages.map((page) => page.file), ...others]);
   return files.filter((file) => !made.has(file) && !file.startsWith('themes/')).sort((a, b) => a.localeCompare(b));
 }
 

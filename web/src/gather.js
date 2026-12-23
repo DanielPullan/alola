@@ -1,7 +1,7 @@
 // Collects the files of a folder that was dropped or chosen. It opens only
 // what the site needs, so a large `node_modules` costs nothing.
 
-import { findSite, foldersInUse, isSettings, isWanted, LEFT_OUT, rulesAbove } from './find-site.js';
+import { findSite, foldersInUse, isSettings, isWanted, LEFT_OUT, PLUGIN_LIST, rulesAbove } from './find-site.js';
 import { Failure } from './failure.js';
 import { MOST_FILES } from './limits.js';
 import { cleanName, isClutter } from './names.js';
@@ -20,6 +20,10 @@ export async function gatherDropped(entries) {
   const inUse = foldersInUse(await readSettings(found.files, root));
   for (const [path, entry] of found.unopened) {
     if (isWanted(path, root, inUse)) await walk(entry, path, found, Infinity);
+    else if (PLUGIN_LIST.startsWith(`${path.slice(root.length)}/`) && path.startsWith(root)) {
+      const list = (await childrenOf(entry, path)).find(({ name }) => `${path}/${name}` === root + PLUGIN_LIST);
+      if (list) await walk(list, root + PLUGIN_LIST, found, Infinity);
+    }
   }
   return pick(found.files, found.folders);
 }

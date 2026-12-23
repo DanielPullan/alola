@@ -136,7 +136,7 @@ function finish({ report, files, zip, size, links, guessed, hasRules, rulesAbove
   $('download').href = made.zip;
   $('download').download = `${zipName(report.title)}.zip`;
   $('status').textContent = '';
-  const own = ownFiles([...files.keys()], report.pages);
+  const own = ownFiles([...files.keys()], report.pages, report.made);
   $('own-count').textContent = `${count(own.length, 'file', 'files')} from your site’s folder`;
   $('own-list').replaceChildren(...own.map((file) => make('li', file)));
   $('own-files').hidden = own.length === 0;
@@ -269,7 +269,11 @@ if (navigator.vendor.startsWith('Apple')) {
   $('zip-first').hidden = false;
   $('zip-words').hidden = $('both-words').hidden = true;
   for (const id of ['choose-folder', 'choose-zip']) $(id).setAttribute('aria-describedby', 'zip-first');
+  $('what-to-drop').textContent = 'Drop a zip of the site’s folder on the island.';
+  $('choose-folder').parentElement.before($('choose-zip').parentElement);
 }
+/// Where the keyboard goes on after a cancel or for another site.
+const firstButton = document.querySelector('#drop button');
 
 const isZip = (file) => /\.zip$/i.test(file.name) || /zip/.test(file.type);
 
@@ -322,13 +326,13 @@ $('cancel').addEventListener('click', () => {
   reset();
   $('status').textContent = 'Cancelled';
   show('ready');
-  $('choose-folder').focus();
+  firstButton.focus();
 });
 for (const button of document.querySelectorAll('[data-again]')) {
   button.addEventListener('click', () => {
     reset();
     show('ready');
-    $('choose-folder').focus();
+    firstButton.focus();
   });
 }
 
@@ -341,6 +345,16 @@ addEventListener('online', sayOffline);
 sayOffline();
 
 // The chart is drawn for the size it has, and again when that changes.
+
+/// The boxes of the lines and buttons on the island, which has to be under them.
+function wordsAshore() {
+  const range = document.createRange();
+  return [...$('landing').querySelectorAll('p:not(.actions), button')].flatMap((part) => {
+    range.selectNodeContents(part);
+    const boxes = part.localName === 'button' ? [part.getBoundingClientRect()] : [...range.getClientRects()];
+    return boxes.filter((box) => box.width > 0);
+  });
+}
 
 function draw() {
   const sea = $('sea');
@@ -362,6 +376,7 @@ function draw() {
     skipped: made?.skipped,
     seed: made?.seed,
     avoid: made ? texts : [...texts, ...[...$('landing').children].map((part) => within(part.getBoundingClientRect()))],
+    ashore: made ? [] : wordsAshore().map(within),
     onPick: (index) => made.frame.open(made.pages[index].file),
   });
   fleet.launch(whole.width, whole.height, isOpen);

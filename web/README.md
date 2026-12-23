@@ -106,10 +106,15 @@ missing, the page warns before the download. It can't tell if only one further d
 
 WebKit 27.2 gives the page no hidden files from a folder, chosen or dropped. So with a folder the `.htaccess` is always missing
 there, files that it closes go into the zip, and the page always warns. A zip of the whole folder has the hidden files in it.
-Use one in Safari: the page asks for it from the start in browsers on that engine, known by `navigator.vendor`.
+Use one in Safari: the page asks for it from the start in browsers on that engine, known by `navigator.vendor`, and has the
+button for a zip first there.
 
 A web server also follows an `.htaccess` in the folders above the site. Alola doesn't look at those. If one comes along, the
 page names it in a warning before the download. If only the site's own folder is dropped, the page can't know of it.
+
+**Programs in a folder.** The page doesn't read `vendor/`, `lib/` and `node_modules/` unless the settings use them. One file in
+there it does take: `vendor/pico-plugin.php`, Composer's list of plugins. Alola reads the names in it, as it makes the sitemap,
+`robots.txt` and the feed for sites with such a plugin. It isn't run and isn't in the zip.
 
 **Links in a folder.** If the site's folder has symbolic links, some browsers follow them and others leave them out, and
 the page isn't told. Look for missing files, or drop a zip: for a zip, the page names the links that it left out.

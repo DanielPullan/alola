@@ -53,6 +53,9 @@ test('folders of programs are left out unless the settings use them', () => {
   const none = new Set();
   assert.ok(!isWanted('site/lib/Pico.php', 'site/', none));
   assert.ok(isWanted('site/lib/Pico.php', 'site/', new Set(['lib'])));
+  // Composer's list of plugins, as Alola does the work of some.
+  assert.ok(isWanted('site/vendor/pico-plugin.php', 'site/', none));
+  for (const path of ['site/vendor', 'site/vendor/autoload.php', 'site/vendor/a/pico-plugin.php', 'site/lib/pico-plugin.php']) assert.ok(!isWanted(path, 'site/', none), path);
   assert.ok(isWanted('site/themes/story/vendor/a.css', 'site/', none));
   assert.ok(!isWanted('site/themes/story/.git/HEAD', 'site/', none));
   assert.ok(!isWanted('other/content/a.md', 'site/', none));
