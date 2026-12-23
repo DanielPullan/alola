@@ -51,13 +51,20 @@ const ALL: [&str; 9] = [
     RSS,
 ];
 
+const READING_TIME: &str = "ReadingTime";
 pub(crate) const REDIRECTS: &str = "Redirects";
 const RELATED_POSTS: &str = "RelatedPosts";
 pub(crate) const SCHEDULED_POSTS: &str = "ScheduledPosts";
 pub(crate) const SMALLER_PICTURES: &str = "SmallerPictures";
 
 /// What only Alola has. A plugin of Pico with such a name does something else.
-const OWN: [&str; 4] = [REDIRECTS, SCHEDULED_POSTS, SMALLER_PICTURES, RELATED_POSTS];
+const OWN: [&str; 5] = [
+    REDIRECTS,
+    SCHEDULED_POSTS,
+    SMALLER_PICTURES,
+    RELATED_POSTS,
+    READING_TIME,
+];
 
 /// Those that are off if nothing is said.
 const ASLEEP: [&str; 3] = [RSS, EXCERPT, CONTENT];
@@ -120,11 +127,24 @@ pub(crate) struct Extras {
     /// Whether each page has its HTML.
     pub(crate) has_contents: bool,
     pub(crate) pagination: Option<Pagination>,
+    /// How many minutes it takes to read each page.
+    pub(crate) minutes: Option<Vec<usize>>,
     pub(crate) related: Option<Related>,
     pub(crate) search: Option<Search>,
     pub(crate) tags: Option<Tags>,
     /// The places of pages by the addresses that PicoFilePrefixes gives them.
     pub(crate) short: HashMap<String, usize>,
+}
+
+/// How many words people read in a minute.
+const WORDS_A_MINUTE: usize = 200;
+
+/// How long it takes to read a page, from the words of its file.
+fn minutes(page: &Page) -> usize {
+    let words = page.text().unwrap_or("").split_whitespace();
+    // Signs of Markdown such as `#` are none.
+    let words = words.filter(|word| word.contains(char::is_alphanumeric));
+    words.count().div_ceil(WORDS_A_MINUTE).max(1)
 }
 
 /// The plugins that a site has or asks for.
@@ -238,6 +258,9 @@ impl StandIns {
             pagination: self
                 .has(PAGINATION)
                 .then(|| Pagination::new(&cfg.raw, pages)),
+            minutes: self
+                .has(READING_TIME)
+                .then(|| pages.iter().map(minutes).collect()),
             related: self
                 .has(RELATED_POSTS)
                 .then(|| Related::new(&cfg.raw[RELATED_POSTS], pages)),

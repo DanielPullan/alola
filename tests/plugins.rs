@@ -1377,3 +1377,43 @@ fn related_posts_of_many_pages_take_linear_time() {
         },
     );
 }
+
+#[test]
+fn reading_time_is_in_whole_minutes() {
+    let words = |count: usize| format!("---\nTitle: x\n---\n# {}", "word ".repeat(count));
+    let show = "{{ current_page.reading_time }}:{% for page in pages %}{{ page.reading_time }} {% endfor %}";
+    let root = folder(&[
+        ("config/z.yml", "alola_plugins: [ReadingTime]"),
+        ("content/a.md", &words(0)),
+        ("content/b.md", &words(200)),
+        ("content/c.md", &words(201)),
+        ("content/d.md", &words(2000)),
+        ("themes/default/index.twig", show),
+    ]);
+    assert_eq!(text(&load(&root), "/c"), "2:1 1 1 2 10");
+    assert_eq!(export(&root).text("d/index.html"), "10:1 1 1 2 10");
+}
+
+#[test]
+fn reading_time_is_only_there_if_named() {
+    let theme = "{{ current_page.reading_time is defined ? 'yes' : 'no' }}";
+    let files = [("themes/default/index.twig", theme)];
+    is_only_on_if_named("ReadingTime", &files, |root| {
+        text(&load(root), "/") == "yes"
+    });
+}
+
+#[test]
+fn reading_time_of_many_pages_takes_linear_time() {
+    let show = "{% for page in pages %}{{ page.reading_time }}{% endfor %}";
+    takes_linear_time(
+        |count| {
+            posts(
+                count,
+                "alola_plugins: [ReadingTime]",
+                &[("themes/default/index.twig", show)],
+            )
+        },
+        |root| assert!(text(&Site::load(root).unwrap(), "/").contains("111")),
+    );
+}

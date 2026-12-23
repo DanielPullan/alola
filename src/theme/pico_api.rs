@@ -232,7 +232,7 @@ pub(super) struct PageObject {
     pub(super) at: usize,
 }
 
-const PAGE_KEYS: [&str; 16] = [
+const PAGE_KEYS: [&str; 17] = [
     "id",
     "url",
     "title",
@@ -246,6 +246,7 @@ const PAGE_KEYS: [&str; 16] = [
     "meta",
     "content",
     "excerpt",
+    "reading_time",
     "previous_page",
     "next_page",
     "tree_node",
@@ -299,6 +300,7 @@ impl PageObject {
                     Err(error) => error.into(),
                 }
             }
+            "reading_time" => site.extras.minutes.as_ref()?[self.at].into(),
             "previous_page" => self.request.page(site.siblings(self.at).0),
             "next_page" => self.request.page(site.siblings(self.at).1),
             "tree_node" => tree_node(&self.request, site.tree.node_of(self.at)),

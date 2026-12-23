@@ -411,9 +411,9 @@ PicoDeprecated is named as well, but [old themes](#themes) work without it. Plug
 
 These are Alola's own. Each is off unless the setting names it, in the same list as the plugins above:
 
-    alola_plugins: [Redirects]
+    alola_plugins: [Redirects, ScheduledPosts, SmallerPictures, RelatedPosts, ReadingTime]
 
-With PHP and Pico, the site has none of them.
+With PHP and Pico, the site has none of them. So a page that waits for its date shows there at once.
 
 ### Redirects
 
@@ -471,6 +471,15 @@ as WebP. `alola serve` sends pictures as they are.
 
 There are 5 at most, or as many as `RelatedPosts: { limit: 3 }` says. Hidden pages, drafts and posts that are still to come aren't
 among them. Not covered: pages without `Tags` have none, as Alola doesn't compare texts.
+
+### ReadingTime
+
+`reading_time` of each page is how many whole minutes it takes to read, at 200 words a minute and at least 1:
+
+    {{ current_page.reading_time }} min read
+
+It also works in lists, as `page.reading_time`. The words are those of the page's file without its header. Not covered: languages without
+spaces between words, such as Japanese, where it is far too low.
 
 ## Settings
 
