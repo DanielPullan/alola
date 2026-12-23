@@ -281,6 +281,7 @@ pre { max-height: 24rem; overflow: auto; border: 1px solid var(--soft); padding:
   #both-words { display: none; }
   #drop .actions { margin-top: 0.7rem; }
   #zip-words { margin-top: 0.7rem; font-size: 1.1rem; }
+  #try-example { max-width: 14rem; font-size: 1rem; text-wrap: balance; }
 }
 
 @media (prefers-reduced-motion: reduce) {

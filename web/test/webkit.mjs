@@ -70,6 +70,7 @@ export async function startWebKit({ webkit: folder, shots }, log) {
       shot: (name, whole = false, clip = undefined) => page.screenshot({ path: join(shots, `${name}.png`), fullPage: whole, clip }),
       settle: () => until(`!result.hidden || !failure.hidden`, 'a result'),
       enter: () => page.keyboard.press('Enter'),
+      size: (width, height) => page.setViewportSize({ width, height }),
       goOffline: () => context.setOffline(true),
       close: () => context.close(),
     };

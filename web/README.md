@@ -11,12 +11,16 @@ You need Rust, with `rustup target add wasm32-wasip1`, and Node 22 or later. In 
     web/build-engine.sh
     node web/build.mjs --source https://the-address-of-the-source/
 
-The first makes `web/dist/alola.wasm`. The second puts it into the page, with the script, the style and the licences, and
-prints the size and the SHA-256. It makes these files in `web/dist`:
+The first makes `web/dist/alola.wasm`. The second puts it into the page, with the script, the style, the licences and the
+example, and prints the size and the SHA-256. It makes these files in `web/dist`:
 
 - `index.html`: the whole page. It needs no other file.
 - `_headers`: headers for Cloudflare Pages and Netlify.
 - `nginx.conf`: the same for nginx.
+
+**The example.** “Try it with an example” is for those with no Pico site of their own. `build.mjs` packs the files of
+`examples/journal` into the page as a zip, all but its `README.md` and what is hidden. The page takes it like any zip, so
+nothing is loaded for it.
 
 The same sources give the same bytes. That holds for `build.mjs` on any computer; the `.wasm` needs the same version of
 Rust. The build uses no npm packages: the two libraries are in `vendor/`, with their licences and SHA-256.
@@ -113,7 +117,7 @@ the page isn't told. Look for missing files, or drop a zip: for a zip, the page 
 
 | File | What it does |
 |---|---|
-| `src/page.js` | The page: takes the site, starts the worker, shows the result |
+| `src/page.js` | The page: takes the site or the example, starts the worker, shows the result |
 | `src/gather.js`, `src/find-site.js`, `src/read.js` | Read a dropped folder, find the site in it, leave out Pico's program and what is hidden |
 | `src/zip-read.js` | Reads zips that nobody has checked |
 | `src/worker.js`, `src/engine.js`, `src/file-system.js` | Run Alola on files in memory |

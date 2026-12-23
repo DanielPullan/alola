@@ -502,6 +502,51 @@ try {
     await drop.close();
   }
 
+  // The example, for those with no site of their own: the same way as a
+  // dropped one, and nothing is loaded for it.
+  for (const [where, url, view] of [['served', home, {}], ['from the disk', pathToFileURL(join(web, 'dist/index.html')).href, {}], ['on a phone', home, { width: 390, height: 844, mobile: true }]]) {
+    const from = log.length;
+    const tab = await open(url, view);
+    const name = where === 'on a phone' ? '390' : '1280';
+    if (where !== 'from the disk') {
+      if (!view.width) await tab.size(1280, 900);
+      await tab.shot(`example-${name}-start`, true);
+    }
+    const after = log.length;
+    // With the keyboard, as with a click.
+    await tab.run(`document.getElementById('try-example').focus()`);
+    await tab.enter();
+    check(await tab.run(`!document.getElementById('try-example').checkVisibility()`), `${where}, the example: its button is away while the site is made`);
+    await tab.settle();
+    check(await tab.run('!result.hidden'), `${where}, the example: it is made`, await tab.run('failure.innerText'));
+    await tab.until(`frame.querySelector('iframe')?.contentDocument?.body?.childElementCount > 0`, 'the preview of the example');
+    check(await tab.run(`/Slack Water/.test(document.querySelector('#frame iframe').contentDocument.body.textContent)`), `${where}, the example: a page is in the preview`);
+    const words = await tab.run('result.innerText');
+    check(/our example/.test(words) && /not your site/.test(words), `${where}, the example: it is said that it isn’t the visitor’s`, words);
+    check(!/shouldn’t be public|your site’s folder|your folder|web host/.test(words), `${where}, the example: nothing is said as if it were the visitor’s`, words);
+    if (where !== 'from the disk') {
+      await wait(400);
+      await tab.shot(`example-${name}-result`, true);
+      console.log(`     the example: ${await tab.run(`[result, notes].filter((part) => !part.hidden).map((part) => part.textContent).join(' ').replace(/\\s+/g, ' ')`)}`);
+    }
+    check(await tab.run('document.documentElement.scrollWidth <= innerWidth'), `${where}, the example: nothing hangs over the side`);
+    const calls = requests(after);
+    check(calls.length === 0, `${where}, the example: nothing is fetched`, calls.join('\n     '));
+    const complaints = log.slice(from).filter(({ kind, tab: id }) => (kind === 'complaint' || kind === 'fault') && id === tab.id);
+    check(complaints.length === 0, `${where}, the example: no errors, and nothing to refuse`, complaints[0]?.text);
+    if (where === 'served') {
+      const names = await tab.save(join(temporary, 'example'), 'slack-water.zip');
+      check(names.includes('index.html') && !names.some((file) => /readme/i.test(file)), 'the example’s zip has its pages, and not its README', names.join(' '));
+    }
+    await tab.run(`document.querySelector('#result [data-again]').click()`);
+    check(await tab.run(`result.hidden && document.getElementById('try-example').checkVisibility()`), `${where}, the example: “Make another” leads back to the start`);
+    await tab.choose('folder', [sample]);
+    await tab.settle();
+    const own = await tab.run('result.innerText');
+    check(/shouldn’t be public/.test(own) && !/our example/.test(own), `${where}, after the example: the visitor’s own site is spoken of as theirs`, own);
+    await tab.close();
+  }
+
   // With no network at all.
   const offline = await open(home);
   await offline.goOffline();
