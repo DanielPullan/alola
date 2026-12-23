@@ -1,0 +1,14 @@
+site_title: The Shed Databook
+theme: databook
+timezone: Europe/London
+pages_order_by: date
+pages_order: asc
+
+# Alola makes robots.txt and sitemap.xml itself, as this plugin of Pico does. In an export they need --address.
+alola_plugins: [PicoRobots]
+
+theme_config:
+    menu:
+        - { page: index, name: Selection guide }
+        - { page: errata, name: Errata }
+        - { page: reading, name: How to read these }

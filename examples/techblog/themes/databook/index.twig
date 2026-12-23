@@ -1,0 +1,37 @@
+{# Every page without a `Template` in its header gets this one. The others extend it and fill its blocks. #}
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if meta.part %}{{ meta.part }} {% endif %}{{ meta.title }} – {{ site_title }}</title>
+<meta name="description" content="{{ meta.description }}">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="{{ assets_url }}/chip.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{ theme_url }}/css/databook.css">
+</head>
+<body>
+<a class="past" href="#sheet">Skip to the sheet</a>
+<header class="masthead">
+  {% if current_page.id != 'index' %}<p><a href="{{ 'index'|link }}">{{ site_title }}</a></p>{% endif %}
+  <nav aria-label="Pages">
+    {% for item in config.theme_config.menu %}
+    <a href="{{ item.page|link }}"{% if item.page == current_page.id %} aria-current="page"{% endif %}>{{ item.name }}</a>
+    {% endfor %}
+  </nav>
+</header>
+{# The black tabs that thick databooks have on the edge of the page, one for each sheet. #}
+<nav class="thumbs" aria-label="Sheets">
+  {% for sheet in pages('sheets') %}
+  <a href="{{ sheet.url }}" title="{{ sheet.title }}"{% if sheet.id == current_page.id %} aria-current="page"{% endif %}><span>{{ sheet.meta.part|slice(0, 3) }}</span>{{ sheet.meta.part|slice(3) }}</a>
+  {% endfor %}
+</nav>
+<main id="sheet">
+{% block sheet %}
+<div class="plate"><h1>{{ meta.title }}</h1></div>
+<div class="print">{{ content }}</div>
+{% endblock %}
+</main>
+<footer><p>{% if meta.part %}{{ meta.part }}, revision {{ meta.revision }}. {% endif %}No parts are for sale. An example site for Alola.</p></footer>
+</body>
+</html>

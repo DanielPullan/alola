@@ -1,0 +1,36 @@
+{% extends 'index.twig' %}
+{% block sheet %}
+<article>
+  <div class="plate">
+    <h1>{{ meta.title }}</h1>
+    <p class="number">{{ meta.part }}</p>
+    <p class="does">{{ meta.description }}</p>
+  </div>
+  <dl class="facts">
+    <div><dt>Status</dt><dd{% if meta.status == 'Withdrawn' %} class="struck"{% endif %}>{{ meta.status }}</dd></div>
+    <div><dt>Supply</dt><dd>{{ meta.supply }}</dd></div>
+    <div><dt>Revision</dt><dd>{{ meta.revision }}</dd></div>
+    <div><dt>Date</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j M Y') }}</time></dd></div>
+  </dl>
+  <div class="glance">
+    <section>
+      <h2>Features</h2>
+      <ul>{% for feature in meta.features %}<li>{{ feature }}</li>{% endfor %}</ul>
+    </section>
+    <section>
+      <h2>Limits</h2>
+      <table>
+        <thead><tr><th scope="col">Of</th><th scope="col">Min.</th><th scope="col">Max.</th><th scope="col">Unit</th></tr></thead>
+        <tbody>
+        {# Each line in the header is a list of four: name, least, most and unit. #}
+        {% for limit in meta.limits %}
+          <tr><td>{{ limit[0] }}</td><td>{{ limit[1] }}</td><td>{{ limit[2] }}</td><td>{{ limit[3] }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+  {# The style sheet numbers the headings. #}
+  <div class="print numbered">{{ content }}</div>
+</article>
+{% endblock %}
