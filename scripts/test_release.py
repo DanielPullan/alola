@@ -16,6 +16,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -51,11 +52,38 @@ def macho(cpu):
     return struct.pack("<II", 0xFEEDFACF, cpu) + bytes(56)
 
 
+def pe(machine, libraries=("KERNEL32.dll",), later=()):
+    """A small program for Windows that asks for these DLLs, some of them later."""
+    start, address, raw = 0x40, 0x1000, 0x200
+    tables, names = b"", b""
+    at = address + 20 * (len(libraries) + 1) + 32 * (len(later) + 1)
+    for entry, all_names in [("<IIIII", libraries), ("<IIIIIIII", later)]:
+        for name in all_names:
+            place = at + len(names)
+            fields = (0, 0, 0, place, 0) if entry == "<IIIII" else (1, place, 0, 0, 0, 0, 0, 0)
+            tables += struct.pack(entry, *fields)
+            names += name.encode() + b"\0"
+        tables += bytes(struct.calcsize(entry))
+    body = tables + names
+    folders = [(0, 0)] * 16
+    folders[1] = (address, 20 * (len(libraries) + 1))
+    if later:
+        folders[13] = (address + folders[1][1], 32 * (len(later) + 1))
+    optional = struct.pack("<H", 0x20B) + bytes(110)
+    optional += b"".join(struct.pack("<II", *folder) for folder in folders)
+    content = b"MZ" + bytes(0x3A) + struct.pack("<I", start) + b"PE\0\0"
+    content += struct.pack("<HHIIIHH", machine, 1, 0, 0, 0, len(optional), 0x22) + optional
+    content += b".rdata\0\0" + struct.pack("<IIII", len(body), address, len(body), raw) + bytes(16)
+    return content + bytes(raw - len(content)) + body
+
+
 PROGRAMS = {
     "x86_64-unknown-linux-musl": ("linux-x86_64", elf(62)),
     "aarch64-unknown-linux-musl": ("linux-arm64", elf(183)),
     "aarch64-apple-darwin": ("macos-arm64", macho(0x0100000C)),
     "x86_64-apple-darwin": ("macos-x86_64", macho(0x01000007)),
+    "x86_64-pc-windows-msvc": ("windows-x86_64", pe(0x8664)),
+    "aarch64-pc-windows-msvc": ("windows-arm64", pe(0xAA64)),
 }
 
 
@@ -122,6 +150,8 @@ class Release(unittest.TestCase):
     def unpacked(self, system):
         """The files of an archive: name without the folder, and content."""
         name = f"alola-{VERSION}-{system}"
+        if system.startswith("windows-"):
+            return self.unzipped(name)
         with tarfile.open(self.out / f"{name}.tar.gz") as archive:
             self.assertEqual(archive.getnames(), sorted(archive.getnames()))
             for member in archive.getmembers():
@@ -132,6 +162,17 @@ class Release(unittest.TestCase):
                 self.assertEqual(member.mode, 0o755 if member.name == f"{name}/alola" else 0o644)
             return {member.name[len(name) + 1:]: archive.extractfile(member).read()
                     for member in archive.getmembers()}
+
+    def unzipped(self, name):
+        with zipfile.ZipFile(self.out / f"{name}.zip") as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(archive.namelist(), sorted(archive.namelist()))
+            for member in archive.infolist():
+                self.assertEqual(member.date_time, (2023, 11, 14, 22, 13, 20), member.filename)
+                self.assertTrue(member.filename.startswith(f"{name}/"), member.filename)
+                mode = 0o755 if member.filename == f"{name}/alola.exe" else 0o644
+                self.assertEqual(member.external_attr >> 16, 0o100000 | mode)
+            return {member[len(name) + 1:]: archive.read(member) for member in archive.namelist()}
 
     def common(self):
         return {
@@ -150,8 +191,9 @@ class Release(unittest.TestCase):
         readme = (ROOT / "scripts" / "release-readme.md").read_bytes()
         for target, (system, content) in PROGRAMS.items():
             self.pack(target, content)
+            program = "alola.exe" if "windows" in target else "alola"
             self.assertEqual(
-                self.unpacked(system), {**self.common(), "README.md": readme, "alola": content})
+                self.unpacked(system), {**self.common(), "README.md": readme, program: content})
 
     def test_the_web_page_has_its_settings_files(self):
         self.web()
@@ -165,8 +207,9 @@ class Release(unittest.TestCase):
 
     def test_the_readme_of_an_archive_links_only_to_what_is_in_it(self):
         self.pack("x86_64-unknown-linux-musl", elf(62))
+        self.pack("x86_64-pc-windows-msvc", pe(0x8664))
         self.web()
-        for system in ["linux-x86_64", "web-page"]:
+        for system in ["linux-x86_64", "windows-x86_64", "web-page"]:
             files = self.unpacked(system)
             readme = files["README.md"].decode()
             self.assertNotIn("no release yet", readme)
@@ -177,15 +220,18 @@ class Release(unittest.TestCase):
                     self.assertIn(target, files, system)
 
     def test_the_same_input_gives_the_same_bytes(self):
-        content = PROGRAMS["aarch64-apple-darwin"][1]
-        archive = f"alola-{VERSION}-macos-arm64.tar.gz"
-        self.pack("aarch64-apple-darwin", content)
-        first = (self.out / archive).read_bytes()
-        # The time of the gzip file itself.
-        self.assertEqual(first[4:8], bytes(4))
-        os.utime(self.copyright, (1, 1))
-        self.pack("aarch64-apple-darwin", content, out=self.folder / "again")
-        self.assertEqual((self.folder / "again" / archive).read_bytes(), first)
+        for target, ending in [("aarch64-apple-darwin", "tar.gz"), ("x86_64-pc-windows-msvc", "zip")]:
+            system, content = PROGRAMS[target]
+            archive = f"alola-{VERSION}-{system}.{ending}"
+            self.pack(target, content)
+            first = (self.out / archive).read_bytes()
+            if ending == "tar.gz":
+                # The time of the gzip file itself.
+                self.assertEqual(first[4:8], bytes(4))
+            os.utime(self.copyright, (1, 1))
+            self.environment["TZ"] = "Asia/Tokyo"
+            self.pack(target, content, out=self.folder / "again")
+            self.assertEqual((self.folder / "again" / archive).read_bytes(), first)
 
     def test_files_are_dated_by_the_commit_and_never_by_guess(self):
         del self.environment["SOURCE_DATE_EPOCH"]
@@ -206,17 +252,26 @@ class Release(unittest.TestCase):
         self.pack("x86_64-apple-darwin", macho(0x0100000C), fails="not made for")
         self.pack("x86_64-unknown-linux-musl", macho(0x01000007), fails="not made for")
         self.pack("x86_64-unknown-linux-musl", elf(62, interpreter=True), fails="not static")
+        windows = "x86_64-pc-windows-msvc"
+        for content in [pe(0xAA64), elf(62), b"MZ", b"MZ" + bytes(100), pe(0x8664)[:0x80], b""]:
+            self.pack(windows, content, fails="not made for")
+        self.pack("aarch64-pc-windows-msvc", pe(0x8664), fails="not made for")
+        for library in ["VCRUNTIME140.dll", "api-ms-win-crt-heap-l1-1-0.dll", "MSVCP140.dll"]:
+            self.pack(windows, pe(0x8664, ["KERNEL32.dll", library]), fails="not static")
+            self.pack(windows, pe(0x8664, later=[library]), fails="not static")
         self.assertFalse(self.out.exists())
 
     def paths(self):
         """Paths that must not be in what is packed."""
         return [f"{self.root}/src/main.rs", f"{self.root}/target/x",
                 f"{self.environment['HOME']}/x", f"{self.environment['CARGO_HOME']}/x",
-                "/Users/someone/x", "/home/someone/x"]
+                "/Users/someone/x", "/home/someone/x", "C:\\Users\\someone\\x"]
 
     def test_a_path_of_this_computer_is_refused(self):
         for path in self.paths():
             self.pack("x86_64-unknown-linux-musl", elf(62) + path.encode(), fails="path")
+            path = path.replace("/", "\\")
+            self.pack("x86_64-pc-windows-msvc", pe(0x8664) + path.encode(), fails="path")
         self.assertFalse(self.out.exists())
 
     def test_a_web_page_with_a_path_of_this_computer_is_refused(self):
@@ -243,8 +298,9 @@ class Release(unittest.TestCase):
         self.web()
         self.run_it("sums", "--dir", self.out)
         lines = (self.out / "SHA256SUMS").read_text().splitlines()
-        archives = sorted(path.name for path in self.out.glob("*.tar.gz"))
-        self.assertEqual(len(archives), 5)
+        archives = sorted(path.name for path in self.out.iterdir() if path.name != "SHA256SUMS")
+        self.assertEqual(len(archives), 7)
+        self.assertEqual(sum(name.endswith(".zip") for name in archives), 2)
         self.assertEqual(lines, [
             f"{hashlib.sha256((self.out / name).read_bytes()).hexdigest()}  {name}"
             for name in archives
@@ -278,6 +334,11 @@ class Release(unittest.TestCase):
                 (self.environment["HOME"], "/builder"), (self.folder / "toolchain", "/rust"),
                 (self.environment["CARGO_HOME"], "/cargo"), (self.root, "/alola")]
         ])
+        target = "aarch64-pc-windows-msvc"
+        printed = self.run_it("build", "--target", target)
+        self.assertEqual(printed, f"{self.root}/target/{target}/release/alola.exe\n")
+        flags = json.loads(said.read_text())[1]["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+        self.assertIn("-Ctarget-feature=+crt-static", flags)
 
     def stand_in(self, fault):
         """Something that answers as alola does, with one fault."""

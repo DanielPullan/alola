@@ -53,3 +53,25 @@ jobs:
       - run: node web/build.mjs
       - run: node web/test/browser.mjs --chrome "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome" --shots "$RUNNER_TEMP/shots"
       - run: node web/test/ways-out.mjs --browser chrome --program "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome-2"
+
+  # What is different there: names, paths, links and line ends.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: rustup default 1.89.0
+      - run: cargo test --locked --release --workspace
+        env:
+          ALOLA_OPTIMISED: "true"
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
+      # Starts the program, and makes a small site with it.
+      - run: cargo build --locked --release
+      - run: python scripts/release.py check target/release/alola.exe
