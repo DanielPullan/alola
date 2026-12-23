@@ -46,6 +46,25 @@ FOLLOWED = [
     ("PHP 7.4", "php", "the rules of strip_tags"),
 ]
 
+# The C libraries that Rust links into programs, at the versions that Rust 1.89
+# ships. Cargo knows nothing of them, nor do the notices that come with Rust. Each
+# file in licences/ is word for word from the project, at the place named. See
+# src/ci/ of Rust 1.89.0 for the versions: musl 1.2.3 (scripts/musl-toolchain.sh)
+# and the wasi-libc of wasi-sdk 25 (host-x86_64/dist-various-2/Dockerfile).
+MUSL = "git://git.musl-libc.org/musl, tag v1.2.3 (7a43f6fe)"
+WASI_LIBC = "https://github.com/WebAssembly/wasi-libc at 574b88da (wasi-sdk-25)"
+C_LIBRARIES = [
+    ("musl 1.2.3, in the programs for Linux that are static; wasi-libc has parts of it too,\n"
+     "with the same notice", "musl", f"COPYRIGHT of {MUSL}"),
+    ("wasi-libc, in the program for WebAssembly; used under the MIT licence",
+     "wasi-libc", f"LICENSE of {WASI_LIBC}"),
+    ("The MIT licence of wasi-libc", "wasi-libc-mit", f"LICENSE-MIT of {WASI_LIBC}"),
+    ("cloudlibc, a part of wasi-libc", "cloudlibc",
+     f"libc-bottom-half/cloudlibc/LICENSE of {WASI_LIBC}"),
+    ("dlmalloc, a part of wasi-libc", "dlmalloc",
+     f"the start of dlmalloc/src/malloc.c of {WASI_LIBC}"),
+]
+
 # Where a crate leaves the choice, the first of these is taken.
 PREFERRED = [
     "MIT",
@@ -103,7 +122,9 @@ This product includes PHP software, freely available from
 The program also has parts of the Rust standard library in it, which is by the
 Rust Project Developers (see https://thanks.rust-lang.org) and has the MIT licence
 or the Apache License 2.0. Its own notices come with the Rust compiler, in
-share/doc/rust/COPYRIGHT-library.html.
+share/doc/rust/COPYRIGHT-library.html, and with the release archives, under the
+same file name. The notices of the C libraries that Rust links in are at the
+end, under "C libraries".
 """
 
 
@@ -322,6 +343,14 @@ def followed_file(key):
     return found[0]
 
 
+def c_libraries():
+    """Their notices, whole, as they are more than one licence each."""
+    yield heading("C libraries")
+    for what, key, source in C_LIBRARIES:
+        text = read(ROOT / "licences" / f"LICENSE-{key}.txt")
+        yield "\n".join(["-" * 80, what, f"From: {source}", "-" * 80, "", text, ""])
+
+
 def made():
     texts = Texts()
     for name, key, what in FOLLOWED:
@@ -336,7 +365,7 @@ def made():
         note = "It has no licence file, so this is the standard text of the licence it names."
         texts.add_standard(kind, who, [note, authors(package)])
         print(f"no licence file: {who} ({kind})", file=sys.stderr)
-    parts = [INTRO, *texts.written()]
+    parts = [INTRO, *texts.written(), *c_libraries()]
     if WEB.exists():
         parts.append(f"{heading('The web page')}\n{read(WEB)}\n")
     return "\n".join(parts).encode("utf-8")
