@@ -340,14 +340,18 @@ fn many_changes_at_once_all_arrive() {
 
 #[test]
 fn nothing_is_read_any_more_once_the_guard_is_gone() {
-    let watched = watched(&[]);
-    watched.settle();
     let Watched {
         dir,
         site,
         _watching,
-    } = watched;
+    } = watched(&[]);
     drop(_watching);
+    // A reload that is still running may end first. The thread for it has the site
+    // too, so once nobody else has it, the thread is gone.
+    wait_until(
+        || Arc::strong_count(&site) == 1,
+        || "the thread that reads the site goes on".into(),
+    );
     let before = site.load_full();
     write(dir.path(), "content/index.md", "Edited");
     std::thread::sleep(PAUSE);
