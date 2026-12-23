@@ -44,7 +44,7 @@ pub struct Converted {
 }
 
 /// What some plugins do, by the names of their classes, as their authors say.
-const KNOWN: [(&str, &str); 10] = [
+const KNOWN: [(&str, &str); 8] = [
     (
         "PicoAuth",
         "it asks visitors to sign in. Without it, everybody can read the pages that it protects",
@@ -54,7 +54,6 @@ const KNOWN: [(&str, &str); 10] = [
         "PicoDeprecated",
         "older plugins need it. Older themes work without it in Alola",
     ),
-    ("PicoExcerpt", "it makes excerpts of pages"),
     (
         "PicoFilePrefixes",
         "it takes the prefix of a file's name, such as a date, out of the page's address",
@@ -69,10 +68,6 @@ const KNOWN: [(&str, &str); 10] = [
     ),
     ("PicoPagesImages", "it finds the pictures of a page"),
     ("PicoPagesList", "it makes lists of pages"),
-    (
-        "PicoParsePagesContent",
-        "it gives templates the finished text of all pages",
-    ),
 ];
 
 /// What belongs to Pico and Composer in the site's own folder.

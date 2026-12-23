@@ -15,7 +15,7 @@ use super::twig_api::value::{
     Php, charge, check_length, entries as items, fail, is_array, item, key, list, note,
     null_if_missing, php, text, text_key, truth, whole,
 };
-use super::twig_api::{Args, Helper, filter, form_query, function};
+use super::twig_api::{Args, Helper, filter, form_query, function, strip_tags};
 use crate::config::is_truthy;
 use crate::content::encoded_url;
 use crate::stand_ins;
@@ -232,7 +232,7 @@ pub(super) struct PageObject {
     pub(super) at: usize,
 }
 
-const PAGE_KEYS: [&str; 15] = [
+const PAGE_KEYS: [&str; 16] = [
     "id",
     "url",
     "title",
@@ -245,6 +245,7 @@ const PAGE_KEYS: [&str; 15] = [
     "raw_content",
     "meta",
     "content",
+    "excerpt",
     "previous_page",
     "next_page",
     "tree_node",
@@ -285,7 +286,19 @@ impl PageObject {
                 // Using this value stops the page with the reason.
                 Err(reason) => fail(reason).into(),
             },
+            // With a plugin, every page has it.
+            "content" if site.extras.has_contents => match self.html() {
+                Ok(html) => html.into(),
+                Err(error) => error.into(),
+            },
             "content" => self.request.contents[self.at].get()?.into(),
+            "excerpt" => {
+                let length = site.extras.excerpt?;
+                match self.html() {
+                    Ok(html) => excerpt(&strip_tags(&html, false), length).into(),
+                    Err(error) => error.into(),
+                }
+            }
             "previous_page" => self.request.page(site.siblings(self.at).0),
             "next_page" => self.request.page(site.siblings(self.at).1),
             "tree_node" => tree_node(&self.request, site.tree.node_of(self.at)),
@@ -298,6 +311,20 @@ impl PageObject {
             }
             _ => return None,
         })
+    }
+
+    /// The HTML of this page, also if it isn't the one being shown.
+    fn html(&self) -> Result<Arc<str>, Error> {
+        let count = |work: usize| {
+            let left = CONTENT_LEFT.get();
+            CONTENT_LEFT.set(left.saturating_sub(work));
+            // The next helper counts it.
+            note(work.saturating_sub(left).saturating_mul(64));
+            Ok(())
+        };
+        let html = page_html(count, &self.request, self.at)?;
+        note(html.len());
+        Ok(html)
     }
 
     fn entries(&self) -> Vec<(Value, Value)> {
@@ -537,20 +564,40 @@ fn content(state: &State, args: &Args) -> Result<Value, Error> {
     let Some(at) = site.find(&text(&id)?) else {
         return Ok(Value::from(()));
     };
-    let page = &site.pages[at];
-    let html = match (request.contents[at].get(), page.text()) {
-        (Some(html), _) => html.clone(),
-        // Gives the reason.
-        (None, None) => request.content(at).map_err(fail)?,
-        (None, Some(body)) => {
-            let count = |work| count_content(state, work);
-            let source = Source::Page(page);
-            let html = html_of(count, &request, body, &page.meta, &source, false)?;
-            request.keep_content(at, html.into())
-        }
-    };
+    let html = page_html(|work| count_content(state, work), &request, at)?;
     note(html.len());
     Ok(html.into())
+}
+
+/// The HTML of a page, which is made only once.
+fn page_html(
+    count: impl Fn(usize) -> Result<(), Error>,
+    request: &Request,
+    at: usize,
+) -> Result<Arc<str>, Error> {
+    let page = &request.site.pages[at];
+    match (request.contents[at].get(), page.text()) {
+        (Some(html), _) => Ok(html.clone()),
+        // Gives the reason.
+        (None, None) => request.content(at).map_err(fail),
+        (None, Some(body)) => {
+            let source = Source::Page(page);
+            let html = html_of(count, request, body, &page.meta, &source, false)?;
+            Ok(request.keep_content(at, html.into()))
+        }
+    }
+}
+
+/// The first words of a text, as the plugin PicoExcerpt cuts it: only at spaces.
+fn excerpt(text: &str, words: usize) -> String {
+    let end = match words.checked_sub(1) {
+        Some(before) => text.match_indices(' ').nth(before).map(|(at, _)| at),
+        None => Some(0),
+    };
+    match end {
+        Some(end) => format!("{}&hellip;", text[..end].trim()),
+        None => text.to_owned(),
+    }
 }
 
 /// What a plugin gives, which a theme uses under `name`. The error is for a site

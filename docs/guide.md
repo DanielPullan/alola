@@ -273,6 +273,8 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | RssMaker | `/feed`, an RSS feed | Pages with a `Date`. In `plugins/`, also `RssMaker.enabled: true` |
 | Pagination (rewdy) | Lists in parts: `paged_pages`, `/page/2` | Pages with a `Date`, and a theme that uses it |
 | PicoTags (PontusHorn) | The headers `Tags` and `Filter`, `apply_tag_filter`, `get_all_tags()` | A theme that uses them |
+| PicoExcerpt | `page.excerpt`, the first words of each page | `PicoExcerpt.enabled: true`, or its name in `alola_plugins` |
+| PicoParsePagesContent | `page.content`, the HTML of each page | The same |
 | PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
 
 In an export, the first three need `--address`.
@@ -365,6 +367,22 @@ plugin's redirect. As with the plugin, hidden pages are found too, unless the te
 
 A search needs a server, so `alola build` leaves out every page called `search`, and says so. Not covered: versions from before 2020,
 and mwgg's plugin with the same name.
+
+### PicoExcerpt and PicoParsePagesContent
+
+As in Pico, both are off until a setting switches them on. The first brings the second along.
+
+    PicoExcerpt.enabled: true
+    excerpt_length: 30
+
+A theme then has the first words of each page, 50 if nothing is set, and `&hellip;` if there are more. As with the plugin, that is
+HTML, so a theme that escapes text needs `raw`:
+
+    {% for page in pages %}
+      <h3>{{ page.title }}</h3> <p>{{ page.excerpt|raw }}</p>
+    {% endfor %}
+
+Not covered: where several pages with footnotes are shown together, their numbers can differ from Pico's.
 
 ### All others
 

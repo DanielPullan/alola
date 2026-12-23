@@ -526,3 +526,74 @@ fn a_search_of_many_pages_takes_linear_time() {
         },
     );
 }
+
+const EXCERPTS: &[(&str, &str)] = &[
+    (
+        "content/a.md",
+        "---\nTitle: A\n---\nOne *two* [three](%base_url%/x) four five & six seven",
+    ),
+    ("content/b.md", "---\nTitle: B\n---\nOnly **this**"),
+    (
+        "themes/default/index.twig",
+        "{% for page in pages if page.id != 'index' %}{{ page.excerpt|raw }}|{% endfor %}",
+    ),
+];
+
+#[test]
+fn excerpts_are_the_first_words_of_pages() {
+    let plugins = [
+        ("plugins/PicoExcerpt/PicoExcerpt.php", "<?php"),
+        (
+            "plugins/PicoParsePagesContent/PicoParsePagesContent.php",
+            "<?php",
+        ),
+        (
+            "config/z.yml",
+            "PicoExcerpt.enabled: true\nexcerpt_length: 4",
+        ),
+    ];
+    let root = folder(&[EXCERPTS, &plugins].concat());
+    let site = load(&root);
+    assert_eq!(text(&site, "/"), "One two three four&hellip;|Only this|");
+    // This plugin brings the other one along.
+    let show = (
+        "themes/default/index.twig",
+        "{{ pages.a.content|raw }}{{ pages['b'].content|raw }}{{ current_page.excerpt }}",
+    );
+    let root = folder(&[EXCERPTS, &plugins, &[show]].concat());
+    assert_eq!(
+        text(&load(&root), "/"),
+        "<p>One <em>two</em> <a href=\"http://x/x\">three</a> four five &amp; six seven</p>\
+         <p>Only <strong>this</strong></p>Welcome"
+    );
+    write(root.path(), "content/x.md", "x");
+    let page = export(&root).text("index.html");
+    assert!(page.contains("<a href=\"x/\">three</a>"), "{page}");
+}
+
+#[test]
+fn excerpts_and_contents_follow_the_switch() {
+    for (plugin, name) in [
+        ("PicoExcerpt", "excerpt"),
+        ("PicoParsePagesContent", "content"),
+    ] {
+        let show = format!("{{{{ pages.b.{name} is defined ? 'yes' : 'no' }}}}");
+        let files = [EXCERPTS[1], ("themes/default/index.twig", &*show)];
+        follows_the_switch(plugin, &files, |site| text(site, "/") == "yes");
+        // Like the plugins themselves, they are off if nothing is said.
+        let file = format!("plugins/{plugin}.php");
+        let site = load(&folder(&[&files[..], &[(&*file, "<?php")]].concat()));
+        assert_eq!(text(&site, "/"), "no");
+    }
+}
+
+#[test]
+fn excerpts_of_many_pages_take_linear_time() {
+    takes_linear_time(
+        |count| posts(count, "alola_plugins: [PicoExcerpt]", &EXCERPTS[2..]),
+        |root| {
+            let site = Site::load(root).unwrap();
+            assert!(text(&site, "/").contains("Some text 999|"));
+        },
+    );
+}

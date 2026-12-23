@@ -25,11 +25,28 @@ pub(crate) const ROBOTS: &str = "PicoRobots";
 pub(crate) const XML_SITEMAP: &str = "PicoXMLSitemap";
 pub(crate) const RSS: &str = "RssMaker";
 
+const CONTENT: &str = "PicoParsePagesContent";
+const EXCERPT: &str = "PicoExcerpt";
 const PAGINATION: &str = "Pagination";
 pub(crate) const SEARCH: &str = "PicoSearch";
 pub(crate) const TAGS: &str = "PicoTags";
 
-const ALL: [&str; 6] = [PAGINATION, ROBOTS, SEARCH, TAGS, XML_SITEMAP, RSS];
+const ALL: [&str; 8] = [
+    PAGINATION,
+    EXCERPT,
+    CONTENT,
+    ROBOTS,
+    SEARCH,
+    TAGS,
+    XML_SITEMAP,
+    RSS,
+];
+
+/// Those that are off if nothing is said.
+const ASLEEP: [&str; 3] = [RSS, EXCERPT, CONTENT];
+
+/// The setting with the number of words in an excerpt.
+const EXCERPT_LENGTH: &str = "excerpt_length";
 
 /// A file that no one has written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,12 +88,16 @@ pub(crate) fn is_known(plugin: &str) -> bool {
 
 /// Whether a plugin has this setting under a name of its own.
 pub(crate) fn has_setting(name: &str) -> bool {
-    name.starts_with(pagination::PREFIX) || name == search::EXCLUDES
+    name.starts_with(pagination::PREFIX) || [search::EXCLUDES, EXCERPT_LENGTH].contains(&name)
 }
 
 /// What the plugins that a site has give to its pages and templates.
 #[derive(Debug, Default)]
 pub(crate) struct Extras {
+    /// How many words the excerpt of a page has.
+    pub(crate) excerpt: Option<usize>,
+    /// Whether each page has its HTML.
+    pub(crate) has_contents: bool,
     pub(crate) pagination: Option<Pagination>,
     pub(crate) search: Option<Search>,
     pub(crate) tags: Option<Tags>,
@@ -96,10 +117,9 @@ impl StandIns {
         let mut there = installed(root);
         there.extend(composer_plugins(root));
         let is_on = |name: &&str| {
-            // This one is off if nothing is said.
             let is_enabled = is_truthy(&settings[format!("{name}.enabled")])
                 || is_truthy(&settings[name]["enabled"]);
-            !is_off(name, settings) && (*name != RSS || is_enabled)
+            !is_off(name, settings) && (!ASLEEP.contains(name) || is_enabled)
         };
         let there = ALL
             .into_iter()
@@ -164,7 +184,12 @@ impl StandIns {
     }
 
     pub(crate) fn extras(&self, cfg: &Config, pages: &[Page]) -> Extras {
+        let length = php::to_text(&cfg.raw[EXCERPT_LENGTH]);
+        let length = length.and_then(|length| length.trim().parse().ok());
         Extras {
+            excerpt: self.has(EXCERPT).then_some(length.unwrap_or(50)),
+            // The other one needs it.
+            has_contents: self.has(CONTENT) || self.has(EXCERPT),
             pagination: self
                 .has(PAGINATION)
                 .then(|| Pagination::new(&cfg.raw, pages)),
