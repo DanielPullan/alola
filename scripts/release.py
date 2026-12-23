@@ -9,10 +9,12 @@ runs on a computer too. It needs Python 3.9, and cargo for `build`.
     release.py web --out DIR          packs the page in web/dist
     release.py sums --dir DIR         writes SHA256SUMS, if all archives are there
 
-It publishes nothing. The same files and the same commit give the same archives.
+It publishes nothing. With the same Python, the same files and the same commit
+give the same archives.
 """
 
 import argparse
+import base64
 import gzip
 import hashlib
 import io
@@ -23,6 +25,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,8 +39,9 @@ SYSTEMS = {
 }
 WEB = "web-page"
 
-# What every archive has about the licences and use.
+# The licences that every archive has, besides those of the Rust library.
 NOTICES = ["LICENSE", "THIRD-PARTY-LICENSES.txt"]
+RUST_HEADING = b"Copyright notices for The Rust Standard Library</h1>"
 
 
 def fail(message):
@@ -142,6 +146,30 @@ def check(program):
     print(f"{program.name} {version()}: --version, build and convert are as they should be")
 
 
+def check_paths(content, name, advice):
+    """That it says nothing of where it was made."""
+    folders = [os.path.expanduser("~"), cargo_home()]
+    marks = [f"{folder.rstrip('/')}/" for folder in folders if folder.rstrip("/")]
+    # The folder of the sources can be as short as /src, which is in the paths of
+    # crates too. So look for what is in it.
+    marks += [f"{ROOT}/src/", f"{ROOT}/target/"]
+    for mark in [*marks, "/Users/", "/home/"]:
+        if mark.encode() in content:
+            fail(f"{name} holds the path {mark}. {advice}")
+
+
+def engine_of(page):
+    """The program in the page, which web/build.mjs packs into its text."""
+    for found in re.findall(rb"[A-Za-z0-9+/]{100,}={0,2}", page):
+        try:
+            content = zlib.decompress(base64.b64decode(found), -zlib.MAX_WBITS)
+        except (ValueError, zlib.error):
+            continue
+        if content.startswith(b"\0asm"):
+            return content
+    fail("index.html has no program in it")
+
+
 def check_program(path, target):
     """That it is for this system, and says nothing of where it was built."""
     _, system, machine = SYSTEMS[target]
@@ -161,14 +189,7 @@ def check_program(path, target):
                 fail(f"{path} is not static")
     except struct.error:
         fail(f"{path} is not made for {target}")
-    folders = [os.path.expanduser("~"), cargo_home()]
-    marks = [f"{folder.rstrip('/')}/" for folder in folders if folder.rstrip("/")]
-    # The folder of the sources can be as short as /src, which is in the paths of
-    # crates too. So look for what is in it.
-    marks += [f"{ROOT}/src/", f"{ROOT}/target/"]
-    for mark in [*marks, "/Users/", "/home/"]:
-        if mark.encode() in content:
-            fail(f"{path} holds the path {mark}. Build it with `release.py build`")
+    check_paths(content, path, "Build it with `release.py build`")
     return content
 
 
@@ -177,8 +198,11 @@ def time_of_sources():
     given = os.environ.get("SOURCE_DATE_EPOCH")
     if given:
         return int(given)
-    run = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True)
-    return int(run.stdout) if run.returncode == 0 else 0
+    try:
+        run = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True)
+        return int(run.stdout)
+    except (OSError, ValueError):
+        fail("git can't tell the time of the commit, so set SOURCE_DATE_EPOCH to the time for the files")
 
 
 def read(path):
@@ -191,7 +215,10 @@ def read(path):
 def archive(out, system, files, rust_copyright):
     """One .tar.gz with one folder in it. `files` are name, bytes and mode."""
     copyright = rust_copyright or Path(sysroot(), "share/doc/rust/COPYRIGHT-library.html")
-    files = [*files, ("COPYRIGHT-library.html", read(copyright), 0o644)]
+    notices = read(copyright)
+    if RUST_HEADING not in notices:
+        fail(f"{copyright} isn't the COPYRIGHT-library.html of Rust")
+    files = [*files, ("COPYRIGHT-library.html", notices, 0o644)]
     files += [(name, read(ROOT / name), 0o644) for name in NOTICES]
     time = time_of_sources()
     folder = archive_name(system)[: -len(".tar.gz")]
@@ -210,13 +237,18 @@ def archive(out, system, files, rust_copyright):
 
 def pack(target, program, out, rust_copyright):
     files = [("alola", check_program(program, target), 0o755),
-             ("README.md", read(ROOT / "README.md"), 0o644)]
+             ("README.md", read(ROOT / "scripts" / "release-readme.md"), 0o644)]
     archive(out, SYSTEMS[target][0], files, rust_copyright)
 
 
 def web(dist, out, rust_copyright):
     files = [(name, read(dist / name), 0o644) for name in ["index.html", "_headers", "nginx.conf"]]
-    files.append(("README.md", read(ROOT / "web" / "README.md"), 0o644))
+    for name, content, _ in files:
+        advice = "Build the page with web/build-engine.sh and web/build.mjs"
+        check_paths(content, name, advice)
+        if name == "index.html":
+            check_paths(engine_of(content), "the program in index.html", advice)
+    files.append(("README.md", read(ROOT / "scripts" / "release-readme-web.md"), 0o644))
     archive(out, WEB, files, rust_copyright)
 
 

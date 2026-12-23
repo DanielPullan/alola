@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow runs these for a tag.
+  workflow_call:
 
 permissions:
   contents: read
@@ -13,7 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # A fixed version, so that a new one can't fail a change that is fine.
       - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt,clippy
       - run: rustup default 1.89.0
@@ -36,11 +40,13 @@ jobs:
       - run: cargo build --locked --release
       # What the release workflow does with a program and its archives.
       - run: python3 scripts/test_release.py
+      - run: python3 scripts/test_notices.py
       - run: python3 scripts/release.py check target/release/alola
       # The tests of the page need a WebSocket, which Node has since 22.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          package-manager-cache: false
       - run: node web/test/compare.mjs
       - run: node --test web/test/*.test.mjs
       # The page itself, in the Chrome that is already on the runner.
