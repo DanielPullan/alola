@@ -31,6 +31,12 @@ The same program runs in the [web page](web/README.md), so CI checks that too. T
     node web/test/browser.mjs --profile /tmp/alola-chrome --shots /tmp/alola-shots
     node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
 
+CI also tries what makes the [releases](#make-a-release):
+
+    python3 scripts/test_release.py
+    python3 scripts/test_notices.py
+    python3 scripts/release.py check target/release/alola
+
 The folders for `--profile` must be new, never your own profile. On Linux, say where Chrome is: `--chrome FILE` for
 `browser.mjs`, and `--program FILE` for `ways-out.mjs`. If you change the page, run `ways-out.mjs` with
 `--browser firefox` too, and both in WebKit, the engine of Safari, as CI doesn't. The [README](web/README.md#work-on-it) of
@@ -45,11 +51,48 @@ If a change is about what Pico does, add a case for it, and let real Pico give t
 
 `cargo xtask --help` lists the other tools.
 
+## Make a release
+
+This is for the owner. [The release workflow](.github/workflows/release.yml) builds the programs for Linux and macOS and
+the web page, tries them, and packs them with their licences and a file of checksums. It never publishes anything. For
+a tag it also runs all of CI, and makes no draft if that fails.
+
+Before the repository is public, add a tag ruleset for `v*` in its settings, so that only the owner can set or move such
+a tag.
+
+1. Set the new version in `Cargo.toml`, run `cargo build` so that `Cargo.lock` has it too, and get both into `main`. See
+   that CI passes there.
+2. Try it by hand if you like: on GitHub, under Actions, start "Release" on `main`. It only builds. The archives are with
+   the run, under `release`, for five days. While the repository is private, such a run costs about a dollar.
+3. Tag that commit of `main` with the same version, with a `v` before it, and push the tag:
+
+       git tag v1.2.3
+       git push origin v1.2.3
+
+   If the tag and `Cargo.toml` differ, the run stops.
+4. The run makes a draft release. Look at its notes and files, try a program, and publish it by hand.
+5. At the first release, change `README.md`: take out "There is no release yet", say where the releases are, and that
+   the web page needn't be built by hand.
+
+The README in the archives is `scripts/release-readme.md`, and `scripts/release-readme-web.md` for the web page.
+
+If the run fails after the draft was made, delete the draft before you run it again. The macOS programs aren't signed with
+an Apple developer's certificate, nor notarised.
+
+To make an archive on your own computer, for the system it has (here a Mac with Apple's chip):
+
+    program=$(python3 scripts/release.py build --target aarch64-apple-darwin)
+    python3 scripts/release.py check "$program"
+    python3 scripts/release.py pack --target aarch64-apple-darwin --program "$program" --out target/dist
+
 ## Licences
 
 Alola has the [MIT licence](LICENSE), and so will your change. If you add or update a crate, or port code from another
 program, make the list of notices anew:
 
     python3 scripts/third_party_licenses.py
+
+The list also has the notices of the Rust library, so the script needs the Rust that CI uses. For another version of
+Rust, set `RUST` in the script and go through what follows it, as `--check` will tell you.
 
 For ported code, add the program to `FOLLOWED` in that script, and its licence to `licences/`.

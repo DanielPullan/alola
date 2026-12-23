@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Tests of scripts/release.py. They need no build and no network.
+
+    python3 scripts/test_release.py
+"""
+
+import base64
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VERSION = next(
+    line.split('"')[1]
+    for line in (ROOT / "Cargo.toml").read_text(encoding="utf-8").splitlines()
+    if line.startswith("version = ")
+)
+
+
+def elf(machine, interpreter=False):
+    """The start of a 64-bit program for Linux, with one entry in its table."""
+    header = b"\x7fELF\x02\x01\x01" + bytes(9)
+    header += struct.pack("<HHIQQQIHHHHHH", 2, machine, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+    return header + struct.pack("<II", 3 if interpreter else 1, 0) + bytes(48)
+
+
+# The first line of the notices that come with Rust.
+RUST_COPYRIGHT = "<h1>Copyright notices for The Rust Standard Library</h1>\n"
+TIME = 1700000000
+
+
+def page(inside=b"nothing"):
+    """A page with a program in it, as web/build.mjs puts it there."""
+    packer = zlib.compressobj(0, zlib.DEFLATED, -15)
+    wasm = b"\0asm" + bytes(200) + inside
+    blob = base64.b64encode(packer.compress(wasm) + packer.flush()).decode()
+    return f'<script type="text/plain" id="engine">{blob}</script>\n'
+
+
+def macho(cpu):
+    return struct.pack("<II", 0xFEEDFACF, cpu) + bytes(56)
+
+
+PROGRAMS = {
+    "x86_64-unknown-linux-musl": ("linux-x86_64", elf(62)),
+    "aarch64-unknown-linux-musl": ("linux-arm64", elf(183)),
+    "aarch64-apple-darwin": ("macos-arm64", macho(0x0100000C)),
+    "x86_64-apple-darwin": ("macos-x86_64", macho(0x01000007)),
+}
+
+
+class Release(unittest.TestCase):
+    """Each test runs a copy of the script in a folder of its own, so that the
+    paths of this computer are not the ones it looks for."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name).resolve()
+        self.root = self.folder / "sources"
+        for name in ["Cargo.toml", "README.md", "web/README.md", "scripts/release.py",
+                     "scripts/release-readme.md", "scripts/release-readme-web.md"]:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, self.root / name)
+        (self.root / "LICENSE").write_text("the licence of Alola\n")
+        (self.root / "THIRD-PARTY-LICENSES.txt").write_text("the notices of others\n")
+        self.out = self.folder / "out"
+        self.copyright = self.folder / "COPYRIGHT-library.html"
+        self.copyright.write_text(RUST_COPYRIGHT)
+        self.environment = dict(
+            os.environ, SOURCE_DATE_EPOCH=str(TIME), HOME=str(self.folder / "home"),
+            CARGO_HOME=str(self.folder / "cargo-home"),
+        )
+        self.environment.pop("CARGO_TARGET_DIR", None)
+
+    def run_it(self, *arguments, fails=None):
+        run = subprocess.run(
+            [sys.executable, "-B", str(self.root / "scripts" / "release.py"), *map(str, arguments)],
+            capture_output=True, text=True, env=self.environment,
+        )
+        if fails is None:
+            self.assertEqual(run.returncode, 0, run.stderr)
+        else:
+            self.assertNotEqual(run.returncode, 0, "it should have failed")
+            self.assertIn(fails, run.stderr)
+            self.assertNotIn("Traceback", run.stderr)
+        return run.stdout
+
+    def program(self, content, name="alola"):
+        path = self.folder / name
+        path.write_bytes(content)
+        return path
+
+    def pack(self, target, content, out=None, **options):
+        return self.run_it(
+            "pack", "--target", target, "--program", self.program(content),
+            "--rust-copyright", self.copyright, "--out", out or self.out, **options,
+        )
+
+    def web(self, out=None, changed=None, **options):
+        dist = self.folder / "dist"
+        dist.mkdir(exist_ok=True)
+        files = {"index.html": page(), "_headers": "the headers\n", "nginx.conf": "for nginx\n",
+                 "alola.wasm": "not for the archive", **(changed or {})}
+        for name, text in files.items():
+            (dist / name).write_text(text)
+        self.run_it(
+            "web", "--dist", dist, "--rust-copyright", self.copyright,
+            "--out", out or self.out, **options,
+        )
+
+    def unpacked(self, system):
+        """The files of an archive: name without the folder, and content."""
+        name = f"alola-{VERSION}-{system}"
+        with tarfile.open(self.out / f"{name}.tar.gz") as archive:
+            self.assertEqual(archive.getnames(), sorted(archive.getnames()))
+            for member in archive.getmembers():
+                self.assertEqual(
+                    (member.mtime, member.uid, member.gid, member.uname, member.gname),
+                    (TIME, 0, 0, "", ""), member.name)
+                self.assertTrue(member.name.startswith(f"{name}/"), member.name)
+                self.assertEqual(member.mode, 0o755 if member.name == f"{name}/alola" else 0o644)
+            return {member.name[len(name) + 1:]: archive.extractfile(member).read()
+                    for member in archive.getmembers()}
+
+    def common(self):
+        return {
+            "COPYRIGHT-library.html": RUST_COPYRIGHT.encode(),
+            "LICENSE": b"the licence of Alola\n",
+            "THIRD-PARTY-LICENSES.txt": b"the notices of others\n",
+        }
+
+    def test_the_tag_has_to_be_the_version(self):
+        self.assertEqual(self.run_it("version"), f"{VERSION}\n")
+        self.run_it("version", "--tag", f"v{VERSION}")
+        for tag in [VERSION, f"v{VERSION}-rc1", "v9.9.9", ""]:
+            self.run_it("version", "--tag", tag, fails="Cargo.toml")
+
+    def test_an_archive_has_the_program_and_its_notices(self):
+        readme = (ROOT / "scripts" / "release-readme.md").read_bytes()
+        for target, (system, content) in PROGRAMS.items():
+            self.pack(target, content)
+            self.assertEqual(
+                self.unpacked(system), {**self.common(), "README.md": readme, "alola": content})
+
+    def test_the_web_page_has_its_settings_files(self):
+        self.web()
+        self.assertEqual(self.unpacked("web-page"), {
+            **self.common(),
+            "README.md": (ROOT / "scripts" / "release-readme-web.md").read_bytes(),
+            "_headers": b"the headers\n",
+            "index.html": page().encode(),
+            "nginx.conf": b"for nginx\n",
+        })
+
+    def test_the_readme_of_an_archive_links_only_to_what_is_in_it(self):
+        self.pack("x86_64-unknown-linux-musl", elf(62))
+        self.web()
+        for system in ["linux-x86_64", "web-page"]:
+            files = self.unpacked(system)
+            readme = files["README.md"].decode()
+            self.assertNotIn("no release yet", readme)
+            targets = re.findall(r"\]\(([^)]*)\)|^\[[^\]]+\]:\s*(\S+)", readme, re.M)
+            self.assertTrue(targets, system)
+            for target in (a or b for a, b in targets):
+                if not target.startswith("https://"):
+                    self.assertIn(target, files, system)
+
+    def test_the_same_input_gives_the_same_bytes(self):
+        content = PROGRAMS["aarch64-apple-darwin"][1]
+        archive = f"alola-{VERSION}-macos-arm64.tar.gz"
+        self.pack("aarch64-apple-darwin", content)
+        first = (self.out / archive).read_bytes()
+        # The time of the gzip file itself.
+        self.assertEqual(first[4:8], bytes(4))
+        os.utime(self.copyright, (1, 1))
+        self.pack("aarch64-apple-darwin", content, out=self.folder / "again")
+        self.assertEqual((self.folder / "again" / archive).read_bytes(), first)
+
+    def test_files_are_dated_by_the_commit_and_never_by_guess(self):
+        del self.environment["SOURCE_DATE_EPOCH"]
+        self.pack("x86_64-unknown-linux-musl", elf(62), fails="SOURCE_DATE_EPOCH")
+        self.assertFalse(self.out.exists())
+        self.environment.update(
+            GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="a",
+            GIT_AUTHOR_EMAIL="a@localhost", GIT_COMMITTER_NAME="a",
+            GIT_COMMITTER_EMAIL="a@localhost", GIT_COMMITTER_DATE=f"{TIME} +0000",
+        )
+        for command in [["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"]]:
+            subprocess.run(["git", *command], cwd=self.root, env=self.environment, check=True)
+        self.pack("x86_64-unknown-linux-musl", elf(62))
+        self.unpacked("linux-x86_64")
+
+    def test_a_program_for_another_system_is_refused(self):
+        self.pack("aarch64-unknown-linux-musl", elf(62), fails="not made for")
+        self.pack("x86_64-apple-darwin", macho(0x0100000C), fails="not made for")
+        self.pack("x86_64-unknown-linux-musl", macho(0x01000007), fails="not made for")
+        self.pack("x86_64-unknown-linux-musl", elf(62, interpreter=True), fails="not static")
+        self.assertFalse(self.out.exists())
+
+    def paths(self):
+        """Paths that must not be in what is packed."""
+        return [f"{self.root}/src/main.rs", f"{self.root}/target/x",
+                f"{self.environment['HOME']}/x", f"{self.environment['CARGO_HOME']}/x",
+                "/Users/someone/x", "/home/someone/x"]
+
+    def test_a_path_of_this_computer_is_refused(self):
+        for path in self.paths():
+            self.pack("x86_64-unknown-linux-musl", elf(62) + path.encode(), fails="path")
+        self.assertFalse(self.out.exists())
+
+    def test_a_web_page_with_a_path_of_this_computer_is_refused(self):
+        for path in self.paths():
+            for name, text in [("index.html", page(path.encode())), ("index.html", page() + path),
+                               ("nginx.conf", path), ("_headers", path)]:
+                self.web(changed={name: text}, fails="path")
+        # Without the program in it, there is nothing to look at.
+        self.web(changed={"index.html": "<p>no program</p>"}, fails="no program")
+        self.assertFalse(self.out.exists())
+
+    def test_no_archive_without_the_notices_of_rust(self):
+        for text in ["", "<p>something else</p>"]:
+            self.copyright.write_text(text)
+            self.pack("x86_64-unknown-linux-musl", elf(62), fails="COPYRIGHT-library.html")
+        self.copyright.unlink()
+        self.pack("x86_64-unknown-linux-musl", elf(62), fails="COPYRIGHT-library.html")
+        self.assertFalse(self.out.exists())
+
+    def test_one_file_of_checksums_over_all_archives(self):
+        for target, (_, content) in PROGRAMS.items():
+            self.pack(target, content)
+        self.run_it("sums", "--dir", self.out, fails="web-page")
+        self.web()
+        self.run_it("sums", "--dir", self.out)
+        lines = (self.out / "SHA256SUMS").read_text().splitlines()
+        archives = sorted(path.name for path in self.out.glob("*.tar.gz"))
+        self.assertEqual(len(archives), 5)
+        self.assertEqual(lines, [
+            f"{hashlib.sha256((self.out / name).read_bytes()).hexdigest()}  {name}"
+            for name in archives
+        ])
+        (self.out / "more.tar.gz").write_bytes(b"x")
+        self.run_it("sums", "--dir", self.out, fails="more.tar.gz")
+
+    def script(self, name, text):
+        path = self.folder / "bin" / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"#!{sys.executable}\n{text}")
+        path.chmod(0o755)
+        return path
+
+    @unittest.skipIf(os.name != "posix", "needs a script that runs")
+    def test_the_build_takes_out_the_paths_and_strips(self):
+        said = self.folder / "said"
+        self.script("rustc", f"print({str(self.folder / 'toolchain')!r})\n")
+        self.script("cargo", "import json, os, sys\n"
+                    f"json.dump([sys.argv[1:], dict(os.environ)], open({str(said)!r}, 'w'))\n")
+        self.environment["PATH"] = f"{self.folder / 'bin'}{os.pathsep}{self.environment['PATH']}"
+        target = "x86_64-unknown-linux-musl"
+        printed = self.run_it("build", "--target", target)
+        self.assertEqual(printed, f"{self.root}/target/{target}/release/alola\n")
+        arguments, environment = json.loads(said.read_text())
+        self.assertEqual(
+            arguments, ["build", "--locked", "--release", "--bin", "alola", "--target", target])
+        self.assertEqual(environment["CARGO_PROFILE_RELEASE_STRIP"], "true")
+        self.assertEqual(environment["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"), [
+            f"--remap-path-prefix={path}={name}" for path, name in [
+                (self.environment["HOME"], "/builder"), (self.folder / "toolchain", "/rust"),
+                (self.environment["CARGO_HOME"], "/cargo"), (self.root, "/alola")]
+        ])
+
+    def stand_in(self, fault):
+        """Something that answers as alola does, with one fault."""
+        return self.script("alola", f"""
+import shutil, sys
+from pathlib import Path
+fault = {fault!r}
+if sys.argv[1] == "--version":
+    print("alola {VERSION if fault != "version" else "0.0.0"}")
+    sys.exit()
+command, root, out = sys.argv[1], Path(sys.argv[3]), Path(sys.argv[5])
+if command == "build":
+    (out / "about").mkdir(parents=True)
+    (out / "index.html").write_text("<strong>bold</strong>")
+    (out / "about/index.html").write_text("<title>About | Small site</title>")
+    if fault == "rebuild" and root.name == "copy":
+        (out / "index.html").write_text("<strong>bold</strong> and more")
+else:
+    shutil.copytree(root, out)
+    if fault != "keeps-pico":
+        (out / "index.php").unlink()
+    if fault == "loses-page":
+        (out / "content/index.md").unlink()
+""")
+
+    @unittest.skipIf(os.name != "posix", "needs a script that runs")
+    def test_the_check_finds_each_fault_of_a_program(self):
+        self.run_it("check", self.stand_in(""))
+        for fault, said in [("version", "--version"), ("keeps-pico", "`convert`"),
+                            ("loses-page", "`convert`"), ("rebuild", "other files")]:
+            self.run_it("check", self.stand_in(fault), fails=said)
+        self.run_it("check", self.script("alola", f"""
+import sys
+if sys.argv[1] == "--version":
+    print("alola {VERSION}")
+"""), fails="`build`")
+
+
+if __name__ == "__main__":
+    unittest.main()
