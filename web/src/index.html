@@ -46,10 +46,11 @@
         <h1 id="result-title" tabindex="-1"></h1>
         <p class="lead" id="result-count"></p>
         <p id="theme-lacks" hidden><strong id="theme-words"></strong> <a href="#notes">See which</a></p>
-        <p class="public">Everything in your folder has been converted. Look through the files and take out what shouldn’t be public before you upload them.</p>
+        <p class="public" data-own>Everything in your folder has been converted. Look through the files and take out what shouldn’t be public before you upload them.</p>
+        <p class="public" id="ours" hidden>This is our example, an invented journal, and not your site. Look round its pages, or download the zip to see what you get. “Make another” takes you back to use your own.</p>
         <details id="own-files" hidden><summary id="own-count"></summary><p>The theme’s files, in “themes”, aren’t in this list.</p><ul id="own-list" tabindex="0" aria-labelledby="own-count"></ul></details>
         <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
-        <p class="promise">Then unpack it and put the files on any web host. This is an early version, so look at the pages too.</p>
+        <p class="promise" data-own>Then unpack it and put the files on any web host. This is an early version, so look at the pages too.</p>
         <p class="promise"><a href="#pages">See the pages</a><span id="to-notes" hidden> and <a href="#notes">what to know about them</a></span></p>
       </div>
     </div>
@@ -61,6 +62,7 @@
         <p class="actions"><button type="button" id="choose-folder">Choose a folder</button></p>
         <p class="small" id="zip-words">Got a zip? Choose it here, or just drop it on the page.</p>
         <p class="actions"><button type="button" id="choose-zip" aria-describedby="zip-words">Choose a zip</button></p>
+        <p class="actions"><button type="button" class="plain" id="try-example">No site to hand? Try it with an example</button></p>
         <input type="file" id="folder" webkitdirectory hidden>
         <input type="file" id="zip" accept=".zip,application/zip" hidden>
       </div>
@@ -142,6 +144,8 @@
   <p><button type="button" id="close-licences">Close</button></p>
 </dialog>
 
+<!-- The site behind “Try it with an example”: a zip, written as text. -->
+<script type="text/plain" id="example">{{example}}</script>
 <!-- The worker: reads the site, runs the program and packs the zip. -->
 <script type="text/plain" id="worker">
 {{worker}}</script>

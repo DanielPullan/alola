@@ -61,7 +61,14 @@ function reset() {
   $('download').removeAttribute('download');
   $('theme-lacks').hidden = true;
   $('own-files').hidden = true;
+  sayWhose(false);
   $('own-files').open = false;
+}
+
+/// What is said about the visitor's own site isn't said about the example.
+function sayWhose(isExample) {
+  $('ours').hidden = !isExample;
+  for (const part of document.querySelectorAll('#result [data-own]')) part.hidden = isExample;
 }
 
 function step(text) {
@@ -70,7 +77,7 @@ function step(text) {
 }
 
 /// `gather` gives the job for the worker: `{ zip }` or `{ site }`.
-async function start(gather) {
+async function start(gather, isExample = false) {
   const address = readAddress();
   if (address === null) return;
   reset();
@@ -90,7 +97,7 @@ async function start(gather) {
     worker = new Worker(source);
     worker.onmessage = ({ data }) => {
       if (data.kind === 'step') step(data.text);
-      else if (data.kind === 'done') finish(data, address);
+      else if (data.kind === 'done') finish(data, address, isExample);
       else fail(data);
     };
     worker.onerror = (event) => fail(new Failure('The work stopped, and the page doesn’t know why.', 'Load the page again and try once more. An up-to-date browser may help.', event.message));
@@ -114,7 +121,7 @@ function fail({ what, next, details }) {
   $('failure-what').focus();
 }
 
-function finish({ report, files, zip, size, links, guessed }, address) {
+function finish({ report, files, zip, size, links, guessed }, address, isExample) {
   stop();
   const pages = report.pages
     .map((page) => ({ ...page, name: nameOf(page, report) }))
@@ -136,9 +143,10 @@ function finish({ report, files, zip, size, links, guessed }, address) {
   $('download').download = `${zipName(report.title)}.zip`;
   $('status').textContent = '';
   const own = ownFiles([...files.keys()], report.pages, report.made);
-  $('own-count').textContent = `${count(own.length, 'file', 'files')} from your site’s folder`;
+  $('own-count').textContent = `${count(own.length, 'file', 'files')} from ${isExample ? 'the example’s' : 'your site’s'} folder`;
   $('own-list').replaceChildren(...own.map((file) => make('li', file)));
   $('own-files').hidden = own.length === 0;
+  sayWhose(isExample);
 
   $('page-list').replaceChildren(
     ...pages.map((page, index) => {
@@ -262,6 +270,9 @@ const isZip = (file) => /\.zip$/i.test(file.name) || /zip/.test(file.type);
 
 $('choose-folder').addEventListener('click', () => $('folder').click());
 $('choose-zip').addEventListener('click', () => $('zip').click());
+// Our own site, packed into the page as a zip. It goes the way of any zip.
+const example = () => Uint8Array.from(atob($('example').textContent), (character) => character.charCodeAt(0));
+$('try-example').addEventListener('click', () => start(async () => ({ zip: example() }), true));
 $('folder').addEventListener('change', ({ target }) => {
   const list = [...target.files];
   target.value = '';

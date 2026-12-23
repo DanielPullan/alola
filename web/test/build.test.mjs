@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import { inflateSync } from '../vendor/fflate/browser.js';
 import { headers, makePage, nginx } from '../build.mjs';
 import { HTML, HTML_ATTRIBUTES, SVG, SVG_ATTRIBUTES } from '../src/allowed.js';
-import { text } from './helpers.mjs';
+import { listZip, readEntry } from '../src/zip-read.js';
+import { filesUnder, text } from './helpers.mjs';
 
 const wasm = new Uint8Array(5000).map((_, i) => i % 7);
 const { page, csp } = makePage(wasm, 'Notices of <others>');
@@ -63,6 +64,17 @@ test('our scripts have no way out and put nothing in as HTML', () => {
 test('the program is in the page as it was', () => {
   const packed = Buffer.from(block('<script type="text/plain" id="engine">'), 'base64');
   assert.deepEqual(inflateSync(packed), wasm);
+});
+
+test('the example in the page is the folder examples/journal, without its README', () => {
+  const bytes = new Uint8Array(Buffer.from(block('<script type="text/plain" id="example">'), 'base64'));
+  const packed = [...listZip(bytes).files].map(([path, entry]) => [path, Buffer.from(readEntry(bytes, path, entry))]);
+  const folder = [...filesUnder(new URL('../../examples/journal', import.meta.url).pathname)]
+    .filter(([path]) => path !== 'README.md' && !path.split('/').some((part) => part.startsWith('.')))
+    .map(([path, data]) => [path, Buffer.from(data)]);
+  const inOrder = (files) => files.sort(([a], [b]) => (a < b ? -1 : 1));
+  assert.ok(folder.length > 0);
+  assert.deepEqual(inOrder(packed), inOrder(folder));
 });
 
 test('the licences are in the page, as text', () => {

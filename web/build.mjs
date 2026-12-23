@@ -12,16 +12,19 @@
 // nothing here depends on the time, the place or the version of Node.
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Script } from 'node:vm';
-import { deflateSync } from './vendor/fflate/browser.js';
+import { isClutter } from './src/names.js';
+import { deflateSync, zipSync } from './vendor/fflate/browser.js';
 
 const web = dirname(fileURLToPath(import.meta.url));
 const WASM = join(web, 'dist/alola.wasm');
 const NOTICES = join(web, '../THIRD-PARTY-LICENSES.txt');
+/// The site for those who have none of their own to try.
+const EXAMPLE = join(web, '../examples/journal');
 
 /// Everything the page may do. All that isn't named is refused, requests above
 /// all. What it can't refuse is in web/README.md. The worker and the preview are bound by it as well.
@@ -102,6 +105,18 @@ export function inside(tag, text) {
   return text;
 }
 
+/// The example as a zip, so that the page takes it like a zip that is dropped.
+/// Its README is for readers of the source and would be a file in the result.
+/// The names are sorted and the date is fixed, for the same bytes each time.
+function packExample() {
+  const files = readdirSync(EXAMPLE, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(EXAMPLE, join(entry.parentPath, entry.name)).split(sep).join('/').normalize('NFC'))
+    .filter((path) => path !== 'README.md' && !isClutter(path) && !path.split('/').some((part) => part.startsWith('.')))
+    .sort();
+  return zipSync(Object.fromEntries(files.map((path) => [path, new Uint8Array(readFileSync(join(EXAMPLE, path)))])), { level: 9, mtime: new Date(1980, 0, 1) });
+}
+
 /// The page and its policy. `notices` are those of all that is in the .wasm,
 /// `source` is the address of the source, or '' if it isn't public.
 export function makePage(wasm, notices, source = '') {
@@ -124,6 +139,7 @@ export function makePage(wasm, notices, source = '') {
     notices: escapeText(withOwn(notices.trim(), read('vendor/LICENSES.txt').trim())),
     worker: inside('script', bundle(join(web, 'src/worker.js'))),
     engine: Buffer.from(deflateSync(wasm, { level: 9 })).toString('base64'),
+    example: Buffer.from(packExample()).toString('base64'),
     script,
   };
   const text = read('src/index.html').replace(/\{\{#source\}\}([\s\S]*?)\{\{\/source\}\}/g, source ? '$1' : '');

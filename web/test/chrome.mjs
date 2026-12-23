@@ -115,13 +115,14 @@ export async function startChrome(options, log) {
     const enter = async () => {
       for (const type of ['keyDown', 'keyUp']) await tab('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
     };
+    const size = (width, height) => tab('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const goOffline = () => tab('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     /// The seconds that the page has been at work.
     const work = async () => {
       await tab('Performance.enable');
       return (await tab('Performance.getMetrics')).metrics.find(({ name }) => name === 'TaskDuration').value;
     };
-    return { run, until, choose, drop, save, shot, settle, enter, goOffline, work, id: sessionId, close: () => send('Target.closeTarget', { targetId }) };
+    return { run, until, choose, drop, save, shot, settle, enter, size, goOffline, work, id: sessionId, close: () => send('Target.closeTarget', { targetId }) };
   }
 
   return { open, stop: () => send('Browser.close').catch(() => {}) };
