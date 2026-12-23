@@ -5,7 +5,7 @@
 mod support;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Arc;
 
@@ -174,6 +174,87 @@ fn paths_have_slashes() {
     assert_eq!(file, Some("content/sub/deep/a.md"));
     let json = report.to_json();
     assert!(!json.contains("\\\\") && !json.contains(real), "{json}");
+}
+
+/// Other ways to write the path of a folder: its real one, one in capitals and one with
+/// `/`. The folder for temporary files on GitHub has a short name in its path, such as
+/// `RUNNER~1`, so the real one is another there.
+fn spellings(folder: &Path) -> Vec<PathBuf> {
+    let given = folder.to_str().unwrap();
+    let real = folder.canonicalize().unwrap();
+    let real = real.to_str().unwrap().trim_start_matches(r"\\?\");
+    [
+        given,
+        real,
+        &given.to_uppercase(),
+        &real.to_lowercase(),
+        &given.replace('\\', "/"),
+    ]
+    .map(PathBuf::from)
+    .to_vec()
+}
+
+/// Whatever way the folder is written, visitors and reports don't learn where it is.
+#[test]
+fn no_way_to_write_the_folder_is_in_a_page_or_a_report() {
+    let list = "{% for p in pages %}[{{ p.id }}]{% endfor %}{{ content }}";
+    let root = folder(&[
+        ("themes/default/index.twig", list),
+        ("themes/default/bad.twig", "\n{{ a matches 'x' }}"),
+        ("config/config.yml", "odd: 1\ncontent_dir: content"),
+        ("content/yaml.md", "---\nx: [\n---\n"),
+        ("content/bad.md", "---\nTemplate: bad\n---\n"),
+        ("content/none.md", "---\nTemplate: none\n---\n"),
+        ("content/sub/deep.md", &">".repeat(2000)),
+        ("content/fine.md", "[a](/nowhere) ![b](assets/none.png)"),
+        ("plugins/Own.php", "<?php"),
+        ("assets/a.png", "x"),
+    ]);
+    fs::write(root.path().join("content/latin.md"), b"a\n\xe9").unwrap();
+    // It is in every spelling, in one case or another.
+    let name = root.path().file_name().unwrap().to_str().unwrap();
+    let is_named = |text: &str| text.to_lowercase().contains(&name.to_lowercase());
+    for place in spellings(root.path()) {
+        let site = Site::load(&place).unwrap_or_else(|e| panic!("{}: {e:#}", place.display()));
+        let warnings = site.warnings.join("\n");
+        assert!(!warnings.contains('\\'), "{warnings}");
+        for (url, file) in [
+            ("/yaml", "content/yaml.md:2"),
+            ("/latin", "content/latin.md:2"),
+            ("/sub/deep", "content/sub/deep.md:1"),
+            ("/bad", "themes/default/bad.twig:2"),
+            ("/none", "none.twig"),
+        ] {
+            let page = get(&site, url);
+            let error = page.error.unwrap_or_default();
+            assert_eq!(page.status, 500, "{url}");
+            assert!(error.contains(file), "{url}: {error}");
+            for text in [&error, &page.body] {
+                assert!(!is_named(text) && !text.contains('\\'), "{url}: {text}");
+            }
+        }
+
+        let out = tempfile::tempdir().unwrap();
+        let report = build(&place, out.path(), None);
+        assert_eq!(report.error, None);
+        assert_eq!(report.skipped.len(), 5, "{:?}", report.skipped);
+        assert!(!is_named(&report.to_json()), "{}", report.to_json());
+
+        let copy = tempfile::tempdir().unwrap();
+        let copied = convert(&place, copy.path()).unwrap();
+        let notes = copied.notes.join("\n");
+        assert!(!notes.is_empty() && !is_named(&notes), "{notes}");
+
+        // The site's own folder, by each of its names.
+        for other in spellings(root.path()) {
+            let out = other.join("out");
+            let error = build(&place, &out, None).error.unwrap();
+            assert!(error.contains("in the site's own folder"), "{error}");
+            let error = format!("{:#}", convert(&place, &out).unwrap_err());
+            assert!(error.contains("in the site's own folder"), "{error}");
+            assert!(!out.exists());
+        }
+    }
 }
 
 /// Windows finds the settings there too.

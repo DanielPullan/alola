@@ -208,7 +208,7 @@ fn large_config_files_are_bounded() {
     let (c, _) = load_text(&format!("a: &a 0x{digits}1\nb: [{aliases}]\n")).unwrap();
     assert_eq!(c.raw["b"][39_999], 1);
     let took = start.elapsed();
-    assert!(took < std::time::Duration::from_secs(3), "{took:?}");
+    assert!(took < support::at_most(3.0), "{took:?}");
 
     let e = load_text(&"# x\n".repeat(70_000)).unwrap_err().to_string();
     assert!(

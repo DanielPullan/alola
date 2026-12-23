@@ -747,7 +747,7 @@ fn many_pages_take_no_long_time() {
         large < small * 15 + Duration::from_millis(200),
         "{small:?} {large:?}"
     );
-    assert!(large < Duration::from_secs(20), "{large:?}");
+    assert!(large < support::at_most(20.0), "{large:?}");
 }
 
 /// The server doesn't read the site again for this.

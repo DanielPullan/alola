@@ -779,11 +779,7 @@ fn no_question_takes_a_search_long() {
         };
         let best = (0..5).map(|_| time()).min().unwrap();
         // It takes about 30 ms, but the computer can be busy.
-        assert!(
-            best < Duration::from_millis(300),
-            "{best:?} {}",
-            &words[..19]
-        );
+        assert!(best < support::at_most(0.3), "{best:?} {}", &words[..19]);
     }
 }
 

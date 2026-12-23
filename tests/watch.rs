@@ -4,6 +4,7 @@
 mod support;
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 use alola::site::Site;
 use alola::watch::{Watching, watch};
 use arc_swap::ArcSwap;
-use support::{folder, get, write};
+use support::{folder, get, patiently, write};
 use tempfile::TempDir;
 
 /// How long a change may take. It is this long for a very busy machine.
@@ -60,7 +61,7 @@ impl Watched {
     fn replace(&self, name: &str, text: &str) {
         let new = format!("{name}.new");
         self.write(&new, text);
-        fs::rename(self.path(&new), self.path(name)).unwrap();
+        rename(self.path(&new), self.path(name));
     }
 
     fn body(&self, url: &str) -> String {
@@ -89,6 +90,18 @@ impl Watched {
     }
 }
 
+fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) {
+    patiently(|| fs::rename(&from, &to));
+}
+
+fn remove_folder(folder: impl AsRef<Path>) {
+    patiently(|| match fs::remove_dir_all(&folder) {
+        // The rest of it went away in the meantime.
+        Err(e) if cfg!(windows) && e.kind() == ErrorKind::NotFound => Ok(()),
+        result => result,
+    });
+}
+
 fn wait_until(is_done: impl Fn() -> bool, why: impl Fn() -> String) {
     let start = Instant::now();
     while !is_done() {
@@ -106,7 +119,7 @@ fn content_edit_is_picked_up() {
     site.wait_for("/about", "Again");
     site.write("content/new.md", "New");
     site.wait_for("/new", "New");
-    fs::remove_file(site.path("content/new.md")).unwrap();
+    patiently(|| fs::remove_file(site.path("content/new.md")));
     site.wait_for("/new", "Error 404");
 }
 
@@ -152,7 +165,7 @@ fn other_places_in_new_settings_are_watched_too() {
     write(other.path(), "pages/index.md", "Edited");
     site.wait_for("/", "new <p>Edited</p>");
 
-    fs::remove_dir_all(other.path().join("pages")).unwrap();
+    remove_folder(other.path().join("pages"));
     std::thread::sleep(PAUSE);
     assert_eq!(site.body("/"), "new <p>Edited</p>");
     write(other.path(), "pages/index.md", "Back");
@@ -171,8 +184,8 @@ fn a_folder_which_is_replaced_is_still_watched() {
         write(site.dir.path(), "next/sub/page.md", "Next");
         write(site.dir.path(), "next/page.md", "Next");
         let old = site.path(&format!("old{round}"));
-        fs::rename(site.path(folder), &old).unwrap();
-        fs::rename(site.path("next"), site.path(folder)).unwrap();
+        rename(site.path(folder), &old);
+        rename(site.path("next"), site.path(folder));
         site.wait_for("/sub/page", "Next");
         // A change to the old one means nothing, and one to the new does.
         write(&old, "page.md", "Wrong");
@@ -180,7 +193,7 @@ fn a_folder_which_is_replaced_is_still_watched() {
         site.wait_for("/sub/page", &format!("Edited {round}"));
 
         // By a new one, perhaps with the same number on the disk.
-        fs::remove_dir_all(site.path(folder)).unwrap();
+        remove_folder(site.path(folder));
         site.write("content/index.md", "Made");
         site.write("content/sub/page.md", &format!("Made {round}"));
         site.wait_for("/sub/page", &format!("Made {round}"));
@@ -196,12 +209,12 @@ fn new_folders_are_watched() {
     site.wait_for("/a/b/c", "Made");
     site.write("content/a/b/c.md", "Edited");
     site.wait_for("/a/b/c", "Edited");
-    fs::rename(site.path("content/a"), site.path("content/z")).unwrap();
+    rename(site.path("content/a"), site.path("content/z"));
     site.wait_for("/z/b/c", "Edited");
     site.wait_for("/a/b/c", "Error 404");
     site.write("content/z/b/c.md", "Again");
     site.wait_for("/z/b/c", "Again");
-    fs::rename(site.path("content/z"), site.path("away")).unwrap();
+    rename(site.path("content/z"), site.path("away"));
     site.wait_for("/z/b/c", "Error 404");
 }
 
@@ -222,7 +235,7 @@ fn a_site_whose_link_is_moved_is_read_from_there() {
     let site = watched_at(dir, "current");
     assert_eq!(site.body("/"), "<p>r1</p>");
     symlink("r2", site.path("next")).unwrap();
-    fs::rename(site.path("next"), site.path("current")).unwrap();
+    rename(site.path("next"), site.path("current"));
     site.wait_for("/", "r2");
     site.write("r2/content/index.md", "Edited");
     site.wait_for("/", "Edited");
@@ -244,7 +257,7 @@ fn settings_behind_a_link_are_watched() {
     let site = watched_at(root, "");
     assert_eq!(site.body("/"), "One");
     symlink("..two", config.join("..next")).unwrap();
-    fs::rename(config.join("..next"), config.join("..data")).unwrap();
+    rename(config.join("..next"), config.join("..data"));
     site.wait_for("/", "Two");
     site.write("config/..two/config.yml", "site_title: Edited");
     site.wait_for("/", "Edited");
@@ -295,7 +308,7 @@ fn change_what_does_not_matter(site: &Watched, text: &str) {
         site.write(name, text);
     }
     site.replace("themes/default/style.css", "again");
-    fs::remove_file(site.path("themes/default/img/a.png")).unwrap();
+    patiently(|| fs::remove_file(site.path("themes/default/img/a.png")));
     read_all(site.dir.path());
 }
 
@@ -337,7 +350,7 @@ fn many_changes_at_once_all_arrive() {
             site.replace(&name, &format!("round {round}"));
         }
         if round == 1 {
-            fs::remove_dir_all(site.path("content/f7")).unwrap();
+            remove_folder(site.path("content/f7"));
         }
     }
     let is_done = || {

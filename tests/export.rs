@@ -6,12 +6,12 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use alola::export::{Report, build};
 use alola::site::Site;
 use serde_json::Value as Json;
-use support::{folder, get, shown, write};
+use support::{at_most, folder, get, shown, write};
 use tempfile::TempDir;
 
 /// What came of an export.
@@ -1540,7 +1540,7 @@ fn many_addresses_in_one_text_take_no_long_time() {
         let export = Export::of(&[("themes/default/index.twig", &template)], None);
         let took = start.elapsed();
         assert!(!export.text("index.html").contains("://"));
-        assert!(took.as_secs() < 10, "{before}: {took:?}");
+        assert!(took < at_most(10.0), "{before}: {took:?}");
     }
 }
 
@@ -1625,7 +1625,7 @@ fn many_links_in_a_style_or_a_feed_take_no_long_time() {
         let export = Export::of(&site, Some("https://new.example/"));
         let took = start.elapsed();
         assert!(export.files().contains(&"index.html".into()));
-        assert!(took.as_secs() < 10, "{between}: {took:?}");
+        assert!(took < at_most(10.0), "{between}: {took:?}");
     }
 }
 
@@ -1775,13 +1775,13 @@ fn many_comments_take_no_long_time() {
     ] {
         let start = Instant::now();
         with_template(&part.repeat(100_000));
-        assert!(start.elapsed() < Duration::from_secs(10), "{part}");
+        assert!(start.elapsed() < at_most(10.0), "{part}");
     }
     // Each has another name.
     let names: String = (0..150_000).map(|n| format!(" a{n}=b")).collect();
     let start = Instant::now();
     with_template(&format!("<head{names}><p{names}>"));
-    assert!(start.elapsed() < Duration::from_secs(10));
+    assert!(start.elapsed() < at_most(10.0));
 }
 
 /// A folder of the owner's own, beside Pico's.
@@ -1874,11 +1874,7 @@ fn many_folders_in_a_row_take_no_long_time() {
     let start = Instant::now();
     let export = Export::from(site, None);
     assert_eq!(export.report.assets, 3000);
-    assert!(
-        start.elapsed() < Duration::from_secs(20),
-        "{:?}",
-        start.elapsed()
-    );
+    assert!(start.elapsed() < at_most(20.0), "{:?}", start.elapsed());
 }
 
 /// Pico's web server would send the page of the program.
@@ -1966,11 +1962,7 @@ fn many_folders_without_a_page_take_no_long_time() {
     // Nobody reads that many notes.
     assert!(export.report.notes.len() < 50);
     assert!(export.notes("other").contains("5975 more links to folders"));
-    assert!(
-        start.elapsed() < Duration::from_secs(15),
-        "{:?}",
-        start.elapsed()
-    );
+    assert!(start.elapsed() < at_most(15.0), "{:?}", start.elapsed());
 }
 
 #[test]
@@ -2041,7 +2033,7 @@ fn named_pipes_do_not_stop_an_export() {
             let out = tempfile::tempdir().unwrap();
             tell.send(build(site.path(), out.path(), None).error)
         });
-        let error = told.recv_timeout(Duration::from_secs(20));
+        let error = told.recv_timeout(std::time::Duration::from_secs(20));
         assert!(error.is_ok(), "{name} stops it");
     }
 }

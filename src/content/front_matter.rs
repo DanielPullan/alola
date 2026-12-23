@@ -98,27 +98,28 @@ impl Default for MetaOptions {
 /// Why a page can't be read.
 #[derive(Debug, thiserror::Error)]
 pub enum ContentError {
-    #[error("{file}:{line}: {msg}")]
+    #[error("{}:{line}: {msg}", shown(.file))]
     Yaml {
         file: PathBuf,
         line: usize,
         msg: String,
     },
-    #[error("{file}: unknown timezone \"{name}\"")]
+    #[error("{}: unknown timezone \"{name}\"", shown(.file))]
     Timezone { file: PathBuf, name: String },
-    #[error("{file}: date_format: {msg}")]
+    #[error("{}: date_format: {msg}", shown(.file))]
     DateFormat { file: PathBuf, msg: String },
-    #[error("{file}: cannot read the file: {source}")]
+    #[error("{}: cannot read the file: {source}", shown(.file))]
     Read {
         file: PathBuf,
         source: std::io::Error,
     },
     #[error(
-        "{file}: the file is too large: it has {size} bytes, and the limit is {} MiB",
+        "{}: the file is too large: it has {size} bytes, and the limit is {} MiB",
+        shown(.file),
         PAGE_LIMIT / 1024 / 1024
     )]
     TooLarge { file: PathBuf, size: u64 },
-    #[error("{file}:{line}: the text is not valid UTF-8")]
+    #[error("{}:{line}: the text is not valid UTF-8", shown(.file))]
     NotUtf8 { file: PathBuf, line: usize },
 }
 

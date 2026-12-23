@@ -4,8 +4,10 @@
 pub mod twig_cases;
 
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use alola::site::{PageRequest, PageResponse, Site};
 use alola::theme::ThemeEnv;
@@ -26,8 +28,29 @@ pub fn folder(files: &[(&str, &str)]) -> TempDir {
 
 pub fn write(root: &Path, name: &str, text: &str) {
     let path = root.join(name);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
+    patiently(|| {
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(&path, text)
+    });
+}
+
+/// Changes something on the disk. Windows refuses to move or delete what another
+/// program has open, and even a folder with such a file in it. Here that is the site
+/// being read, or a virus scanner, so it passes.
+pub fn patiently(change: impl Fn() -> io::Result<()>) {
+    let start = Instant::now();
+    while let Err(e) = change() {
+        let may_pass = cfg!(windows) && start.elapsed() < Duration::from_secs(20);
+        assert!(may_pass, "{e}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The time that something may take, given for Linux and macOS. Files are much slower
+/// on Windows. That nothing takes far too long is seen on the others.
+pub fn at_most(seconds: f64) -> Duration {
+    let slower = if cfg!(windows) { 5.0 } else { 1.0 };
+    Duration::from_secs_f64(seconds * slower)
 }
 
 /// A path as Alola writes it, with `/` on every system.

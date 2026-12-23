@@ -231,7 +231,9 @@ fn assert_linear(name: &str, make: impl Fn(usize) -> String) {
         let most = if cfg!(debug_assertions) { 20 } else { 4 };
         // A busy machine still makes the memory slower and can spoil one try, but a
         // search that is not linear fails each of them.
-        let tries = (0..4).map(|_| (time(&short_text, &options), time(&long_text, &options)));
+        // On Windows, the time of others counts too.
+        let tries = if cfg!(unix) { 4 } else { 12 };
+        let tries = (0..tries).map(|_| (time(&short_text, &options), time(&long_text, &options)));
         let mut seen = Vec::new();
         let is_linear = tries.into_iter().any(|(short, long)| {
             seen.push((short, long));

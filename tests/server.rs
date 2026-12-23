@@ -565,6 +565,7 @@ async fn private_files_are_never_sent() {
         for entry in walk(&dir) {
             if !fs::read_to_string(&entry).unwrap().contains("OPEN") {
                 let name = entry.strip_prefix(&dir).unwrap().to_str().unwrap();
+                let name = name.replace('\\', "/");
                 let name = name.replace(' ', "%20").replace('#', "%23");
                 urls.push(format!("{folder}{name}"));
                 urls.push(format!("{folder}{}", name.to_uppercase()));

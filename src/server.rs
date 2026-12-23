@@ -619,7 +619,7 @@ mod tests {
         let text = kept.text();
         let line = text.lines().find(|line| line.contains("odd")).unwrap();
         assert!(line.starts_with("panic: thread "), "{line}");
-        assert!(line.contains("src/server.rs:"), "{line}");
+        assert!(line.replace('\\', "/").contains("src/server.rs:"), "{line}");
         assert!(line.ends_with("\\nodd\\n\\u{1b}text"), "{line}");
     }
 

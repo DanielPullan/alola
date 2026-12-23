@@ -487,7 +487,7 @@ fn single_calls_are_counted_in_full() {
     let start = Instant::now();
     assert_eq!(hostile(&[("a", &trim)]), "0");
     let took = start.elapsed().as_secs_f64();
-    assert!(took < 2.0, "{took}");
+    assert!(took < support::at_most(2.0).as_secs_f64(), "{took}");
 
     let deep = double("t", ">", 12) + "{{ t|markdown|length }}";
     let got = hostile(&[("a", &deep)]);
