@@ -1,0 +1,536 @@
+# Guide
+
+For people who have a Pico 2.x site and want it without PHP. You know Pico, Markdown, Twig, a shell and your web server, so
+this doesn't explain them.
+
+- [Quick start](#quick-start)
+- [Install](#install)
+- [Moving off PHP](#moving-off-php)
+- [Running a site](#running-a-site)
+- [Publishing plain files](#publishing-plain-files)
+- [Plugins](#plugins)
+- [Settings](#settings)
+- [Where it differs from Pico](#where-it-differs-from-pico)
+- [When something is wrong](#when-something-is-wrong)
+
+Alola is an early version. Compare the pages with your old site before you switch.
+
+| You want | Use |
+|---|---|
+| Plain files, now and then, nothing installed | <https://alola.3264.uk> |
+| Plain files, from a script | `alola build` |
+| The site shown live from its folders, as Pico does | `alola serve` |
+| The site's sources, without Pico and PHP | `alola convert` |
+
+None of them changes the site that it reads.
+
+## Quick start
+
+**In the browser.** Open <https://alola.3264.uk>, drop the site's folder or a zip of it, and save the zip that you get. It all
+runs in the tab and nothing is uploaded. The page takes up to 20,000 files and 500 MB.
+
+**On the command line** ([install](#install) it first):
+
+    alola build --root /srv/notes --out /tmp/notes --address https://example.com/
+
+`--root` is the folder with `content/`, `config/` and `themes/`; without it, the current one. `--out` has to be new or empty, and
+outside the site. Leave out `--address` if you don't know it. For a small site it prints something like this:
+
+    skipped: _drafts/plan: content/_drafts/plan.md: its name, or that of its folder, starts with `_`, so Pico doesn't show it
+    note: plugins aren't run, so what they add to the site is missing: PicoSearch
+    note: the plugin PicoDeprecated isn't run: plugins for older versions of Pico, and an old config.php, don't work. Themes for older versions work without it
+    note: files/prices.pdf isn't there, but it is linked from /
+    Made 5 pages and 43 other files in /tmp/notes
+    Everything in the folder has been converted. Look through it and take out what shouldn't be public before you upload it.
+
+**Take the last line seriously.** An export has everything in the site's folder, linked or not: backups, notes, database dumps. An
+`.htaccess` isn't read, so what it closes or puts behind a password on your server is in the export too. Only this stays out:
+
+- Pico and its settings: `config/`, `plugins/`, `vendor/`, `lib/`, `index.php`, Composer's files, and the README, licence and
+  changelog at the top
+- the Markdown files in `content/`, and the templates and `.yml` files of themes
+- `node_modules/` at the top
+- PHP files. A note names them
+- names that start with a dot, and links on the disk
+
+Pages with `Hidden: true` are made, as Pico shows them to anyone who has the address.
+
+## Install
+
+There is no release yet, so build it from source. You need [Rust](https://rustup.rs); it is tested with 1.89, on Linux and macOS.
+
+    git clone https://github.com/DanielPullan/alola
+    cd alola
+    cargo install --locked --path .
+
+That puts `alola` into `~/.cargo/bin`. For a server, copy the one file to `/usr/local/bin`; it needs no PHP and no other files.
+
+    $ alola --version
+    alola 0.1.4
+
+## Moving off PHP
+
+    alola convert --root /var/www/notes --out /srv/notes
+
+This copies the sources of the site. From then on you edit the copy, and use `alola serve` or `alola build` with it.
+
+**It leaves behind** `plugins/`, `vendor/`, `index.php`, Composer's files, all PHP, version control, and what isn't a `.yml` file in
+`config/`. It names what it left out and which plugins you lose:
+
+    note: these plugins are lost, with all that they add to the site: PicoSearch
+    note: these look private, and are in the copy too. The copy is for you, and not for a web host: backup/
+    note: PHP files aren't in the copy, and what they do is lost: contact.php
+    note: keep the new file config/alola.yml. With it, Alola makes these files itself, and the site needs no plugin for them: robots.txt, sitemap.xml
+
+**It checks itself.** Alola makes every page from both folders. If one differs, you get an error and no copy.
+
+What that can't check is whether Alola makes the same page as Pico. So:
+
+1. Run `alola serve --root /srv/notes` and read the warnings.
+2. Compare the pages with the old site, above all one for each template, and lists sorted by date.
+3. Look for what the lost plugins and PHP files did: forms, search, redirects, sign-ins.
+4. Go through `.htaccess`. It is copied, but Alola only follows what closes files. Move redirects and headers to your web server.
+
+Don't upload the copy itself. It has your settings and drafts in it.
+
+## Running a site
+
+    $ alola serve --root /srv/notes --listen 127.0.0.1:8080
+    Serving /srv/notes on http://127.0.0.1:8080/
+
+The default is `127.0.0.1:8080` and the current folder. Changes to pages, settings and templates show without a restart, usually after
+a second or two. If a change breaks the settings or a template, the last version that worked stays, and the log says why. On a network
+disk, edits made on another machine take some seconds.
+
+**Before you make it public:** plain files are the safer choice so far. `alola serve` has no HTTPS and no limits for slow or very
+many visitors, so it always needs a web server in front. Its error pages show file names and what is wrong in them; the examples below
+hide those.
+
+### What your web server has to send
+
+`alola serve` sends pages, `assets/` and the active theme. It doesn't send anything else in the site's folder, such as `images/`
+or `favicon.ico`, which Pico's web server did. It names them at the start:
+
+    warning: files in the site's own folder aren't sent, but Pico's web server sends them: backup/, cv/, favicon.ico, images/ (hint: let a web server in front send them, or move them to assets/. Their addresses change then, so links to them have to change too: /images/a.jpg becomes /assets/images/a.jpg)
+
+In the examples, the web server sends just the ones you list. Everything else goes to Alola, so `config/` and `content/` can't be
+reached. An `.htaccess` inside the folders you list doesn't count any more, so list no folder that has something private in it.
+
+Alola answers no range requests. Browsers want those for films, so if you have some in `assets/`, list that folder as well.
+
+### nginx
+
+    server {
+        listen 80;
+        server_name example.com;
+        root /srv/notes;
+
+        # What Alola doesn't send. Nothing else in /srv/notes can be reached.
+        location ^~ /images/ { }
+        location ^~ /cv/ { }
+        location = /cv { return 301 /cv/; }
+        location = /favicon.ico { }
+
+        location / {
+            proxy_pass http://127.0.0.1:8080;
+            proxy_set_header Host $host;
+            proxy_intercept_errors on;
+            error_page 500 502 503 @sorry;
+        }
+        location @sorry {
+            default_type text/plain;
+            return 503 "Something went wrong. Please try again soon.\n";
+        }
+    }
+
+### Apache
+
+This needs `mod_proxy` and `mod_proxy_http`.
+
+    <VirtualHost *:80>
+        ServerName example.com
+        DocumentRoot /srv/notes
+
+        <Directory /srv/notes>
+            Options None
+            AllowOverride None
+            Require all granted
+        </Directory>
+
+        ProxyPreserveHost On
+        # What Alola doesn't send. Nothing else in /srv/notes can be reached.
+        ProxyPass /images !
+        ProxyPass /cv !
+        ProxyPass /favicon.ico !
+        ProxyPass / http://127.0.0.1:8080/
+
+        ProxyErrorOverride On 500 503
+        ErrorDocument 500 "Something went wrong."
+        ErrorDocument 503 "Please try again soon."
+    </VirtualHost>
+
+### HTTPS and subfolders
+
+Alola takes the host from the `Host` header, and doesn't know about HTTPS. With HTTPS in front, set the address in `config/config.yml`, or
+the links in your pages start with `http://`:
+
+    base_url: https://example.com/
+
+For a site in a subfolder, name that too, as in `https://example.com/notes/`. Alola then answers at `/notes/about`, so pass the
+path on as it is.
+
+### systemd
+
+`/etc/systemd/system/alola.service`:
+
+    [Unit]
+    Description=Alola for example.com
+    After=network.target
+
+    [Service]
+    ExecStart=/usr/local/bin/alola serve --root /srv/notes --listen 127.0.0.1:8080
+    DynamicUser=yes
+    ProtectSystem=strict
+    ProtectHome=yes
+    NoNewPrivileges=yes
+    Restart=on-failure
+
+    [Install]
+    WantedBy=multi-user.target
+
+Then:
+
+    systemctl enable --now alola
+    journalctl -u alola -f
+
+It runs as a user of its own, which has to be able to read the site. `ProtectHome` hides `/home`. Each site needs its own process
+and port.
+
+## Publishing plain files
+
+    alola build --root /srv/notes --out /srv/www/notes-new --address https://example.com/
+
+Each page is a folder with an `index.html`: `/about` becomes `about/index.html`. Links are relative, so the folder works anywhere, also
+from a subfolder. Web servers redirect `/about` to `/about/`. Old addresses of the form `/?about` now show the front page.
+
+**`--address`** gives the final address, with the subfolder if there is one. These need it:
+
+- `404.html`, which hosts show at any depth. Without the address, its styles and links only work at the top
+- `robots.txt`, `sitemap.xml` and the feed. Without the address they are left out
+- canonical links and previews for sharing
+
+**404 pages.** `404.html` comes from `content/404.md`, or is a plain one if there is none. Many hosts take it by themselves; Apache and
+nginx have to be told. Only the one at the top is made, and not a `404.md` in a folder.
+
+**In a script,** `--report FILE` writes pages, skipped pages and notes as JSON. The status is 0 if there is an export, even if pages
+are missing, 1 if there is none, and 2 for a wrong command. `--out` won't write into a full folder, so build into a new one and
+swap.
+
+Apache:
+
+    <VirtualHost *:80>
+        ServerName example.com
+        DocumentRoot /srv/www/notes
+        ErrorDocument 404 /404.html
+
+        <Directory /srv/www/notes>
+            Options None
+            AllowOverride None
+            Require all granted
+        </Directory>
+
+        # Only if you have a feed
+        <Location /feed/>
+            ForceType application/rss+xml
+        </Location>
+    </VirtualHost>
+
+nginx:
+
+    server {
+        listen 80;
+        server_name example.com;
+        root /srv/www/notes;
+        error_page 404 /404.html;
+
+        # Only if you have a feed
+        location = /feed/index.html {
+            types { }
+            default_type application/rss+xml;
+        }
+    }
+
+In a subfolder, the error page is `/notes/404.html`.
+
+## Plugins
+
+Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `alola serve` and `alola build`:
+
+| Plugin | Gives | Needs |
+|---|---|---|
+| PicoRobots | `/robots.txt`, `/sitemap.xml` | Nothing. Reads its settings and the page header `Sitemap` |
+| PicoXMLSitemap | `/sitemap.xml` | Nothing |
+| RssMaker | `/feed`, an RSS feed | Pages with a `Date`. In `plugins/`, also `RssMaker.enabled: true` |
+
+In an export, all of them need `--address`.
+
+**On.** If the plugin is in `plugins/` and Pico would run it, there is nothing to do. Without the plugin, name it in any `.yml` file in
+`config/`. This is what `alola convert` does for you:
+
+    alola_plugins: [PicoRobots, RssMaker]
+
+**Off.** This counts for both ways:
+
+    PicoRobots.enabled: false
+
+`PicoDeprecated.enabled: false` switches off those in `plugins/` too, as in Pico, but not those in `alola_plugins`.
+
+A file of your own, such as `robots.txt` in the site's folder, always wins. `alola build` takes it along; for `alola serve`, your web
+server has to send it.
+
+### PicoRobots
+
+    PicoRobots:
+        robots:
+            - user_agents: BadBot
+            - disallow: [/drafts/, /tmp/]
+              allow: /drafts/ok
+        sitemap:
+            - url: https://other.example/
+              changefreq: weekly
+              priority: 0.3
+
+A page can say more in its header, or stay out with `Sitemap: false` or `Robots: noindex`:
+
+    Sitemap: { lastmod: 2026-12-02, changefreq: monthly, priority: 0.8 }
+
+Different from the plugin: hidden pages aren't listed; there is no `lastmod` from the file's time; `robots.twig` and
+`sitemap.twig` of the theme aren't used.
+
+### PicoXMLSitemap
+
+It lists every page that visitors can get and that isn't hidden, with its `Date` as `lastmod`. If PicoRobots is on too, this
+sitemap is the one you get.
+
+### RssMaker
+
+Each entry has the title, `Description` and date, and no text. The order is that of the site, reversed, so for the newest first set
+`pages_order_by: date`. In an export the file is `feed/index.html`, which hosts send as HTML; the
+[examples above](#publishing-plain-files) mend that. Feed readers may show old entries once more after an export, as the addresses
+now end in `/`.
+
+### All others
+
+They are named and left out. The site works without what they add. If a theme uses a filter, function or tag of a plugin, the pages
+with that template give an error. A variable from a plugin is just empty, with no error, so look for gaps in the page.
+
+PicoDeprecated is named as well, but [old themes](#themes) work without it. Plugins for older Pico and an old `config.php` don't.
+
+## Settings
+
+Alola reads `config/config.yml`, then the other `.yml` files in alphabetical order. The first file to set a name wins, as in Pico.
+
+| Setting | In Alola |
+|---|---|
+| `site_title`, `theme`, `theme_config`, `themes_url`, `assets_url` | As in Pico |
+| `date_format`, `timezone` | As in Pico. Without `timezone` it is UTC, whatever PHP was set to |
+| `pages_order_by`, `pages_order_by_meta`, `pages_order` | As in Pico |
+| `content_dir`, `content_ext`, `content_config` | As in Pico |
+| `assets_dir` | As in Pico, but `alola serve` sends nothing from a folder outside the site |
+| `base_url` | As in Pico. `alola build` uses `--address` in its place |
+| `rewrite_url` | On unless it is `false`. Then pages are at `/?about`, and `/about` is a 404. No effect in `alola build` |
+| `twig_config.autoescape` | `html`, `true` or `false`. Others, such as `js`, are an error |
+| `twig_config.strict_variables` | Only `false`. `true` is an error |
+| `twig_config.charset` | Only `utf-8` |
+| `alola_plugins` | Alola's own: see [Plugins](#plugins) |
+| `PicoDeprecated.enabled` | `false` treats an old theme as a new one, as in Pico |
+| `twig_config.cache`, `auto_reload`, `debug` | Ignored |
+| `debug` | Themes can read it. Otherwise ignored |
+| `locale` | Ignored. Names of days and months are in English, with a warning if `date_format` has any |
+| `plugins_url` | Only fills in `%plugins_url%` and the variable. Nothing in `plugins/` is sent |
+| Your own | Kept for themes and `%config.name%`, with a warning that it is unknown |
+
+`config/config.php` isn't read.
+
+## Where it differs from Pico
+
+The rule is: the same page as Pico 2.1.4, or an error with file and line. Of 40 public themes, real Pico could show 36, and 29 of
+those pass a check for the same HTML on every page. The [README](../README.md#what-isnt-there-yet) has the other seven.
+
+### Twig
+
+Templates are translated from Twig 1.x. What isn't supported stops the pages that use the template, and no others.
+
+| Doesn't work | Instead |
+|---|---|
+| `{% embed %}` | `include`, or `extends` with blocks |
+| `{% use %}` | Copy the blocks into the file |
+| `{% sandbox %}`, and tags of plugins such as `{% trans %}` | Take them out |
+| Filters `format`, `date_modify`, `convert_encoding`, and those of plugins | Join with `~`; work the date out in the page's header |
+| Functions `constant`, `dump`, `template_from_string`; the test `constant` | |
+| `matches` | `in`, `starts with`, `ends with` |
+| `json_encode` with options | `json_encode` alone |
+| `{{ list }}`, where Pico prints `Array` | One of its values, or `join` |
+| `{% set x = include('a.twig') %}`, the same with `block()` and `parent()` | `{% set x %}{% include 'a.twig' %}{% endset %}` |
+| `{% include 'a.twig' with vars %}` | A map written out: `with {name: value}`. With `only` after it, a variable works |
+| `{% with {…} only %}` | Without `only`, or a file with `include … only` |
+| `{% extends [a, b] %}` | One name |
+| `loop.parent` | `{% set %}` before the inner loop |
+| `loop.last`, `loop.length`, `loop.revindex` in `{% for … if … %}` | An `{% if %}` inside the loop |
+| `{% autoescape 'js' %}` | The filter `escape('js')` |
+| Named arguments for macros | Arguments in order |
+| A block in a macro | Move it out |
+| Methods, such as `date().format('Y')` | The filter `date`. Of a date, only `timestamp` and `offset` work |
+| `_context` as a whole, `_self` as a value | `_context.name`. `_self.macro()` works |
+| Setting `pages`; variables called `debug`, `range`, `self`, `namespace` or the like, or with letters other than a to z | Another name |
+| `include name ~ '.html'` | Name the whole file in some tag. Names put together work for `.twig` files |
+| `url_param` with the filters `email`, `url`, `encoded`, `number_float`, `full_special_chars`, `add_slashes` or `validate_…` | `int`, `float`, `bool`, `string`, `special_chars`, `number_int`, `unsafe_raw` |
+
+Different without an error:
+
+- `form_param` is always empty, as Alola takes no forms. A POST gets the status 405.
+- Values are compared as in PHP 8, so `0 == 'a'` is false. In PHP 7 it is true.
+- `loop` in some nested loops and blocks can differ. You get a warning with the place.
+
+The other filters, functions and tags of Twig 1.x and Pico work, with arrow functions, macros, `sort_by`, `pages()` and whitespace
+control. A few rare forms of them are refused, each with a hint.
+
+### Markdown
+
+It is a port of the Parsedown and Parsedown Extra that Pico 2.1.4 uses, and gives the same HTML, with footnotes, abbreviations,
+`{.class}` and `markdown="1"`.
+
+- **HTML that isn't in order**, such as a `<div>` without its end, is mended in nearly the same way as in Pico. You get a warning
+  with the line.
+- **Limits.** A page can have 4 MiB, its front matter 64 KiB, and blocks can be 100 deep. Beyond that the page gives an error. A page
+  that takes more than 10 seconds to make does too.
+- **Files that aren't UTF-8** give an error for that page.
+- **Links on the disk** in `content/` are left out, with a warning.
+
+### Themes
+
+- `api_version: 3` in `pico-theme.yml` is a theme for Pico 2.1. A lower number, or none, means an old one. Old themes get what
+  PicoDeprecated gives them, such as `prev_page`, `base_dir`, `theme_dir` and, below version 2, `is_front_page`, lower-case front
+  matter and `.html` templates.
+- **Old themes don't escape text,** as in Pico: a `<` in a title goes into the page as it is. `autoescape: true` doesn't change that.
+  Use the filter `escape` in the templates.
+- `base_dir` and `theme_dir` are `/site` and `/site/themes/NAME` in an export.
+- PHP files in a theme do nothing.
+
+### Dates
+
+- Dates in front matter are read as PHP's `strtotime` does, `date_format` as `strftime`, and the filter `date` as PHP's `date`.
+- Names of days and months are always English.
+- The filter `date` doesn't know the letters `B`, `u` and `v`.
+- PHP takes `7 July, 2016` for 7 July of this year at 20:16. Alola does the same, but warns. Write `2016-07-07`.
+
+### Addresses
+
+- `/404` has the status 404. Pico sends 200.
+- Pages whose name or folder starts with `_` are a 404 in both. In Alola that 404 page has no `current_page`.
+- An `.htaccess` only counts where it closes something. `alola serve` never sends such files; redirects, headers and passwords are
+  up to your web server. `alola build` doesn't read it at all.
+
+## When something is wrong
+
+`alola serve` prints `warning:` lines at the start and after each change. `alola build` and `alola convert` print `note:`, and `alola build` prints
+`skipped:` for pages that aren't made. `alola:` is the error that ended it. The parts in brackets are often all you need.
+
+### It doesn't start, or there is no export
+
+    alola: there is no folder nowhere (hint: --root gives the folder of the site)
+
+The path after `--root` is wrong, or you left it out and aren't in the site's folder.
+
+    alola: out1 is not empty (hint: --out needs a new folder)
+
+Alola never writes over anything. Give another folder, or remove the old one.
+
+    alola: setting "theme": there is no folder themes/default: No such file or directory (os error 2)
+
+`theme` names a folder that isn't in `themes/`. Without the setting it is `default`.
+
+    alola: config/config.yml:1: invalid YAML: a bracket is not closed on its line
+
+Mend that line. Quotes round the value help if it has a `:`, `[` or `{`.
+
+    alola: can't listen on 127.0.0.1:8473: another program uses this port; stop it, or choose another port with --listen
+
+Often it is another `alola serve`.
+
+    alola: twig_config: strict_variables is not supported, as a missing variable is always empty here; set it to false
+
+Change the setting in `config/`, or in the theme's `pico-theme.yml`.
+
+    alola: no page could be made; the first says: themes/t/index.twig:1: the tag `embed` is not supported (hint: use `include`, or `extends` with blocks)
+
+Every page needs that template. See [Twig](#twig).
+
+### A page is missing or shows an error
+
+    skipped: c: content/c.md: the theme has no template "post.twig"
+
+The page has `Template: post`, and the theme has no such file. `alola serve` only says so when somebody asks for the page.
+
+    skipped: b: content/b.md:3: invalid YAML: this line is indented, but the one it belongs to can't have lines below it
+
+The front matter is broken. The number is the line in the file.
+
+    skipped: both: content/both.md: another page or a folder has the address of this page, so visitors can't see it
+
+There is a `both.md` and a `both/index.md`, and the folder wins, as in Pico. Rename or remove one.
+
+    skipped: g: content/g.md:1: the text is not valid UTF-8
+
+Save the file as UTF-8.
+
+    warning: content/x.md: not served, as the site's .htaccess closes this page with RewriteRule ^x - [F]
+
+The rule in `.htaccess` counts for Alola too. Remove it if the page is to be public.
+
+### A page looks wrong
+
+    warning: tw/content/index.md:8: the HTML from here on isn't in order, such as an element without its end tag. Pico mends it in its own way, and the page may differ from Pico's
+
+Close the element, or look at the page and leave it.
+
+    note: content/index.md:3: to Pico the date "7 July, 2016" is another day: PHP counts it from the present, so it moves with the clock (hint: write it like 2016-07-07)
+
+Do as the hint says. Pages sorted by date were in the wrong place in Pico too.
+
+    note: content/f.md:3: cannot read the date "soonish"
+
+The page counts as one without a date.
+
+    note: setting "twig_config": autoescape has no effect, as in Pico, because the theme "t" is for a version before Pico 2.1: its templates print text as it is (hint: they can use the filter `escape`)
+
+See [Themes](#themes).
+
+    warning: the theme "t" has broken or missing templates, so its version from before stays in use (hint: a restart takes the new theme as it is)
+
+You see the old templates until the new ones work. The line before it says what is wrong.
+
+### Files and links
+
+    note: files/prices.pdf isn't there, but it is linked from /
+
+The link was dead before, or the file is outside the site's folder.
+
+    note: images/A.JPG isn't there, but images/a.jpg is, and most web servers tell capitals from small letters. It is linked from x (hint: change the link)
+
+It worked on macOS or Windows, and won't on Linux.
+
+    note: contact.php can't work on a static site, as it is PHP, but it is linked from x
+
+Take the link out, or use a form service.
+
+    note: style sheets with addresses that start with `/` only work if the site is in the top folder of its host: themes/default/s.css
+
+Only matters for a subfolder. Make the addresses in the style sheet relative.
+
+    note: robots.txt, sitemap.xml: left out, as they need whole addresses, and the address of the new site isn't known (hint: give it with --address)
+
+Add `--address`.
+
+If a page is wrong and nothing was said, that is a bug. A small page or template, with what Pico makes of it, is the best
+[report](../CONTRIBUTING.md).

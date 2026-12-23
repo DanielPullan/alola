@@ -42,9 +42,12 @@ The boats keep still for those who ask their system for less motion.
 
 ## Before the zip goes online
 
-Everything in the zip will be public. The page says so beside the download, with a list of all files in it that are no page
-and no part of the theme, as they come from the site's own folder. Alola leaves out what looks private, but only the owner
-of a site can know.
+Alola converts everything in the site's folder. It doesn't judge what may be private, and it doesn't read an `.htaccess`. So
+look through the files and take out what shouldn't be public before you upload them. The page says so before the download,
+with a list of all files in the zip that are no page, no part of the theme and not made by Alola.
+
+Only this stays out: Pico's program, the settings, templates and Markdown sources, `node_modules/`, PHP files,
+and hidden files and folders, whose names start with a dot. Drafts aren't made into pages, as with Pico.
 
 ## Host it
 
@@ -76,7 +79,8 @@ You needn't believe the page. Any of these shows it:
 pictures, frames, forms and scripts from elsewhere. It can't stop a script from
 
 - opening another page with something in its address,
-- having the browser connect ahead to a server (`preconnect`), with something in the server's name,
+- having the browser connect ahead to a server (`preconnect`), with something in the server's name. For a frame or a form,
+  Chrome does so by itself before it refuses them,
 - using the browser's video calls (WebRTC). There is a rule for that, `webrtc 'block'`, but Chrome doesn't know it yet.
 
 This page does none of them, but the policy is no proof of that. The first check is.
@@ -89,16 +93,18 @@ no address in them but parts of the same page and what this page made itself. Th
 bytes, and SVG built anew from the same list of elements. This matters, as Firefox opens an SVG that a style uses a part of
 (`filter: url(x.svg#blur)`) as a document of its own, outside the policy. Such a part isn't shown. Films and sound are left
 out, as a browser may take such a file for a list of addresses; a small box stands in their place.
-`test/ways-out.mjs` shows it some 150 hostile pages, clicks on them and counts connections. It is run in Chrome and
-Firefox. Safari isn't tested yet.
+`test/ways-out.mjs` shows it some 150 hostile pages, clicks on them and counts connections. It is run in Chrome, Firefox
+and WebKit.
 
-**Hidden files in a folder.** Alola leaves out what an `.htaccess` closes, so the page has to get those files. Chrome 159
-and Firefox 162 on a Mac give it all hidden files, from a chosen folder, a dropped one and a zip. They stay behind if
-someone picks the visible files in a folder and drops or packs only those. So if the `.htaccess` at the top of the site is
-missing, the page warns before the download. It can't tell if only one further down is.
+**Safari.** The page is tested in WebKit, the engine of Safari, but not in Safari itself. That is Playwright's build of
+WebKit 27.2, on a Mac. Nobody has looked yet at what Safari adds: its windows for choosing and saving, extensions, private
+windows, reading ahead of links, Lockdown Mode, and iPhones and iPads. Older versions weren't tried either. The tests count
+connections, so a question to a name server alone wouldn't show. If the page matters to you in Safari, do the first check
+above.
 
-A web server also follows an `.htaccess` in the folders above the site. Alola doesn't look at those. If one comes along, the
-page names it in a warning before the download. If only the site's own folder is dropped, the page can't know of it.
+**What the page doesn't read.** It leaves hidden files alone, and `vendor/`, `lib/` and `node_modules/` unless the settings use them. One file in
+there it does take: `vendor/pico-plugin.php`, Composer's list of plugins. Alola reads the names in it, as it makes the sitemap,
+`robots.txt` and the feed for sites with such a plugin. It isn't run and isn't in the zip.
 
 **Links in a folder.** If the site's folder has symbolic links, some browsers follow them and others leave them out, and
 the page isn't told. Look for missing files, or drop a zip: for a zip, the page names the links that it left out.
@@ -108,7 +114,7 @@ the page isn't told. Look for missing files, or drop a zip: for a zip, the page 
 | File | What it does |
 |---|---|
 | `src/page.js` | The page: takes the site, starts the worker, shows the result |
-| `src/gather.js`, `src/find-site.js` | Read a dropped folder, find the site in it, leave out programs |
+| `src/gather.js`, `src/find-site.js`, `src/read.js` | Read a dropped folder, find the site in it, leave out Pico's program and what is hidden |
 | `src/zip-read.js` | Reads zips that nobody has checked |
 | `src/worker.js`, `src/engine.js`, `src/file-system.js` | Run Alola on files in memory |
 | `src/preview.js`, `src/allowed.js`, `src/covered.js`, `src/css.js`, `src/media.js`, `src/paths.js` | The preview |
@@ -121,3 +127,18 @@ Tests, with Node alone, and then in real browsers. Those need a built page, and 
     node web/test/browser.mjs --profile /tmp/alola-chrome --shots /tmp/alola-shots
     node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
     node web/test/ways-out.mjs --browser firefox --profile /tmp/alola-firefox
+
+The tests in WebKit need Playwright's build of it, which is no part of this repository. Get it in a folder of its own:
+
+    mkdir /tmp/alola-webkit && cd /tmp/alola-webkit
+    npm install --ignore-scripts --save-exact --prefix . playwright-core@1.66.1
+    export PLAYWRIGHT_BROWSERS_PATH=/tmp/alola-webkit/browsers
+    node node_modules/playwright-core/cli.js install webkit
+
+Then, in the top folder of the repository and with the same `PLAYWRIGHT_BROWSERS_PATH`:
+
+    node web/test/browser.mjs --webkit /tmp/alola-webkit/node_modules/playwright-core --shots /tmp/alola-shots-webkit
+    node web/test/ways-out.mjs --browser webkit --program /tmp/alola-webkit/node_modules/playwright-core --profile /tmp/alola-webkit/profile
+
+On a Mac, `browser.mjs` also drops a folder and a zip on the page there. Playwright can't do that, so `test/drop-webkit.m`
+does, which needs Apple's command line tools. It opens no window.

@@ -1,6 +1,6 @@
 //! Where a site's files are, and which changes there matter.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -137,6 +137,9 @@ pub(super) struct Places {
     pub(super) assets: Option<PathBuf>,
 }
 
+/// By the path: which file it is, and for files the length and the time.
+pub(super) type Stamps = HashMap<PathBuf, (Identity, Option<(u64, Option<SystemTime>)>)>;
+
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Folder {
     pub(super) kind: Kind,
@@ -197,8 +200,36 @@ impl Places {
     /// all.
     pub(super) fn known_folders(&self) -> (HashSet<PathBuf>, Option<io::Error>) {
         let mut known = HashSet::new();
+        let error = self.walk(|folder, entry, is_file| {
+            if !is_file && folder.kind != Kind::Config {
+                known.insert(entry.path());
+            }
+        });
+        (known, error)
+    }
+
+    /// What tells whether something changed, for all that can matter.
+    pub(super) fn stamps(&self) -> Stamps {
+        let mut stamps = Stamps::new();
+        self.walk(|folder, entry, is_file| {
+            let name = entry.file_name();
+            let is_wanted = folder.kind == Kind::Themes
+                || folder.is_wanted(name.as_encoded_bytes(), &self.wanted.content_ext);
+            if (!is_file || is_wanted)
+                && let Ok(meta) = entry.metadata()
+            {
+                // The time of a folder changes with every file in it.
+                let times = is_file.then(|| (meta.len(), meta.modified().ok()));
+                stamps.insert(entry.path(), (identity(&meta), times));
+            }
+        });
+        stamps
+    }
+
+    /// Everything in the folders that isn't hidden, and whether it is a file.
+    fn walk(&self, mut visit: impl FnMut(&Folder, &fs::DirEntry, bool)) -> Option<io::Error> {
         let mut error = None;
-        for folder in self.folders.iter().filter(|f| f.kind != Kind::Config) {
+        for folder in &self.folders {
             let mut left = vec![folder.real.clone()];
             while let Some(dir) = left.pop() {
                 let entries = match fs::read_dir(dir) {
@@ -211,18 +242,18 @@ impl Places {
                     }
                 };
                 for entry in entries.flatten() {
-                    let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
-                    if is_file || is_ignored(entry.file_name().as_encoded_bytes()) {
+                    if is_ignored(entry.file_name().as_encoded_bytes()) {
                         continue;
                     }
-                    if folder.is_deep && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    let kind = entry.file_type();
+                    if folder.is_deep && kind.as_ref().is_ok_and(|kind| kind.is_dir()) {
                         left.push(entry.path());
                     }
-                    known.insert(entry.path());
+                    visit(folder, &entry, kind.is_ok_and(|kind| kind.is_file()));
                 }
             }
         }
-        (known, error)
+        error
     }
 }
 
@@ -238,6 +269,15 @@ pub(super) fn can_matter(kind: &EventKind) -> bool {
 }
 
 impl Folder {
+    /// Whether a file with this name always matters.
+    fn is_wanted(&self, name: &[u8], content_ext: &str) -> bool {
+        match self.kind {
+            Kind::Config => is_settings(name),
+            Kind::Themes => name.ends_with(b".twig") || name == b"pico-theme.yml",
+            Kind::Content => name.ends_with(content_ext.as_bytes()),
+        }
+    }
+
     pub(super) fn change(
         &self,
         path: &Path,
@@ -254,11 +294,8 @@ impl Folder {
         if inside.iter().any(|n| is_ignored(n.as_encoded_bytes())) {
             return Change::Nothing;
         }
-        let is_wanted = match self.kind {
-            Kind::Config => inside.components().count() == 1 && is_settings(name),
-            Kind::Themes => name.ends_with(b".twig") || name == b"pico-theme.yml",
-            Kind::Content => name.ends_with(content_ext.as_bytes()),
-        };
+        let is_wanted = self.is_wanted(name, content_ext)
+            && (self.kind != Kind::Config || inside.components().count() == 1);
         if self.kind != Kind::Config {
             match fs::symlink_metadata(path) {
                 // A theme's folder can be a link.

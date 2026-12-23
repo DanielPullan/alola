@@ -25,8 +25,10 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/theme/` | Translates the templates, and gives them the variables, filters and functions of Pico and Twig |
 | `src/site.rs` | Turns a request into a page |
 | `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
-| `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the export and for the server |
-| `src/private_names.rs` | Which names of files and folders say that they are private |
+| `src/export/convert.rs` | Copies a site without Pico and PHP, and compares the pages of both |
+| `src/stand_ins.rs`, `src/export/made_files.rs` | Do the work of three plugins: `robots.txt`, the sitemap and the feed |
+| `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
+| `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |
 | `web/` | The web page that does the same in a browser |
 | `src/server.rs`, `src/static_files.rs`, `src/watch/` | The server, the files it sends as they are, and reading the site again after a change |
 | `xtask/` | Tools for working on Alola. Never part of the program |
@@ -62,27 +64,24 @@ address into a link that starts from the page itself, or at `--address` where a 
 few in `src/export/address.rs`, and Alola takes the first of which the site has no piece. If a filter of the theme has cut
 an address up, the rest of it goes, with a note.
 
+**UTF-8.** Hosts often don't name the encoding, so a page that doesn't name UTF-8 in its first 1024 bytes gets `<meta charset="utf-8">` at
+the start of its head. If it has no doctype, `<html>`, `<head>` or `<body>` at its start, a script may read it, and a tag would be in the way.
+Then it gets a byte order mark. `alola serve` says it in a header.
+
 **Folders on the server.** Old themes can print `base_dir` and `theme_dir`. In an export these are `/site` and
 `/site/themes/NAME`, and not the folders of the computer that made it.
 
-**Private files.** An export is for everybody, so if in doubt, a file stays at home and a note names it.
+**What goes along.** Everything in the site's folder, at the same place. Alola can't know what is private, so it doesn't guess. It says
+each time that the owner has to look through the files. An `.htaccess` isn't read.
 
-- Nothing comes from `content/`, `config/` or the folders of plugins.
-- From `assets/` and the theme comes what `alola serve` sends. Files with a private name need a link.
-- In the site's own folder, only pictures, fonts, styles and scripts come along by themselves. The comment at the top of
-  `src/export/own_files.rs` has all rules, in their order.
-- What an `.htaccess` closes stays out, linked or not. This counts for one in a folder, and for the rules in the site's
-  own one that end at `index.php`, at another address, or with an error such as 403 or 404. `alola serve` doesn't send
-  those files either.
-- If a line in the site's own `.htaccess` isn't clear, nothing comes from the site's own folder without a link, and the
-  first note says why. A line isn't clear if Alola can't read it, or if it depends on something that nobody can know
-  here, such as the scheme. A rule that sends visitors to another host isn't clear either, unless it is one of the usual
-  ones for `https` and `www`: the other host can have a sign-in. The rules that come with Pico, and those for nice addresses
-  and against bots, are clear. Files in `assets/` and the theme come along all the same, and so do linked files and pages.
-- Pages stay out if a rule refuses visitors or sends them to another host. `alola serve` answers 404 for them. A rule that
-  hands over to `index.php` closes files only, as Pico makes the page there. If all pages are closed, the export fails.
-- An `.htaccess` in a folder above the site isn't read. Both commands name it in a warning, but the report doesn't, as this
-  is a place on somebody's computer.
+- Only what isn't part of a site stays behind, by one fixed rule: Pico and its settings, `node_modules/`, PHP files, and what is hidden.
+  The comment at the top of `src/export/own_files.rs` has it.
+- Files in `content/` that aren't pages go along.
+- There are never two files at one place. A web server looks for a file before it asks Pico, so a file or folder of the owner's
+  wins over a page with its address. A note names the page.
+- Links on the disk aren't followed, and nothing outside the site's folder is read, but for a `content_dir` that leads there. Notes name
+  links on the disk and files that can't be read.
+- Alola looks for links in the HTML files and style sheets that go along, and names those that lead nowhere. It changes nothing in them.
 
 **The report.** `--report` writes a JSON file, which can't be inside `--out`:
 
@@ -92,12 +91,78 @@ an address up, the rest of it goes, with a note.
 | `title`, `theme` | From the site's settings, or `null` |
 | `pages` | For each page its address in Pico, `url`, and its `file` |
 | `assets` | How many other files there are |
-| `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address`, `closed` or `clash`), `text`, `file` and `line` |
+| `made` | Those of them that Alola made itself: `robots.txt`, `sitemap.xml` and `feed/index.html` |
+| `skipped` | What wasn't made: `what`, `why` (`error`, `hidden-name`, `error-page`, `no-address` or `clash`), `text`, `file` and `line` |
 | `notes` | What the owner should know, the most urgent first: `kind` (`plugin`, `form`, `query`, `php`, `left-out`, `markdown` or `other`), `text`, `file` and `line` |
 | `error` | Why there is no export, or `null` |
 
 **Exit codes.** 0 means that there is an export, also if some pages are missing: the notes and the report name them. 1 means
 that there is none, or that the report couldn't be written. 2 means that the command itself was wrong.
+
+## Sitemap, robots.txt and feed
+
+Alola does the work of the plugins PicoRobots, PicoXMLSitemap and RssMaker. These are the ones for Pico 2 with a sign of being in
+use. The [README](../README.md) says what they make, and what is different.
+
+**When.** If the plugin is in `plugins/` and Pico would run it, or if the setting `alola_plugins` names it. The setting has the
+names of plugins and not of files, as the two for sitemaps don't list the same pages. Themes don't see it among the settings.
+
+**One program for both.** The server and the export make the same text. The two only differ in how the address of a page ends: that of
+an export has a `/`.
+
+**Which pages.** Those that visitors can get, and that aren't hidden. Whether a page has an error only shows when it is made. An
+export makes all pages anyway. The server has to do it for the sitemap and the feed. It also leaves out what an `.htaccess` closes, and looks at that each time.
+
+**What this costs the server.** As much as if someone visited every page once. If each page has a menu of all pages, that grows with
+the square of their number, and can take many seconds for thousands of them. So visitors can't make the server do it at will:
+
+- One request at a time does it, for the whole server. It takes one of the places for making pages, and there are always two or more.
+- Others who ask meanwhile get the last answer. If there is none, they get the status 503, and are asked to come back in 5 seconds.
+- The answer is kept for a minute, or for nine times as long as it took, if that is more. So this takes a tenth of the time of one
+  processor at most. For that long, a page that starts or stops failing with the time is judged by the old answer.
+- It stops as soon as the site has changed, and the next request starts with the new site. So a site that changes more often than
+  its pages take to make never gets a sitemap or feed from the server.
+
+**No text in the feed.** RssMaker has none either. A template can show only a part of a page, such as a request to sign in, and a
+feed would give the rest away.
+
+**No time of the file.** PicoRobots takes it for `lastmod`. It changes when a site is copied, and a browser doesn't know it.
+Then two exports of one site wouldn't be the same.
+
+## How a site leaves Pico behind
+
+`alola convert --root DIR --out DIR` copies the sources of a site. The rules for `--out` are those of `alola build`.
+
+**What goes along.** Everything in the site's folder, but for what has no use without Pico: its program and its own texts,
+`plugins/`, `vendor/`, Composer's files, all PHP, version control, and what isn't a settings file in `config/`. `content-sample/`
+stays behind if there is a `content/`. A page always goes along, wherever it is, and so do the folders that `content_dir` and
+`assets_dir` name. All that is left out is named, but for what systems leave in folders, such as `.DS_Store`.
+
+**Folders of the settings.** If `content_dir` leads out of the site, or if one of the two is a whole path, it would lead out of the
+copy. So Alola changes this line in the copy, and says so. An `assets_dir` outside stays as it is, as Alola doesn't send those
+files anyway.
+
+**Links on disk.** A link to something in the copy is made again, as a path that starts at the link. No other is followed. If
+`content` or `themes` itself is a link out of the site, that is an error.
+
+**Without plugins.** One thing in Alola depends on them: with `autoescape: html`, an old theme only escapes text if there is a
+plugin that may be old too. Then the copy gets the file `plugins/older-plugin.txt`, which stands for it. It says in plain words why
+it is there. No setting of Pico has this effect, and a new one would show up among the variables of the theme.
+
+**Sitemap and feed.** They came from plugins, and those are gone. So the copy gets the file `config/alola.yml` with the setting
+`alola_plugins`. The settings of the plugins themselves stay where they were.
+
+**The check.** Alola reads both folders as if at the same moment, and compares the pages, which files an
+export of each has, and the HTML of every page. One difference is an error, and the copy is taken away again. If a page isn't twice the same from the
+site itself, as it shows something random, it can't be compared, and a note names it. If only the site can make a page, that is an
+error, random or not. If neither can, the reasons have to be the same, and a note gives them.
+
+**PHP.** The last ending of a name says whether a file is PHP, without endings of copies such as `.bak`. Other text files are
+searched for PHP code. They go along, as visitors may get them, and a note names them.
+
+**While it runs.** The place of each folder and file is checked when it is read, so a folder that becomes a link in the meantime
+stops the copy. Until everything is there and checked, only the owner can look into the new folders. Then files and folders have
+the rights that they have in the site, and the owner can always write.
 
 ## How it is checked against real Pico
 

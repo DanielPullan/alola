@@ -1,29 +1,37 @@
 //! `alola build`: a site as plain files, which any web host can send.
 //!
-//! The rules for what visitors may get are those of `alola serve`. Pages are
-//! made with an address that no site has. Then each address in them becomes a
+//! Everything in the site's folder goes along, and nobody looks whether it may be
+//! public. Pages are made with an address that no site has. Then each address in them becomes a
 //! path that starts at the page, so that the export works in any folder.
 
 mod address;
+#[cfg(not(target_os = "wasi"))]
+mod convert;
 mod folder;
 mod html;
 mod links;
+pub(crate) mod made_files;
 mod names;
 mod notes;
 mod own_files;
 mod plan;
 mod report;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
+use crate::content::Page;
 use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
+use crate::stand_ins::MadeFile;
+use crate::static_files::{is_html, open_own};
+#[cfg(not(target_os = "wasi"))]
+pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
 use links::{Links, Place, folder_of};
 use names::Names;
@@ -77,6 +85,7 @@ fn build_within(limits: &Limits, root: &Path, out: &Path, address: Option<&str>)
         report.error = Some(without_root(&format!("{e:#}"), root));
         report.pages.clear();
         report.assets = 0;
+        report.made.clear();
     }
     report.order_notes();
     for text in report
@@ -109,20 +118,14 @@ fn build_into(
     note_warnings(&site, report);
 
     let mut names = Names::default();
-    let planned = plan::pages(&site, &mut names, report);
-    let mut files = plan::files(&site, &mut names, report)?;
-    let (known, optional) = (files.names(), files.optional());
-    let links = Links::new(&site, &known, &optional, host, address.as_deref());
+    let found = own_files::find(&site).context("cannot read the site's files")?;
+    let planned = plan::pages(&site, &found.files, &mut names, report);
+    let made = made_files::plan(&site, address.as_deref(), &mut names, report);
+    let files = plan::files(&site, found, &mut names, report)?;
+    let known = files.keys().cloned().collect();
+    let links = Links::new(&site, &known, host, address.as_deref(), made);
     let mut folder = OutFolder::new(out, limits.output)?;
-    let result = write_all(
-        limits,
-        &site,
-        &links,
-        &planned,
-        &mut files,
-        &mut folder,
-        report,
-    );
+    let result = write_all(limits, &site, &links, &planned, &files, &mut folder, report);
     if result.is_err() {
         folder.undo();
     }
@@ -206,15 +209,16 @@ fn write_all(
     site: &Site,
     links: &Links,
     planned: &[PlannedPage],
-    files: &mut Files,
+    files: &Files,
     folder: &mut OutFolder,
     report: &mut Report,
 ) -> Result<()> {
     let mut seen = AllSeen::default();
     let mut work = Duration::ZERO;
+    let mut listed = Vec::new();
     for page in planned {
         let start = Instant::now();
-        write_page(site, links, page, folder, &mut seen, report)?;
+        listed.extend(write_page(site, links, page, folder, &mut seen, report)?);
         // A computer that slept in between didn't work for all that time.
         work += start.elapsed().min(PAGE_TIME);
         if limits.time.is_some_and(|limit| work > limit) {
@@ -230,13 +234,6 @@ fn write_all(
         let reason = first.map_or("there are none".into(), |page| {
             format!("the first says: {}", page.message())
         });
-        if let Some(page) = report.skipped.iter().find(|page| page.why == "closed") {
-            bail!(
-                "no page can go along, as the site's .htaccess closes them. The first says: {} \
-                 (hint: if visitors may have the pages, take the rule out of the .htaccess)",
-                page.message()
-            );
-        }
         bail!("no page could be made; {reason}");
     }
     if planned.iter().any(|page| page.file == FRONT)
@@ -248,13 +245,32 @@ fn write_all(
             "the front page couldn't be made, so the export has no index.html at the top",
         );
     }
-    look_in_styles(site, links, files, &mut seen);
-    files.keep_linked(|name| seen.used.contains(name));
-    files.note_taken(|name| seen.used.contains(name), report);
+    // The pages come in another order than on the site.
+    listed.sort_unstable();
+    let listed: Vec<&Page> = listed.iter().map(|at| &site.pages[*at]).collect();
+    for file in links.made() {
+        let (text, linked) = made_files::write(site, *file, links, &listed, report);
+        seen.used.extend(linked.used);
+        let name = made_files::file_of(*file);
+        if let Written::Taken = folder.write(name, &mut text.as_bytes())? {
+            report.skip(
+                file.name(),
+                "clash",
+                "this system takes its name for that of another file, so it is left out",
+            );
+            continue;
+        }
+        report.assets += 1;
+        report.made.push(name.to_owned());
+        if *file == MadeFile::Feed {
+            seen.feeds.push(file.name().into());
+        }
+    }
+    look_in_files(links, files, &mut seen);
     plan::note_names(planned, files, report);
-    for (name, file) in &files.all {
+    for (name, wanted) in files {
         // It could be read when the files were planned.
-        let Ok(Some(mut found)) = site.files.open(&file.wanted) else {
+        let Ok(Some(mut found)) = open_own(wanted) else {
             bail!("{name} can't be read any more");
         };
         match folder.write(name, &mut found.file)? {
@@ -270,40 +286,45 @@ fn write_all(
     Ok(())
 }
 
-/// Looks at the links in the style sheets that are in the export. Those can
-/// bring in others.
-fn look_in_styles(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) {
-    let mut done = HashSet::new();
-    loop {
-        let is_next = |name: &&String| {
-            name.to_ascii_lowercase().ends_with(".css")
-                && !done.contains(*name)
-                && (!links.optional.contains(*name) || seen.used.contains(*name))
-        };
-        let next: Vec<&String> = files.all.keys().filter(is_next).collect();
-        if next.is_empty() {
-            return;
-        }
-        for name in next {
-            done.insert(name.clone());
-            let mut text = Vec::new();
-            // If it can't be read, writing it says so.
-            if let Ok(Some(mut found)) = site.files.open(&files.all[name].wanted)
-                && found.file.read_to_end(&mut text).is_ok()
-            {
-                let style = links.look_in_style(name, &String::from_utf8_lossy(&text));
-                if style.needs_top {
-                    seen.styles.push(name.clone());
-                }
-                seen.add(name, style.seen, false);
+/// Looks at the links in the style sheets, and in the owner's HTML files that
+/// something links to.
+fn look_in_files(links: &Links, files: &Files, seen: &mut AllSeen) {
+    let is_style = |name: &str| name.to_ascii_lowercase().ends_with(".css");
+    let is_read = |name: &&String| is_style(name) || is_html(name);
+    let styles = files.keys().filter(|name| is_style(name));
+    let linked = seen.used.iter().filter(is_read);
+    let mut known: BTreeSet<String> = styles.chain(linked).cloned().collect();
+    let mut next = VecDeque::from_iter(known.iter().cloned());
+    while let Some(name) = next.pop_front() {
+        let mut text = Vec::new();
+        // If it can't be read, writing it says so.
+        if let Some(wanted) = files.get(&name)
+            && let Ok(Some(mut found)) = open_own(wanted)
+            && found.file.read_to_end(&mut text).is_ok()
+        {
+            let text = String::from_utf8_lossy(&text);
+            let (found, list) = match is_html(&name) {
+                true => (links.look_in_html(&name, &text), &mut seen.copied),
+                false => (links.look_in_style(&name, &text), &mut seen.styles),
+            };
+            if found.needs_top {
+                list.push(name.clone());
             }
+            for name in found.used.iter().filter(is_read) {
+                if known.insert(name.clone()) {
+                    next.push_back(name.clone());
+                }
+            }
+            seen.add(&name, found, false);
         }
     }
+    seen.styles.sort_unstable();
+    seen.copied.sort_unstable();
 }
 
 /// What was wrong when the site was read.
 fn note_warnings(site: &Site, report: &mut Report) {
-    let plugins = left_out::plugins_on(&site.root, &site.cfg.raw);
+    let (plugins, deprecated) = left_out::plugins_on(&site.root, &site.cfg.raw);
     if !plugins.is_empty() {
         report.note(
             "plugin",
@@ -312,6 +333,9 @@ fn note_warnings(site: &Site, report: &mut Report) {
                 listed(&plugins)
             ),
         );
+    }
+    if let Some(deprecated) = deprecated {
+        report.note("plugin", deprecated);
     }
     for warning in &site.warnings {
         let kind = match site.markdown_warnings.contains(warning) {
@@ -329,11 +353,14 @@ fn write_page(
     folder: &mut OutFolder,
     all: &mut AllSeen,
     report: &mut Report,
-) -> Result<()> {
+) -> Result<Option<usize>> {
     let id = page.id.as_deref();
     let Some(made) = site.make(id) else {
-        return Ok(());
+        return Ok(None);
     };
+    let listed = page
+        .at
+        .filter(|at| !links.made().is_empty() && made_files::can_be_seen(site, &site.pages[*at]));
     for warning in made.warnings {
         let warning = without_root(&warning, &site.root);
         if all.warnings.insert(warning.clone()) {
@@ -347,7 +374,7 @@ fn write_page(
             if let Some(skipped) = report.skipped.last_mut() {
                 skipped.id = page.id.clone();
             }
-            return Ok(());
+            return Ok(None);
         }
     };
     let (body, seen) = html::write(links, Place::new(id), &body);
@@ -355,18 +382,24 @@ fn write_page(
         all.feeds.push(page.name.clone());
     }
     all.add(&page.name, seen, made.reads_query);
+    let body = html::in_utf_8(body);
     match folder.write(&page.file, &mut body.as_bytes())? {
-        Written::Yes => report.pages.push(MadePage {
-            url: id.map_or("404", folder_of).to_owned(),
-            file: page.file.clone(),
-        }),
-        Written::Taken => report.skip(
-            &page.name,
-            "clash",
-            "this system takes the name of its file for that of another page",
-        ),
+        Written::Yes => {
+            report.pages.push(MadePage {
+                url: id.map_or("404", folder_of).to_owned(),
+                file: page.file.clone(),
+            });
+            Ok(listed)
+        }
+        Written::Taken => {
+            report.skip(
+                &page.name,
+                "clash",
+                "this system takes the name of its file for that of another page",
+            );
+            Ok(None)
+        }
     }
-    Ok(())
 }
 
 /// Checks the address of the new site, and ends it with a `/`.

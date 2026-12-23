@@ -42,36 +42,29 @@ Turning a Pico site into plain files is what the project is for first of all.
 What is there:
 
 - `alola build`, on the command line.
-- The web page in `web/`, which runs the same program in the visitor's browser. Nothing is uploaded, and visitors can check
+- The web page in `web/`, online at <https://alola.3264.uk>. It runs the same program in the visitor's browser. Nothing is uploaded, and visitors can check
   that. The tests for this run in Chrome and Firefox.
+- **Sitemaps and feeds:** Alola does the work of PicoRobots, PicoXMLSitemap and RssMaker, or does so without them if a setting asks for it.
+- **Leaving Pico behind:** `alola convert` makes a clean copy of a site without Pico and PHP, and names the plugins that are lost.
 
 What is planned:
 
-- A place for the page on the web, and a test in Safari.
+- A test of the page in Safari.
 - Release archives. They need `LICENSE` and `THIRD-PARTY-LICENSES.txt`, and `share/doc/rust/COPYRIGHT-library.html` of the
   Rust compiler that built them.
-- **Leaving Pico behind:** a command that makes a clean copy of a site with only `content/`, `config/`, `themes/`, `assets/`
-  and its own files, and names the plugins that are lost.
-- Sitemaps and feeds, with built-in replacements for popular plugins.
+- The files that Alola makes itself: the theme's own `robots.twig` and `sitemap.twig`, which PicoRobots takes, and a feed whose
+  type web hosts know. As `feed/index.html`, they send it as HTML.
 - Small gaps in the export:
   - Addresses that start with `/` in style sheets stay as they are, with a note.
   - Addresses in JSON that is encoded twice, such as JSON in a string of other JSON.
-  - An `.htaccess` with `Deny from all` and then `Allow` for some files, such as pictures, should open those. Now the whole
-    folder counts as closed, in `alola serve` too.
-  - The error "none of the theme's files" should only come if a page links to one of them.
   - `404.html` in folders of their own, which few hosts know.
-  - A rule for the whole site that leads to a sign-in on another host, with a negated address as its condition, only gets
-    the quieter note.
-  - `Deny from` with single addresses next to `Allow from all`, and a rule for `^/?$` that leads to a new address, set off
-    the loud note, though they close nothing.
 
-## Later: several sites in one program
-
-These come before the README calls Alola ready for a public address.
+## Later: `alola serve`
 
 - Linked `themes`.
-- Splitting `src/site.rs` first.
 - Range requests.
+- An `.htaccess` with `Deny from all` and then `Allow` for some files, such as pictures, should open those. Now the whole
+  folder counts as closed.
 - The address of a folder in `assets/` or in the theme. If it has an `index.html`, a web server sends that. If not, it
   refuses with 403. `alola serve` says 404 to both.
 - `X-Forwarded-Proto`, from a trusted proxy only.

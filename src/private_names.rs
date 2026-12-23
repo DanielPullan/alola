@@ -3,11 +3,10 @@
 //!
 //! There are two questions here, and the answers differ on purpose:
 //!
-//! - `is_never_sent` is for `assets/` and the theme. These folders are for
-//!   visitors, so only what Pico and PHP read stays private there, whoever asks.
-//! - `folder_kind` and `is_private_file` are for an export. It also looks into the
-//!   site's own folder, where owners forget things, and others get the whole
-//!   export. So more names count as private: those of backups, keys and settings.
+//! - `is_never_sent` is for the server, in `assets/` and the theme. These folders
+//!   are for visitors, so only what Pico and PHP read stays private there.
+//! - `is_private_folder` and `is_private_file` are for `alola convert`. It names
+//!   what looks private in the copy, so that nobody puts that on a web host.
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -50,13 +49,6 @@ const PRIVATE_WORD: [&str; 16] = [
 
 /// A folder is private if its name is one of these, or that of a copy.
 const PRIVATE_FOLDER: [&str; 2] = ["log", "logs"];
-
-/// The same for folders of Pico and other programs. Below others, these are
-/// ordinary: `js/vendor/`.
-const TECHNICAL: [&str; 13] = [
-    "cache", "caches", "content", "contents", "lib", "plugin", "plugins", "temp", "theme",
-    "themes", "tmp", "vendor", "vendors",
-];
 
 /// A file with one of these anywhere in its name is private.
 const PRIVATE_PART: [&str; 13] = [
@@ -188,42 +180,18 @@ fn original(word: &str) -> &str {
     cut.unwrap_or(word)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum FolderKind {
-    Plain,
-    /// Private at the top of the site. Below, it goes along if it is linked.
-    Technical,
-    Private,
-}
-
-/// What the name of a folder says. `name` may have any case.
-pub(crate) fn folder_kind(name: &str) -> FolderKind {
+/// Whether the name of a folder says that it is private. It may have any case.
+pub(crate) fn is_private_folder(name: &str) -> bool {
     let name = folded(name);
     let words = words(&name);
     let is_listed =
         |list: &[&str], word: &str| list.contains(&word) || list.contains(&original(word));
     if name.contains("backup") || words.iter().any(|word| is_listed(&PRIVATE_WORD, word)) {
-        return FolderKind::Private;
+        return true;
     }
-    if name.contains("node_modules") || words.iter().any(|word| word.starts_with("vendor")) {
-        return FolderKind::Technical;
-    }
-    // Without what makes it a copy. `tmp` alone is both.
-    let bare: Vec<&str> = words
-        .iter()
-        .filter(|word| !is_plain_copy(word))
-        .copied()
-        .collect();
-    let words = if bare.is_empty() { words } else { bare };
-    let is_only =
-        |list: &[&str]| !words.is_empty() && words.iter().all(|word| is_listed(list, word));
-    if is_only(&PRIVATE_FOLDER) {
-        FolderKind::Private
-    } else if is_only(&TECHNICAL) {
-        FolderKind::Technical
-    } else {
-        FolderKind::Plain
-    }
+    // Without what makes it a copy.
+    let mut bare = words.iter().filter(|word| !is_plain_copy(word)).peekable();
+    bare.peek().is_some() && bare.all(|word| is_listed(&PRIVATE_FOLDER, word))
 }
 
 fn is_plain_copy(word: &str) -> bool {
@@ -232,7 +200,7 @@ fn is_plain_copy(word: &str) -> bool {
 
 /// Whether the name of a file, in lower case, says that it is private.
 pub(crate) fn is_private_file(name: &str) -> bool {
-    if has_private_part(name) || name.ends_with(['~', '#']) {
+    if PRIVATE_PART.iter().any(|part| name.contains(part)) || name.ends_with(['~', '#']) {
         return true;
     }
     let is_listed = |list: &[&str], word: &str| {
@@ -262,11 +230,6 @@ pub(crate) fn is_private_file(name: &str) -> bool {
             .is_some_and(|word| is_listed(&PRIVATE_END, word))
 }
 
-/// Whether the name, in lower case, has a private word anywhere.
-pub(crate) fn has_private_part(name: &str) -> bool {
-    PRIVATE_PART.iter().any(|part| name.contains(part))
-}
-
 /// Whether this is a content file or a copy of one. Endings of content can be
 /// the start of other words, so not everything that follows makes a copy.
 fn is_content(name: &str, ext: &str) -> bool {
@@ -288,29 +251,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn folders_have_a_kind_by_their_name_and_that_of_a_copy() {
-        use FolderKind::{Plain, Private, Technical};
+    fn folders_are_private_by_their_name_and_that_of_a_copy() {
         for (names, wanted) in [
             (
                 "Config|config.bak|config2|configold|old-config|backup|site-backup|backups|bak|private|\
-                 private-files|log|Logs|internal|Internal-Docs|drafts|draft|confidential|secrets|\
-                 content.bak",
-                Private,
+                 private-files|log|Logs|logs-old|internal|Internal-Docs|drafts|draft|confidential|\
+                 secrets|content.bak",
+                true,
             ),
             (
-                "content-old|CONTENT|content (copy)|contentold|copy of content|Plugins|vendor|\
-                 vendor-files|lib|lib_old|node_modules|my_node_modules|themes-2024|tmp|tmp2|cache|\
-                 cache.old",
-                Technical,
-            ),
-            (
-                "images|old|new|catalogue|log-cabin|library|contents-page|themepark|2024|css|blog|\
-                 configurator-pictures|international|draftsman",
-                Plain,
+                "images|old|new|catalogue|log-cabin|library|content-old|tmp|cache|themepark|2024|css|\
+                 blog|configurator-pictures|international|draftsman",
+                false,
             ),
         ] {
             for name in names.split('|') {
-                assert_eq!(folder_kind(name), wanted, "{name}");
+                assert_eq!(is_private_folder(name), wanted, "{name}");
             }
         }
     }

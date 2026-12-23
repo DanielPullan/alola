@@ -2,6 +2,8 @@
 //! `Rules` are for any folder, and `Top` is for the site's own.
 
 mod pattern;
+#[cfg(test)]
+mod tests;
 mod top;
 
 use std::collections::BTreeSet;
@@ -10,6 +12,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf, absolute};
 
 use crate::real_path::real_path;
+use crate::static_files::is_html;
 use pattern::Pattern;
 #[cfg(test)]
 pub(crate) use pattern::READ;
@@ -171,6 +174,7 @@ impl Rules {
                     Access::Open
                 }
                 "require" if lower == "all granted" => Access::Open,
+                "require" | "deny" if is_about_few(&name, &lower) => Access::Open,
                 "require" | "deny" | "authtype" => Access::Closed,
                 "allow" => {
                     block.allows_all |= lower == "from all";
@@ -225,6 +229,27 @@ impl Rules {
     }
 }
 
+/// Whether a line only refuses a few addresses, such as those of bots. The visitor
+/// that this is about has none that a line names.
+fn is_about_few(name: &str, rest: &str) -> bool {
+    let start = match name {
+        "deny" => "from ",
+        _ => "not ip ",
+    };
+    let is_few = |address: &str| {
+        let (address, bits) = address.split_once('/').unwrap_or((address, ""));
+        let is_v6 = address.parse::<std::net::Ipv6Addr>().is_ok();
+        let parts: Vec<&str> = address.trim_end_matches('.').split('.').collect();
+        let is_v4 =
+            (2..=4).contains(&parts.len()) && parts.iter().all(|part| part.parse::<u8>().is_ok());
+        let least = if is_v6 { 32 } else { 16 };
+        let is_small = bits.is_empty() || bits.parse::<u8>().is_ok_and(|bits| bits >= least);
+        (is_v4 || is_v6) && is_small && !address.starts_with("127.")
+    };
+    rest.strip_prefix(start)
+        .is_some_and(|all| all.split(' ').all(is_few))
+}
+
 /// Whether a line for a kind that is harmless puts a program in front of files or
 /// pages, which can ask for a password.
 fn has_door(name: &str, rest: &str) -> bool {
@@ -244,8 +269,12 @@ fn has_door(name: &str, rest: &str) -> bool {
         "addtype" => is_program(first) && !words.all(is_programs),
         _ if name.ends_with("filter") || name.ends_with("filterbytype") => first.contains("php"),
         "forcetype" => is_program(first),
-        // Something else than Pico answers at the front page.
+        // Something else than Pico answers at the front page. HTML asks nothing, and
+        // `Top` looks if it is there.
         "directoryindex" => !std::iter::once(first).chain(words).all(|name| {
+            if is_html(name) && !name.contains('/') {
+                return true;
+            }
             let name = name.trim_start_matches('/');
             name.is_empty()
                 || name == "disabled"

@@ -16,13 +16,14 @@ const LAND = [[-0.07, 'shore'], [0, 'land'], [0.3, 'land hill'], [0.52, 'land to
 
 /// Draws on `svg`, which is `width` × `height`. The island is round `x`, `y`.
 /// `pages` are `{ url, name }`, or null before there are any; `avoid` holds
-/// the boxes that numbers must stay out of. Gives a function that says whether
+/// the boxes that numbers must stay out of, and `ashore` those that the island
+/// has to be under before there are pages. Gives a function that says whether
 /// there is open water at a point, for the boats.
-export function drawChart(svg, { width, height, x, y, radius, pages, skipped = [], avoid = [], seed = 'alola', onPick }) {
+export function drawChart(svg, { width, height, x, y, radius, pages, skipped = [], avoid = [], ashore = [], seed = 'alola', onPick }) {
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   const random = randomFrom(seed);
   const places = pages ? placesFor(pages.slice(0, MOST_PLACES), x, y, radius) : [];
-  const heightAt = terrain(random, x, y, radius, places);
+  const heightAt = terrain(random, x, y, radius, places, ashore);
   const grid = sample(heightAt, width, height);
   const layers = element('g', {});
 
@@ -93,7 +94,13 @@ function placesFor(pages, x, y, radius) {
   return placed;
 }
 
-function terrain(random, x, y, radius, places) {
+/// How far the coast stays from a box at least, in pixels, how much further it
+/// goes in and out, and how steep it is there.
+const BEACH = 11;
+const BAYS = 70;
+const SLOPE = 0.008;
+
+function terrain(random, x, y, radius, places, ashore) {
   const lattice = Array.from({ length: 64 * 64 }, () => random() * 2 - 1);
   const ease = (t) => t * t * (3 - 2 * t);
   const noise = (u, v) => {
@@ -122,10 +129,16 @@ function terrain(random, x, y, radius, places) {
       height = Math.min(BLEND * Math.log(sum), Math.max(height, 0.2));
     }
     // Rougher out at sea, where nobody has to live.
-    const found = height + rough * (height > 0 ? 0.45 : Math.min(1.6, 0.45 - height));
+    let found = height + rough * (height > 0 ? 0.45 : Math.min(1.6, 0.45 - height));
     // No dot is in the water, however rough it is there. Further out this ends
     // soon, so that the sea stays as it is.
     const near = 1 - nearest / ground;
+    // Words in the middle of a small island need more land than it has.
+    for (const box of ashore) {
+      const far = Math.hypot(Math.max(box.left - px, 0, px - box.right), Math.max(box.top - py, 0, py - box.bottom));
+      const beach = BEACH + Math.max(0, rough + 0.1) * BAYS;
+      found = Math.max(found, (beach - far) * SLOPE + Math.min(0, rough) * Math.min(1, far / 60));
+    }
     return Math.max(found, near > 0 ? near * 0.06 + rough * 0.03 : near * 1.2 + rough * 0.03);
   };
 }

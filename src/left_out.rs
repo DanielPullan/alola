@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::config::{Config, is_truthy};
 use crate::content::is_ignored;
 use crate::real_path::real_path;
+use crate::stand_ins;
 
 /// How many names a line has.
 const NAMED: usize = 10;
@@ -44,6 +45,35 @@ const OWN: [&str; 20] = [
     "desktop.ini",
 ];
 
+/// What people and programs add to the name of a file for a copy.
+const BACKUP: [&str; 14] = [
+    "backup", "bak", "bkp", "copy", "disabled", "dist", "new", "old", "orig", "original", "sav",
+    "save", "swp", "tmp",
+];
+
+/// Whether a file is PHP by its name, or a copy of such a file. The last ending
+/// counts, so `guide.php8.pdf` isn't.
+pub(crate) fn is_php(name: &str) -> bool {
+    let name = name.to_lowercase();
+    if name == ".user.ini" {
+        return true;
+    }
+    for ending in name.split('.').skip(1).collect::<Vec<_>>().iter().rev() {
+        let word = ending.split(|c: char| !c.is_ascii_alphanumeric()).next();
+        let word = word.unwrap_or("");
+        let is_number = |text: &str| text.bytes().all(|b| b.is_ascii_digit());
+        if ["phtml", "phar", "phps"].contains(&word)
+            || word.strip_prefix("php").is_some_and(is_number)
+        {
+            return true;
+        }
+        if !BACKUP.contains(&word) && !is_number(word) {
+            return false;
+        }
+    }
+    false
+}
+
 /// The names in a folder that aren't hidden, in order, and whether each is a
 /// folder. Empty if it can't be read: most sites need none of these folders.
 fn names_in(folder: &Path) -> Vec<(String, bool)> {
@@ -68,9 +98,21 @@ pub(crate) fn listed(names: &[String]) -> String {
     }
 }
 
+/// A list for the end of a note. A long one has a line for each name.
+pub(crate) fn listing(names: &[String]) -> String {
+    match names.len() {
+        0..=5 => format!(" {}", names.join(", ")),
+        _ => names.iter().map(|name| format!("\n    {name}")).collect(),
+    }
+}
+
+/// `alola convert` leaves this file where there was a plugin which could be for
+/// an older version of Pico, if the theme's templates depend on that.
+pub(crate) const OLD_PLUGIN: &str = "plugins/older-plugin.txt";
+
 /// The plugins in `plugins/`, in order, also those which are switched off.
 /// Without Pico's example, which does nothing.
-fn installed(root: &Path) -> Vec<String> {
+pub(crate) fn installed(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = names_in(&root.join("plugins"))
         .into_iter()
         .filter_map(|(file, is_folder)| {
@@ -94,12 +136,25 @@ fn installed(root: &Path) -> Vec<String> {
     names
 }
 
+/// The plugins that Pico finds through Composer, in the file that Composer's
+/// part for Pico writes. They needn't be in `plugins/`.
+pub(crate) fn composer_plugins(root: &Path) -> Vec<String> {
+    let list = fs::read(root.join("vendor/pico-plugin.php")).unwrap_or_default();
+    let list = String::from_utf8_lossy(&list);
+    let names = list.split("'installerName' => '").skip(1);
+    let names = names.filter_map(|rest| Some(rest.split_once('\'')?.0.to_owned()));
+    names.collect()
+}
+
 /// The plugins which could be for an older version of Pico. PicoDeprecated
 /// looks at their versions before the settings are read, so one which is
-/// switched off counts as well.
+/// switched off counts as well. So does the file that stands for one.
 pub(crate) fn maybe_old_plugins(root: &Path) -> Vec<String> {
     let mut names = installed(root);
     names.retain(|name| name != "PicoDeprecated");
+    if root.join(OLD_PLUGIN).is_file() {
+        names.push(OLD_PLUGIN.into());
+    }
     names
 }
 
@@ -113,26 +168,25 @@ pub(crate) fn is_off(name: &str, settings: &Value) -> bool {
     set.is_some_and(|value| !is_truthy(value))
 }
 
-/// The plugins which Pico would run.
-pub(crate) fn plugins_on(root: &Path, settings: &Value) -> Vec<String> {
+/// The plugins which Pico would run, but for those whose work Alola does. And
+/// what to say of PicoDeprecated, if it is one of them.
+pub(crate) fn plugins_on(root: &Path, settings: &Value) -> (Vec<String>, Option<String>) {
     let mut names = installed(root);
-    names.retain(|name| !is_off(name, settings));
-    names
+    names.retain(|name| !is_off(name, settings) && !stand_ins::is_known(name));
+    let count = names.len();
+    names.retain(|name| name != "PicoDeprecated");
+    let deprecated = (names.len() < count).then(|| {
+        "the plugin PicoDeprecated isn't run: plugins for older versions of Pico, and an old \
+         config.php, don't work. Themes for older versions work without it"
+            .into()
+    });
+    (names, deprecated)
 }
 
 /// About the plugins which Pico would run.
 pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
-    let mut names = plugins_on(root, settings);
-    let count = names.len();
-    names.retain(|name| name != "PicoDeprecated");
-    let mut warnings = Vec::new();
-    if names.len() < count {
-        warnings.push(
-            "the plugin PicoDeprecated isn't run: plugins for older versions of Pico, and an old \
-             config.php, don't work. Themes for older versions work without it"
-                .into(),
-        );
-    }
+    let (names, deprecated) = plugins_on(root, settings);
+    let mut warnings = Vec::from_iter(deprecated);
     if !names.is_empty() {
         warnings.push(format!(
             "the plugins in plugins/ aren't run, as there are no plugins yet: {}",

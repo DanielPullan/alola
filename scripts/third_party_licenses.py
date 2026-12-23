@@ -4,11 +4,13 @@
     python3 scripts/third_party_licenses.py           writes the file
     python3 scripts/third_party_licenses.py --check   fails if it is out of date
 
-It needs Python 3.9 and cargo, and no network: the crates have to be in cargo's
-registry, where `cargo fetch --locked` puts them. The same input gives the same
-bytes. Anything it doesn't know is an error, so that no licence is left out.
+It needs Python 3.9, cargo and the rustc of the version in RUST below, and no
+network: the crates have to be in cargo's registry, where `cargo fetch --locked`
+puts them. The same input gives the same bytes. Anything it doesn't know is an
+error, so that no licence is left out.
 """
 
+import html
 import json
 import os
 import re
@@ -44,6 +46,72 @@ FOLLOWED = [
     ("timelib 2018", "timelib", "reading dates, as a port"),
     ("Twig 1.44.8", "twig", "its operators, the rules of its lexer, and escaping"),
     ("PHP 7.4", "php", "the rules of strip_tags"),
+]
+
+# The Rust that the programs are built with, in .github/workflows. The notices of
+# its library are taken from the COPYRIGHT-library.html that comes with it, and
+# from the files in licences/rust/. With another version, look at all below anew.
+RUST = "1.89.0"
+
+# The crates of the Rust library that are in the programs, as its std/Cargo.toml
+# and library/Cargo.lock have them for Linux, macOS, Windows and WebAssembly.
+# Their notices are in COPYRIGHT-library.html.
+CRATES_WITH_NOTICES = {"cfg-if", "gimli", "hashbrown", "libc", "rustc-demangle", "wasi"}
+# The file leaves out these. licences/rust/NAME.txt is their LICENSE-MIT (of
+# miniz_oxide: LICENSE) from https://static.crates.io, with the SHA-256 that
+# library/Cargo.lock names. std_detect is at crates/std_detect of
+# https://github.com/rust-lang/stdarch at 8099c08d, as Rust 1.89.0 has it.
+CRATES_WITHOUT_NOTICES = {
+    "addr2line": ("0.25.0", "The gimli Developers"),
+    "adler2": ("2.0.1", "Jonas Schievink, oyvindln"),
+    "memchr": ("2.7.5", "Andrew Gallant"),
+    "miniz_oxide": ("0.8.9", "Frommi, oyvindln, Rich Geldreich"),
+    "object": ("0.37.1", "The gimli Developers"),
+    "std_detect": ("0.1.5", "The Rust Project Developers"),
+}
+# Its crates that are for tests, for building, or for systems that the programs
+# aren't for.
+CRATES_NOT_IN_PROGRAMS = {
+    "cc", "dlmalloc", "fortanix-sgx-abi", "getopts", "hermit-abi", "r-efi", "r-efi-alloc",
+    "rand", "rand_core", "rand_xorshift", "rustc-literal-escaper", "shlex", "unicode-width",
+    "unwinding", "windows-sys", "windows-targets", "windows_aarch64_gnullvm",
+    "windows_aarch64_msvc", "windows_i686_gnu", "windows_i686_gnullvm", "windows_i686_msvc",
+    "windows_x86_64_gnu", "windows_x86_64_gnullvm", "windows_x86_64_msvc",
+}
+# The libraries that come with rustc, all of which are looked at above.
+TOOLCHAIN_LIBRARIES = {
+    "addr2line", "adler2", "alloc", "cfg_if", "compiler_builtins", "core", "getopts", "gimli",
+    "hashbrown", "libc", "memchr", "miniz_oxide", "object", "panic_abort", "panic_unwind",
+    "proc_macro", "profiler_builtins", "rustc_demangle", "rustc_literal_escaper",
+    "rustc_std_workspace_alloc", "rustc_std_workspace_core", "rustc_std_workspace_std", "std",
+    "std_detect", "sysroot", "test", "unicode_width", "unwind", "wasi",
+}
+# Parts of the library's own tree that COPYRIGHT-library.html names, and the one
+# that is only in programs for Fuchsia.
+IN_TREE = {".", "library/backtrace", "library/core/src/unicode/unicode_data.rs",
+           "library/std/src/sync/mpmc"}
+IN_TREE_ELSEWHERE = {"library/std/src/sys/sync/mutex/fuchsia.rs"}
+
+# The C libraries that Rust links into programs, at the versions that Rust 1.89
+# ships. Cargo knows nothing of them, nor do the notices that come with Rust. Each
+# file in licences/ is word for word from the project, at the place named. See
+# src/ci/ of Rust 1.89.0 for the versions: musl 1.2.3 (scripts/musl-toolchain.sh)
+# and the wasi-libc of wasi-sdk 25 (host-x86_64/dist-various-2/Dockerfile).
+# libunwind is that of src/llvm-project, LLVM 20.1.7.
+MUSL = "git://git.musl-libc.org/musl, tag v1.2.3 (7a43f6fe)"
+WASI_LIBC = "https://github.com/WebAssembly/wasi-libc at 574b88da (wasi-sdk-25)"
+C_LIBRARIES = [
+    ("musl 1.2.3, in the programs for Linux that are static; wasi-libc has parts of it too,\n"
+     "with the same notice", "musl", f"COPYRIGHT of {MUSL}"),
+    ("wasi-libc, in the program for WebAssembly; used under the MIT licence",
+     "wasi-libc", f"LICENSE of {WASI_LIBC}"),
+    ("The MIT licence of wasi-libc", "wasi-libc-mit", f"LICENSE-MIT of {WASI_LIBC}"),
+    ("cloudlibc, a part of wasi-libc", "cloudlibc",
+     f"libc-bottom-half/cloudlibc/LICENSE of {WASI_LIBC}"),
+    ("dlmalloc, a part of wasi-libc", "dlmalloc",
+     f"the start of dlmalloc/src/malloc.c of {WASI_LIBC}"),
+    ("LLVM libunwind 20.1.7, in the programs for Linux that are static", "libunwind",
+     "libunwind/LICENSE.TXT of https://github.com/rust-lang/llvm-project at 9b1bf4cf"),
 ]
 
 # Where a crate leaves the choice, the first of these is taken.
@@ -102,8 +170,9 @@ This product includes PHP software, freely available from
 
 The program also has parts of the Rust standard library in it, which is by the
 Rust Project Developers (see https://thanks.rust-lang.org) and has the MIT licence
-or the Apache License 2.0. Its own notices come with the Rust compiler, in
-share/doc/rust/COPYRIGHT-library.html.
+or the Apache License 2.0. Its notices and those of its crates are below, as "in
+the Rust library", with its further notices and those of the C libraries that
+Rust links in at the end. They are those of Rust 1.89.0.
 """
 
 
@@ -271,6 +340,18 @@ def authors(package):
     return f"No authors named. See {package['repository'] or package['name']}"
 
 
+def holders_or(named):
+    """The notes for a crate: who wrote it, if its licence file doesn't say."""
+
+    def notes(holders):
+        # Some name only a year.
+        if any(re.search(r"[^\W\d_]", re.sub(r"(?i)copyright|\(c\)", "", h)) for h in holders):
+            return []
+        return [named]
+
+    return notes
+
+
 def add_crate(texts, package):
     who = f"{package['name']} {package['version']}"
     folder = Path(package["manifest_path"]).parent
@@ -278,12 +359,7 @@ def add_crate(texts, package):
     named = re.findall(r"[^\s()/]+(?: WITH \S+)?", package["license"])
     missing = list(wanted)
 
-    def notes(holders):
-        # Some name only a year.
-        if any(re.search(r"[^\W\d_]", re.sub(r"(?i)copyright|\(c\)", "", h)) for h in holders):
-            return []
-        return [authors(package)]
-
+    notes = holders_or(authors(package))
     for path in license_files(folder):
         text = read(path)
         where = path.relative_to(folder)
@@ -322,7 +398,108 @@ def followed_file(key):
     return found[0]
 
 
+def rustc(*options):
+    run = subprocess.run(["rustc", *options], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    return run.stdout.strip() if run.returncode == 0 else fail("rustc failed")
+
+
+def rust_notices():
+    """COPYRIGHT-library.html, once it is sure that it is the one of RUST and
+    that all it names is known. Returns the blocks of its crates and its tree."""
+    anew = "See RUST in this script: the notices of the Rust library have to be looked at anew."
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for version in re.findall(r"rustup toolchain install (\S+)", read(path)):
+            if version != RUST:
+                fail(f"{path.name} takes Rust {version}, and the notices are those of {RUST}. {anew}")
+    said = rustc("--version")
+    if not said.startswith(f"rustc {RUST} "):
+        fail(f"this needs rustc {RUST}, not {said!r}. `rustup default {RUST}` takes it. {anew}")
+    libraries = Path(rustc("--print", "target-libdir")).glob("*.rlib")
+    new = {path.stem[3:].rsplit("-", 1)[0] for path in libraries} - TOOLCHAIN_LIBRARIES
+    if new:
+        fail(f"rustc has libraries that aren't known: {', '.join(sorted(new))}. {anew}")
+
+    text = read(Path(rustc("--print", "sysroot"), "share/doc/rust/COPYRIGHT-library.html"))
+    tree, _, others = text.partition('id="out-of-tree-dependencies"')
+    crates = {}
+    for block in others.split("<h3>\N{PACKAGE} ")[1:]:
+        found = re.match(r"(.+?)-(\d[^<]*)</h3>", block)
+        name = found[1] if found else block[:40]
+        if name not in CRATES_WITH_NOTICES | CRATES_NOT_IN_PROGRAMS:
+            fail(f"the Rust library has a crate that isn't known: {name}. {anew}")
+        if name in CRATES_WITH_NOTICES:
+            crates[name] = (found[2], block)
+    parts = {}
+    for block in tree.split("<b>File/Directory:</b> <code>")[1:]:
+        name = block.partition("</code>")[0]
+        if name not in IN_TREE | IN_TREE_ELSEWHERE:
+            fail(f"the Rust library has a part that isn't known: {name}. {anew}")
+        if name in IN_TREE:
+            parts[name] = block
+    missing = sorted((CRATES_WITH_NOTICES - set(crates)) | (IN_TREE - set(parts)))
+    if missing:
+        fail(f"COPYRIGHT-library.html doesn't name {', '.join(missing)}. {anew}")
+    return crates, parts
+
+
+def add_rust_library(texts, crates, parts):
+    def file(name):
+        return read(ROOT / "licences" / "rust" / f"{name}.txt")
+
+    def field(block, name):
+        return [html.unescape(value).strip() for value in re.findall(f"<b>{name}:</b> ([^<]*)", block)]
+
+    mit = file("rust")
+    for folder, block in sorted(parts.items()):
+        licence = field(block, "License")[0]
+        named = [f"Copyright: {holder}" for holder in field(block, "Copyright")]
+        kind, text = {"Apache-2.0 OR MIT": ("MIT", mit),
+                      "Unicode-3.0": ("Unicode-3.0", file("unicode"))}.get(licence) or fail(
+            f"the Rust library's {folder} has the licence {licence!r}, which this script doesn't know")
+        texts.add(kind, text, f"The Rust library: {folder}", lambda holders, named=named: named)
+
+    # COPYRIGHT-library.html doesn't name this one. The lines are those at the
+    # start of the file in Rust 1.89.0, whose code is in every program.
+    credit = ["Original implementation taken from rust-memchr.",
+              "Copyright 2015 Andrew Gallant, bluss and Nicolas Koch"]
+    texts.add("MIT", mit, "The Rust library: library/core/src/slice/memchr.rs",
+              lambda holders: credit)
+
+    for name, (version, block) in sorted(crates.items()):
+        who = f"{name} {version}"
+        files = [html.unescape(body).strip("\n") for body in
+                 re.findall(r"<pre>(.*?)</pre>", block, re.S)]
+        files = ["\n".join(line.rstrip() for line in body.split("\n")) for body in files]
+        authors = ", ".join(re.sub(r"\s*<[^>]*>", "", a) for a in field(block, "Authors"))
+        for kind in chosen(field(block, "License")[0], who):
+            text = next((body for body in files if kind_of(body) == kind), None)
+            if text is None:
+                fail(f"COPYRIGHT-library.html has no text of {kind} for {who}")
+            texts.add(kind, text, f"{who}, in the Rust library", holders_or(f"Authors: {authors}"))
+
+    for name, (version, authors) in sorted(CRATES_WITHOUT_NOTICES.items()):
+        texts.add("MIT", file(name), f"{name} {version}, in the Rust library",
+                  holders_or(f"Authors: {authors}"))
+    texts.add("MIT", mit, "compiler_builtins 0.1.160, in the Rust library",
+              lambda holders: ['It has more notices at the end, under "compiler_builtins".'])
+
+
+def further_rust_notices():
+    """Whole, as the files they are from have them."""
+    yield heading("compiler_builtins, in the Rust library")
+    yield read(ROOT / "licences" / "rust" / "compiler-builtins.txt") + "\n"
+
+
+def c_libraries():
+    """Their notices, whole, as they are more than one licence each."""
+    yield heading("C libraries")
+    for what, key, source in C_LIBRARIES:
+        text = read(ROOT / "licences" / f"LICENSE-{key}.txt")
+        yield "\n".join(["-" * 80, what, f"From: {source}", "-" * 80, "", text, ""])
+
+
 def made():
+    rust_crates, rust_parts = rust_notices()
     texts = Texts()
     for name, key, what in FOLLOWED:
         path = followed_file(key)
@@ -336,7 +513,8 @@ def made():
         note = "It has no licence file, so this is the standard text of the licence it names."
         texts.add_standard(kind, who, [note, authors(package)])
         print(f"no licence file: {who} ({kind})", file=sys.stderr)
-    parts = [INTRO, *texts.written()]
+    add_rust_library(texts, rust_crates, rust_parts)
+    parts = [INTRO, *texts.written(), *further_rust_notices(), *c_libraries()]
     if WEB.exists():
         parts.append(f"{heading('The web page')}\n{read(WEB)}\n")
     return "\n".join(parts).encode("utf-8")

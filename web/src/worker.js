@@ -1,12 +1,13 @@
 // The work, away from the page so that the page stays quick. It gets files
 // and sends back files. It is bound by the page's policy: no connections.
 
-import { strFromU8, zipSync } from '../vendor/fflate/browser.js';
+import { inflateSync, strFromU8, zipSync } from '../vendor/fflate/browser.js';
 import { build } from './engine.js';
 import { Failure } from './failure.js';
-import { findSite, foldersInUse, isSettings, isWanted, rulesAbove } from './find-site.js';
-import { sizeInWords } from './limits.js';
-import { checkSizes, listZip, readEntry } from './zip-read.js';
+import { findSite, foldersInUse, isSettings, isWanted } from './find-site.js';
+import { checkSizes, sizeInWords } from './limits.js';
+import { bytesOf, sizeOf } from './read.js';
+import { listZip, readEntry } from './zip-read.js';
 
 /// Files that are packed already, so packing them again only takes time.
 const PACKED = /\.(jpe?g|png|gif|webp|avif|woff2?|mp[34]|m4[av]|webm|ogg|zip|gz|pdf)$/i;
@@ -37,11 +38,9 @@ self.onmessage = async ({ data: job }) => {
 async function work({ engine, address, zip, site }) {
   const step = (text) => self.postMessage({ kind: 'step', text });
   step(zip ? 'Opening the zip' : 'Reading your files');
-  const { files, folders, links, guessed, rulesAbove } = zip ? await fromZip(zip) : await fromFolder(site);
+  const { files, folders, links, guessed } = zip ? await fromZip(zip) : await fromFolder(site);
   step(`Making pages from ${files.size.toLocaleString('en-GB')} ${files.size === 1 ? 'file' : 'files'}`);
-  // Pico comes with this file. It is hidden, so it is easily left behind.
-  const hasRules = files.has('.htaccess');
-  const module = await WebAssembly.compile(await unpackEngine(engine));
+  const module = await WebAssembly.compile(unpackEngine(engine));
   const made = await build(module, { files, folders, address });
   files.clear();
   step('Packing the zip');
@@ -58,19 +57,16 @@ async function work({ engine, address, zip, site }) {
     size: sizeInWords(total),
     links,
     guessed,
-    hasRules,
-    rulesAbove,
   });
 }
 
-async function unpackEngine(base64) {
-  const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
-}
+/// Not with a Blob or a stream of one: opened from the disk, WebKit can't read
+/// those in a worker.
+const unpackEngine = (base64) => inflateSync(Uint8Array.from(atob(base64), (character) => character.charCodeAt(0)));
 
 async function fromZip(file) {
-  checkSizes([file.size]);
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  checkSizes([sizeOf(file)]);
+  const bytes = await bytesOf(file.name, file);
   const zip = listZip(bytes);
   const root = findSite([...zip.files.keys(), ...[...zip.folders].map((path) => `${path}/`)]);
   const settings = [...zip.files].filter(([path]) => isSettings(path, root));
@@ -84,24 +80,12 @@ async function fromZip(file) {
     folders: [...zip.folders].filter(inSite).map((path) => path.slice(root.length)),
     links: zip.links.filter(inSite).map((path) => path.slice(root.length)),
     guessed: zip.guessed.filter(inSite).map((path) => path.slice(root.length)),
-    // One that is a link counts too, as a web server follows it.
-    rulesAbove: rulesAbove([...zip.files.keys(), ...zip.links], root),
   };
 }
 
-async function fromFolder({ files, folders, rulesAbove }) {
-  checkSizes(files.map(([, file]) => file.size));
+async function fromFolder({ files, folders }) {
+  checkSizes(files.map(([, file]) => sizeOf(file)));
   const read = new Map();
-  for (const [path, file] of files) {
-    try {
-      read.set(path, new Uint8Array(await file.arrayBuffer()));
-    } catch (error) {
-      throw new Failure(
-        'One of the files can’t be read.',
-        'Look whether it is still there and whether you may open it, then drop the site again.',
-        `${path}: ${error.message}`,
-      );
-    }
-  }
-  return { files: read, folders, links: [], guessed: [], rulesAbove };
+  for (const [path, file] of files) read.set(path, await bytesOf(path, file));
+  return { files: read, folders, links: [], guessed: [] };
 }

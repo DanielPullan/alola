@@ -8,10 +8,11 @@ use std::time::Instant;
 
 use arc_swap::ArcSwap;
 use jiff::Timestamp;
+use notify::{Event, EventKind};
 
-use super::places::{Change, Places, Wanted};
+use super::places::{Change, Places, Stamps, Wanted};
 use super::timing::{Retry, Shared, Work};
-use super::{Armed, End, FileWatcher, arm};
+use super::{Armed, CHECK, End, FileWatcher, arm};
 use crate::config::Config;
 use crate::log::Log;
 use crate::site::Site;
@@ -26,6 +27,10 @@ pub(super) struct Reloader {
     pub(super) places: Places,
     /// Those which were there at the last look.
     pub(super) seen: Places,
+    /// The files in them as they were just before the site was read.
+    pub(super) stamps: Stamps,
+    /// When to compare them again.
+    pub(super) next_check: Instant,
     pub(super) watcher: Option<FileWatcher>,
     /// What is wrong with the watching, and with the site. Both are in the log
     /// already.
@@ -55,6 +60,9 @@ impl Reloader {
             self.seen = found;
             self.shared.add(Change::Folders);
         }
+        if self.next_check <= Instant::now() {
+            self.check();
+        }
         // Another try reads the dates again too.
         let is_due = match self.retry {
             Some(retry) => retry.at <= Instant::now(),
@@ -66,6 +74,25 @@ impl Reloader {
         if is_due {
             self.attempt(false, self.retry, true);
         }
+    }
+
+    /// Finds changes that the system hasn't told of. It may still do so, and
+    /// then the site is read once more.
+    fn check(&mut self) {
+        let start = Instant::now();
+        let stamps = self.places.stamps();
+        let old = std::mem::replace(&mut self.stamps, stamps);
+        let gone = old.keys().filter(|path| !self.stamps.contains_key(*path));
+        let other = self
+            .stamps
+            .iter()
+            .filter(|(path, is)| old.get(*path) != Some(*is));
+        for path in gone.chain(other.map(|(path, _)| path)) {
+            let event = Event::new(EventKind::Any).add_path(path.clone());
+            self.shared.notice(Ok(event));
+        }
+        // At most a fiftieth of the time, however many files there are.
+        self.next_check = Instant::now() + CHECK.max(start.elapsed() * 50);
     }
 
     /// Reads the site, and plans another try if it is needed. `retry` is what
@@ -95,6 +122,7 @@ impl Reloader {
         let start = Instant::now();
         // First watch, then read. So no change can fall in between.
         self.watch_again(has_folders);
+        self.stamps = self.places.stamps();
         let running = self.site.load_full();
         let site = running.reload().map_err(|e| format!("{e:#}"))?;
         drop(running);
@@ -269,6 +297,58 @@ mod tests {
         log.finish(LIMIT);
         // Nobody wants to read of it each time.
         assert_eq!(kept.text(), "");
+    }
+
+    /// The system can tell of a change much later, or never.
+    #[test]
+    fn a_change_that_nothing_tells_of_is_found() {
+        let root = folder("");
+        write(root.path(), "content/sub/a.md", "a");
+        write(root.path(), "themes/default/a.css", "a");
+        let site = Site::load(root.path()).unwrap();
+        let site = Arc::new(ArcSwap::from_pointee(site));
+        let log = Log::new(Kept::default(), 100);
+        let prepared = Prepared::new(root.path().to_owned(), log).unwrap();
+        let mut reloader = prepared.reloader(site.clone());
+        // Nothing tells of any change from here on.
+        reloader.watcher.take().unwrap().end();
+        std::mem::take(&mut reloader.shared.lock().pending);
+        let look = |reloader: &mut Reloader| {
+            reloader.next_check = Instant::now();
+            reloader.work(Work::Look);
+            let pending = std::mem::take(&mut reloader.shared.lock().pending);
+            pending.times.map(|_| pending.has_folders)
+        };
+        assert_eq!(look(&mut reloader), None);
+        let path = |name: &str| root.path().join(name);
+        write(root.path(), "content/index.md", "Edited");
+        assert_eq!(look(&mut reloader), Some(false));
+        assert_eq!(look(&mut reloader), None);
+        write(
+            root.path(),
+            "themes/default/index.twig",
+            "new {{ content }}",
+        );
+        assert_eq!(look(&mut reloader), Some(false));
+        write(root.path(), "config/b.yml", "a: 1");
+        assert_eq!(look(&mut reloader), Some(false));
+        std::fs::remove_file(path("content/sub/a.md")).unwrap();
+        assert_eq!(look(&mut reloader), Some(false));
+        write(root.path(), "content/new/b.md", "b");
+        assert_eq!(look(&mut reloader), Some(true));
+        // The site doesn't use these.
+        write(root.path(), "themes/default/a.css", "other");
+        write(root.path(), "content/a.png", "other");
+        write(root.path(), "content/.a.md", "other");
+        assert_eq!(look(&mut reloader), None);
+        // Not each time, and what a reload has read is no news.
+        write(root.path(), "content/index.md", "Edited again");
+        reloader.work(Work::Look);
+        assert!(reloader.shared.lock().pending.times.is_none());
+        reloader.work(Work::Reload { has_folders: false });
+        reloader.watcher.take();
+        std::mem::take(&mut reloader.shared.lock().pending);
+        assert_eq!(look(&mut reloader), None);
     }
 
     /// Looks again and again, as the thread does, but without the changes that

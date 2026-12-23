@@ -4,17 +4,53 @@ Alola turns a website made with [Pico CMS](https://github.com/picocms/Pico) 2.x 
 send, without PHP. Pico makes a site from Markdown files, without a database. Alola reads the same folders, `content/`,
 `config/`, `themes/` and `assets/`, and makes the same pages from them. It is written in Rust.
 
-There are three ways to use it:
+There are four ways to use it:
 
 - **On a web page.** Drop your site on it, look through the pages, and save a zip. All of it happens in your browser, and
-  nothing is sent anywhere. For now you have to build the page yourself: [web/README.md](web/README.md) says how, and how to
-  check that nothing is sent.
+  nothing is sent anywhere. It is at <https://alola.3264.uk>. [web/README.md](web/README.md) says how to check that nothing is
+  sent, and how to build the page yourself.
 - **`alola build`** makes the same files from the command line.
-- **`alola serve`** shows the site as Pico does, straight from its folders. It is for your own computer so far.
+- **`alola serve`** shows the site as Pico does, straight from its folders. For a public site, plain files are the safer choice.
+- **`alola convert`** makes a copy of the site without Pico and PHP, so that you can go on writing without them.
 
 Alola is an independent project. It is not made by, or connected with, the Pico CMS project.
 
+**[The guide](docs/guide.md)** says how to use each of them, what differs from Pico, and what the messages mean.
+
 It is an early version. Try it on your own computer first, and compare the pages with your old site.
+
+## Install it from an archive
+
+**There is no release yet.** Until there is one, [build it](#build-it) yourself. A release will have one archive for each
+of these, a file `SHA256SUMS`, and the web page as `alola-VERSION-web-page.tar.gz`:
+
+| Your computer | Archive |
+|---|---|
+| Linux, Intel or AMD | `alola-VERSION-linux-x86_64.tar.gz` |
+| Linux, ARM | `alola-VERSION-linux-arm64.tar.gz` |
+| Mac with Apple's chip | `alola-VERSION-macos-arm64.tar.gz` |
+| Mac with an Intel chip | `alola-VERSION-macos-x86_64.tar.gz` |
+
+Get the archive and `SHA256SUMS` into one folder, and check the archive there. On a Mac:
+
+    shasum -a 256 --check --ignore-missing SHA256SUMS
+
+On Linux it is `sha256sum --check --ignore-missing SHA256SUMS`. It has to print the name of your archive with `OK`. That
+shows that the file arrived whole. It doesn't show who made it, so get both files from the same trusted place.
+
+Then unpack it and put the program where you like. With `VERSION` and the system as in your file:
+
+    tar -xzf alola-VERSION-linux-x86_64.tar.gz
+    alola-VERSION-linux-x86_64/alola --version
+
+The Linux programs need no libraries of the system.
+
+**On a Mac.** The program isn't signed with an Apple developer's certificate, and Apple hasn't checked it. If you got the
+archive with a browser, macOS may refuse to start it, and say that "alola" was not opened because Apple could not verify
+that it is free of malware. Don't move it to the Bin. If you trust where it came from and the checksum is right, try to
+start it once, then choose "Open Anyway" under System Settings, Privacy & Security. Or take the mark of the download off it:
+
+    xattr -d com.apple.quarantine alola-VERSION-macos-arm64/alola
 
 ## Build it
 
@@ -42,7 +78,7 @@ To use another port, add `--listen`:
 Ctrl-C stops it. `alola serve --help` shows the options.
 
 - **It never changes your site's files.** It only reads them.
-- **Edits show at once.** Change a page, a setting or a template and load the page again.
+- **Edits show without a restart**, usually after a second or two. Change a page, a setting or a template and load the page again.
 - **Read what it prints at the start.** It names what it can't use, with the file and line where there is one.
   A page or template that can't be used gives an error page, not a wrong one. A few rare things can
   differ without a warning. The [roadmap](docs/roadmap.md) names those we know.
@@ -57,31 +93,90 @@ The new folder can't be inside the site.
 
 - **The new folder works anywhere**, also in a folder of a host. Each page is a folder with an `index.html`, and its links
   start at the page.
+- **Each page says that it is in UTF-8**, as many web hosts don't. If its theme doesn't, Alola adds `<meta charset="utf-8">`.
 - **Say where it will be**, if you know, with `--address https://example.com/notes/`. Search engines, feeds and previews of
   links want whole addresses, and so does `404.html`.
-- **It takes the pages, the theme's files and `assets/`.** Files in `content/` that aren't pages stay at home.
-- **From the site's own folder it takes only what pages are made of**: pictures, fonts, styles, scripts, sound and films, and
-  files such as `robots.txt`. Others, such as PDFs, `prices.csv` or what is in `js/vendor/`, come along if a page or a style
-  sheet links to them. Keys, settings, databases, logs and copies never do, nor does anything in a folder that is private by
-  its name, such as `backup/` or `drafts/`.
-- **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. The rules in the site's own
-  `.htaccess` count too, such as `RewriteRule ^members/ - [F]`. If Alola can't tell what one of them closes, it takes only linked
-  files from the site's own folder, and the first note says so. It doesn't read an `.htaccess` in a folder above the site, but
-  names it in a warning. In `assets/` and the theme, keys, databases and
-  settings only come along if they are linked.
-- **It leaves out pages that the `.htaccess` closes** to visitors, such as with `RewriteRule ^intern(/|$) - [F]`. `alola serve`
-  doesn't show them either. A page on another part of the site can still have their titles, descriptions or
-  some of their text, as in Pico.
-- **A password doesn't come along.** If the site has one in its `.htaccess`, everybody can see the export all the same.
-- **The notes name what was taken and what was left out.** Read them before you put the export online.
+- **Everything in the site's folder is converted. Look through the new folder and take out what shouldn't be public before you
+  upload it.** Alola doesn't judge what may be private. Backups, notes and pictures that no page shows go along too, each
+  at the same place. So does a folder of your own, such as `cv/` with its `index.html`.
+- **An `.htaccess` isn't read.** What one closes on your server now, or keeps behind a password, is in the new folder too.
+- **Only this stays behind**, as it isn't part of what a site shows: Pico and its settings (`config/`, `plugins/`,
+  `vendor/`, `lib/`, Composer's files, the Markdown files in `content/` and the templates of themes), `node_modules/`, PHP files,
+  which a note names, and hidden files and folders, whose names start with a dot.
+- **Drafts aren't made into pages**, as with Pico.
+- **If a page and a file or folder of yours have the same address, yours wins**, and a note names the page.
+- **Links on the disk aren't followed.** A note names them.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
 
 The web page runs this same program, and gives the same files.
 
+## Sitemap, robots.txt and feed
+
+Three plugins of Pico make such files. Alola doesn't run them, but does what they do, in `alola serve` and in an export:
+
+| Plugin | What it makes |
+|---|---|
+| [PicoRobots](https://github.com/PhrozenByte/pico-robots) | `/robots.txt` and `/sitemap.xml`, with its settings and the header `Sitemap` of a page |
+| [PicoXMLSitemap](https://github.com/DaveKin/Pico_Sitemap) | `/sitemap.xml` |
+| [RssMaker](https://github.com/MattByName/Pico-RssMaker) | `/feed`, an RSS feed of all pages with a date. As in Pico, it needs `RssMaker.enabled: true` |
+
+If the plugin is in `plugins/`, there is nothing to do. Without it, name it in `config/config.yml`:
+
+    alola_plugins: [PicoRobots, RssMaker]
+
+- **An export needs `--address`** for them, as they have whole addresses in them. Without it they are left out, and a note says so.
+- **Only pages that visitors can get are in them.** Drafts, hidden pages and pages with an error never are.
+  `alola serve` leaves out what an `.htaccess` closes too.
+- **A file of the site's own comes first**, such as a `robots.txt` in its folder.
+- **The feed has the title and the description of each page, even if its template shows neither**, as with the plugin. It never has
+  the text.
+- **The feed has the order of the site, reversed**, as with the plugin. So the newest page only comes first with
+  `pages_order_by: date` in the settings.
+- **In an export the feed is `feed/index.html`**, so that `/feed` works on any host. Hosts send it as HTML. Many readers of feeds
+  take it all the same, but not all.
+- **After an export, readers of feeds may show old entries once more**, as each address now ends in `/`, and they know an entry by it.
+- **If a site moves out of its folder**, such as from `/pico/` to `/`, rules of `robots.txt` for the old folder do nothing. A note
+  names them.
+
+What is different from the plugins:
+
+- The plugins list pages with `Hidden: true` in the sitemap. Alola doesn't.
+- PicoRobots gives the time at which a page's file was changed. Alola leaves it out, as copying a site changes it. It gives
+  the `lastmod` that a page or the settings name.
+- PicoRobots takes `robots.twig` and `sitemap.twig` from the theme if they are there. Alola doesn't, and warns.
+- An address in the settings of PicoRobots where visitors get nothing is left out, with a warning.
+- If RssMaker can't read a date, it writes a wrong one, and Alola none.
+
+Other plugins for these files, such as Pico_MultiRSS, or those made for Pico before 1.0, are named as missing.
+
+## Leave Pico and PHP behind
+
+`alola convert` copies a site without Pico's program:
+
+    target/release/alola convert --root /path/to/your/site --out /path/to/a/new/folder
+
+From then on, change your pages, settings and theme in the new folder, and use `alola serve` and `alola build` with it.
+
+- **It has all that is yours**: pages, settings, themes, `assets/`, `.htaccess` files and other files of the site. If a setting
+  names a folder for the pages outside the site, that is copied too, and the setting is changed in the copy. The
+  same goes for a whole path, such as `/srv/site/content`. This needs the setting on a line of its own: with one in braces, as in
+  `{content_dir: /srv/site/content}`, you get an error.
+- **It has nothing of Pico's program and no PHP.** `plugins/`, `vendor/`, Composer's files, Pico's own texts and the folders of
+  Git stay behind. Alola prints what was left out, and which plugins you lose. A file with another ending that has PHP code in
+  it, such as `form.html`, goes along, and Alola names it. It doesn't name `.js`, `.json`, `.map`, `.md`, `.mjs`, `.pdf`,
+  `.twig`, `.yaml` and `.yml` files, as these mostly only show such code.
+- **Its sitemap, `robots.txt` and feed stay**, if they come from one of the plugins above. The new file `config/alola.yml` asks for them.
+- **It is checked.** Alola makes each page from both folders. If one isn't the same, you get an error with its name and no copy.
+  Pages that can't be made from either are named, with the reason.
+  Files that pages link to have to be the same too, also through a folder such as `/cv`.
+- **Links on the disk that lead out of the site aren't followed.** Alola names them.
+- **Don't put the copy on a web host.** It can have private files, and Alola names those that look so. `alola build` makes the
+  files for a host. Look through those too.
+
 ## What isn't there yet
 
-- **Plugins.** None are run. The ones you have are named at the start.
+- **Plugins.** None are run. The ones you have are named at the start, but for the three whose files Alola makes itself.
 - **HTML in a page that isn't in order**, such as a `<div>` without its end. Pico mends it in its own way. Alola does
   much the same, but the page may differ, and you get a warning with the file and line. All other Markdown looks as in
   Pico, with footnotes, abbreviations, `{.class}` and `markdown="1"`.
@@ -117,7 +212,8 @@ none, means an older one. Such a theme gets what Pico's plugin PicoDeprecated gi
 - **Its templates don't escape text.** A `<` in a title goes into the page as it is. `autoescape` in the site's
   `twig_config` doesn't change that, but for one case: with `autoescape: html`, Pico does escape if a plugin for an
   older version of Pico is in `plugins/`, even one that is switched off. Alola can't tell which version a plugin is for,
-  so it escapes if there is any besides PicoDeprecated and DummyPlugin. If `autoescape` is on, a warning says which it is.
+  so it escapes if there is any besides PicoDeprecated and DummyPlugin. In a copy by `alola convert`, the file
+  `plugins/older-plugin.txt` stands for such a plugin. If `autoescape` is on, a warning says which it is.
   With such a plugin and `autoescape: js`, Pico escapes for JavaScript. Alola doesn't escape then.
 - **It has the variables** `prev_page`, `base_dir` and `theme_dir`. The last two are folders on your server, so you get
   a warning if a template uses them. In an export they are `/site` and `/site/themes/NAME`, so nobody sees the folders of your
@@ -132,10 +228,11 @@ As in Pico, all of this is off with `PicoDeprecated.enabled: false` in the setti
 
 ## Before others can see it
 
-Don't put it on a public address yet. Slow visitors and the number of connections aren't limited, and
-error pages show the names of your files and what is wrong in them.
+For a public site, plain files are the safer choice. `alola serve` has no HTTPS and no limits for slow or very many visitors, so it
+always needs a web server in front. Its error pages show the names of your files and what is wrong in them. The
+[guide](docs/guide.md#running-a-site) has examples for nginx and Apache that hide those.
 
-If a proxy in front does HTTPS, set `base_url` in `config/config.yml`. Without it, the links in your pages start
+If the web server in front does HTTPS, set `base_url` in `config/config.yml`. Without it, the links in your pages start
 with `http://`:
 
     base_url: https://example.com/

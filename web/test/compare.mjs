@@ -31,7 +31,10 @@ function demo() {
   const site = join(work, 'demo')
   cpSync(join(top, 'corpus/sites/demo'), site, { recursive: true })
   write(site, {
-    'config/theme.yml': 'theme: demo\nbase_url: https://island.example/notes\n',
+    'config/theme.yml': 'theme: demo\nbase_url: https://island.example/notes\nRssMaker.enabled: true\n',
+    // They make robots.txt, a sitemap and a feed, if there is an address.
+    'plugins/PicoRobots.php': '<?php',
+    'plugins/RssMaker.php': '<?php',
     'images/a.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
     'favicon.ico': 'icon',
     'backup.zip': 'no',
@@ -153,7 +156,9 @@ try {
   execFileSync(native, ['--version'])
   const site = demo()
   check('demo', site, [], report => (report.pages.length > 30 ? [] : ['too few pages']))
-  check('demo-address', site, ['--address', 'https://new.example/a'])
+  check('demo-address', site, ['--address', 'https://new.example/a'], report =>
+    report.made.join() === 'robots.txt,sitemap.xml,feed/index.html' ? [] : ['the sitemap or feed is missing'],
+  )
   check('deep', deep(), [], report => (report.skipped.length > 20 ? [] : ['nothing was too deep']))
   sites.forEach((site, at) => check(`site ${at + 1}`, site, []))
 } finally {

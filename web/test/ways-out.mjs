@@ -1,6 +1,6 @@
 // Opens hostile pages in the preview, in a real browser, and clicks on them.
 //
-//     node web/test/ways-out.mjs --browser chrome|firefox --profile DIR [--program FILE] [--page FILE]
+//     node web/test/ways-out.mjs --browser chrome|firefox|webkit --profile DIR [--program FILE] [--page FILE]
 //
 // It counts connections, not requests: a hint such as `preconnect` opens one
 // that developer tools don't list and the policy doesn't stop. DIR must be new
@@ -18,7 +18,7 @@ import { zipSync } from '../vendor/fflate/browser.js';
 import { CASES, files, SHAPE_COUNT } from './hostile-pages.mjs';
 import { cleanStyle } from '../src/css.js';
 import { isHarmless } from './harmless.mjs';
-import { text } from './helpers.mjs';
+import { loadPlaywright, text, wait } from './helpers.mjs';
 import { oddStyles, pageOf } from './odd-styles.mjs';
 
 const { values: options } = parseArgs({
@@ -32,7 +32,6 @@ const { values: options } = parseArgs({
 if (!options.profile) throw new Error('--profile is needed');
 const PROGRAMS = { chrome: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', firefox: '/Applications/Firefox.app/Contents/MacOS/firefox' };
 const program = options.program ?? PROGRAMS[options.browser];
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // Everyone who connects is noted, with the first bytes they send. A name in an
 // encrypted hello can be read too.
@@ -72,19 +71,13 @@ CASES.forEach(([, make], i) => {
 });
 // And one without harm, which should look as it does elsewhere.
 const drawing = (inside) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="30" height="20"><style><![CDATA[ .a > .b { fill: #00f } ]]></style><g class="a"><rect class="b" width="30" height="20"/></g>${inside}</svg>`;
-// The rules of a folder come along in a zip, hidden as the file is.
-site['.htaccess'] = text('Options -Indexes\n');
-site['assets/logbook/.htaccess'] = text('Require all denied\n');
-site['assets/logbook/crew.csv'] = text('Ada,1\n');
 site['assets/inner.svg'] = text(drawing(''));
 site['assets/good.svg'] = text(`<?xml version="1.0"?><!-- made by hand -->${drawing('<image xlink:href="inner.svg" width="9" height="9"/><image xlink:href="good.svg" width="9" height="9"/>')}`);
 site['content/good.md'] = text('---\nTitle: good\nTemplate: good\n---\nx\n');
 site['themes/t/good.twig'] = text(`<!doctype html><title>x</title><img src="{{ assets_url }}/good.svg"><img src="data:image/svg+xml,${encodeURIComponent(drawing(''))}"><div style="width:9px;height:9px;background:url({{ assets_url }}/good.svg)"></div><video width="300" height="100" src="a.mp4">old browser</video><audio src="a.mp3"></audio>`);
 const temporary = mkdtempSync(join(tmpdir(), 'alola-ways-'));
 const zip = join(temporary, 'hostile.zip');
-// The site is in a folder, with rules above it.
-const inFolder = Object.fromEntries(Object.entries(site).map(([path, data]) => [`harbour/${path}`, data]));
-writeFileSync(zip, zipSync({ ...inFolder, '.htaccess': text('RewriteEngine On\n') }));
+writeFileSync(zip, zipSync(site));
 
 function talk(url) {
   const socket = new WebSocket(url);
@@ -162,6 +155,31 @@ async function chrome() {
   };
 }
 
+/// WebKit, the engine of Safari, but not Safari itself. It has no protocol that
+/// a plain socket could speak, so `--program` is the folder of `playwright-core`
+/// (see the README), which finds the WebKit that it installed.
+async function webkit() {
+  const { webkit: engine } = await loadPlaywright(options.program);
+  mkdirSync(options.profile, { recursive: true });
+  const context = await engine.launchPersistentContext(resolve(options.profile), { viewport: { width: 1300, height: 900 } });
+  console.log(`     WebKit ${context.browser()?.version() ?? ''}`);
+  const tab = context.pages()[0] ?? (await context.newPage());
+  return {
+    go: (url) => tab.goto(url),
+    run: (expression) => tab.evaluate(expression),
+    choose: (path) => tab.locator('#zip').setInputFiles(path),
+    async click(x, y, how) {
+      const key = { 'new tab': 'ControlOrMeta', shift: 'Shift' }[how];
+      if (key) await tab.keyboard.down(key);
+      await tab.mouse.click(x, y, { button: how === 'middle' ? 'middle' : 'left' });
+      if (key) await tab.keyboard.up(key);
+    },
+    enter: () => tab.keyboard.press('Enter'),
+    tabs: async () => context.pages().length,
+    stop: () => Promise.race([context.close(), wait(5000)]),
+  };
+}
+
 async function firefox() {
   mkdirSync(options.profile, { recursive: true });
   const quiet = ['app.normandy.enabled', 'app.update.enabled', 'browser.shell.checkDefaultBrowser', 'datareporting.policy.dataSubmissionEnabled', 'network.captive-portal-service.enabled', 'network.connectivity-service.enabled'];
@@ -205,7 +223,7 @@ const check = (ok, what, more = '') => {
   if (!ok || !what.startsWith('  ')) console.log(`${ok ? 'ok  ' : 'FAIL'} ${what.trim()}${more && !ok ? `\n     ${more}` : ''}`);
 };
 
-const browser = await { chrome, firefox }[options.browser]();
+const browser = await { chrome, firefox, webkit }[options.browser]();
 try {
   const until = async (expression, what, ms = 30000) => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await browser.run(expression)) return;
@@ -223,10 +241,6 @@ try {
   await browser.choose(zip);
   await until('!result.hidden || !failure.hidden', 'the site');
   check(await browser.run('!result.hidden'), 'the site is made', await browser.run('failure.innerText'));
-  const kept = await browser.run(`[document.getElementById('own-list').textContent.includes('crew.csv'), /logbook\\/.*closed by its \\.htaccess/.test(document.getElementById('notes').textContent), document.getElementById('rules-lack').hidden].join()`);
-  check(kept === 'false,true,true', 'a folder that its .htaccess closes stays out of the zip', kept);
-  const above = await browser.run(`document.getElementById('rules-above').innerText`);
-  check(/ in \.htaccess\./.test(above), 'rules above the site are named', above);
   const names = await browser.run(`[...document.querySelectorAll('#page-list button')].map((button) => button.textContent)`);
   const inFrame = (code) => `(() => { const frame = document.querySelector('#frame iframe'); const inner = frame?.contentDocument; if (!inner) return null; ${code} })()`;
   let looked = 0;

@@ -5,9 +5,12 @@ import { Fleet } from './boats.js';
 import { drawChart, markOpen } from './chart.js';
 import { Failure } from './failure.js';
 import { entriesOf, gatherDropped, gatherList } from './gather.js';
-import { isHidden, hasUnclearRules, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
+import { isHidden, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
 import { Preview, PreviewFrame } from './preview.js';
+import { buffersIn, withBytes } from './read.js';
 
+/// Then Chrome and WebKit are stricter with the files they give.
+const isFromDisk = location.protocol === 'file:';
 const $ = (id) => document.getElementById(id);
 const count = (number, one, many) => `${number.toLocaleString('en-GB')} ${number === 1 ? one : many}`;
 
@@ -50,14 +53,13 @@ function reset() {
     made = null;
   }
   // Nothing of the last site stays in the page.
-  for (const id of ['result-title', 'result-count', 'page-name', 'page-aside', 'page-list', 'note-groups', 'own-count', 'own-list', 'theme-words', 'rules-above-names', 'failure-what', 'failure-next', 'failure-details']) {
+  for (const id of ['result-title', 'result-count', 'page-name', 'page-aside', 'page-list', 'note-groups', 'own-count', 'own-list', 'theme-words', 'failure-what', 'failure-next', 'failure-details']) {
     $(id).replaceChildren();
   }
   $('page-aside').removeAttribute('title');
   $('download').removeAttribute('href');
   $('download').removeAttribute('download');
   $('theme-lacks').hidden = true;
-  $('rules-lack').hidden = $('rules-unclear').hidden = $('rules-above').hidden = true;
   $('own-files').hidden = true;
   $('own-files').open = false;
 }
@@ -77,8 +79,13 @@ async function start(gather) {
   show('working');
   $('cancel').focus();
   try {
-    const job = await gather();
+    let job = await gather();
     if (mine !== turn) return;
+    if (isFromDisk) {
+      step('Reading your files');
+      job = await withBytes(job, () => mine === turn);
+      if (mine !== turn) return;
+    }
     const source = URL.createObjectURL(new Blob([$('worker').textContent], { type: 'text/javascript' }));
     worker = new Worker(source);
     worker.onmessage = ({ data }) => {
@@ -87,7 +94,7 @@ async function start(gather) {
       else fail(data);
     };
     worker.onerror = (event) => fail(new Failure('The work stopped, and the page doesn’t know why.', 'Load the page again and try once more. An up-to-date browser may help.', event.message));
-    worker.postMessage({ ...job, address, engine: $('engine').textContent });
+    worker.postMessage({ ...job, address, engine: $('engine').textContent }, buffersIn(job));
     // Not before the worker has read it.
     worker.addEventListener('message', () => URL.revokeObjectURL(source), { once: true });
   } catch (error) {
@@ -107,7 +114,7 @@ function fail({ what, next, details }) {
   $('failure-what').focus();
 }
 
-function finish({ report, files, zip, size, links, guessed, hasRules, rulesAbove }, address) {
+function finish({ report, files, zip, size, links, guessed }, address) {
   stop();
   const pages = report.pages
     .map((page) => ({ ...page, name: nameOf(page, report) }))
@@ -128,7 +135,7 @@ function finish({ report, files, zip, size, links, guessed, hasRules, rulesAbove
   $('download').href = made.zip;
   $('download').download = `${zipName(report.title)}.zip`;
   $('status').textContent = '';
-  const own = ownFiles([...files.keys()], report.pages);
+  const own = ownFiles([...files.keys()], report.pages, report.made);
   $('own-count').textContent = `${count(own.length, 'file', 'files')} from your site’s folder`;
   $('own-list').replaceChildren(...own.map((file) => make('li', file)));
   $('own-files').hidden = own.length === 0;
@@ -149,10 +156,6 @@ function finish({ report, files, zip, size, links, guessed, hasRules, rulesAbove
   const groups = sortNotes(report.skipped, notes);
   $('theme-words').textContent = lacksTheme(notes);
   $('theme-lacks').hidden = $('theme-words').textContent === '';
-  $('rules-lack').hidden = hasRules;
-  $('rules-unclear').hidden = !hasUnclearRules(notes);
-  $('rules-above-names').textContent = rulesAbove.join(', ');
-  $('rules-above').hidden = rulesAbove.length === 0;
   showNotes(groups);
   show('done');
   $('notes').hidden = $('to-notes').hidden = groups.length === 0;
@@ -296,7 +299,7 @@ addEventListener('drop', (event) => {
   // Both lists are empty once this function has ended.
   const files = [...event.dataTransfer.files];
   const isFolder = [...event.dataTransfer.items].some((item) => item.webkitGetAsEntry?.()?.isDirectory);
-  const entries = entriesOf(event.dataTransfer.items, location.protocol === 'file:');
+  const entries = entriesOf(event.dataTransfer.items, isFromDisk);
   if (worker) return;
   if (files.length === 1 && isZip(files[0]) && !isFolder) start(async () => ({ zip: files[0] }));
   else start(async () => ({ site: await gatherDropped(await entries) }));
@@ -326,6 +329,16 @@ sayOffline();
 
 // The chart is drawn for the size it has, and again when that changes.
 
+/// The boxes of the lines and buttons on the island, which has to be under them.
+function wordsAshore() {
+  const range = document.createRange();
+  return [...$('landing').querySelectorAll('p:not(.actions), button')].flatMap((part) => {
+    range.selectNodeContents(part);
+    const boxes = part.localName === 'button' ? [part.getBoundingClientRect()] : [...range.getClientRects()];
+    return boxes.filter((box) => box.width > 0);
+  });
+}
+
 function draw() {
   const sea = $('sea');
   const whole = sea.getBoundingClientRect();
@@ -346,6 +359,7 @@ function draw() {
     skipped: made?.skipped,
     seed: made?.seed,
     avoid: made ? texts : [...texts, ...[...$('landing').children].map((part) => within(part.getBoundingClientRect()))],
+    ashore: made ? [] : wordsAshore().map(within),
     onPick: (index) => made.frame.open(made.pages[index].file),
   });
   fleet.launch(whole.width, whole.height, isOpen);

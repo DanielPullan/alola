@@ -1,6 +1,8 @@
 //! Changes the links in the HTML of a page. Everything else stays as it is,
 //! to the last byte.
 
+use std::collections::HashSet;
+
 use super::links::{Links, Place, Seen, is_elsewhere};
 
 /// Attributes that hold one address.
@@ -118,6 +120,182 @@ pub(super) fn is_html(text: &str) -> bool {
     // Old pages in XHTML start with `<?xml` too.
     let head: String = text.chars().take(1000).collect();
     !is_xml || head.to_ascii_lowercase().contains("<html")
+}
+
+/// What a page gets if it doesn't say that it is in UTF-8.
+const UTF_8: &str = "<meta charset=\"utf-8\">";
+
+/// How far browsers look for it, in bytes.
+const LOOKED_AT: usize = 1024;
+
+/// A page that says that it is in UTF-8, as many web hosts don't. The tag goes in
+/// front of what is in `<head>`, as the first one counts. A part of a page or
+/// something for a script would break with a tag, so it gets a byte order mark.
+pub(super) fn in_utf_8(mut html: String) -> String {
+    if html.trim().is_empty() || !is_html(&html) || says_utf_8(&html) {
+        return html;
+    }
+    match head_start(&html) {
+        Some((at, true)) => html.insert_str(at, UTF_8),
+        Some((_, false)) => html.insert(0, '\u{feff}'),
+        None => {}
+    }
+    html
+}
+
+/// Whether a browser finds out that a page is in UTF-8. If in doubt, it doesn't.
+fn says_utf_8(html: &str) -> bool {
+    if html.starts_with('\u{feff}') {
+        return true;
+    }
+    let mut at = 0;
+    while let Some(next) = html[at..].find('<') {
+        at += next;
+        if at >= LOOKED_AT {
+            return false;
+        }
+        if let Some(end) = markup_end(html, at) {
+            at = end;
+            continue;
+        }
+        let is_end = html[at..].starts_with("</");
+        let start = if is_end { at + 1 } else { at };
+        let Some(name) = name_at(html, start + 1) else {
+            // Browsers take `</ ` for a comment.
+            at = match html[at..].find('>') {
+                Some(end) if is_end => at + end + 1,
+                None if is_end => return false,
+                _ => at + 1,
+            };
+            continue;
+        };
+        let (attributes, end) = attributes(html, start + 1 + name.len());
+        // A tag without its end is none.
+        if name == "plaintext" && !is_end || !html[..end].ends_with('>') {
+            return false;
+        }
+        if is_end {
+            at = end;
+            continue;
+        }
+        if name == "meta"
+            && let Some(encoding) = named_encoding(html, &attributes)
+        {
+            return matches!(&*encoding, "utf-8" | "utf8") && end <= LOOKED_AT;
+        }
+        at = end;
+        // Some browsers look into this one, and others don't.
+        if RAW.contains(&&*name) || name == "noscript" {
+            at = raw_end(html, end, &name);
+        }
+    }
+    false
+}
+
+/// The encoding that a `<meta>` names, in lower case.
+fn named_encoding(html: &str, attributes: &[Attribute]) -> Option<String> {
+    let value = |wanted: &str| {
+        let mut all = attributes.iter();
+        let found = all.find(|attribute| attribute.name == wanted)?;
+        Some(html[found.start..found.end].to_ascii_lowercase())
+    };
+    let trimmed = |text: &str| {
+        text.trim_matches(|c: char| c.is_ascii_whitespace())
+            .to_owned()
+    };
+    if let Some(encoding) = value("charset") {
+        return Some(trimmed(&encoding));
+    }
+    value("http-equiv").filter(|name| name == "content-type")?;
+    let content = value("content")?;
+    let mut words = content.split("charset").skip(1);
+    // The first with a `=` counts.
+    let given = words.find_map(|after| after.trim_ascii_start().strip_prefix('='))?;
+    let given = given.trim_ascii_start();
+    match given.chars().next() {
+        Some(quote @ ('"' | '\'')) => {
+            let (inside, _) = given[1..].split_once(quote)?;
+            Some(trimmed(inside))
+        }
+        _ => {
+            let end = |c: char| c.is_ascii_whitespace() || c == ';';
+            given.split(end).next().map(str::to_owned)
+        }
+    }
+}
+
+/// Where the contents of the head start, also if the page has no tag for it. A
+/// doctype stays in front, as browsers show the page in another way without one.
+/// `None` if the page ends before. Also whether this is a whole page, with a
+/// doctype, `<html>`, `<head>` or `<body>` at its start.
+fn head_start(html: &str) -> Option<(usize, bool)> {
+    let mut at = 0;
+    let mut is_whole = false;
+    loop {
+        let rest = html[at..].trim_start_matches(|c: char| c.is_ascii_whitespace());
+        let start = html.len() - rest.len();
+        if let Some(end) = markup_end(html, start) {
+            // Nothing after it is seen.
+            if !html[start..end].ends_with('>') {
+                return None;
+            }
+            let mut words = html[start..end].split(|c: char| c.is_ascii_whitespace() || c == '>');
+            let mut is_next = |wanted: &str| {
+                let word = words.find(|word| !word.is_empty());
+                word.is_some_and(|word| word.eq_ignore_ascii_case(wanted))
+            };
+            // An SVG can have one of its own.
+            is_whole |= is_next("<!doctype") && is_next("html");
+            at = end;
+            continue;
+        }
+        let name = match rest.starts_with('<') {
+            true => name_at(html, start + 1).unwrap_or_default(),
+            false => String::new(),
+        };
+        is_whole |= ["html", "head", "body"].contains(&&*name);
+        if name != "html" && name != "head" {
+            return Some((start, is_whole));
+        }
+        at = attributes(html, start + 1 + name.len()).1;
+        if name == "head" {
+            return Some((at, true));
+        }
+    }
+}
+
+/// The end of a comment, a doctype or something of XML that starts at `at`.
+fn markup_end(html: &str, at: usize) -> Option<usize> {
+    let rest = &html[at..];
+    if !rest.starts_with("<!--") {
+        let is_it = rest.starts_with("<!") || rest.starts_with("<?");
+        return is_it.then(|| rest.find('>').map_or(html.len(), |end| at + end + 1));
+    }
+    if rest[4..].starts_with('>') || rest[4..].starts_with("->") {
+        return rest.find('>').map(|end| at + end + 1);
+    }
+    let mut from = at + 4;
+    while let Some(next) = html[from..].find("--") {
+        from += next;
+        for end in ["-->", "--!>"] {
+            if html[from..].starts_with(end) {
+                return Some(from + end.len());
+            }
+        }
+        from += 1;
+    }
+    Some(html.len())
+}
+
+/// The name of a tag that starts at `at`, in lower case.
+fn name_at(html: &str, at: usize) -> Option<String> {
+    let rest = &html[at..];
+    if !rest.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let is_end = |c: char| c.is_ascii_whitespace() || c == '/' || c == '>';
+    let end = rest.find(is_end).unwrap_or(rest.len());
+    Some(rest[..end].to_ascii_lowercase())
 }
 
 impl PageWriter<'_, '_> {
@@ -316,6 +494,7 @@ fn needs_whole(tag: &str, value: &impl Fn(&str) -> Option<String>) -> bool {
 fn attributes(html: &str, mut at: usize) -> (Vec<Attribute>, usize) {
     let bytes = html.as_bytes();
     let mut found: Vec<Attribute> = Vec::new();
+    let mut names = HashSet::new();
     let skip = |mut at: usize, what: fn(u8) -> bool| {
         while bytes.get(at).is_some_and(|b| what(*b)) {
             at += 1;
@@ -352,7 +531,7 @@ fn attributes(html: &str, mut at: usize) -> (Vec<Attribute>, usize) {
             }
         }
         // Browsers take the first of two with the same name.
-        if !found.iter().any(|other| other.name == name) {
+        if names.insert(name.clone()) {
             found.push(Attribute {
                 name,
                 start,

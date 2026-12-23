@@ -16,7 +16,6 @@ const ENDS = [
   [MISSING_THEME, 'The theme “{theme}” isn’t in the folder “themes”.', 'Put the theme there, or write the name of another in the settings. Then drop the site again.'],
   [/the export is too large/, 'The finished site would be too big for a browser tab.', `It would have more than 1 GB. Leave out large files such as videos, ${OR_AT_HOME}`],
   [/the pages take too long to make/, 'The pages take too long to make.', `It stopped after 10 minutes, at the page below. Look whether something in that page or its template is very long, ${OR_AT_HOME}`],
-  [/none of the theme's files can go along/, 'An .htaccess closes all files of the theme, and the pages need their styles.', 'If visitors may have these files, take the rules out of the .htaccess. Then drop the site again.'],
   [/Alola makes pages with a made-up address/, 'One of the files is in the way of how Alola makes pages.', 'It is named below. Most likely a large picture is written into its text. Save the picture as a file in “assets”, link to it, and drop the site again.'],
   [/none of the theme's files can be read/, 'The files of the theme can’t be read.', 'Look whether you may open them, then drop the site again.'],
   [/none of the site's files can be read|can't be read any more/, 'Files of the site can’t be read.', 'Look whether you may open them, then drop the site again.'],
@@ -72,7 +71,7 @@ export async function build(module, { files, folders = [], address = '' }) {
 }
 
 /// The report with every part in its place, or null if there is none.
-function readReport(root) {
+export function readReport(root) {
   const file = root.contents.get('report.json');
   if (!file?.data) return null;
   let report;
@@ -95,6 +94,7 @@ function readReport(root) {
     theme: text(report.theme),
     pages: report.pages.map((page) => ({ url: text(page?.url), file: text(page?.file) })),
     assets: Number.isInteger(report.assets) ? report.assets : 0,
+    made: list(report.made).map(text),
     skipped: list(report.skipped).map((item) => ({ ...place(item), what: text(item?.what), why: text(item?.why) })),
     notes: list(report.notes).map((item) => ({ ...place(item), kind: text(item?.kind) })),
     error: text(report.error),

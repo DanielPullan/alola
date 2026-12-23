@@ -18,10 +18,12 @@ use crate::content::{
     Resolution, YamlCount, build_pages, line_ends,
 };
 use crate::date::{self, Basis};
+use crate::export::made_files::{self, Listing};
 use crate::htaccess::Access;
 use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
+use crate::stand_ins::{MadeFile, ROBOTS, StandIns};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData, meta_value};
 use crate::theme::version::{ThemeVersion, is_unreadable};
@@ -75,11 +77,15 @@ pub struct Site {
     folders: ServerFolders,
     /// Those of `warnings` which are about Markdown.
     pub(crate) markdown_warnings: Vec<String>,
-    /// The site's own `base_url`, if another one is used for an export.
+    /// The site's own `base_url`. An export uses another one.
     pub(crate) own_address: Option<String>,
+    is_export: bool,
     /// The `404` files, which aren't in `pages`.
     pub(crate) error_pages: Vec<Page>,
     not_found: Page,
+    pub(crate) stand_ins: StandIns,
+    /// The pages that the server has found for the sitemap and the feed.
+    pub(crate) listing: Listing,
 }
 
 /// What a visitor asks for.
@@ -170,22 +176,34 @@ struct Shown<'a> {
 impl Site {
     /// Reads the site in the folder `root`.
     pub fn load(root: &Path) -> Result<Site> {
-        Site::build(root, None, None)
+        Site::build(root, None, None, Timestamp::now())
     }
 
     /// Reads the site for an export. `address` takes the place of its
     /// `base_url`. What isn't used of the site isn't among the warnings.
     pub(crate) fn load_for_export(root: &Path, address: &str) -> Result<Site> {
-        Site::build(root, None, Some(address))
+        Site::load_at(root, address, Timestamp::now())
+    }
+
+    /// The same as if it were read at the time `now`, as dates can depend on it.
+    pub(crate) fn load_at(root: &Path, address: &str, now: Timestamp) -> Result<Site> {
+        Site::build(root, None, Some(address), now)
+    }
+
+    /// Whether the templates only escape text as a plugin is there: see
+    /// `own_autoescape_wins`.
+    #[cfg(not(target_os = "wasi"))]
+    pub(crate) fn escapes_for_plugin(&self) -> bool {
+        self.theme_source.version.is_old() && self.escapes
     }
 
     /// Reads the site again. If the theme got worse, the new site keeps the
     /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        let mut new = Site::build(&self.root, None, None)?;
+        let mut new = Site::build(&self.root, None, None, Timestamp::now())?;
         match theme_choice::choose(&new, self) {
             Some(kept) => {
-                let mut site = Site::build(&self.root, Some(&kept), None)?;
+                let mut site = Site::build(&self.root, Some(&kept), None, Timestamp::now())?;
                 // The change to wait for is one to the theme on the disk.
                 site.theme_files = new.theme_files;
                 Ok(site)
@@ -246,7 +264,12 @@ impl Site {
         self.needs_retry
     }
 
-    fn build(root: &Path, kept: Option<&Kept>, export: Option<&str>) -> Result<Site> {
+    fn build(
+        root: &Path,
+        kept: Option<&Kept>,
+        export: Option<&str>,
+        now: Timestamp,
+    ) -> Result<Site> {
         check_folder(root)?;
         let (mut cfg, mut warnings) = Config::load(root)?;
         let mut own_address = None;
@@ -255,7 +278,9 @@ impl Site {
         } else {
             warnings.extend(left_out::plugins(root, &cfg.raw));
             warnings.extend(left_out::files_in_root(root, &cfg));
+            own_address.clone_from(&cfg.base_url);
         }
+        let stand_ins = StandIns::of(root, &cfg, &mut warnings);
         if cfg.raw["debug"].is_null() {
             cfg.raw["debug"] = false.into();
         }
@@ -293,7 +318,11 @@ impl Site {
             cfg.raw[name] = value;
         }
         let mut opts = settings.meta;
-        let now = Timestamp::now();
+        if stand_ins.has(ROBOTS) {
+            // The plugin's own header.
+            opts.headers.retain(|(name, _)| name != "Sitemap");
+            opts.headers.push(("Sitemap".into(), "sitemap".into()));
+        }
         opts.now = Some(now.as_second());
         opts.date_format = cfg.date_format.clone();
         opts.timezone = cfg.timezone.clone();
@@ -330,6 +359,7 @@ impl Site {
             warnings.extend(folders_warning(&cfg.theme, &theme, export.is_some()));
         }
         theme.set_escapes(escapes);
+        warnings.extend(stand_ins.unused_templates(&cfg.theme, |name| theme.has(name)));
         let theme_files = theme_files(&theme_source.dir, &theme, &page_templates);
         for page in pages.iter().chain(&error_pages) {
             warnings.extend(page.warnings.iter().cloned());
@@ -384,6 +414,7 @@ impl Site {
             files,
             markdown_warnings,
             own_address,
+            is_export: export.is_some(),
             theme_source,
             escapes,
             theme_files,
@@ -403,6 +434,8 @@ impl Site {
             theme,
             warnings,
             error_pages,
+            stand_ins,
+            listing: Listing::default(),
         })
     }
 
@@ -410,6 +443,19 @@ impl Site {
     /// can't be made gives an error page with the status 500. The status 503
     /// means that the server is too busy, and nothing is wrong with the site.
     pub fn handle(&self, req: &PageRequest) -> PageResponse {
+        self.handle_while(req, &|| true)
+    }
+
+    /// The same, but `may_list` is asked before each page that is only made to
+    /// see whether it belongs into a sitemap or feed.
+    pub(crate) fn handle_while(
+        &self,
+        req: &PageRequest,
+        may_list: &dyn Fn() -> bool,
+    ) -> PageResponse {
+        if let Some(file) = self.made_file(req) {
+            return made_files::answer(self, file, &self.base_url(req), may_list);
+        }
         let shown = self.find(req);
         if let Some(at) = shown.at
             && self.files.top().page(&self.pages[at].id).access == Access::Closed
@@ -461,9 +507,69 @@ impl Site {
             query: query.map(str::to_owned),
             ..PageRequest::default()
         };
+        if self.made_file(&request).is_some() {
+            return None;
+        }
         let is_named = matches!(self.asked(&request), Asked::Name(_));
         let shown = self.find(&request);
         Some((&shown.at.map(|at| &self.pages[at])?.id, is_named))
+    }
+
+    /// The file that Alola makes for this address, and whether the query names it.
+    pub(crate) fn leads_to_made(
+        &self,
+        path: &str,
+        query: Option<&str>,
+    ) -> Option<(MadeFile, bool)> {
+        let Target::Page(path) = self.files.target(path) else {
+            return None;
+        };
+        let request = PageRequest {
+            path,
+            query: query.map(str::to_owned),
+            ..PageRequest::default()
+        };
+        let is_named = matches!(self.asked(&request), Asked::Name(_));
+        Some((self.made_file(&request)?, is_named))
+    }
+
+    fn made_file(&self, req: &PageRequest) -> Option<MadeFile> {
+        let file = match self.asked(req) {
+            Asked::Nothing => None,
+            Asked::Path(path) => {
+                let name = percent_decode_str(path).decode_utf8().ok()?;
+                MadeFile::named(name.trim_matches('/'))
+            }
+            Asked::Name(name) => MadeFile::named(&name),
+        };
+        file.filter(|file| self.offers(*file))
+    }
+
+    /// Whether Alola makes this file. As in Pico, one that the site has comes
+    /// first. On the server, its `.htaccess` can close the address.
+    pub(crate) fn offers(&self, file: MadeFile) -> bool {
+        self.stand_ins.makes(file)
+            && !self.has_own(file)
+            && (self.is_export || self.files.top().page(file.name()).access != Access::Closed)
+    }
+
+    /// Whether the site has a file or folder with this name.
+    pub(crate) fn has_own(&self, file: MadeFile) -> bool {
+        self.root.join(file.name()).symlink_metadata().is_ok()
+    }
+
+    /// Whether the server sends a file for this address, without its base path.
+    pub(crate) fn sends(&self, path: &str) -> bool {
+        match self.files.target(path) {
+            Target::File(wanted) => matches!(self.files.open(&wanted), Ok(Some(_))),
+            _ => false,
+        }
+    }
+
+    /// Fills in the placeholders of an address in the settings.
+    pub(crate) fn fill_url(&self, url: &str, base_url: String) -> Option<String> {
+        let request = Request::new(self.data.clone(), base_url, "", None);
+        request.fill_url(url).ok()
     }
 
     /// The page for something that isn't there, whatever the visitor asked
@@ -484,12 +590,16 @@ impl Site {
     }
 
     fn request(&self, req: &PageRequest, shown: &Shown) -> Arc<Request> {
-        let base_url = match &self.cfg.base_url {
+        let query = req.query.as_deref().unwrap_or("");
+        let base_url = self.base_url(req);
+        Arc::new(Request::new(self.data.clone(), base_url, query, shown.at))
+    }
+
+    fn base_url(&self, req: &PageRequest) -> String {
+        match &self.cfg.base_url {
             Some(url) => url.clone(),
             None => base_url(&req.host, req.https),
-        };
-        let query = req.query.as_deref().unwrap_or("");
-        Arc::new(Request::new(self.data.clone(), base_url, query, shown.at))
+        }
     }
 
     fn find(&self, req: &PageRequest) -> Shown<'_> {
@@ -878,7 +988,7 @@ fn folders_warning(name: &str, theme: &ThemeEnv, is_export: bool) -> Option<Stri
 }
 
 /// Without this, the first thing that is missing would be the theme.
-fn check_folder(root: &Path) -> Result<()> {
+pub(crate) fn check_folder(root: &Path) -> Result<()> {
     let hint = "(hint: --root gives the folder of the site)";
     match root.metadata() {
         Ok(meta) if meta.is_dir() => Ok(()),

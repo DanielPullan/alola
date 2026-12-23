@@ -3,7 +3,6 @@
 
 import { inflateSync } from '../vendor/fflate/browser.js';
 import { Failure } from './failure.js';
-import { MOST_BYTES, MOST_FILES, sizeInWords } from './limits.js';
 import { cleanName, isClutter } from './names.js';
 
 const END = 0x06054b50;
@@ -71,18 +70,6 @@ export function listZip(bytes) {
     }
   }
   return { files, folders, links, guessed };
-}
-
-/// Refuses more than a tab can take. `sizes` are of the files to be read.
-export function checkSizes(sizes) {
-  const total = sizes.reduce((sum, size) => sum + size, 0);
-  if (sizes.length > MOST_FILES || total > MOST_BYTES) {
-    throw new Failure(
-      'This site is too big for a browser tab.',
-      `The page takes ${MOST_FILES.toLocaleString('en-GB')} files and ${sizeInWords(MOST_BYTES)} at most. Leave out large files such as videos, or run Alola on your computer.`,
-      `${sizes.length.toLocaleString('en-GB')} files, ${sizeInWords(total)}`,
-    );
-  }
 }
 
 /// One file, unpacked and checked.

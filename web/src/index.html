@@ -46,12 +46,9 @@
         <h1 id="result-title" tabindex="-1"></h1>
         <p class="lead" id="result-count"></p>
         <p id="theme-lacks" hidden><strong id="theme-words"></strong> <a href="#notes">See which</a></p>
-        <p id="rules-lack" hidden><strong>The site’s .htaccess didn’t come along, so files that it keeps private may be in this zip.</strong> It is a hidden file at the top of the site, so it stays behind if you pick files one by one. Drop the whole folder instead. If your site has none, look through the files with care.</p>
-        <p id="rules-unclear" hidden><strong>The site’s .htaccess may keep something private, and Alola can’t tell what.</strong> Look through the files in the zip with care. The <a href="#notes">notes</a> name the rules.</p>
-        <p id="rules-above" hidden><strong>Files that rules above the site keep private may be in this zip.</strong> A web server follows those rules too, but Alola doesn’t look at them. They are in <bdi id="rules-above-names"></bdi>. Look through the files with care.</p>
-        <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
-        <p class="public">Look through the files before you put them online. Everything in the zip will be public, even what an .htaccess in a folder above your site closes.</p>
+        <p class="public">Everything in your folder has been converted. Look through the files and take out what shouldn’t be public before you upload them.</p>
         <details id="own-files" hidden><summary id="own-count"></summary><p>The theme’s files, in “themes”, aren’t in this list.</p><ul id="own-list" tabindex="0" aria-labelledby="own-count"></ul></details>
+        <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
         <p class="promise">Then unpack it and put the files on any web host. This is an early version, so look at the pages too.</p>
         <p class="promise"><a href="#pages">See the pages</a><span id="to-notes" hidden> and <a href="#notes">what to know about them</a></span></p>
       </div>
@@ -60,7 +57,7 @@
     <div class="landing" id="landing">
       <div id="drop">
         <p class="big" id="drop-words">Drop your site here</p>
-        <p class="small">A folder or a zip</p>
+        <p class="small" id="both-words">A folder or a zip</p>
         <p class="actions"><button type="button" id="choose-folder">Choose a folder</button></p>
         <p class="small" id="zip-words">Got a zip? Choose it here, or just drop it on the page.</p>
         <p class="actions"><button type="button" id="choose-zip" aria-describedby="zip-words">Choose a zip</button></p>
@@ -133,7 +130,7 @@
 </main>
 
 <footer class="wide">
-  <p>Alola isn’t part of the Pico project and has no connection with it. Tested in Chrome and Firefox. Not yet in Safari. {{#source}}It is free and open source. {{/source}}<button type="button" class="link" id="open-licences">Licences</button></p>
+  <p>Alola isn’t part of the Pico project and has no connection with it. Tested in Chrome, Firefox and WebKit, the engine of Safari. Not yet in Safari itself. {{#source}}It is free and open source. {{/source}}<button type="button" class="link" id="open-licences">Licences</button></p>
 </footer>
 
 <dialog id="licences" aria-labelledby="licences-title">

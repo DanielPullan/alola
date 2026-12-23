@@ -1,20 +1,24 @@
 // Uses the built page in a real, headless Chrome and looks at what it does.
 //
-//     node web/test/browser.mjs --profile DIR --shots DIR [--site DIR]... [--chrome PROGRAM]
+//     node web/test/browser.mjs --profile DIR --shots DIR [--site DIR]... [--boats TIMES] [--chrome PROGRAM]
+//     node web/test/browser.mjs --webkit PLAYWRIGHT-CORE --shots DIR [--site DIR]...
 //
 // It isn't run by `node --test`, as it needs Chrome. DIR for the profile must
-// be new or its own, never that of a person.
+// be new or its own, never that of a person. The second line does the same in
+// WebKit, the engine of Safari: see web/README.md.
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { listZip } from '../src/zip-read.js';
 import { zipSync } from '../vendor/fflate/browser.js';
-import { filesUnder } from './helpers.mjs';
+import { startChrome } from './chrome.mjs';
+import { filesUnder, wait } from './helpers.mjs';
+import { startWebKit } from './webkit.mjs';
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: options } = parseArgs({
@@ -22,10 +26,12 @@ const { values: options } = parseArgs({
     profile: { type: 'string' },
     shots: { type: 'string' },
     site: { type: 'string', multiple: true },
+    webkit: { type: 'string' },
+    boats: { type: 'string', default: '1' },
     chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' },
   },
 });
-if (!options.profile || !options.shots) throw new Error('--profile and --shots are needed');
+if (!options.shots || !(options.profile || options.webkit)) throw new Error('--shots and --profile (or --webkit) are needed');
 mkdirSync(options.shots, { recursive: true });
 
 // The sample site doesn't name its theme, so a copy of it does.
@@ -106,24 +112,30 @@ for (const folder of ['tides', 'winds', 'birds', 'walks', 'boats', 'recipes']) {
   mkdirSync(join(almanac, 'content', folder));
   for (let i = 1; i <= 30; i++) writeFileSync(join(almanac, `content/${folder}/${folder.slice(0, -1)}-${i}.md`), `# ${folder} ${i}\n`);
 }
-// A folder that its own .htaccess closes. A link leads into it, and a file
-// beside it is for all.
-const closed = join(temporary, 'closed');
-for (const folder of ['config', 'content', 'themes/t', 'assets/logbook']) mkdirSync(join(closed, folder), { recursive: true });
-writeFileSync(join(closed, '.htaccess'), 'Options -Indexes\n');
-writeFileSync(join(closed, 'config/config.yml'), 'site_title: Closed\ntheme: t\n');
-writeFileSync(join(closed, 'content/index.md'), '[crew](%assets_url%/logbook/crew.csv) [tides](%assets_url%/tides.csv)\n');
-writeFileSync(join(closed, 'content/later.md'), '---\nTemplate: not-yet\n---\nx\n');
-writeFileSync(join(closed, 'content/_plan.md'), 'x\n');
-writeFileSync(join(closed, 'content/index.html.md'), 'x\n');
-writeFileSync(join(closed, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
-writeFileSync(join(closed, 'assets/logbook/.htaccess'), 'Require all denied\n');
-writeFileSync(join(closed, 'assets/logbook/crew.csv'), 'Ada,1\n');
-writeFileSync(join(closed, 'assets/tides.csv'), '06:12\n');
-// The same site in a folder that has rules too, which are about the site.
-const above = join(temporary, 'harbour');
-cpSync(closed, join(above, 'pico'), { recursive: true });
-writeFileSync(join(above, '.htaccess'), 'RewriteEngine On\nRewriteRule ^pico/assets/tides - [F]\n');
+// A site with an .htaccess of its own and one in a folder. Alola reads neither:
+// all goes along but them, and the owner looks through it.
+const ruled = join(temporary, 'ruled');
+for (const folder of ['config', 'content', 'themes/t', 'assets/logbook']) mkdirSync(join(ruled, folder), { recursive: true });
+writeFileSync(join(ruled, '.htaccess'), 'Options -Indexes\n');
+writeFileSync(join(ruled, 'config/config.yml'), 'site_title: Ruled\ntheme: t\n');
+writeFileSync(join(ruled, 'content/index.md'), '[crew](%assets_url%/logbook/crew.csv) [tides](%assets_url%/tides.csv)\n');
+writeFileSync(join(ruled, 'content/later.md'), '---\nTemplate: not-yet\n---\nx\n');
+writeFileSync(join(ruled, 'content/_plan.md'), 'x\n');
+writeFileSync(join(ruled, 'content/index.html.md'), 'x\n');
+writeFileSync(join(ruled, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
+writeFileSync(join(ruled, 'assets/logbook/.htaccess'), 'Require all denied\n');
+writeFileSync(join(ruled, 'assets/logbook/crew.csv'), 'Ada,1\n');
+writeFileSync(join(ruled, 'assets/tides.csv'), '06:12\n');
+// A site with a plugin from Composer, whose work Alola does.
+const plugged = join(temporary, 'plugged');
+for (const folder of ['config', 'content', 'themes/t', 'assets', 'vendor']) mkdirSync(join(plugged, folder), { recursive: true });
+writeFileSync(join(plugged, 'config/config.yml'), 'site_title: Plugged\ntheme: t\n');
+writeFileSync(join(plugged, 'content/index.md'), '[tides](%assets_url%/tides.csv)\n');
+writeFileSync(join(plugged, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
+writeFileSync(join(plugged, 'assets/tides.csv'), '06:12\n');
+writeFileSync(join(plugged, 'vendor/pico-plugin.php'), "<?php return ['a/b' => ['installerName' => 'PicoRobots']];\n");
+mkdirSync(join(ruled, 'old'));
+writeFileSync(join(ruled, 'old/copy.zip'), 'nothing links to it');
 const sites = [sample, ...(options.site ?? [])];
 
 let failed = 0;
@@ -131,7 +143,6 @@ const check = (ok, what, more = '') => {
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more && !ok ? `\n     ${more}` : ''}`);
 };
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // A host for the page, and a second one that notes who calls.
 const page = readFileSync(join(web, 'dist/index.html'));
@@ -147,124 +158,27 @@ const trap = createServer((request, response) => {
   response.setHeader('access-control-allow-origin', '*');
   response.end('got you');
 }).listen(0, '127.0.0.1');
+// A connection counts, even if nothing is asked for.
+trap.on('connection', () => called.push('a connection'));
 await wait(100);
 const home = `http://127.0.0.1:${host.address().port}/`;
 const elsewhere = `http://127.0.0.1:${trap.address().port}`;
 
-const chrome = spawn(
-  options.chrome,
-  [
-    '--headless=new',
-    `--user-data-dir=${resolve(options.profile)}`,
-    '--remote-debugging-port=0',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-extensions',
-    '--disable-background-networking',
-    '--disable-component-update',
-    'about:blank',
-  ],
-  { stdio: ['ignore', 'ignore', 'pipe'] },
-);
-const socket = await new Promise((done, stop) => {
-  let text = '';
-  chrome.stderr.on('data', (data) => {
-    const found = /DevTools listening on (ws:\S+)/.exec((text += data));
-    if (found) done(new WebSocket(found[1]));
-  });
-  chrome.on('exit', () => stop(new Error(`Chrome ended: ${text}`)));
-});
-await new Promise((done) => (socket.onopen = done));
-
-const waiting = new Map();
-const events = [];
-let number = 0;
-socket.onmessage = ({ data }) => {
-  const message = JSON.parse(data);
-  if (message.id) {
-    const { done, stop } = waiting.get(message.id);
-    waiting.delete(message.id);
-    if (message.error) stop(new Error(JSON.stringify(message.error)));
-    else done(message.result);
-  } else {
-    events.push(message);
-    if (message.method === 'Target.attachedToTarget' && message.params.waitingForDebugger) begin(message.params);
-  }
-};
-const send = (method, params = {}, sessionId) =>
-  new Promise((done, stop) => {
-    waiting.set(++number, { done, stop });
-    socket.send(JSON.stringify({ id: number, method, params, sessionId }));
-  });
-
-/// The worker that the page starts is watched too.
-async function begin({ sessionId }) {
-  send('Network.enable', {}, sessionId).catch(() => {});
-  send('Runtime.enable', {}, sessionId).catch(() => {});
-  await send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {});
-}
-
-async function open(url, { width = 1440, height = 900, dark = false, mobile = false, still = true } = {}) {
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const tab = (method, params) => send(method, params, sessionId);
-  await Promise.all(['Page', 'Network', 'Runtime', 'DOM', 'Log'].map((domain) => tab(`${domain}.enable`)));
-  await tab('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
-  await tab('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
-  await tab('Emulation.setEmulatedMedia', {
-    features: [
-      { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' },
-      { name: 'prefers-reduced-motion', value: still ? 'reduce' : 'no-preference' },
-    ],
-  });
-  const run = async (expression) => {
-    const { result, exceptionDetails } = await tab('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(`${expression.slice(0, 80)}: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
-    return result.value;
-  };
-  const until = async (expression, what, ms = 60000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await run(expression)) return;
-    throw new Error(`Not in time: ${what}`);
-  };
-  await tab('Page.navigate', { url });
-  await until(`document.readyState === 'complete' && !!document.querySelector('#sea path')`, `the page at ${url}`);
-  const choose = async (id, files) => {
-    const { root } = await tab('DOM.getDocument');
-    const { nodeId } = await tab('DOM.querySelector', { nodeId: root.nodeId, selector: `#${id}` });
-    await tab('DOM.setFileInputFiles', { nodeId, files });
-  };
-  const drop = async (files, items = []) => {
-    const { x, y } = await run(`(() => { const box = landing.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    for (const type of ['dragEnter', 'dragOver', 'drop']) await tab('Input.dispatchDragEvent', { type, x, y, data: { items, files, dragOperationsMask: 1 } });
-    await wait(50);
-  };
-  /// The names in the zip that the button saves.
-  const save = async (folder, name) => {
-    mkdirSync(folder, { recursive: true });
-    await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
-    await run(`document.getElementById('download').click()`);
-    for (let i = 0; i < 100 && !existsSync(join(folder, name)); i++) await wait(50);
-    return existsSync(join(folder, name)) ? [...listZip(new Uint8Array(readFileSync(join(folder, name)))).files.keys()] : [];
-  };
-  const shot = async (name, whole = false) => {
-    const { data } = await tab('Page.captureScreenshot', { format: 'png', captureBeyondViewport: whole });
-    writeFileSync(join(options.shots, `${name}.png`), Buffer.from(data, 'base64'));
-  };
-  const settle = () => until(`!result.hidden || !failure.hidden`, 'a result');
-  return { tab, run, until, choose, drop, save, shot, settle, sessionId, close: () => send('Target.closeTarget', { targetId }) };
-}
+/// What the browser says while the pages are open: `request`, `fault` (an error
+/// that a script didn't catch) and `complaint` (what the policy refused).
+const log = [];
 
 /// Requests to anywhere but memory, since `from`.
 const requests = (from) =>
-  events
+  log
     .slice(from)
-    .filter(({ method, params }) => method === 'Network.requestWillBeSent' && !/^(data|blob|about):/.test(params.request.url))
-    .map(({ params }) => `${params.type} ${params.request.url}`);
+    .filter(({ kind, url }) => kind === 'request' && !/^(data|blob|about):/.test(url))
+    .map(({ text }) => text);
 
 /// The ways out that the policy is there to stop, in a page or in a worker.
 /// Two aren't tried, as no policy stops them: opening another address, and
-/// calls (WebRTC).
-const waysOut = (url) => `(async () => {
+/// calls (WebRTC). A frame and a form are tried apart, with `asPlaces`.
+const waysOut = (url, asPlaces = false) => `(async () => {
   const url = '${url}';
   const tried = {};
   const attempt = async (name, how) => {
@@ -275,6 +189,20 @@ const waysOut = (url) => `(async () => {
     thing.onload = thing.onopen = () => done('LET THROUGH');
     thing.onerror = () => done('refused');
   });
+  if (${asPlaces}) {
+    await attempt('iframe', () => {
+      const element = document.createElement('iframe');
+      element.src = url + '/iframe';
+      document.body.append(element);
+    });
+    await attempt('form', () => {
+      const element = document.createElement('form');
+      element.action = url + '/form';
+      document.body.append(element);
+      element.submit();
+    });
+    return tried;
+  }
   await attempt('fetch', () => fetch(url + '/fetch', { mode: 'no-cors' }).then(() => 'LET THROUGH'));
   await attempt('XMLHttpRequest', () => {
     const request = new XMLHttpRequest();
@@ -301,18 +229,19 @@ const waysOut = (url) => `(async () => {
       return end;
     });
   }
-  await attempt('iframe', () => {
-    const element = document.createElement('iframe');
-    element.src = url + '/iframe';
-    document.body.append(element);
-  });
-  await attempt('form', () => {
-    const element = document.createElement('form');
-    element.action = url + '/form';
-    document.body.append(element);
-    element.submit();
-  });
   return tried;
+})()`;
+
+/// How many points round the words and buttons at the drop place aren't on the
+/// island, of how many.
+const IN_WATER = `(() => {
+  const coast = document.querySelector('#sea .unsurveyed');
+  const sea = document.getElementById('sea').getBoundingClientRect();
+  const range = document.createRange();
+  const parts = [...document.querySelectorAll('#drop p:not(.actions), #drop button')].filter((part) => part.checkVisibility());
+  const boxes = parts.flatMap((part) => (range.selectNodeContents(part), part.localName === 'button' ? [part.getBoundingClientRect()] : [...range.getClientRects()]));
+  const points = boxes.flatMap(({ left, top, width, height }) => Array.from({ length: 42 }, (_, i) => new DOMPoint(left - sea.x + (width * (i >> 1)) / 20, top - sea.y + (i % 2) * height)));
+  return [points.filter((point) => !coast.isPointInFill(point)).length, points.length > 100].join();
 })()`;
 
 function sayWaysOut(where, tried) {
@@ -320,14 +249,16 @@ function sayWaysOut(where, tried) {
   check(open.length === 0, `${where}: all ${Object.keys(tried).length} ways out are stopped`, JSON.stringify(tried));
 }
 
+const browser = options.webkit ? await startWebKit(options, log) : await startChrome(options, log);
+const { open } = browser;
 try {
   const [first] = sites;
   for (const [where, url] of [['served', home], ['from the disk', pathToFileURL(join(web, 'dist/index.html')).href]]) {
-    const from = events.length;
+    const from = log.length;
     const tab = await open(url);
     const loaded = requests(from);
     check(loaded.length === 1, `${where}: one request, for the page`, loaded.join('\n     '));
-    const after = events.length;
+    const after = log.length;
     await tab.choose('folder', [first]);
     await tab.settle();
     check(await tab.run('!result.hidden'), `${where}: the site is made`, await tab.run('failure.innerText'));
@@ -353,9 +284,9 @@ try {
     check(now && now !== before, `${where}: a link in the preview opens its page (${linked})`);
     const calls = requests(after);
     check(calls.length === 0, `${where}: no request after loading, with ${pages} pages looked at`, calls.join('\n     '));
-    const faults = events.slice(from).filter(({ method, sessionId }) => method === 'Runtime.exceptionThrown' && sessionId === tab.sessionId);
-    check(faults.length === 0, `${where}: no errors in the page`, JSON.stringify(faults[0]?.params));
-    const complaints = events.slice(from).filter(({ method, sessionId }) => method === 'Log.entryAdded' && sessionId === tab.sessionId).map(({ params }) => params.entry.text);
+    const faults = log.slice(from).filter(({ kind, tab: id }) => kind === 'fault' && id === tab.id);
+    check(faults.length === 0, `${where}: no errors in the page`, faults[0]?.text);
+    const complaints = log.slice(from).filter(({ kind, tab: id }) => kind === 'complaint' && id === tab.id).map(({ text }) => text);
     check(complaints.length === 0, `${where}: the browser had nothing to refuse`, [...new Set(complaints)].slice(0, 5).join('\n     '));
 
     // The page's own worker, with the attempts added at its end.
@@ -366,9 +297,19 @@ try {
       worker.onerror = ({ message }) => done({ [message]: 'LET THROUGH' });
     })`);
     sayWaysOut(`${where}, in the worker`, inWorker);
+    await wait(500);
+    const byWorker = called.splice(0);
+    check(byWorker.length === 0, `${where}, in the worker: nobody was called`, byWorker.join(' '));
     sayWaysOut(`${where}, in the page`, await tab.run(waysOut(elsewhere)));
-    check(called.length === 0, `${where}: nobody was called`, called.join(' '));
-    called.length = 0;
+    await wait(500);
+    const byPage = called.splice(0);
+    check(byPage.length === 0, `${where}, in the page: nobody was called`, byPage.join(' '));
+    // Here Chrome connects before it refuses, but asks for nothing. The page
+    // itself has neither with an address.
+    sayWaysOut(`${where}, a frame and a form that is sent`, await tab.run(waysOut(elsewhere, true)));
+    await wait(500);
+    const byPlaces = called.splice(0).filter((call) => browser.isWebKit || call !== 'a connection');
+    check(byPlaces.length === 0, `${where}, a frame and a form that is sent: nobody was asked for anything`, byPlaces.join(' '));
     await tab.close();
   }
   check(asked.every((path) => path === '/'), 'the host was asked for nothing but the page', asked.join(' '));
@@ -391,79 +332,67 @@ try {
   check(called.length === 0, 'hostile: nobody was called', called.join(' '));
   await guarded.close();
 
-  // The .htaccess of a folder is hidden, and has to come along each way.
-  writeFileSync(join(temporary, 'closed.zip'), zipSync(Object.fromEntries(filesUnder(closed))));
-  const parts = ['assets', 'config', 'content', 'themes'].map((name) => join(closed, name));
-  writeFileSync(join(temporary, 'harbour.zip'), zipSync(Object.fromEntries(filesUnder(above))));
+  // Whichever way a folder comes, the same is in the zip, and before the
+  // download the owner is asked to look through it.
+  writeFileSync(join(temporary, 'ruled.zip'), zipSync(Object.fromEntries(filesUnder(ruled))));
+  const parts = ['assets', 'config', 'content', 'old', 'themes'].map((name) => join(ruled, name));
   const ways = [
-    ['a folder that is chosen', (tab) => tab.choose('folder', [closed]), true],
-    ['a folder that is dropped', (tab) => tab.drop([closed]), true],
-    ['a zip that is chosen', (tab) => tab.choose('zip', [join(temporary, 'closed.zip')]), true],
-    ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'closed.zip')]), true],
-    ['the parts of a folder, without its hidden files', (tab) => tab.drop(parts), false],
-    ['a folder that is dropped along with some text', (tab) => tab.drop([closed], [{ mimeType: 'text/plain', data: 'x' }]), true],
+    ['a folder that is chosen', (tab) => tab.choose('folder', [ruled])],
+    ['a folder that is dropped', (tab) => tab.drop([ruled])],
+    ['a zip that is chosen', (tab) => tab.choose('zip', [join(temporary, 'ruled.zip')])],
+    ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'ruled.zip')])],
+    ['the parts of a folder', (tab) => tab.drop(parts)],
+    ['a folder that is dropped along with some text', (tab) => tab.drop([ruled], [{ mimeType: 'text/plain', data: 'x' }])],
   ];
-  const waysAbove = [
-    ['a folder that is chosen', (tab) => tab.choose('folder', [above]), 'harbour/.htaccess'],
-    ['a folder that is dropped', (tab) => tab.drop([above]), 'harbour/.htaccess'],
-    ['the parts of a folder that are dropped', (tab) => tab.drop([join(above, '.htaccess'), join(above, 'pico')]), '.htaccess'],
-    ['a zip that is chosen', (tab) => tab.choose('zip', [join(temporary, 'harbour.zip')]), '.htaccess'],
-    ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'harbour.zip')]), '.htaccess'],
-  ];
-  const warningAbove = `(() => { const words = document.getElementById('rules-above'); return [words?.checkVisibility(), document.getElementById('rules-above-names')?.textContent, !!words && !!(words.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)].join(); })()`;
+  const IS_ASKED = `(() => {
+    const [words, list, link] = ['.public', '#own-files', '#download'].map((name) => document.querySelector(name));
+    const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return words.checkVisibility() && list.checkVisibility() && /take out what shouldn’t be public before you upload/.test(words.textContent) && isBefore(words, list) && isBefore(list, link);
+  })()`;
   for (const [where, url] of [['served', home], ['from the disk', pathToFileURL(join(web, 'dist/index.html')).href]]) {
-    for (const [number, [way, bring, isWhole]] of ways.entries()) {
+    for (const [number, [way, bring]] of ways.entries()) {
+      // In WebKit only `dropOn` can drop.
+      if (browser.isWebKit && !way.endsWith('chosen')) continue;
       const tab = await open(url);
       await bring(tab);
       await tab.settle();
-      const folder = join(temporary, `${where}-${number}`);
-      const names = (await tab.run('!result.hidden')) ? await tab.save(folder, 'closed.zip') : [await tab.run('failure.innerText')];
-      check(names.includes('assets/tides.csv') && !names.some((name) => /crew|htaccess/.test(name)), `${where}, ${way}: what its .htaccess closes isn't in the zip`, names.join(' '));
-      const words = await tab.run(`document.getElementById('notes').textContent`);
-      check(/crew\.csv/.test(words), `${where}, ${way}: and that is said`, words);
-      const warning = await tab.run(`(() => { const words = document.getElementById('rules-lack'); return [words.checkVisibility(), !!(words.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)].join(); })()`);
-      check(warning === `${!isWhole},true`, `${where}, ${way}: ${isWhole ? 'no warning' : 'a warning before the download'}`, warning);
-      check((await tab.run(warningAbove)) === 'false,,true', `${where}, ${way}: no word of rules above the site`, await tab.run(warningAbove));
-      if (!isWhole && where === 'served') await tab.shot('no-htaccess');
+      const names = (await tab.run('!result.hidden')) ? await tab.save(join(temporary, `${where}-${number}`), 'ruled.zip') : [await tab.run('failure.innerText')];
+      check(['assets/tides.csv', 'assets/logbook/crew.csv', 'old/copy.zip'].every((name) => names.includes(name)) && !names.some((name) => name.includes('htaccess')), `${where}, ${way}: all is in the zip but what is hidden`, names.join(' '));
+      check(await tab.run(IS_ASKED), `${where}, ${way}: before the download, the owner is asked to look through the files`);
       if (number === 0) {
         const count = await tab.run(`document.getElementById('result-count').textContent`);
         check(/ 1 page couldn’t be made\. 1 page asks for a template that isn’t there, .* 1 draft is left out/.test(count), `${where}: drafts, missing templates and faults are told apart`, count);
+        if (where === 'served') await tab.shot('result');
       }
       await tab.close();
     }
-    for (const [way, bring, name] of waysAbove) {
-      const tab = await open(url);
-      await bring(tab);
-      await tab.settle();
-      const warning = await tab.run(warningAbove);
-      check(warning === `true,${name},true`, `${where}, ${way}: rules above the site are named before the download`, `${warning} ${await tab.run('failure.innerText')}`);
-      if (way === 'a folder that is chosen' && where === 'served') await tab.shot('rules-above');
-      await tab.run(`document.querySelector('#result [data-again]').click()`);
-      check((await tab.run(`document.getElementById('rules-above-names')?.textContent`)) === '', `${where}, ${way}: their names don't stay in the page`);
-      await tab.close();
+    if (!browser.dropOn) continue;
+    for (const [way, path] of [['a folder', ruled], ['a zip', join(temporary, 'ruled.zip')]]) {
+      const { text, own } = await browser.dropOn(url, [path], `return { text: (result.hidden ? failure : result).innerText, own: document.getElementById('own-list').textContent };`);
+      check(/is ready/.test(text) && /crew\.csv/.test(own) && /tides\.csv/.test(own) && /old\/copy\.zip/.test(own) && !/htaccess/.test(own), `${where}, ${way} that is dropped: all is in the zip but what is hidden`, `${text} ${own}`);
     }
   }
 
   // The other ways in, and the ways it can go wrong.
   const other = await open(home);
+  const brought = browser.isWebKit ? 'chosen' : 'dropped';
   const drop = async (files) => {
-    await other.drop(files);
+    if (browser.isWebKit) await other.choose(files[0].endsWith('.zip') ? 'zip' : 'folder', files);
+    else await other.drop(files);
     await other.settle();
     return other.run(`(result.hidden ? failure : result).innerText`);
   };
-  check(/is ready/.test(await drop([sample])), 'a folder can be dropped');
+  check(/is ready/.test(await drop([sample])), `a folder can be ${brought}`);
   const packed = zipSync(Object.fromEntries([...filesUnder(sample)].map(([name, data]) => [`www/${name}`, data])));
   writeFileSync(join(temporary, 'site.zip'), packed);
-  check(/is ready/.test(await drop([join(temporary, 'site.zip')])), 'a zip can be dropped, with the site in a folder');
+  check(/is ready/.test(await drop([join(temporary, 'site.zip')])), `a zip can be ${brought}, with the site in a folder`);
   writeFileSync(join(temporary, 'broken.zip'), packed.slice(0, -100));
   check(/damaged/.test(await drop([join(temporary, 'broken.zip')])), 'a broken zip is a failure in words');
   check(/no Pico site/.test(await drop([join(sample, 'themes')])), 'a folder without a site is a failure in words');
   check(/is ready/.test(await drop([sample])), 'after a failure it goes on');
   const saved = await other.run(`(() => { const link = document.getElementById('download'); return [link.download, link.protocol]; })()`);
   check(saved[0] === 'island-notes-co.zip' && saved[1] === 'blob:', 'the zip has a name', saved.join());
-  await other.tab('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporary }).catch(() => send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporary }));
-  await other.run(`document.getElementById('download').click()`);
-  for (let i = 0; i < 60 && !existsSync(join(temporary, 'island-notes-co.zip')); i++) await wait(50);
+  await other.save(temporary, 'island-notes-co.zip');
   const got = existsSync(join(temporary, 'island-notes-co.zip')) ? listZip(new Uint8Array(readFileSync(join(temporary, 'island-notes-co.zip')))).files : new Map();
   check(got.has('index.html') && got.has('themes/demo/style.css'), 'the zip that is saved has the pages and the theme', [...got.keys()].join(' '));
   await other.run(`document.querySelector('#result [data-again]').click()`);
@@ -480,6 +409,11 @@ try {
   await other.choose('folder', [sample]);
   await other.settle();
   check(await other.run('!result.hidden'), 'an address can be given', await other.run('failure.innerText'));
+  // What Alola makes itself isn't the owner's.
+  await drop([plugged]);
+  const madeNames = await other.save(join(temporary, 'plugged-out'), 'plugged.zip');
+  const ownNames = await other.run(`[...document.getElementById('own-list').children].map((item) => item.textContent).join()`);
+  check(['robots.txt', 'sitemap.xml'].every((name) => madeNames.includes(name)) && !madeNames.some((name) => name.startsWith('vendor')) && ownNames === 'assets/tides.csv', 'a sitemap and robots.txt are in the zip, but not among the owner’s files, for a plugin from Composer', `${madeNames} | ${ownNames}`);
   await other.close();
 
   // What is hard on the zip and on the preview.
@@ -499,16 +433,14 @@ try {
   await hard.shot('hard-own-files');
   await hard.run(`(() => { document.getElementById('own-files').open = false; })()`);
   await hard.run(`${inner}.querySelector('a').focus(), document.querySelector('#frame iframe').focus(), ${inner}.querySelector('a').focus()`);
-  for (const type of ['keyDown', 'keyUp']) await hard.tab('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
+  await hard.enter();
   await hard.until(`document.getElementById('page-name').textContent.includes('sm')`, 'the page behind the link');
   check(await hard.run(`document.activeElement === document.querySelector('#frame iframe')`), 'a link followed by keyboard keeps the focus in the preview');
   check(await hard.run(`/Links to other places/.test(document.getElementById('page-aside').textContent) && !${inner}.querySelector('a').hasAttribute('href')`), 'a link to another place has no address, and that is said');
   await hard.run(`[...document.querySelectorAll('#page-list button')].find((button) => button.textContent === 'many').click()`);
   await hard.until(shown('many/index.html'), 'a page with many large pictures');
   check(await hard.run(`/2 files are too large for the preview/.test(document.getElementById('page-aside').textContent)`), 'more than 40 MB in a page is said', await hard.run(`document.getElementById('page-aside').textContent`));
-  await hard.tab('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporary }).catch(() => send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporary }));
-  await hard.run(`document.getElementById('download').click()`);
-  for (let i = 0; i < 100 && !existsSync(join(temporary, 'awkward.zip')); i++) await wait(50);
+  await hard.save(temporary, 'awkward.zip');
   try {
     execFileSync('unzip', ['-q', join(temporary, 'awkward.zip'), '-d', join(temporary, 'unzipped')], { stdio: 'pipe' });
     const names = [...filesUnder(join(temporary, 'unzipped')).keys()];
@@ -560,96 +492,127 @@ try {
     await island.close();
   }
 
+  // Words and buttons at the drop place are on the island, however small it is.
+  for (const width of [320, 360, 390, 480, 800, 1440]) {
+    const drop = await open(home, { width, height: 844, mobile: width < 700, dark: width === 360 });
+    const wet = await drop.run(IN_WATER);
+    check(wet === '0,true', `the drop place is on land, ${width} pixels wide`, wet);
+    check(await drop.run('document.documentElement.scrollWidth <= innerWidth'), `the start hangs over no side, ${width} pixels wide`);
+    if (width === 320) await drop.shot('start-320', true);
+    await drop.close();
+  }
+
   // With no network at all.
   const offline = await open(home);
-  await offline.tab('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await offline.goOffline();
   await offline.choose('folder', [first]);
   await offline.settle();
   check(await offline.run('!result.hidden'), 'offline: the site is made');
   await offline.close();
 
-  // The boats at night.
+  // The boats at night. They sail by chance, so --boats tries them more often.
   const places = `JSON.stringify([...document.querySelectorAll('#boats > i')].map((boat) => boat.style.transform))`;
-  const night = await open(home, { dark: true, still: false });
-  await night.tab('Performance.enable');
-  const work = async () => (await night.tab('Performance.getMetrics')).metrics.find(({ name }) => name === 'TaskDuration').value;
-  await wait(3500);
-  const before = await night.run(places);
-  for (const frame of [1, 2, 3]) {
-    await night.shot(`dark-3-boats-${frame}`);
-    await wait(6000);
-  }
-  check((await night.run(places)) !== before, 'night: the boats sail');
-  // The line ahead of each boat against the way the boat made, once a second.
-  const where = () =>
-    night.run(`(() => {
-      const sea = document.getElementById('boats').getBoundingClientRect();
-      return [...document.querySelectorAll('#boats > i')].map((boat) => {
-        const line = boat.querySelector('.course').getBoundingClientRect();
-        const { e: x, f: y } = new DOMMatrix(getComputedStyle(boat).transform);
-        const [ahead, down] = [line.x + line.width / 2 - sea.x - x, line.y + line.height / 2 - sea.y - y];
-        return { x, y, line: Math.atan2(down, ahead), at: performance.now() };
-      });
-    })()`);
-  const between = (a, b) => (Math.atan2(Math.sin(a - b), Math.cos(a - b)) * 180) / Math.PI;
-  const bends = [];
-  let worst = 0;
-  let last = await where();
-  for (let i = 0; i < 45; i++) {
-    await wait(1000);
-    const now = await where();
-    now.forEach((boat, k) => {
-      const old = last[k];
-      if (Math.hypot(boat.x - old.x, boat.y - old.y) < 2) return;
-      const bend = between(boat.line, old.line);
-      // In a bend, the way from one place to the next has the middle angle.
-      const middle = old.line + (bend * Math.PI) / 360;
-      const off = Math.abs(between(Math.atan2(boat.y - old.y, boat.x - old.x), middle));
-      worst = Math.max(worst, off);
-      if (Math.abs(bend) > 2) bends.push(off);
-    });
-    last = now;
-  }
-  console.log(`     lines and ways differ by ${worst.toFixed(2)} degrees at most, by ${Math.max(0, ...bends).toFixed(2)} in ${bends.length} looks at a bend`);
-  check(worst < 3 && bends.length > 0, 'night: each line points where its boat goes, in bends too');
-
-  // One boat in a bend, close by.
-  let turning = -1;
-  for (let i = 0; i < 300 && turning < 0; i++) {
-    const one = await where();
-    await wait(700);
-    const two = await where();
-    turning = one.findIndex((boat, k) => {
-      const inside = two[k].x > 90 && two[k].x < 1300 && two[k].y > 60 && two[k].y < 780;
-      return inside && (Math.abs(between(two[k].line, boat.line)) * 1000) / (two[k].at - boat.at) > 4.5;
-    });
-  }
-  check(turning >= 0, 'night: a boat was seen in a bend');
-  if (turning >= 0) {
-    const sea = await night.run(`(() => { const { x, y } = document.getElementById('boats').getBoundingClientRect(); return { x, y }; })()`);
-    const centre = (await where())[turning];
-    for (const moment of [1, 2, 3]) {
-      const clip = { x: centre.x + sea.x - 70, y: centre.y + sea.y - 50, width: 140, height: 100, scale: 5 };
-      const { data } = await night.tab('Page.captureScreenshot', { format: 'png', clip });
-      writeFileSync(join(options.shots, `dark-4-bend-${moment}.png`), Buffer.from(data, 'base64'));
-      if (moment < 3) await wait(5000);
+  for (let time = 0; time < Number(options.boats); time++) {
+    // Boats move by steps of a tenth of a second, and a busy computer makes fewer
+    // of them. So bends are measured in steps, not by the clock.
+    const launch = async () => {
+      const tab = await open(home, { dark: true, still: false });
+      await tab.run(`(() => {
+        window.steps = 0;
+        new MutationObserver(() => window.steps++).observe(document.getElementById('boats'), { attributes: true, subtree: true });
+      })()`);
+      return tab;
+    };
+    let night = await launch();
+    const sailOn = async (steps) => {
+      const from = await night.run('steps');
+      for (const end = Date.now() + 60000; (await night.run('steps')) < from + steps; await wait(50)) {
+        if (Date.now() > end) throw new Error(`Not in time: ${steps} steps of the boats`);
+      }
+    };
+    await wait(3500);
+    const before = await night.run(places);
+    for (const frame of [1, 2, 3]) {
+      await night.shot(`dark-3-boats-${frame}`);
+      await wait(6000);
     }
+    check((await night.run(places)) !== before, 'night: the boats sail');
+    // The line ahead of each boat against the way the boat made, each 10 steps.
+    const where = () =>
+      night.run(`(() => {
+        const sea = document.getElementById('boats').getBoundingClientRect();
+        return [...document.querySelectorAll('#boats > i')].map((boat) => {
+          const line = boat.querySelector('.course').getBoundingClientRect();
+          const { e: x, f: y } = new DOMMatrix(getComputedStyle(boat).transform);
+          const [ahead, down] = [line.x + line.width / 2 - sea.x - x, line.y + line.height / 2 - sea.y - y];
+          return { x, y, line: Math.atan2(down, ahead), at: steps };
+        });
+      })()`);
+    const between = (a, b) => (Math.atan2(Math.sin(a - b), Math.cos(a - b)) * 180) / Math.PI;
+    const bends = [];
+    let worst = 0;
+    let last = await where();
+    for (let i = 0; i < 45; i++) {
+      await sailOn(10);
+      const now = await where();
+      now.forEach((boat, k) => {
+        const old = last[k];
+        if (Math.hypot(boat.x - old.x, boat.y - old.y) < 2) return;
+        const bend = between(boat.line, old.line);
+        // In a bend, the way from one place to the next has the middle angle.
+        const middle = old.line + (bend * Math.PI) / 360;
+        const off = Math.abs(between(Math.atan2(boat.y - old.y, boat.x - old.x), middle));
+        worst = Math.max(worst, off);
+        if (Math.abs(bend) > 2) bends.push(off);
+      });
+      last = now;
+    }
+    console.log(`     lines and ways differ by ${worst.toFixed(2)} degrees at most, by ${Math.max(0, ...bends).toFixed(2)} in ${bends.length} looks at a bend`);
+    check(worst < 3 && bends.length > 0, 'night: each line points where its boat goes, in bends too');
+
+    // One boat in a bend, close by.
+    let turning = -1;
+    // Half a second of sailing is enough to see it. Most boats bend at once, but
+    // out at sea they may go straight on for minutes. So after a minute of
+    // sailing others are launched: 1 fleet in 20 needs that, and none 5 times.
+    for (let i = 1; i <= 600 && turning < 0; i++) {
+      if (i % 120 === 0 && i < 600) {
+        await night.close();
+        night = await launch();
+      }
+      const one = await where();
+      await sailOn(5);
+      const two = await where();
+      turning = one.findIndex((boat, k) => {
+        const inside = two[k].x > 90 && two[k].x < 1300 && two[k].y > 60 && two[k].y < 780;
+        return inside && (Math.abs(between(two[k].line, boat.line)) * 10) / (two[k].at - boat.at) > 4.5;
+      });
+    }
+    check(turning >= 0, 'night: a boat was seen in a bend');
+    if (turning >= 0) {
+      const sea = await night.run(`(() => { const { x, y } = document.getElementById('boats').getBoundingClientRect(); return { x, y }; })()`);
+      const centre = (await where())[turning];
+      for (const moment of [1, 2, 3]) {
+        await night.shot(`dark-4-bend-${moment}`, false, { x: centre.x + sea.x - 70, y: centre.y + sea.y - 50, width: 140, height: 100 });
+        if (moment < 3) await wait(5000);
+      }
+    }
+    await wait(100);
+    const quietFrom = await night.work?.();
+    await wait(5000);
+    const sailing = (await night.work?.()) - quietFrom;
+    await night.run(`document.getElementById('boats-button').click()`);
+    const anchored = await night.run(places);
+    const stillFrom = await night.work?.();
+    await wait(5000);
+    const resting = (await night.work?.()) - stillFrom;
+    check((await night.run(places)) === anchored, 'night: they lie at anchor when the button says so');
+    if (night.work) console.log(`     of the time the page is at work: ${(sailing * 20).toFixed(2)} % sailing, ${(resting * 20).toFixed(2)} % at anchor`);
+    // The computers that run CI are slow and draw without a graphics card.
+    const most = process.env.CI ? 1 : 0.15;
+    if (night.work) check(sailing < most, `night: they need less than ${most * 20} % of one processor`);
+    await night.close();
   }
-  await wait(100);
-  const quietFrom = await work();
-  await wait(5000);
-  const sailing = (await work()) - quietFrom;
-  await night.run(`document.getElementById('boats-button').click()`);
-  const anchored = await night.run(places);
-  const stillFrom = await work();
-  await wait(5000);
-  const resting = (await work()) - stillFrom;
-  check((await night.run(places)) === anchored, 'night: they lie at anchor when the button says so');
-  console.log(`     of the time the page is at work: ${(sailing * 20).toFixed(2)} % sailing, ${(resting * 20).toFixed(2)} % at anchor`);
-  // The computers that run CI are slow and draw without a graphics card.
-  const most = process.env.CI ? 1 : 0.15;
-  check(sailing < most, `night: they need less than ${most * 20} % of one processor`);
-  await night.close();
   const stillNight = await open(home, { dark: true });
   const [there, asIs] = [await stillNight.run(`document.querySelectorAll('#boats > i').length`), await stillNight.run(places)];
   await wait(1500);
@@ -675,7 +638,7 @@ try {
 } catch (error) {
   check(false, error.stack);
 } finally {
-  await send('Browser.close').catch(() => {});
+  await browser.stop();
   host.close();
   trap.close();
   rmSync(temporary, { recursive: true });

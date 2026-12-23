@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::date;
 use crate::php;
 use crate::real_path::real_path;
+use crate::stand_ins;
 use crate::yaml::{self, Count, Loaded};
 
 /// The largest settings file read, in bytes.
@@ -57,6 +58,9 @@ pub struct Config {
     pub base_url: Option<String>,
     /// `None` means it must be worked out from the request.
     pub rewrite_url: Option<bool>,
+    /// Whether the site says that its pages have addresses such as `?about`. An
+    /// export changes the setting itself.
+    pub(crate) has_query_urls: bool,
     pub theme: String,
     pub content_dir: PathBuf,
     pub content_ext: String,
@@ -66,6 +70,8 @@ pub struct Config {
     pub date_format: String,
     /// An IANA name, `UTC` if the site sets none.
     pub timezone: String,
+    /// The setting `alola_plugins`. It isn't in `raw`, as Pico has none like it.
+    pub(crate) alola_plugins: Value,
     /// For the YAML read after the settings.
     pub(crate) count: Count,
 }
@@ -80,13 +86,22 @@ impl Config {
 
         // As in Pico, the first file to set a key wins. Maps are not merged.
         for file in config_files(site_root)? {
-            for (key, value) in read_yaml_map(&file, &mut count, &mut warnings)? {
+            let mut next = count;
+            let settings = read_yaml_map(&file, &mut next, &mut warnings)?;
+            // A file for Alola alone must not change how Pico's are read.
+            if !settings.keys().eq([stand_ins::SETTING]) {
+                count = next;
+            }
+            for (key, value) in settings {
                 if raw.contains_key(&key) {
                     continue;
                 }
                 // Alola does what these say.
+                let plugin = key.strip_suffix(".enabled").unwrap_or(&key);
                 let is_known = key == "PicoDeprecated.enabled"
-                    || key == "PicoDeprecated" && !value["enabled"].is_null();
+                    || key == "PicoDeprecated" && !value["enabled"].is_null()
+                    || key == stand_ins::SETTING
+                    || stand_ins::is_known(plugin);
                 if !is_known && !defaults.contains_key(&key) {
                     warnings.push(format!(
                         "{}: unknown setting \"{key}\", kept for themes",
@@ -96,6 +111,7 @@ impl Config {
                 raw.insert(key, value);
             }
         }
+        let alola_plugins = raw.shift_remove(stand_ins::SETTING).unwrap_or_default();
         for (key, value) in defaults {
             raw.entry(key).or_insert(value);
         }
@@ -142,6 +158,7 @@ impl Config {
             site_title: optional_string(&raw, "site_title")?.unwrap_or_default(),
             base_url,
             rewrite_url,
+            has_query_urls: rewrite_url == Some(false),
             theme: string_or(&raw, "theme", "default")?,
             content_dir,
             content_ext,
@@ -150,6 +167,7 @@ impl Config {
             pages_order: string_or(&raw, "pages_order", "asc")?,
             date_format,
             timezone,
+            alola_plugins,
             count,
             raw: raw.into(),
         };
@@ -195,7 +213,7 @@ pub(crate) fn url_path(url: &str) -> &str {
 }
 
 /// `config.yml` first, then the other `*.yml` files in alphabetical order.
-fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
+pub(crate) fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
     let dir = &site_root.join("config");
     let cannot_read = || format!("cannot read {}", dir.display());
     let entries = match fs::read_dir(dir) {

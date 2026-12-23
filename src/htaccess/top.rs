@@ -16,6 +16,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use super::pattern::Pattern;
 use super::{Access, Rules, directives, is_program, parts, read};
 use crate::content::without_index;
+use crate::static_files::is_html;
+
+/// What web servers send for the address of a folder: the first that is there.
+pub(crate) const INDEXES: [&str; 2] = ["index.html", "index.htm"];
+
+/// Stands for a line in messages.
+const SOME_FILES: &str = "a block for some files";
 
 /// The names of the lines that are about addresses.
 const ABOUT_PATHS: [&str; 7] = [
@@ -109,8 +116,6 @@ pub(crate) struct Top {
     base: String,
     /// Lines that could close anything, as Alola can't tell what they do.
     pub(crate) unclear: Vec<String>,
-    /// Whether the whole site has a password, or refuses some visitors.
-    pub(crate) is_locked: bool,
 }
 
 /// What the file says about one file or page.
@@ -210,6 +215,8 @@ enum Says {
     },
     /// Whether there is such a file, or such a folder.
     There { is_file: bool, is_not: bool },
+    /// Whether it is a link on the disk. Alola takes none of those.
+    Link { is_not: bool },
     /// Whether there is a file with this at the end of its name too.
     Beside { ending: String, is_not: bool },
 }
@@ -317,6 +324,7 @@ impl Top {
             let is_known = rule.holds(|condition| match condition.says {
                 Says::Fixed(is_it) => is_it,
                 Says::There { is_file, is_not } => Some(is_file != is_not),
+                Says::Link { is_not } => Some(is_not),
                 _ => Some(true),
             });
             if is_known.is_none() && rule.does != Does::Stops {
@@ -332,7 +340,18 @@ impl Top {
         if names.folder != Access::Open {
             let odd = others.iter().filter(|line| Rules::closes_all(line));
             top.unclear.extend(odd.cloned());
-            top.is_locked = names.folder == Access::Closed;
+        }
+        // This file is at the front page, and not Pico.
+        let is_in_front =
+            |name: &&str| is_html(name) && !INDEXES.contains(name) && top.root.join(name).is_file();
+        for line in &others {
+            let (name, rest) = parts(line);
+            if name == "directoryindex"
+                && rest.split(' ').any(|name| is_in_front(&name))
+                && !top.unclear.contains(line)
+            {
+                top.unclear.push(line.clone());
+            }
         }
         top.unclear.extend(closed_index(&others));
         top.names = names.only_files();
@@ -343,7 +362,7 @@ impl Top {
     pub(crate) fn file(&self, path: &str) -> Verdict {
         let mut found = Verdict {
             access: self.names.file(path.rsplit('/').next().unwrap_or("")),
-            line: None,
+            ..Verdict::default()
         };
         let mut add = |access: Access, rule: &Rule| {
             if access > found.access {
@@ -372,6 +391,22 @@ impl Top {
         found
     }
 
+    /// The name that a `<Files>` block is asked about for this page, and the folders
+    /// on the way that are there. It is the first name that isn't there, as the
+    /// server takes the rest for something that the program gets.
+    fn asked_name<'t>(&self, page: &'t str) -> (&'t str, Vec<&'t str>) {
+        let mut folders = Vec::new();
+        let ends = page.match_indices('/').map(|(at, _)| at);
+        for end in ends.chain([page.len()]) {
+            let start = page[..end].rfind('/').map_or(0, |at| at + 1);
+            if end == page.len() || !self.root.join(&page[..end]).is_dir() {
+                return (&page[start..end], folders);
+            }
+            folders.push(&page[..end]);
+        }
+        (page, folders)
+    }
+
     /// About the page with this id.
     pub(crate) fn page(&self, id: &str) -> Verdict {
         let addresses = |name: &str| match name {
@@ -390,6 +425,16 @@ impl Top {
                 found.access = access;
                 found.line = Some(format!("a line in {folder}/.htaccess"));
             }
+        }
+        // Such a block closes a page too, though there is no file.
+        let (asked, folders) = self.asked_name(name);
+        let mut names = self.names.file(asked);
+        for folder in folders {
+            names = names.max(Rules::of(&self.root.join(folder)).file(asked));
+        }
+        if !name.is_empty() && names > found.access {
+            found.access = names;
+            found.line = Some(SOME_FILES.into());
         }
         let mut has_stopped = false;
         let rewrites = self.rewrites.iter().map(|rule| (rule, true));
@@ -874,7 +919,8 @@ impl Condition {
         {
             let is_file = match wanted {
                 "-f" | "-s" => true,
-                "-d" | "-l" | "-h" | "-L" => false,
+                "-d" => false,
+                "-l" | "-h" | "-L" => return Some(Says::Link { is_not }),
                 _ => return None,
             };
             let ending = ending.replace("\\.", ".");
@@ -965,6 +1011,10 @@ impl Condition {
                     Asked::Page => top.root.join(path).is_dir(),
                 };
                 Some(is_there != *is_not)
+            }
+            Says::Link { is_not } => {
+                let is_it = asked == Asked::Page && top.root.join(path).is_symlink();
+                Some(is_it != *is_not)
             }
             Says::Address {
                 before,

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /// The files under a folder as path → bytes.
 export function filesUnder(folder) {
@@ -11,4 +12,13 @@ export function filesUnder(folder) {
   );
 }
 
+export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
 export const text = (string) => new TextEncoder().encode(string);
+
+/// `playwright-core` from the folder it was installed in. It is no part of this
+/// repository, and only the tests in WebKit need it.
+export async function loadPlaywright(folder) {
+  if (!folder) throw new Error('WebKit needs the folder of playwright-core: see web/README.md');
+  return import(pathToFileURL(join(resolve(folder), 'index.mjs')).href);
+}

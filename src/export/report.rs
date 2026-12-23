@@ -16,8 +16,7 @@ pub struct MadePage {
 #[derive(Debug)]
 pub struct Skipped {
     pub what: String,
-    /// `error`, `hidden-name`, `error-page`, `no-address`, `closed` or
-    /// `clash`.
+    /// `error`, `hidden-name`, `error-page`, `no-address` or `clash`.
     pub why: &'static str,
     pub text: String,
     pub file: Option<String>,
@@ -51,22 +50,14 @@ pub struct Note {
 /// Which notes come first. Those that the owner has to act on do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Rank {
-    /// The site's own `.htaccess` closes the front page.
-    Closed,
-    /// Something private may be in the export, as a rule wasn't clear.
-    Doubt,
     /// About the front page.
     Front,
-    /// Files that couldn't be read.
+    /// Files that couldn't be read, and links on the disk.
     Unread,
     /// Links to pages that aren't there.
     Dead,
     /// Files that are left out, but linked.
     Linked,
-    /// The site's own `.htaccess`.
-    Rules,
-    /// What comes from the site's own folder, and what doesn't.
-    Own,
     Rest,
 }
 
@@ -78,6 +69,8 @@ pub struct Report {
     pub pages: Vec<MadePage>,
     /// How many other files there are.
     pub assets: usize,
+    /// Those of them that nobody has written: robots.txt, the sitemap and the feed.
+    pub made: Vec<String>,
     pub skipped: Vec<Skipped>,
     pub notes: Vec<Note>,
     /// Why there is no export.
@@ -97,6 +90,7 @@ impl Report {
                 .map(|page| json!({ "url": page.url, "file": page.file }))
                 .collect::<Vec<_>>(),
             "assets": self.assets,
+            "made": self.made,
             "skipped": skipped
                 .map(|page| json!({
                     "what": page.what, "why": page.why, "text": page.text,

@@ -21,8 +21,10 @@ struct Cli {
 enum Command {
     /// Serve a site over HTTP
     ///
-    /// Slow visitors and the number of connections are not limited. So if others
-    /// can reach the address, a proxy such as nginx or Caddy must be in front.
+    /// For a public site, plain files from `alola build` are the safer choice.
+    /// This has no HTTPS and no limits for slow or very many visitors. So if
+    /// others can reach the address, a proxy such as nginx or Caddy must be in
+    /// front.
     #[cfg(feature = "server")]
     Serve {
         /// The folder of the site
@@ -53,6 +55,20 @@ enum Command {
         /// A file for what was made and what to look at, as JSON
         #[arg(long, value_name = "FILE")]
         report: Option<PathBuf>,
+    },
+    /// Copy a site without Pico and PHP, to go on with it in Alola
+    ///
+    /// The copy has the pages, settings, themes and files of the site. `alola
+    /// serve` and `alola build` make the same pages from it, which is checked.
+    /// The site itself isn't changed.
+    #[cfg(not(target_os = "wasi"))]
+    Convert {
+        /// The folder of the site
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
+        root: PathBuf,
+        /// The folder for the copy. It must be new or empty
+        #[arg(long, value_name = "DIR", value_parser = folder)]
+        out: PathBuf,
     },
 }
 
@@ -86,6 +102,8 @@ fn main() -> ExitCode {
             address,
             report,
         } => build(&root, &out, address.as_deref(), report.as_deref()),
+        #[cfg(not(target_os = "wasi"))]
+        Command::Convert { root, out } => convert(&root, &out),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -94,6 +112,42 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn convert(root: &Path, out: &Path) -> anyhow::Result<()> {
+    let made = alola::export::convert(root, out)?;
+    for note in made.notes.into_iter().chain(alola::htaccess_above(root)) {
+        eprintln!("note: {note}");
+    }
+    let count = |count: usize, what: &str| match count {
+        1 => format!("1 {what}"),
+        _ => format!("{count} {what}s"),
+    };
+    let mut result = String::new();
+    if made.failed > 0 {
+        result += &format!(
+            " {} can't be made, neither from the site nor from the copy.",
+            count(made.failed, "page")
+        );
+    }
+    if made.unsteady > 0 {
+        result += &format!(" {} couldn't be compared.", count(made.unsteady, "page"));
+    }
+    let left = made.pages.saturating_sub(made.failed + made.unsteady);
+    let same = match (left, result.is_empty()) {
+        (0, _) => "",
+        (_, true) => " The pages are the same as before, and need neither Pico nor PHP",
+        (1, _) => " The other one is the same as before, and needs neither Pico nor PHP",
+        _ => " All others are the same as before, and need neither Pico nor PHP",
+    };
+    println!(
+        "Copied the site to {}: {} and {}.{result}{same}",
+        out.display(),
+        count(made.pages, "page"),
+        count(made.files, "other file")
+    );
+    Ok(())
 }
 
 fn build(
@@ -120,10 +174,6 @@ fn build(
             anyhow::Ok((file, opened))
         })
         .transpose()?;
-    // Not in the report, as it names folders of this computer.
-    for warning in alola::htaccess_above(root) {
-        eprintln!("warning: {warning}");
-    }
     let report = alola::export::build(root, out, address);
     let written = report_file.map_or(Ok(()), |(file, mut opened)| {
         opened
@@ -155,6 +205,10 @@ fn build(
         report.pages.len(),
         report.assets,
         out.display()
+    );
+    println!(
+        "Everything in the folder has been converted. Look through it and take out what shouldn't \
+         be public before you upload it."
     );
     written
 }
