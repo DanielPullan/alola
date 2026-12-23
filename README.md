@@ -183,8 +183,9 @@ smaller versions of large photos, related posts, and reading time. The [guide](d
 
 ## What isn't there yet
 
-- **Plugins.** None are run. The ones you have are named at the start, but for the nine whose work Alola does itself: the three above, and
-  those for pagination, tags, search, excerpts, page content and prefixes of files. The [guide](docs/guide.md#plugins) has them all.
+- **Plugins.** None are run. The ones you have are named at the start, but for the fourteen whose work Alola does itself: the three above, and
+  those for pagination, tags, search, categories, excerpts, page content, tables of contents, pictures of a page, prefixes of files and
+  two kinds of nested menu. The [guide](docs/guide.md#plugins) has them all.
 - **HTML in a page that isn't in order**, such as a `<div>` without its end. Pico mends it in its own way. Alola does
   much the same, but the page may differ, and you get a warning with the file and line. All other Markdown looks as in
   Pico, with footnotes, abbreviations, `{.class}` and `markdown="1"`.

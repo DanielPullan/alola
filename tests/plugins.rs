@@ -1,5 +1,5 @@
-//! Plugins of Pico whose work Alola does: pagination, tags, search, excerpts and
-//! prefixes of files. The templates are the examples of the plugins' own guides.
+//! Plugins of Pico whose work Alola does: pagination, tags, search, excerpts,
+//! prefixes of files, contents, pictures, categories and menus. The templates are the examples of the plugins' own guides.
 //! Then what only Alola has: redirects, scheduled posts, smaller pictures, related
 //! posts and reading time.
 
@@ -1557,6 +1557,44 @@ fn a_long_nested_menu_takes_linear_time() {
         },
         |root| assert_eq!(get(&Site::load(root).unwrap(), "/").status, 200),
     );
+}
+
+/// The copy has no plugins, and shows the same all the same.
+#[test]
+fn a_copy_has_its_lists_too() {
+    let template = "{{ toc }}{{ nested_pages|navigation }}{{ at_navigation.navigation }}\
+                    {% for image in images %}{{ image.url }}{% endfor %}{{ pico_categories_page.A|keys|join }}\
+                    {{ plugins_url }}/TableOfContents/style.css";
+    let root = folder(&[
+        ("themes/default/index.twig", template),
+        (
+            "content/index.md",
+            "---\nTitle: Front\nCategory: A\n---\n# One\n\n## Two",
+        ),
+        ("images/a.png", "x"),
+        ("plugins/TableOfContents/TableOfContents.php", "<?php"),
+        ("plugins/PicoPagesImages/PicoPagesImages.php", "<?php"),
+        ("plugins/PicoPagesList.php", "<?php"),
+        (
+            "plugins/pico_categories_page/pico_categories_page.php",
+            "<?php",
+        ),
+        ("plugins/at_navigation.php", "<?php"),
+    ]);
+    let out = tempfile::tempdir().unwrap();
+    let notes = convert(root.path(), out.path()).unwrap().notes.join("\n");
+    assert!(!notes.contains("lost"), "{notes}");
+    let shown = text(&load(&root), "/");
+    for part in [
+        "id=\"toc\"",
+        "index is-page",
+        "at-navigation",
+        "/images/a.png",
+        "Front",
+    ] {
+        assert!(shown.contains(part), "{part}: {shown}");
+    }
+    assert_eq!(shown, text(&load(&out), "/"));
 }
 
 const TOC: &[(&str, &str)] = &[

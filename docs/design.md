@@ -26,7 +26,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/site.rs` | Turns a request into a page |
 | `src/export/` | Writes the whole site as files, with links that work anywhere, and notes on what is missing |
 | `src/export/convert.rs` | Copies a site without Pico and PHP, and compares the pages of both |
-| `src/stand_ins.rs`, `src/stand_ins/`, `src/export/made_files.rs` | Do the work of nine plugins, such as the sitemap, pagination and tags, and have the five things that only Alola has |
+| `src/stand_ins.rs`, `src/stand_ins/`, `src/export/made_files.rs` | Do the work of fourteen plugins, such as the sitemap, pagination and tags, and have the five things that only Alola has |
 | `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
 | `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |
@@ -130,7 +130,7 @@ feed would give the rest away.
 **No time of the file.** PicoRobots takes it for `lastmod`. It changes when a site is copied, and a browser doesn't know it.
 Then two exports of one site wouldn't be the same.
 
-## Pagination, tags, search, excerpts and prefixes
+## Pagination, tags, search, menus and the rest
 
 These follow the plugins of the same names, and are switched on in the same way as the three above. The [guide](guide.md#plugins) has
 what they do and what isn't covered.
@@ -138,6 +138,9 @@ what they do and what isn't covered.
 - A page or file of the site always wins over an address that a plugin makes, such as `page/2`.
 - An export makes `page/2` once a page that it has made links there. So a theme decides which lists have parts.
 - What needs all pages, such as the order of a list, is worked out once when the site is read.
+- What a template gets for all pages at once, such as a menu, is only made if it asks for it. Otherwise an export would do it for each page.
+- The style sheet for a table of contents is Alola's own, as nothing in `plugins/` is sent.
+- The pictures of a page are looked for each time, as Pico does. The size comes from the start of the file, so nothing is unpacked.
 - A search counts towards the work that a page may take, so a long one can't stop the server.
 
 ## What only Alola has
