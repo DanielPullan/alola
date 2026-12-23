@@ -4,13 +4,14 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use anyhow::{Context, Result, bail};
 
-use super::links::{INDEXES, folder_of};
+use super::disk::Disk;
+use super::links::folder_of;
 use super::names::{Claim, Names, fits_windows};
 use super::own_files::{self, Fate, Left, OwnFiles, UNREAD};
 use super::report::{Rank, Report, Skipped};
 use super::{FRONT, NOT_FOUND};
 use crate::content::{Page, page_url};
-use crate::htaccess::Access;
+use crate::htaccess::{Access, INDEXES};
 use crate::left_out::listed;
 use crate::real_path::real_path;
 use crate::site::Site;
@@ -36,6 +37,7 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
     let top = site.files.top();
     // Few sites have such a folder.
     let mut indexes = None;
+    let disk = Disk::new(site.root.clone());
     for (at, page) in site.pages.iter().enumerate() {
         let id = &*page.id;
         let file_name = site.file_name(page);
@@ -72,32 +74,47 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
             continue;
         }
         let folder = folder_of(id);
-        let is_there =
-            |index: &str| !folder.is_empty() && site.root.join(folder).join(index).is_file();
         // The web server only asks Pico for what isn't there.
-        if INDEXES.iter().any(|index| is_there(index)) {
-            let indexes = indexes.get_or_insert_with(|| folder_indexes(site));
-            if let Some(index) = indexes.get(folder)
-                && top.folder(folder).access == Access::Open
-            {
+        match in_place_of_page(site, &disk, folder, &mut indexes) {
+            None => {}
+            Some(InPlace::Program(index)) => report.note(
+                "php",
+                format!(
+                    "{folder}/{index} can't work on a static site, as it is PHP. So the address \
+                     has the page {file_name}, which Pico's web server doesn't show"
+                ),
+            ),
+            Some(InPlace::File(index)) => {
+                let more = match site.cfg.has_query_urls {
+                    true => format!(
+                        ". Pico also shows the page at ?{}, and that is lost",
+                        page_url(id, "", true)
+                    ),
+                    false => String::new(),
+                };
                 report.skip(
                     id,
                     "no-address",
                     &format!(
                         "{file_name}: the site has a folder with the address of this page, so \
-                         visitors see {index} there"
+                         visitors see {index} there{more}"
+                    ),
+                );
+                names.before_pages.insert(index);
+                continue;
+            }
+            Some(InPlace::Nothing(why)) => {
+                report.skip(
+                    id,
+                    "no-address",
+                    &format!(
+                        "{file_name}: the site has the folder {folder}/ with the address of this \
+                         page, so visitors don't get the page. The folder's own page isn't in the \
+                         export either, as {why}"
                     ),
                 );
                 continue;
             }
-        } else if is_there("index.php") && top.folder(folder).access == Access::Open {
-            report.note(
-                "php",
-                format!(
-                    "{folder}/index.php can't work on a static site, as it is PHP. So the address \
-                     has the page {file_name}, which Pico's web server doesn't show"
-                ),
-            );
         }
         let file = match folder {
             "" => FRONT.to_owned(),
@@ -167,27 +184,73 @@ pub(super) fn pages(site: &Site, names: &mut Names, report: &mut Report) -> Vec<
     planned
 }
 
-/// The folders whose index visitors can get, each with that file.
-fn folder_indexes(site: &Site) -> BTreeMap<String, String> {
+/// What visitors get instead of a page, as there is a folder with its address.
+enum InPlace {
+    /// This file. It can go along.
+    File(String),
+    /// A program with this name.
+    Program(String),
+    /// Something that stays at home, for this reason.
+    Nothing(String),
+}
+
+/// `None` if visitors get the page. `indexes` are made if they are needed.
+fn in_place_of_page(
+    site: &Site,
+    disk: &Disk,
+    folder: &str,
+    indexes: &mut Option<HashSet<String>>,
+) -> Option<InPlace> {
+    if folder.is_empty() || !disk.has(folder) {
+        return None;
+    }
+    let has = |name: &str| disk.has(&format!("{folder}/{name}"));
+    let has_index = INDEXES.iter().any(|index| has(index));
+    let sent = site.files.top().sent_for(folder);
+    let has_html = has_index || sent.index.as_deref().is_some_and(is_html);
+    if sent.is_pico || !has_index && sent.index.is_none() {
+        return None;
+    }
+    if let Some(line) = sent.line {
+        let does = match sent.access {
+            Access::Closed => "closes",
+            _ => "may close",
+        };
+        let why = format!("the site's .htaccess {does} its address with {line}");
+        return has_html.then_some(InPlace::Nothing(why));
+    }
+    let Some(index) = sent.index else {
+        let why = "a DirectoryIndex in an .htaccess doesn't name it";
+        return Some(InPlace::Nothing(why.into()));
+    };
+    if !is_html(&index) {
+        return Some(match index.to_ascii_lowercase().ends_with(".php") {
+            true => InPlace::Program(index),
+            false => InPlace::Nothing(format!("it is {index}, which is no HTML")),
+        });
+    }
+    let file = format!("{folder}/{index}");
+    let indexes = indexes.get_or_insert_with(|| folder_indexes(site));
+    Some(match indexes.contains(&file) {
+        true => InPlace::File(file),
+        false => InPlace::Nothing(format!(
+            "{file} is private by its name or place, closed by an .htaccess, or can't be read"
+        )),
+    })
+}
+
+/// The HTML files that visitors can get.
+fn folder_indexes(site: &Site) -> HashSet<String> {
     // If the site's files can't be read, planning them says so.
     let served = site.files.all().map(|served| served.files);
     let served = served.into_iter().flatten();
     let own = own_files(site).map(|own| own.files).unwrap_or_default();
     let own = own.into_iter().map(|file| (file.name, file.wanted));
-    let mut found: BTreeMap<String, String> = BTreeMap::new();
-    for (name, wanted) in served.chain(own) {
-        let Some((folder, last)) = name.rsplit_once('/') else {
-            continue;
-        };
-        if !INDEXES.contains(&last) || !matches!(site.files.open(&wanted), Ok(Some(_))) {
-            continue;
-        }
-        let first = found.entry(folder.to_owned()).or_insert(name.clone());
-        if last == INDEXES[0] {
-            *first = name;
-        }
-    }
-    found
+    let can_go = |(name, wanted): &(String, Wanted)| {
+        is_html(name) && matches!(site.files.open(wanted), Ok(Some(_)))
+    };
+    let found = served.chain(own).filter(can_go);
+    found.map(|(name, _)| name).collect()
 }
 
 /// What may go along from the site's own folder.
@@ -261,7 +324,7 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
             format!(
                 "the site's .htaccess may keep something private, and Alola can't tell what: {}. So \
                  files of the site's own folder that this could close are only taken if a page links \
-                 to them. Files in assets/ and the theme, linked files and all pages that no clear \
+                 to them by their names. Files in assets/ and the theme, linked files and all pages that no clear \
                  rule closes go along.{lock} Check that everything in the export may be public",
                 Vec::from_iter(unclear).join("; ")
             ),
@@ -321,9 +384,22 @@ pub(super) fn files(site: &Site, names: &mut Names, report: &mut Report) -> Resu
     });
     let mut unread = Vec::new();
     let mut unread_theme = Vec::new();
-    for (name, file) in served.chain(own) {
+    for (name, mut file) in served.chain(own) {
         if files.all.contains_key(&name) {
             continue;
+        }
+        // Hosts send it for the address of its folder too.
+        if let Some((folder, last)) = name.rsplit_once('/')
+            && INDEXES.contains(&last)
+        {
+            let sent = top.sent_for(folder);
+            if let (Access::Closed, Some(line)) = (sent.access, sent.line) {
+                closed_at_top.push((name, line));
+                continue;
+            }
+        }
+        if names.before_pages.contains(&name) {
+            file.fate = Fate::Taken;
         }
         // Now, as a page can only link to what is there.
         let opened = site.files.open(&file.wanted);
@@ -418,7 +494,33 @@ impl Files {
 
     /// Names what comes from the site's own folder, all of it, as it may not be
     /// meant for everybody.
-    pub(super) fn note_taken(&self, is_linked: impl Fn(&str) -> bool, report: &mut Report) {
+    /// `through` are those that only HTML files of the owner's link to, each with
+    /// that file.
+    pub(super) fn note_taken(
+        &self,
+        is_linked: impl Fn(&str) -> bool,
+        through: &BTreeMap<String, String>,
+        report: &mut Report,
+    ) {
+        let mut found = Left::default();
+        for (file, from) in through
+            .iter()
+            .filter(|(file, _)| self.all.contains_key(*file))
+        {
+            found.add_for(file, format!(" (linked from {from})"));
+        }
+        let found = found.texts(&BTreeSet::new());
+        if !found.is_empty() {
+            report.note_early(
+                Rank::Own,
+                "left-out",
+                format!(
+                    "taken although no page of Pico links to them, as other files of the site do: \
+                     {}: check that they may be public",
+                    found.join("; ")
+                ),
+            );
+        }
         let mut tops: BTreeMap<String, usize> = BTreeMap::new();
         let mut odd = Left::default();
         for (name, file) in self.all.iter().filter(|(_, file)| file.is_own) {

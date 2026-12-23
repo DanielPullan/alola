@@ -9,9 +9,10 @@ use super::address::{Form, cleaned, encoded, find};
 use super::html::{self, style_addresses};
 use crate::config::url_path;
 use crate::content::{encoded_url, page_url, without_index};
-use crate::htaccess::Access;
+use crate::htaccess::{Access, INDEXES};
 use crate::site::Site;
 use crate::stand_ins::MadeFile;
+use crate::static_files::is_html;
 
 /// What an address can't have as it is. A `%` is a part of what is encoded already.
 const NOT_IN_URLS: &AsciiSet = &CONTROLS
@@ -56,9 +57,6 @@ pub(super) struct Links<'a> {
     /// The folders that `files` are in.
     folders: OnceCell<HashSet<&'a str>>,
 }
-
-/// What web servers send for the address of a folder: the first that is there.
-pub(super) const INDEXES: [&str; 2] = ["index.html", "index.htm"];
 
 /// The page that is being written.
 pub(super) struct Place {
@@ -432,24 +430,28 @@ impl<'a> Links<'a> {
 
     /// The file that a web server sends for the address of this folder.
     fn index_of(&self, folder: &str) -> Option<&'a str> {
-        if !self.is_export || folder.is_empty() {
+        if !self.is_export || !self.folders().contains(folder) {
             return None;
         }
-        let mut names = INDEXES.iter().map(|index| format!("{folder}/{index}"));
-        let index = names.find_map(|name| self.files.get(&name))?;
         // A rule can close the address and forget the file.
-        let access = self.site.files.top().folder(folder).access;
-        (access == Access::Open).then_some(index)
+        let sent = self.site.files.top().sent_for(folder);
+        let index = sent.index.filter(|index| is_html(index))?;
+        let index = self.files.get(&format!("{folder}/{index}"))?;
+        (sent.access == Access::Open).then_some(index)
+    }
+
+    /// The folders that the files are in.
+    fn folders(&self) -> &HashSet<&'a str> {
+        self.folders.get_or_init(|| {
+            let files = self.files.iter();
+            let above = |file: &'a String| file.match_indices('/').map(|(at, _)| &file[..at]);
+            files.flat_map(above).collect()
+        })
     }
 
     /// Whether some file is below this address.
     fn is_folder(&self, own: &Own) -> bool {
-        let folders = self.folders.get_or_init(|| {
-            let files = self.files.iter();
-            let above = |file: &'a String| file.match_indices('/').map(|(at, _)| &file[..at]);
-            files.flat_map(above).collect()
-        });
-        folders.contains(own.decoded().trim_end_matches('/'))
+        self.folders().contains(own.decoded().trim_end_matches('/'))
     }
 
     /// Notes where a link leads, if that is a file which the export lacks.

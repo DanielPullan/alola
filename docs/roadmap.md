@@ -63,8 +63,9 @@ What is planned:
   - `404.html` in folders of their own, which few hosts know.
   - A rule for the whole site that leads to a sign-in on another host, with a negated address as its condition, only gets
     the quieter note.
-  - `Deny from` with single addresses next to `Allow from all`, and a rule for `^/?$` that leads to a new address, set off
-    the loud note, though they close nothing.
+  - A rule for `^/?$` that leads to a new address, `<LimitExcept GET POST>` and `Deny from env=` for bots set off the loud note,
+    though they close nothing.
+  - `DirectorySlash Off` isn't read: the server then has nothing at `/cv`, and the export shows the page that `/cv/` has.
 
 ## Later: several sites in one program
 

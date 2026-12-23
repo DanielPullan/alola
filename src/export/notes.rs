@@ -1,15 +1,17 @@
 //! What the owner should know about an export, from what was seen in its pages.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use super::NOT_FOUND;
-use super::links::{INDEXES, Seen};
-use super::plan::{Files, PlannedFile};
+use super::disk::Disk;
+use super::links::Seen;
+use super::plan::Files;
 use super::report::{Rank, Report, pages};
-use crate::htaccess::Access;
+use crate::htaccess::{Access, INDEXES};
 use crate::left_out::{self, listed};
 use crate::site::Site;
+use crate::static_files::is_html;
 
 /// What was seen in all pages. Most of it is the same on many of them, as it
 /// comes from the theme.
@@ -28,6 +30,9 @@ pub(super) struct AllSeen {
     missing: BTreeMap<String, Vec<String>>,
     folders: BTreeMap<String, Vec<String>>,
     pub(super) used: BTreeSet<String>,
+    /// Those of them that only came with the owner's HTML files, each with the file
+    /// that links to it.
+    pub(super) through: BTreeMap<String, String>,
     /// Each linked page, with the first of the pages that link to it, and how
     /// many there are. A large site has very many of these links.
     linked: BTreeMap<String, (Vec<String>, usize)>,
@@ -203,15 +208,56 @@ impl AllSeen {
 const CLOSED: &str = "the site's .htaccess closes it";
 
 impl AllSeen {
+    /// Links that only differ from something by their capitals.
+    fn note_other_case(&mut self, disk: &Disk, site: &Site, report: &mut Report) {
+        let mut count = 0;
+        self.missing.retain(|link, on| {
+            let path = link.trim_end_matches('/');
+            let top = path.split('/').next().unwrap_or("");
+            let Some(real) = disk.other_case(path) else {
+                return true;
+            };
+            // Nothing in these is for visitors, whatever its name.
+            let real_top = real.split('/').next().unwrap_or("");
+            if left_out::is_own(top) || left_out::is_own(real_top) && real_top != "themes" {
+                return true;
+            }
+            if draft(site, link).is_some() {
+                return true;
+            }
+            count += 1;
+            if count <= NAMED {
+                report.note(
+                    "other",
+                    format!(
+                        "{link} isn't there, but {real} is, and most web servers tell capitals from \
+                         small letters. It is linked from {} (hint: change the link)",
+                        listed(on)
+                    ),
+                );
+            }
+            false
+        });
+        if count > NAMED {
+            let more = count - NAMED;
+            report.note(
+                "other",
+                format!("{more} more links with other capitals than the file or folder has"),
+            );
+        }
+    }
+
     /// Folders for which hosts can send something else.
     fn note_indexes(&self, site: &Site, report: &mut Report) {
         let mut old = Vec::new();
+        let top = site.files.top();
         for index in &self.indexes {
             let Some((folder, last)) = index.rsplit_once('/') else {
                 continue;
             };
             let script = format!("{folder}/index.php");
-            if site.root.join(&script).is_file() {
+            // If a line says what is sent, there is nothing to check.
+            if site.root.join(&script).is_file() && !top.sent_for(folder).is_sure {
                 report.note(
                     "php",
                     format!(
@@ -238,10 +284,12 @@ impl AllSeen {
 
     /// Links to folders of the site that lead nowhere in the export.
     fn sort_folders(&mut self, site: &Site, files: &Files, report: &mut Report) {
+        let disk = Disk::new(site.root.clone());
         let mut found = std::mem::take(&mut self.folders);
+        self.note_other_case(&disk, site, report);
         // Nothing of an empty folder can go along, nor of one that is closed.
         self.missing.retain(|link, on| {
-            let is_folder = is_own_folder(site, link.trim_end_matches('/'));
+            let is_folder = is_own_folder(site, &disk, link.trim_end_matches('/'));
             if is_folder {
                 found.entry(link.clone()).or_default().append(on);
             }
@@ -253,54 +301,81 @@ impl AllSeen {
             both.entry(folder.to_owned()).or_default().extend(on);
         }
         let top = site.files.top();
+        let served = files.all.iter().filter(|(_, file)| !file.is_own);
+        let above = |name: &'_ str| -> Vec<String> {
+            let ends = name.match_indices('/');
+            ends.map(|(at, _)| name[..at].to_owned()).collect()
+        };
+        let served: HashSet<String> = served.flat_map(|(name, _)| above(name)).collect();
+        let mut count = 0;
         for (folder, mut on) in both {
             on.sort_unstable();
             on.dedup();
             // Themes make addresses out of those of `assets/` and of their own.
-            let is_served = |(name, file): (&String, &PlannedFile)| {
-                !file.is_own
-                    && name
-                        .strip_prefix(&*folder)
-                        .is_some_and(|rest| rest.starts_with('/'))
-            };
-            if !is_own_folder(site, &folder) || files.all.iter().any(is_served) {
+            if !is_own_folder(site, &disk, &folder) || served.contains(&*folder) {
                 continue;
             }
             let from = format!("it is linked from {}", listed(&on));
-            let has = |index: &str| {
-                site.root
-                    .join(&folder)
-                    .join(index)
-                    .symlink_metadata()
-                    .is_ok()
-            };
-            let verdict = top.folder(&folder);
-            let text = if files.left.has(&format!("{folder}/")) {
+            if files.left.has(&format!("{folder}/")) {
                 // The note about private files says more.
                 self.missing.insert(folder, on);
                 continue;
-            } else if let Some(line) = verdict.line {
-                let does = match verdict.access {
+            }
+            let sent = top.sent_for(&folder);
+            let index = sent.index.map(|index| format!("{folder}/{index}"));
+            let there = INDEXES.iter().map(|index| format!("{folder}/{index}"));
+            let there: Vec<String> = there.filter(|index| disk.has(index)).collect();
+            let text = if let Some(line) = sent.line {
+                let does = match sent.access {
                     Access::Closed => "closes",
                     _ => "may close",
                 };
+                match there.iter().find(|index| files.all.contains_key(*index)) {
+                    Some(index) => format!(
+                        "{folder}/ may not be public, but {from}. The site's .htaccess {does} its \
+                         address with {line}. {index} goes along all the same, as something links \
+                         to it by its name, and web hosts send it for the folder too"
+                    ),
+                    None => format!(
+                        "{folder}/ is left out, but {from}. The site's .htaccess {does} its address \
+                         with {line}"
+                    ),
+                }
+            } else if let Some(index) = index {
+                if is_html(&index) {
+                    self.missing.insert(folder, on);
+                } else {
+                    self.scripts.insert(index, on);
+                }
+                continue;
+            } else if !there.is_empty() {
                 format!(
-                    "{folder}/ is left out, but {from}. The site's .htaccess {does} its address \
-                     with {line}"
+                    "{folder} is a folder without a page of its own, but {from}. A DirectoryIndex in \
+                     an .htaccess doesn't name {}",
+                    there.join(" or ")
                 )
-            } else if INDEXES.iter().any(|index| has(index)) {
-                self.missing.insert(folder, on);
-                continue;
-            } else if has("index.php") {
-                self.scripts.insert(format!("{folder}/index.php"), on);
-                continue;
             } else {
+                let other = INDEXES.iter().map(|index| format!("{folder}/{index}"));
+                let other = other.filter_map(|index| disk.other_case(&index)).next();
+                let hint = other.map_or(String::new(), |other| {
+                    format!(" (hint: rename {other}, as its name has to be in small letters)")
+                });
                 format!(
                     "{folder} is a folder without an index.html, but {from}. A web server has \
-                     nothing to show there, and Alola doesn't make a list of its files"
+                     nothing to show there, and Alola doesn't make a list of its files{hint}"
                 )
             };
-            report.note_early(Rank::Linked, "left-out", text);
+            count += 1;
+            if count <= NAMED {
+                report.note_early(Rank::Linked, "left-out", text);
+            }
+        }
+        if count > NAMED {
+            let more = count - NAMED;
+            report.note(
+                "other",
+                format!("{more} more links to folders that show nothing in the export"),
+            );
         }
     }
 
@@ -438,7 +513,7 @@ impl AllSeen {
 }
 
 /// Whether this is a folder in the site's own folder, but none of Pico's.
-fn is_own_folder(site: &Site, path: &str) -> bool {
+fn is_own_folder(site: &Site, disk: &Disk, path: &str) -> bool {
     let top = path.split('/').next().unwrap_or("");
     let place = site.root.join(path);
     !left_out::is_own(top)
@@ -447,6 +522,7 @@ fn is_own_folder(site: &Site, path: &str) -> bool {
         && path.split('/').all(|name| name != "..")
         && !place.starts_with(&site.cfg.content_dir)
         && place.symlink_metadata().is_ok_and(|meta| meta.is_dir())
+        && disk.has(path)
 }
 
 /// The page that a link leads to in vain, as its name starts with `_`.

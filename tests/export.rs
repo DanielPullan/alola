@@ -2835,6 +2835,7 @@ fn a_part_of_a_page_gets_a_mark() {
         "<!-- a --><li>é</li>",
         "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>é</title></svg>",
         "<opml><head><title>é</title></head></opml>",
+        "<!DOCTYPE svg PUBLIC \"a\" \"b\"><svg><title>é</title></svg>",
         "<meta charset=latin1><p>é</p>",
     ] {
         assert_eq!(with_template(text), format!("\u{feff}{text}"));
@@ -3088,6 +3089,70 @@ fn a_closed_folder_stays_closed_if_it_is_linked() {
             "cv",
         ),
         ("Redirect 404 /cv", "", "cv"),
+        // Lines that Alola can't read, and that close the folder.
+        (
+            "<If \"%{REQUEST_URI} =~ m#^/cv#\">\nRequire all denied\n</If>",
+            "",
+            "cv",
+        ),
+        (
+            "SetEnvIf Request_URI \"^/cv\" priv\nOrder allow,deny\nAllow from all\nDeny from env=priv",
+            "",
+            "cv",
+        ),
+        (
+            "SetEnvIf Request_URI \"^/cv\" priv\n<RequireAll>\nRequire all granted\n\
+             Require not env priv\n</RequireAll>",
+            "",
+            "cv",
+        ),
+        ("RewriteRule ^cv - [F,S=1]", "", "cv"),
+        ("RewriteRule ^cv(?<!x) - [F]", "", "cv"),
+        ("<Limit GET>\nRequire all denied\n</Limit>", "", "cv"),
+        ("Order allow,deny\nAllow from all\nDeny from 127", "", "cv"),
+        // The server takes the folder for a file with this name, or with none.
+        ("<Files cv>\nRequire all denied\n</Files>", "", "cv"),
+        (
+            "<FilesMatch \"^[^.]+$\">\nRequire all denied\n</FilesMatch>",
+            "",
+            "cv",
+        ),
+        (
+            "",
+            "<FilesMatch \"^$\">\nRequire all denied\n</FilesMatch>",
+            "cv",
+        ),
+        ("", "<Files cv>\nRequire all denied\n</Files>", "cv"),
+        // It is no link on the disk, but it is a folder.
+        (
+            "RewriteCond %{REQUEST_FILENAME} !-l\nRewriteRule ^cv/?$ - [F]",
+            "",
+            "cv",
+        ),
+        (
+            "RewriteCond %{REQUEST_FILENAME} -l\nRewriteRule ^ - [L]\nRewriteRule ^cv/?$ - [F]",
+            "",
+            "cv",
+        ),
+        // These look as if they were about the last `/`.
+        (
+            "RewriteRule ^(.+)/$ https://login.example/?to=$1 [R,L]",
+            "",
+            "cv",
+        ),
+        ("RewriteRule ^(.+)/$ /login/$1 [R=301,L]", "", "cv"),
+        (
+            "RewriteCond %{REQUEST_FILENAME} -d\nRewriteRule /$ /login.txt [R,L]",
+            "",
+            "cv",
+        ),
+        (
+            "RewriteRule ^cv$ /cv/ [R=301,L]\nRewriteRule ^cv/$ - [F]",
+            "",
+            "cv",
+        ),
+        // The server would send visitors round and round.
+        ("RedirectMatch 301 ^/(.*)/index\\.html$ /$1/", "", "cv"),
         // Only the address of the folder.
         ("RewriteRule ^cv/?$ - [F]", "", "cv"),
         ("RewriteRule ^cv/?$ index.php [L]", "", "cv"),
@@ -3129,9 +3194,19 @@ fn a_closed_folder_stays_closed_if_it_is_linked() {
         );
         assert!(!all.contains(&format!("{name} isn't there")), "{all}");
     }
-    // The usual rules for the last `/` close nothing.
+    // Rules that only tidy addresses close nothing.
     for rules in [
         "",
+        "RewriteCond %{THE_REQUEST} /index\\.html\nRewriteRule ^(.*)index\\.html$ /$1 [R=301,L]",
+        "RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\\ /.*index\\.html\\ HTTP/\n\
+         RewriteRule ^(.*)index\\.html$ https://%{HTTP_HOST}/$1 [R=301,L]",
+        "RewriteCond %{THE_REQUEST} \\s/+(.*/)?index\\.html[\\s?]\n\
+         RewriteRule ^(.*/)?index\\.html$ /$1 [R=301,L]",
+        "RewriteRule ^cv$ /cv/ [R=301,L]",
+        "RedirectMatch 301 ^/cv$ /cv/",
+        "RewriteRule ^cv/?$ cv/index.html [L]",
+        "RewriteCond %{REQUEST_FILENAME} -d\nRewriteRule [^/]$ %{REQUEST_URI}/ [R=301,L]",
+        "RewriteCond %{REQUEST_FILENAME} -d\nRewriteRule ^(.+[^/])$ https://%{HTTP_HOST}/$1/ [R=301]",
         "RewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^(.*[^/])$ /$1/ [R=301,L]",
         "RewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule ^(.*)/$ /$1 [R=301,L]",
     ] {
@@ -3227,4 +3302,364 @@ fn a_closed_address_of_a_folder_has_its_line_in_the_note() {
         "cv/ is left out, but it is linked from a. The site's .htaccess closes its address with {rule}"
     );
     assert!(notes.contains(&text), "{notes}");
+}
+
+/// What ordinary sites have in their `.htaccess` for speed and good order.
+#[test]
+fn common_lines_do_not_keep_a_linked_folder_out() {
+    for lines in [
+        "<IfModule mod_expires.c>\nExpiresActive On\nExpiresDefault \"access plus 1 month\"\n\
+         ExpiresByType text/html \"access plus 0 seconds\"\n</IfModule>",
+        "<IfModule mod_deflate.c>\nAddOutputFilterByType DEFLATE text/html text/css\n\
+         SetOutputFilter DEFLATE\nSetEnvIfNoCase Request_URI \\.(?:gif|jpe?g|png)$ no-gzip dont-vary\n\
+         BrowserMatch ^Mozilla/4 gzip-only-text/html\nHeader append Vary User-Agent env=!dont-vary\n\
+         </IfModule>",
+        "<IfModule mod_headers.c>\n<FilesMatch \"\\.(js|css|png|jpg|woff2?)$\">\n\
+         Header set Cache-Control \"max-age=31536000, public\"\n</FilesMatch>\n\
+         Header always set Strict-Transport-Security \"max-age=31536000\" env=HTTPS\n\
+         Header set X-Frame-Options SAMEORIGIN\nHeader unset ETag\n</IfModule>\nFileETag None",
+        "<IfModule mod_mime.c>\nAddType font/woff2 .woff2\nAddType image/svg+xml svg svgz\n\
+         AddEncoding gzip svgz\nAddCharset utf-8 .css .js\n</IfModule>\nAddDefaultCharset utf-8",
+        "RewriteCond %{HTTPS} !=on\nRewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]",
+        "RewriteCond %{HTTPS} off\nRewriteRule .* https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]",
+        "RewriteCond %{HTTP:X-Forwarded-Proto} !https\n\
+         RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]",
+        "RewriteCond %{HTTP_HOST} !^www\\. [NC]\nRewriteRule ^(.*)$ https://www.%{HTTP_HOST}/$1 [R=301,L]",
+        "RewriteCond %{HTTP_HOST} ^www\\.(.+)$ [NC]\nRewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]",
+        "RewriteCond %{HTTP_USER_AGENT} ^.*(AhrefsBot|SemrushBot|HTTrack).*$ [NC]\nRewriteRule .* - [F,L]",
+        "RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)\nRewriteRule .* - [F]",
+        "<FilesMatch \"(^\\.|\\.(bak|conf|ini|log|sh|sql|sw[op])|~)$\">\nRequire all denied\n</FilesMatch>",
+        "<Files .htaccess>\nOrder allow,deny\nDeny from all\n</Files>",
+        "<IfModule mod_php.c>\nphp_value upload_max_filesize 64M\nphp_flag display_errors Off\n</IfModule>",
+        "<IfModule mime_module>\nAddHandler application/x-httpd-ea-php81 .php .php8 .phtml\n</IfModule>",
+        "ErrorDocument 404 /404.html\nServerSignature Off\nOptions +FollowSymLinks -Indexes",
+        "DirectoryIndex index.html index.htm index.php\nDefaultLanguage en",
+        "Order allow,deny\nAllow from all\nDeny from 203.0.113.9 198.51.100.0/24 192.0.2.",
+        "<RequireAll>\nRequire all granted\nRequire not ip 203.0.113.9 2001:db8::/32\n</RequireAll>",
+        "Redirect 301 /old.html /new",
+        "RewriteRule ^old/(.*)$ /new/$1 [R=301,L]",
+        "RewriteCond %{HTTP_USER_AGENT} Chrome\nRewriteRule ^members/ - [F]",
+    ] {
+        let rules = format!("{lines}\n{PICO_RULES}");
+        let export = with_cv(&[(".htaccess", &rules), ("content/a.md", "[a](/cv)")], None);
+        let notes = export.notes("left-out");
+        for name in ["cv/index.html", "cv/cv long.pdf", "talks/one/index.html"] {
+            assert!(
+                export.files().contains(&name.into()),
+                "{name}: {lines}\n{notes}"
+            );
+        }
+        let is_loud = lines.contains("Chrome") || lines.contains("%1");
+        assert!(is_loud || !notes.contains("can't tell"), "{lines}\n{notes}");
+    }
+}
+
+/// Nobody can tell what this closes, so the owner's own HTML opens nothing.
+#[test]
+fn with_a_line_that_is_not_clear_only_links_by_name_from_pages_count() {
+    let rules = format!("{PICO_RULES}\nSomethingNew yes\n");
+    let page = "[a](/cv/index.html) [b](/talks) [c](/cv/notes.pdf)";
+    let export = with_cv(&[(".htaccess", &rules), ("content/a.md", page)], None);
+    let own = [
+        "404.html",
+        "a/index.html",
+        "cv/index.html",
+        "cv/notes.pdf",
+        "index.html",
+    ];
+    assert_eq!(export.files(), own);
+    let notes = export.notes("left-out");
+    for text in [
+        "cv/cv long.pdf (linked from cv/index.html)",
+        "talks/ is left out, but it is linked from a, cv/index.html. The site's .htaccess may close its address \
+         with SomethingNew yes",
+        "links to them by their names",
+    ] {
+        assert!(notes.contains(text), "{text}\n{notes}");
+    }
+}
+
+/// As the web server would show that folder, or nothing.
+#[test]
+fn a_page_behind_a_folder_is_never_made_up_for() {
+    let site = |rules: &str, more: &[(&str, &str)]| {
+        let rules = format!("{rules}\n{PICO_RULES}");
+        let files = [(".htaccess", &*rules), ("content/cv.md", "The page")];
+        with_cv(&[&files, more].concat(), None)
+    };
+    // No link leads there, but visitors know the address of the page.
+    let export = site("", &[]);
+    assert_eq!(export.raw("cv/index.html"), CV[0].1);
+    assert!(export.files().contains(&"cv/cv long.pdf".into()));
+    assert_eq!(export.skipped("cv"), "no-address");
+    let text = |export: &Export| {
+        let page = export.report.skipped.iter().find(|page| page.what == "cv");
+        page.map(|page| page.text.clone()).unwrap_or_default()
+    };
+    assert!(text(&export).contains("so visitors see cv/index.html there"));
+    assert!(!text(&export).contains("lost"));
+    let export = site("", &[("config/b.yml", "rewrite_url: false")]);
+    assert!(
+        text(&export).contains("the page at ?cv, and that is lost"),
+        "{}",
+        text(&export)
+    );
+
+    // Neither of them.
+    for (rules, more, reason) in [
+        ("RewriteRule ^cv/?$ - [F]", None, "closes this page"),
+        (
+            "RewriteRule ^cv/?$ /login [R]",
+            None,
+            "closes its address with RewriteRule",
+        ),
+        (
+            "SomethingNew yes",
+            None,
+            "may close its address with SomethingNew yes",
+        ),
+        (
+            "<Files index.html>\nRequire all denied\n</Files>",
+            None,
+            "closed by an .htaccess",
+        ),
+        (
+            "DirectoryIndex disabled",
+            None,
+            "a DirectoryIndex in an .htaccess doesn't name it",
+        ),
+        (
+            "",
+            Some(("cv/.htaccess", "Require all denied")),
+            "a line in cv/.htaccess",
+        ),
+        (
+            "",
+            Some(("cv/.htaccess", "SomethingNew yes")),
+            "may close its address with a line in cv/.htaccess",
+        ),
+    ] {
+        let export = site(rules, more.as_slice());
+        assert!(!export.files().contains(&"cv/index.html".into()), "{rules}");
+        assert!(text(&export).contains(reason), "{rules}: {}", text(&export));
+    }
+    // Pico answers, and not the folder.
+    let export = site("RewriteRule ^cv(/|$) index.php [L]", &[]);
+    assert!(export.text("cv/index.html").contains("The page"));
+    let private = [
+        ("content/backup.md", "The page"),
+        ("backup/index.html", "SECRET"),
+    ];
+    assert_eq!(site("", &private).skipped("backup"), "no-address");
+}
+
+/// A block for names of files counts for a page too.
+#[test]
+fn a_page_that_a_block_for_files_closes_stays_at_home() {
+    let block = |name: &str| format!("<Files {name}>\nRequire all denied\n</Files>\n{PICO_RULES}");
+    for (name, there, is_closed) in [
+        ("a", None, true),
+        ("b", None, false),
+        ("b", Some("a/x.png"), true),
+    ] {
+        let mut files = vec![
+            (".htaccess", block(name)),
+            ("content/a/b.md", "SECRET".into()),
+        ];
+        files.extend(there.map(|there| (there, "x".into())));
+        let files: Vec<(&str, &str)> = files.iter().map(|(name, text)| (*name, &**text)).collect();
+        let export = Export::of(&files, None);
+        assert_eq!(
+            export.files().contains(&"a/b/index.html".into()),
+            !is_closed,
+            "{name}"
+        );
+        if is_closed {
+            assert_eq!(export.skipped("a/b"), "closed");
+        }
+    }
+}
+
+/// A host sends the file for the address of the folder too.
+#[test]
+fn an_index_with_a_closed_address_stays_out_by_its_name_too() {
+    let page = ("content/a.md", "[a](/cv/index.html) [b](/cv/)");
+    let rules = format!("{PICO_RULES}\nRewriteRule ^cv/?$ - [F]\n");
+    let export = with_cv(&[(".htaccess", &rules), page], None);
+    assert!(!export.files().contains(&"cv/index.html".into()));
+    let rules = format!("{PICO_RULES}\nRewriteCond %{{HTTPS}} on\nRewriteRule ^cv/?$ - [F]\n");
+    let export = with_cv(&[(".htaccess", &rules), page], None);
+    assert!(export.files().contains(&"cv/index.html".into()));
+    let notes = export.notes("left-out");
+    assert!(!notes.contains("cv/ is left out"), "{notes}");
+    assert!(
+        notes.contains("cv/index.html goes along all the same"),
+        "{notes}"
+    );
+    let files = [
+        (".htaccess", "RewriteRule ^assets/demo/?$ - [F]"),
+        ("assets/demo/index.html", "SECRET"),
+        ("assets/a.png", "x"),
+    ];
+    let export = Export::of(&files, None);
+    assert_eq!(export.others(), ["assets/a.png"]);
+}
+
+#[test]
+fn a_directory_index_says_what_a_folder_shows() {
+    let files = [
+        ("content/index.md", "[a](/cv)"),
+        ("cv/index.html", "old"),
+        ("cv/index.php", "<?php"),
+        ("cv/start.html", "new"),
+    ];
+    let own = |export: &Export| -> Vec<String> {
+        let files = export.files().into_iter();
+        files.filter(|name| name.starts_with("cv/")).collect()
+    };
+    for (line, wanted) in [
+        ("", &["cv/index.html"][..]),
+        ("DirectoryIndex index.html index.php", &["cv/index.html"]),
+        ("DirectoryIndex start.html index.html", &["cv/start.html"]),
+        (
+            "DirectoryIndex index.none\nDirectoryIndex index.html",
+            &["cv/index.html"],
+        ),
+        (
+            "<IfModule mod_dir.c>\nDirectoryIndex start.html\n</IfModule>",
+            &["cv/start.html"],
+        ),
+        (
+            "<IfModule mod_odd.c>\nDirectoryIndex start.html\n</IfModule>",
+            &["cv/index.html"],
+        ),
+        ("DirectoryIndex index.php index.html", &[]),
+        ("DirectoryIndex disabled", &[]),
+        ("DirectoryIndex index.none /index.php", &[]),
+    ] {
+        for place in [".htaccess", "cv/.htaccess"] {
+            let export = Export::of(&[&files[..], &[(place, line)]].concat(), None);
+            assert_eq!(own(&export), wanted, "{place}: {line}");
+            if let ["cv/start.html"] = wanted {
+                assert!(export.text("index.html").contains("\"cv/start.html\""));
+            }
+            let php = export.notes("php").contains("cv/index.php");
+            assert_eq!(
+                php,
+                line.is_empty() || line.contains("odd") || line.contains("index.php index.html"),
+                "{line}"
+            );
+        }
+    }
+}
+
+/// At the top it also says what the front page is.
+#[test]
+fn a_directory_index_that_hides_the_front_page_is_loud() {
+    let page = ("content/index.md", "[a](/cv)");
+    let line = (".htaccess", "DirectoryIndex start.html index.php");
+    let cv = ("cv/start.html", "new");
+    let export = Export::of(&[page, line, cv], None);
+    assert!(export.files().contains(&"cv/start.html".into()));
+    assert!(!export.notes("left-out").contains("can't tell"));
+    let export = Export::of(&[page, line, cv, ("start.html", "x")], None);
+    assert!(!export.files().contains(&"cv/start.html".into()));
+    let notes = export.notes("left-out");
+    assert!(
+        notes.contains("can't tell what: DirectoryIndex start.html"),
+        "{notes}"
+    );
+    // A program can ask for a password.
+    let line = (".htaccess", "DirectoryIndex gate.php start.html");
+    let export = Export::of(&[page, line, cv], None);
+    assert!(!export.files().contains(&"cv/start.html".into()));
+    // This is no page of Pico's.
+    let line = (".htaccess", "DirectoryIndex /default.html");
+    let more = [
+        ("content/cv.md", "The page"),
+        ("cv/index.html", "x"),
+        ("default.html", "x"),
+    ];
+    let export = Export::of(&[&[page, line], &more[..]].concat(), None);
+    assert!(!export.files().contains(&"cv/index.html".into()));
+    // The folder is closed, whatever its index is called.
+    let lines = "DirectoryIndex start.html index.php\nRewriteRule ^cv/?$ /login [R]";
+    let files = [
+        page,
+        (".htaccess", lines),
+        cv,
+        ("content/cv.md", "The page"),
+    ];
+    let export = Export::of(&files, None);
+    assert!(!export.files().iter().any(|name| name.starts_with("cv/")));
+    assert_eq!(export.skipped("cv"), "no-address");
+}
+
+#[test]
+fn a_link_with_other_capitals_is_noted_as_such() {
+    let export = Export::of(
+        &[
+            (
+                "content/index.md",
+                "[a](/CV) [b](/Cv/a.PDF) [c](/shop) [d](/Content/a.md)",
+            ),
+            ("cv/index.html", "x"),
+            ("cv/a.pdf", "x"),
+            ("shop/Index.HTML", "x"),
+        ],
+        None,
+    );
+    let others = export.notes("other");
+    for (link, real) in [("CV", "cv"), ("Cv/a.PDF", "cv/a.pdf")] {
+        let text = format!("{link} isn't there, but {real} is, and most web servers tell capitals");
+        assert!(others.contains(&text), "{others}");
+    }
+    let notes = export.notes("left-out");
+    assert!(
+        notes.contains("shop is a folder without an index.html"),
+        "{notes}"
+    );
+    assert!(notes.contains("rename shop/Index.HTML"), "{notes}");
+    assert!(!notes.contains("CV"), "{notes}");
+}
+
+#[test]
+fn files_that_only_the_owners_html_links_to_are_named() {
+    let page = "[a](/cv) [b](/cv/notes.pdf)";
+    let notes = with_cv(&[("content/a.md", page)], None).notes("left-out");
+    let start = "taken although no page of Pico links to them";
+    let note = notes
+        .lines()
+        .find(|note| note.starts_with(start))
+        .unwrap_or_default();
+    for text in [
+        "cv/cv long.pdf (linked from cv/index.html)",
+        "talks/index.htm (linked from cv/index.html)",
+        "talks/one/index.html (linked from talks/index.htm)",
+    ] {
+        assert!(note.contains(text), "{text}\n{notes}");
+    }
+    assert!(!note.contains("notes.pdf"), "{note}");
+}
+
+#[test]
+fn many_folders_without_a_page_take_no_long_time() {
+    let site = folder(&[]);
+    let links: String = (0..6000).map(|n| format!("[a](/f/{n}/) ")).collect();
+    write(site.path(), "content/index.md", &links);
+    for n in 0..6000 {
+        write(site.path(), &format!("f/{n}/a.png"), "x");
+        write(site.path(), &format!("g/{n}/backup.zip"), "x");
+    }
+    let start = Instant::now();
+    let export = Export::from(site, None);
+    assert_eq!(export.report.assets, 6000);
+    // Nobody reads that many notes.
+    assert!(export.report.notes.len() < 50);
+    assert!(export.notes("other").contains("5975 more links to folders"));
+    assert!(
+        start.elapsed() < Duration::from_secs(15),
+        "{:?}",
+        start.elapsed()
+    );
 }

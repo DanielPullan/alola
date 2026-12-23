@@ -239,8 +239,13 @@ fn head_start(html: &str) -> Option<(usize, bool)> {
             if !html[start..end].ends_with('>') {
                 return None;
             }
-            let doctype = rest.get(..9);
-            is_whole |= doctype.is_some_and(|start| start.eq_ignore_ascii_case("<!doctype"));
+            let mut words = html[start..end].split(|c: char| c.is_ascii_whitespace() || c == '>');
+            let mut is_next = |wanted: &str| {
+                let word = words.find(|word| !word.is_empty());
+                word.is_some_and(|word| word.eq_ignore_ascii_case(wanted))
+            };
+            // An SVG can have one of its own.
+            is_whole |= is_next("<!doctype") && is_next("html");
             at = end;
             continue;
         }

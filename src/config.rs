@@ -58,6 +58,9 @@ pub struct Config {
     pub base_url: Option<String>,
     /// `None` means it must be worked out from the request.
     pub rewrite_url: Option<bool>,
+    /// Whether the site says that its pages have addresses such as `?about`. An
+    /// export changes the setting itself.
+    pub(crate) has_query_urls: bool,
     pub theme: String,
     pub content_dir: PathBuf,
     pub content_ext: String,
@@ -155,6 +158,7 @@ impl Config {
             site_title: optional_string(&raw, "site_title")?.unwrap_or_default(),
             base_url,
             rewrite_url,
+            has_query_urls: rewrite_url == Some(false),
             theme: string_or(&raw, "theme", "default")?,
             content_dir,
             content_ext,
