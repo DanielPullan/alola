@@ -334,6 +334,9 @@ fn stretch(root: &std::path::Path, name: &str, length: u64) {
 #[test]
 fn a_page_file_over_4_mib_is_an_error_on_that_page() {
     const LIMIT: u64 = 4 * 1024 * 1024;
+    // Windows wants room for all of it on the disk.
+    const HUGE: u64 = if cfg!(windows) { 1 << 30 } else { 200 << 30 };
+    let huge = HUGE.to_string();
     let root = folder(&[
         (
             "themes/default/index.twig",
@@ -348,7 +351,7 @@ fn a_page_file_over_4_mib_is_an_error_on_that_page() {
     ]);
     stretch(root.path(), "content/big.md", LIMIT + 1);
     // Reading this one would use up the memory.
-    stretch(root.path(), "content/huge.md", 200 << 30);
+    stretch(root.path(), "content/huge.md", HUGE);
     stretch(root.path(), "content/sub/404.md", LIMIT + 1);
     stretch(root.path(), "content/full.md", LIMIT);
     let site = Site::load(root.path()).unwrap_or_else(|e| panic!("{e:#}"));
@@ -362,7 +365,7 @@ fn a_page_file_over_4_mib_is_an_error_on_that_page() {
 
     for (url, file, size) in [
         ("/big", "content/big.md", "4194305"),
-        ("/huge", "content/huge.md", "214748364800"),
+        ("/huge", "content/huge.md", &*huge),
         ("/sub/none", "content/sub/404.md", "4194305"),
         // The `content` filter.
         ("/other", "content/big.md", "4194305"),

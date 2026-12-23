@@ -1018,7 +1018,13 @@ fn an_export_goes_only_into_an_empty_folder_outside_the_site() {
         refused(&out, "is in the site's own folder");
         assert!(!root.join(name).join("new").exists());
     }
-    refused(&root.join("x/../assets/out"), "cannot use");
+    // Windows takes the `..` off before it looks for `x`, which isn't there.
+    let why = if cfg!(windows) {
+        "is in the site's own folder"
+    } else {
+        "cannot use"
+    };
+    refused(&root.join("x/../assets/out"), why);
     // Nor anywhere else in it, as the next export would take it along.
     fs::create_dir(root.join("public")).unwrap();
     for out in ["public", "public/new", "a/b/c", "images/out"] {

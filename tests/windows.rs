@@ -36,7 +36,9 @@ async fn fetch(root: &Path, urls: &[&str]) -> Vec<(u16, String)> {
 /// Makes a junction, which needs no special rights.
 fn junction(link: &Path, target: &Path) {
     let mut command = Command::new("cmd");
-    let command = command.args(["/C", "mklink", "/J"]).arg(link).arg(target);
+    // It takes a `/` for the start of a switch.
+    let plain = |path: &Path| path.to_str().unwrap().replace('/', r"\");
+    let command = command.args(["/C", "mklink", "/J", &plain(link), &plain(target)]);
     let made = command.output().unwrap();
     assert!(made.status.success(), "{made:?}");
 }
@@ -318,7 +320,8 @@ fn the_commands_work_with_folders_of_windows() {
             let said = String::from_utf8_lossy(&run.stderr);
             assert_eq!(run.status.code(), Some(1), "{name}: {said}");
             assert!(
-                said.contains("Windows can't have a folder"),
+                // Some versions of Windows refuse `con` before Alola does.
+                said.contains("Windows can't have a folder") || said.contains("cannot use con:"),
                 "{name}: {said}"
             );
         }
