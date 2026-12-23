@@ -166,7 +166,7 @@ From then on, change your pages, settings and theme in the new folder, and use `
   Git stay behind. Alola prints what was left out, and which plugins you lose. A file with another ending that has PHP code in
   it, such as `form.html`, goes along, and Alola names it. It doesn't name `.js`, `.json`, `.map`, `.md`, `.mjs`, `.pdf`,
   `.twig`, `.yaml` and `.yml` files, as these mostly only show such code.
-- **Its sitemap, `robots.txt` and feed stay**, if they come from one of the plugins above. The new file `config/alola.yml` asks for them.
+- **What Alola does for plugins stays**, such as the sitemap and the feed. The new file `config/alola.yml` asks for them.
 - **It is checked.** Alola makes each page from both folders. If one isn't the same, you get an error with its name and no copy.
   Pages that can't be made from either are named, with the reason.
   Files that pages link to have to be the same too, also through a folder such as `/cv`.
@@ -176,7 +176,8 @@ From then on, change your pages, settings and theme in the new folder, and use `
 
 ## What isn't there yet
 
-- **Plugins.** None are run. The ones you have are named at the start, but for the three whose files Alola makes itself.
+- **Plugins.** None are run. The ones you have are named at the start, but for the nine whose work Alola does itself: the three above, and
+  those for pagination, tags, search, excerpts, page content and prefixes of files. The [guide](docs/guide.md#plugins) has them all.
 - **HTML in a page that isn't in order**, such as a `<div>` without its end. Pico mends it in its own way. Alola does
   much the same, but the page may differ, and you get a warning with the file and line. All other Markdown looks as in
   Pico, with footnotes, abbreviations, `{.class}` and `markdown="1"`.

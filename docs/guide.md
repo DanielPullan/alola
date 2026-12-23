@@ -402,6 +402,9 @@ export only has the short one, and links lead there. Not covered: with two prefi
 They are named and left out. The site works without what they add. If a theme uses a filter, function or tag of a plugin, the pages
 with that template give an error. A variable from a plugin is just empty, with no error, so look for gaps in the page.
 
+**PicoAuth and PicoUsers:** nobody has to sign in any more, so the pages behind them are open to everybody, in all four ways to use
+Alola. A line says so each time. Take such pages out, or put a password on them in your web server.
+
 PicoDeprecated is named as well, but [old themes](#themes) work without it. Plugins for older Pico and an old `config.php` don't.
 
 ## Settings

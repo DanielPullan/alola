@@ -183,10 +183,30 @@ pub(crate) fn plugins_on(root: &Path, settings: &Value) -> (Vec<String>, Option<
     (names, deprecated)
 }
 
+/// Those that ask visitors to sign in.
+pub(crate) const SIGN_IN: [&str; 2] = ["PicoAuth", "PicoUsers"];
+
+/// The warning for a site that has one of them, as nothing else keeps its private
+/// pages private.
+pub(crate) fn sign_in(root: &Path, settings: &Value) -> Option<String> {
+    let mut there = installed(root);
+    there.extend(composer_plugins(root));
+    let is_on = |name: &&str| there.iter().any(|there| there == name) && !is_off(name, settings);
+    let names: Vec<&str> = SIGN_IN.into_iter().filter(is_on).collect();
+    (!names.is_empty()).then(|| {
+        format!(
+            "nobody has to sign in, as Alola doesn't run {}. Pages that needed it are open to \
+             everybody now",
+            names.join(" and ")
+        )
+    })
+}
+
 /// About the plugins which Pico would run.
 pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
     let (names, deprecated) = plugins_on(root, settings);
-    let mut warnings = Vec::from_iter(deprecated);
+    let mut warnings = Vec::from_iter(sign_in(root, settings));
+    warnings.extend(deprecated);
     if !names.is_empty() {
         warnings.push(format!(
             "the plugins in plugins/ aren't run, as there are no plugins yet: {}",

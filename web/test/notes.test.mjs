@@ -36,6 +36,12 @@ test('the most pressing comes first, unknown settings last', () => {
   assert.match(groups.at(-1).items[0].text, /: motto, season$/);
 });
 
+test('private pages that are open now come first of all', () => {
+  const [first] = sortNotes(skipped, [...notes, note("nobody has to sign in, as Alola doesn't run PicoAuth. Pages that needed it are open to everybody now", 'plugin')]);
+  assert.equal(first.heading, 'Private pages are open now');
+  assert.match(first.items[0].text, /^Alola doesn’t run PicoAuth/);
+});
+
 test('common notes are in plain words, with the engine’s own as the detail', () => {
   const [draft] = group('Pages whose template isn’t there').items;
   const [broken, odd] = group('Pages that couldn’t be made').items;

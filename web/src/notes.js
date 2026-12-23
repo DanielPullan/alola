@@ -18,6 +18,7 @@ const SKIPPED = [
 
 /// All other notes: what they look like, their group, and the plain words.
 const NOTES = [
+  [/^nobody has to sign in, as Alola doesn't run (.+?)\. /, 'open', (_, names) => `Alola doesn’t run ${names}, so nobody has to sign in. Pages that needed it are in the zip, and open to everybody.`],
   [/^The draft .* its title may show/, 'dead', () => 'A draft isn’t in the zip, but its title may still be in a list, with a link that leads nowhere.'],
   [/^The page .* its title may show/, 'dead', () => 'A page that couldn’t be made may still be in a list, with a link that leads nowhere.'],
   [/^(.+?) isn't there, but (.+?) is, and most web servers tell capitals/, 'dead', (_, link, real) => `There is a link to ${named(link)}, but the name is ${named(real)}. Most web hosts tell capitals from small letters, so change the link.`],
@@ -67,6 +68,7 @@ function groupOf(item) {
 }
 
 const GROUPS = [
+  ['open', 'Private pages are open now'],
   ['dead', 'Links that lead nowhere'],
   ['skipped', 'Pages that couldn’t be made'],
   ['no-template', 'Pages whose template isn’t there'],

@@ -329,6 +329,9 @@ fn look_in_files(links: &Links, files: &Files, seen: &mut AllSeen) {
 
 /// What was wrong when the site was read.
 fn note_warnings(site: &Site, report: &mut Report) {
+    if let Some(warning) = left_out::sign_in(&site.root, &site.cfg.raw) {
+        report.note_early(Rank::Open, "plugin", warning);
+    }
     let (plugins, deprecated) = left_out::plugins_on(&site.root, &site.cfg.raw);
     if !plugins.is_empty() {
         report.note(

@@ -44,11 +44,7 @@ pub struct Converted {
 }
 
 /// What some plugins do, by the names of their classes, as their authors say.
-const KNOWN: [(&str, &str); 7] = [
-    (
-        "PicoAuth",
-        "it asks visitors to sign in. Without it, everybody can read the pages that it protects",
-    ),
+const KNOWN: [(&str, &str); 6] = [
     ("PicoContentEditor", "it changes pages in the browser"),
     (
         "PicoDeprecated",
@@ -922,14 +918,12 @@ fn plugin_notes(site: &Site) -> Vec<String> {
         .into_iter()
         .partition(|name| left_out::is_off(name, &site.cfg.raw) || stand_ins::is_known(name));
     let known = |name: &String| KNOWN.iter().find(|(known, _)| known == name);
-    let mut notes: Vec<String> = on
-        .iter()
-        .filter_map(known)
-        .map(|(name, what)| format!("the plugin {name} is lost: {what}"))
-        .collect();
+    let mut notes = Vec::from_iter(left_out::sign_in(&site.root, &site.cfg.raw));
+    let lost = on.iter().filter_map(known);
+    notes.extend(lost.map(|(name, what)| format!("the plugin {name} is lost: {what}")));
     let others: Vec<String> = on
         .into_iter()
-        .filter(|name| known(name).is_none())
+        .filter(|name| known(name).is_none() && !left_out::SIGN_IN.contains(&&**name))
         .collect();
     if !others.is_empty() {
         notes.push(format!(

@@ -50,6 +50,8 @@ pub struct Note {
 /// Which notes come first. Those that the owner has to act on do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Rank {
+    /// Private pages that aren't private any more.
+    Open,
     /// About the front page.
     Front,
     /// Files that couldn't be read, and links on the disk.

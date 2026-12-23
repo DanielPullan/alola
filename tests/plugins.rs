@@ -748,3 +748,29 @@ fn prefixes_of_many_pages_take_linear_time() {
         },
     );
 }
+
+/// One line first of all, and everything goes on.
+#[test]
+fn pages_that_needed_a_sign_in_are_warned_of() {
+    let warning = "open to everybody";
+    for plugin in ["PicoAuth", "PicoUsers"] {
+        let file = format!("plugins/{plugin}/{plugin}.php");
+        let root = folder(&[(&*file, "<?php")]);
+        let is_it = |text: &String| text.contains(warning) && text.contains(plugin);
+        assert!(is_it(&load(&root).warnings[0]));
+        assert!(is_it(&export(&root).report.notes[0].text));
+        let out = tempfile::tempdir().unwrap();
+        let notes = convert(root.path(), out.path()).unwrap().notes;
+        assert!(is_it(&notes[0]), "{notes:?}");
+        assert_eq!(notes.join("\n").matches(plugin).count(), 1, "{notes:?}");
+
+        let off = format!("{plugin}.enabled: false");
+        write(root.path(), "config/z.yml", &off);
+        let site = load(&root);
+        assert!(
+            !site.warnings.join("\n").contains(warning),
+            "{:?}",
+            site.warnings
+        );
+    }
+}

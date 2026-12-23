@@ -42,6 +42,27 @@ function demo() {
   return site
 }
 
+/** All that Alola does for plugins, but for the files that the demo has. */
+function plugins() {
+  const site = join(work, 'plugins')
+  const files = {
+    'config/config.yml':
+      'alola_plugins: [Pagination, PicoTags, PicoSearch, PicoExcerpt, PicoFilePrefixes]\npagination_limit: 2\n',
+    'plugins/PicoAuth.php': '<?php',
+    'themes/default/pico-theme.yml': 'api_version: 3\n',
+    'themes/default/index.twig':
+      '{% for page in paged_pages %}<a href="{{ page.url }}">{{ page.title }}</a>{{ page.excerpt|raw }}{% endfor %}' +
+      '{{ pagination_links|raw }}{{ get_all_tags()|join }}{{ (pages|apply_search)|length }}',
+    'content/index.md': 'Front',
+    'content/search.md': 'Search',
+  }
+  for (let n = 1; n < 6; n++) {
+    files[`content/blog/${n}.post${n}.md`] = `---\nTitle: P${n}\nDate: 2016-07-0${n}\nTags: a, b${n}\n---\nText ${n}`
+  }
+  write(site, files)
+  return site
+}
+
 /** Each page has a template or a text that is nested as deep as it can be. */
 function deep() {
   const site = join(work, 'deep')
@@ -159,6 +180,11 @@ try {
   check('demo-address', site, ['--address', 'https://new.example/a'], report =>
     report.made.join() === 'robots.txt,sitemap.xml,feed/index.html' ? [] : ['the sitemap or feed is missing'],
   )
+  check('plugins', plugins(), [], report => {
+    const urls = report.pages.map(page => page.url).join(' ')
+    const isFine = /page\/3/.test(urls) && /blog\/post5/.test(urls) && /open to everybody/.test(report.notes[0].text)
+    return isFine ? [] : [`a plugin's work is missing: ${urls} ${report.notes[0].text}`]
+  })
   check('deep', deep(), [], report => (report.skipped.length > 20 ? [] : ['nothing was too deep']))
   sites.forEach((site, at) => check(`site ${at + 1}`, site, []))
 } finally {
