@@ -61,25 +61,16 @@ The new folder can't be inside the site.
 - **Each page says that it is in UTF-8**, as many web hosts don't. If its theme doesn't, Alola adds `<meta charset="utf-8">`.
 - **Say where it will be**, if you know, with `--address https://example.com/notes/`. Search engines, feeds and previews of
   links want whole addresses, and so does `404.html`.
-- **It takes the pages, the theme's files and `assets/`.** Files in `content/` that aren't pages stay at home.
-- **From the site's own folder it takes only what pages are made of**: pictures, fonts, styles, scripts, sound and films, and
-  files such as `robots.txt`. Others, such as PDFs, `prices.csv` or what is in `js/vendor/`, come along if a page or a style
-  sheet links to them. Keys, settings, databases, logs and copies never do, nor does anything in a folder that is private by
-  its name, such as `backup/` or `drafts/`.
-- **A folder of your own with an `index.html` comes along if something links to it**, as with `/cv` for `cv/index.html`. So
-  does what that page links to, step by step. Alola copies your HTML files as they are. If `content/cv.md` has the same
-  address, the folder wins, as with Pico. An `index.php` isn't run, and a note names it. If the `.htaccess` has a line that Alola
-  can't read, such a link brings nothing along, as the line could close the folder. Only a link to the file itself does.
-- **It leaves out folders and files that an `.htaccess` closes**, also in `assets/` and in the theme. The rules in the site's own
-  `.htaccess` count too, such as `RewriteRule ^members/ - [F]`. If Alola can't tell what one of them closes, it takes only linked
-  files from the site's own folder, and the first note says so. It doesn't read an `.htaccess` in a folder above the site, but
-  names it in a warning. In `assets/` and the theme, keys, databases and
-  settings only come along if they are linked.
-- **It leaves out pages that the `.htaccess` closes** to visitors, such as with `RewriteRule ^intern(/|$) - [F]`. `alola serve`
-  doesn't show them either. A page on another part of the site can still have their titles, descriptions or
-  some of their text, as in Pico.
-- **A password doesn't come along.** If the site has one in its `.htaccess`, everybody can see the export all the same.
-- **The notes name what was taken and what was left out.** Read them before you put the export online.
+- **Everything in the site's folder is converted. Look through the new folder and take out what shouldn't be public before you
+  upload it.** Alola doesn't judge what may be private. Backups, notes and pictures that no page shows go along too, each
+  at the same place. So does a folder of your own, such as `cv/` with its `index.html`.
+- **An `.htaccess` isn't read.** What one closes on your server now, or keeps behind a password, is in the new folder too.
+- **Only this stays behind**, as it isn't part of what a site shows: Pico and its settings (`config/`, `plugins/`,
+  `vendor/`, `lib/`, Composer's files, the Markdown files in `content/` and the templates of themes), PHP files,
+  and hidden files and folders, whose names start with a dot.
+- **Drafts aren't made into pages**, as with Pico.
+- **If a page and a file or folder of yours have the same address, yours wins**, and a note names the page.
+- **Links on the disk aren't followed.** A note names them.
 - **Read the notes that it prints.** They name what a site without a server can't do, such as forms, plugins and a search,
   the pages that are missing, and links that lead nowhere. `--report FILE` writes the same as JSON.
 
@@ -100,8 +91,8 @@ If the plugin is in `plugins/`, there is nothing to do. Without it, name it in `
     alola_plugins: [PicoRobots, RssMaker]
 
 - **An export needs `--address`** for them, as they have whole addresses in them. Without it they are left out, and a note says so.
-- **Only pages that visitors can get are in them.** Drafts, hidden pages, pages that an `.htaccess` closes and pages with an
-  error never are.
+- **Only pages that visitors can get are in them.** Drafts, hidden pages and pages with an error never are.
+  `alola serve` leaves out what an `.htaccess` closes too.
 - **A file of the site's own comes first**, such as a `robots.txt` in its folder.
 - **The feed has the title and the description of each page, even if its template shows neither**, as with the plugin. It never has
   the text.
@@ -146,7 +137,7 @@ From then on, change your pages, settings and theme in the new folder, and use `
   Files that pages link to have to be the same too, also through a folder such as `/cv`.
 - **Links on the disk that lead out of the site aren't followed.** Alola names them.
 - **Don't put the copy on a web host.** It can have private files, and Alola names those that look so. `alola build` makes the
-  files for a host.
+  files for a host. Look through those too.
 
 ## What isn't there yet
 

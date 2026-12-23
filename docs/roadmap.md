@@ -57,15 +57,7 @@ What is planned:
 - Small gaps in the export:
   - Addresses that start with `/` in style sheets stay as they are, with a note.
   - Addresses in JSON that is encoded twice, such as JSON in a string of other JSON.
-  - An `.htaccess` with `Deny from all` and then `Allow` for some files, such as pictures, should open those. Now the whole
-    folder counts as closed, in `alola serve` too.
-  - The error "none of the theme's files" should only come if a page links to one of them.
   - `404.html` in folders of their own, which few hosts know.
-  - A rule for the whole site that leads to a sign-in on another host, with a negated address as its condition, only gets
-    the quieter note.
-  - A rule for `^/?$` that leads to a new address, `<LimitExcept GET POST>` and `Deny from env=` for bots set off the loud note,
-    though they close nothing.
-  - `DirectorySlash Off` isn't read: the server then has nothing at `/cv`, and the export shows the page that `/cv/` has.
 
 ## Later: several sites in one program
 
@@ -74,6 +66,8 @@ These come before the README calls Alola ready for a public address.
 - Linked `themes`.
 - Splitting `src/site.rs` first.
 - Range requests.
+- An `.htaccess` with `Deny from all` and then `Allow` for some files, such as pictures, should open those. Now the whole
+  folder counts as closed.
 - The address of a folder in `assets/` or in the theme. If it has an `index.html`, a web server sends that. If not, it
   refuses with 403. `alola serve` says 404 to both.
 - `X-Forwarded-Proto`, from a trusted proxy only.

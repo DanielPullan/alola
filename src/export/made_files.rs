@@ -204,9 +204,7 @@ pub(super) fn plan(
         if site.has_own(file) {
             continue;
         }
-        if !site.offers(file) {
-            report.skip(name, "closed", "the site's .htaccess closes this address");
-        } else if address.is_none() {
+        if address.is_none() {
             homeless.push(name.to_owned());
         } else if let Claim::Taken(other) = names.claim(file_of(file)) {
             let text = format!("its file would have the same name as {other}");

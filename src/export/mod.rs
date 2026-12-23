@@ -1,13 +1,12 @@
 //! `alola build`: a site as plain files, which any web host can send.
 //!
-//! The rules for what visitors may get are those of `alola serve`. Pages are
-//! made with an address that no site has. Then each address in them becomes a
+//! Everything in the site's folder goes along, and nobody looks whether it may be
+//! public. Pages are made with an address that no site has. Then each address in them becomes a
 //! path that starts at the page, so that the export works in any folder.
 
 mod address;
 #[cfg(not(target_os = "wasi"))]
 mod convert;
-mod disk;
 mod folder;
 mod html;
 mod links;
@@ -18,19 +17,19 @@ mod own_files;
 mod plan;
 mod report;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
 use crate::content::Page;
 use crate::left_out::{self, listed};
 use crate::real_path::real_path;
 use crate::site::Site;
 use crate::stand_ins::MadeFile;
-use crate::static_files::is_html;
+use crate::static_files::{is_html, open_own};
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, Written};
@@ -119,21 +118,14 @@ fn build_into(
     note_warnings(&site, report);
 
     let mut names = Names::default();
-    let planned = plan::pages(&site, &mut names, report);
+    let found = own_files::find(&site).context("cannot read the site's files")?;
+    let planned = plan::pages(&site, &found.files, &mut names, report);
     let made = made_files::plan(&site, address.as_deref(), &mut names, report);
-    let mut files = plan::files(&site, &mut names, report)?;
-    let (known, optional) = (files.names(), files.optional());
-    let links = Links::new(&site, &known, &optional, host, address.as_deref(), made);
+    let files = plan::files(&site, found, &mut names, report)?;
+    let known = files.keys().cloned().collect();
+    let links = Links::new(&site, &known, host, address.as_deref(), made);
     let mut folder = OutFolder::new(out, limits.output)?;
-    let result = write_all(
-        limits,
-        &site,
-        &links,
-        &planned,
-        &mut files,
-        &mut folder,
-        report,
-    );
+    let result = write_all(limits, &site, &links, &planned, &files, &mut folder, report);
     if result.is_err() {
         folder.undo();
     }
@@ -217,7 +209,7 @@ fn write_all(
     site: &Site,
     links: &Links,
     planned: &[PlannedPage],
-    files: &mut Files,
+    files: &Files,
     folder: &mut OutFolder,
     report: &mut Report,
 ) -> Result<()> {
@@ -242,13 +234,6 @@ fn write_all(
         let reason = first.map_or("there are none".into(), |page| {
             format!("the first says: {}", page.message())
         });
-        if let Some(page) = report.skipped.iter().find(|page| page.why == "closed") {
-            bail!(
-                "no page can go along, as the site's .htaccess closes them. The first says: {} \
-                 (hint: if visitors may have the pages, take the rule out of the .htaccess)",
-                page.message()
-            );
-        }
         bail!("no page could be made; {reason}");
     }
     if planned.iter().any(|page| page.file == FRONT)
@@ -281,13 +266,11 @@ fn write_all(
             seen.feeds.push(file.name().into());
         }
     }
-    look_in_files(site, links, files, &mut seen);
-    files.keep_linked(|name| seen.used.contains(name));
-    files.note_taken(|name| seen.used.contains(name), &seen.through, report);
+    look_in_files(links, files, &mut seen);
     plan::note_names(planned, files, report);
-    for (name, file) in &files.all {
+    for (name, wanted) in files {
         // It could be read when the files were planned.
-        let Ok(Some(mut found)) = site.files.open(&file.wanted) else {
+        let Ok(Some(mut found)) = open_own(wanted) else {
             bail!("{name} can't be read any more");
         };
         match folder.write(name, &mut found.file)? {
@@ -303,56 +286,31 @@ fn write_all(
     Ok(())
 }
 
-/// Looks at the links in the style sheets and the owner's HTML files that are in
-/// the export. Those can bring in others.
-fn look_in_files(site: &Site, links: &Links, files: &Files, seen: &mut AllSeen) {
-    let is_read = |name: &String| {
-        let is_style = name.to_ascii_lowercase().ends_with(".css");
-        is_style || is_html(name) && files.all.get(name).is_some_and(|file| !file.is_template)
-    };
-    let stays = |name: &&String| !links.optional.contains(*name) || seen.used.contains(*name);
-    let first = files.all.keys().filter(stays);
-    let mut next: VecDeque<String> = first.filter(|name| is_read(name)).cloned().collect();
-    let mut known: HashSet<String> = next.iter().cloned().collect();
-    // If nobody can tell what a line closes, only a page of the site says that
-    // something is meant for visitors.
-    let is_unread = !site.files.top().unread.is_empty();
+/// Looks at the links in the style sheets, and in the owner's HTML files that
+/// something links to.
+fn look_in_files(links: &Links, files: &Files, seen: &mut AllSeen) {
+    let is_style = |name: &str| name.to_ascii_lowercase().ends_with(".css");
+    let is_read = |name: &&String| is_style(name) || is_html(name);
+    let styles = files.keys().filter(|name| is_style(name));
+    let linked = seen.used.iter().filter(is_read);
+    let mut known: BTreeSet<String> = styles.chain(linked).cloned().collect();
+    let mut next = VecDeque::from_iter(known.iter().cloned());
     while let Some(name) = next.pop_front() {
         let mut text = Vec::new();
         // If it can't be read, writing it says so.
-        let Some(file) = files.all.get(&name) else {
-            continue;
-        };
-        if let Ok(Some(mut found)) = site.files.open(&file.wanted)
+        if let Some(wanted) = files.get(&name)
+            && let Ok(Some(mut found)) = open_own(wanted)
             && found.file.read_to_end(&mut text).is_ok()
         {
             let text = String::from_utf8_lossy(&text);
-            let (mut found, list) = match is_html(&name) {
+            let (found, list) = match is_html(&name) {
                 true => (links.look_in_html(&name, &text), &mut seen.copied),
                 false => (links.look_in_style(&name, &text), &mut seen.styles),
             };
             if found.needs_top {
                 list.push(name.clone());
             }
-            if is_html(&name) || seen.through.contains_key(&name) {
-                let is_new =
-                    |file: &String| links.optional.contains(file) && !seen.used.contains(file);
-                let new: Vec<String> = found
-                    .used
-                    .iter()
-                    .filter(|file| is_new(file))
-                    .cloned()
-                    .collect();
-                for file in new {
-                    if is_unread {
-                        found.used.remove(&file);
-                        found.missing.insert(file);
-                    } else {
-                        seen.through.insert(file, name.clone());
-                    }
-                }
-            }
-            for name in found.used.iter().filter(|name| is_read(name)) {
+            for name in found.used.iter().filter(is_read) {
                 if known.insert(name.clone()) {
                     next.push_back(name.clone());
                 }

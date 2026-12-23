@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isHidden, hasUnclearRules, lacksTheme, ownFiles, sayLeftOut, sortNotes } from '../src/notes.js';
+import { isHidden, lacksTheme, ownFiles, sayLeftOut, sortNotes } from '../src/notes.js';
 
 const note = (text, kind = 'other', file = '', line = null) => ({ text, kind, file, line });
 const page = (what, text, line = null) => ({ what, why: 'error', text, file: `content/${what}.md`, line });
@@ -16,11 +16,12 @@ const skipped = [
 const notes = [
   note('unknown setting "motto", kept for themes', 'other', 'config/config.yml'),
   note('a form needs a server that takes what visitors send, unless a script on the page does: page contact', 'form'),
-  note("taken from the site's own folder: images/, robots.txt: check that they may be public", 'left-out'),
   note('unknown setting "season", kept for themes', 'other', 'config/config.yml'),
   note('invalid YAML: a quote is not closed on its line', 'other', 'content/broken.md', 2),
   note("old.pdf isn't there, but it is linked from about"),
   note('to Pico the date "7 July, 2016" is another day: PHP counts it from the present, so it moves with the clock (hint: write it like 2016-07-07)', 'other', 'content/a.md', 3),
+  note("tool.php is left out, but it is linked from about", 'left-out'),
+  note("left out, as Alola doesn't follow links on the disk: old, assets/a.png", 'left-out'),
   note("The draft content/_plan.md isn't in the export, but its title may show, with a dead link, on: /", 'left-out'),
   note('a kind that is new', 'surprise'),
 ];
@@ -29,7 +30,7 @@ const group = (heading) => groups.find((group) => group.heading === heading);
 
 test('the most pressing comes first, unknown settings last', () => {
   assert.deepEqual(groups.map(({ heading }) => heading), [
-    'Links that lead nowhere', 'Check these are meant to be public', 'Pages that couldn’t be made', 'Pages whose template isn’t there', 'Pages left out', 'Forms need a server', 'Dates', 'Also', 'Drafts, left out as Pico does', 'Settings that Alola doesn’t know',
+    'Links that lead nowhere', 'Pages that couldn’t be made', 'Pages whose template isn’t there', 'Pages left out', 'Files left out', 'Forms need a server', 'Dates', 'Also', 'Drafts, left out as Pico does', 'Settings that Alola doesn’t know',
   ]);
   assert.ok(groups.at(-1).isFolded);
   assert.match(groups.at(-1).items[0].text, /: motto, season$/);
@@ -45,7 +46,11 @@ test('common notes are in plain words, with the engine’s own as the detail', (
   assert.deepEqual(odd, { text: 'Something new went wrong', files: ['content/odd.md'], details: [] });
   assert.match(group('Dates').items[0].text, /“7 July, 2016” .* Write it like 2016-07-07\.$/);
   assert.match(group('Links that lead nowhere').items[0].text, /^“old\.pdf” doesn’t exist/);
-  assert.match(group('Check these are meant to be public').items[0].text, /: images\/, robots\.txt$/);
+  assert.equal(group('Links that lead nowhere').items[1].text, '“tool.php” isn’t in the zip, but there is a link to it.');
+});
+
+test('links on the disk are named', () => {
+  assert.match(group('Files left out').items[0].text, /links to other places on the disk.* the zip: old, assets\/a\.png$/);
 });
 
 test('drafts are told apart from pages that couldn’t be made', () => {
@@ -116,64 +121,9 @@ test('missing files of the theme are noticed, and whether Pico lacks them too', 
   assert.equal(lacksTheme([note("left out, as they can't be read: assets/themes/a.png"), note("assets/a.png isn't there, but it is linked from themes/t/x.twig"), note('x', 'other', 'themes/t/index.twig')]), '');
 });
 
-test('files left out from the site’s own folder are listed, the linked ones first', () => {
-  const text =
-    "left out from the site's own folder, as they may be private or nothing links to them: many/7.sql (linked from /, about); users.csv; many/1.csv, many/2.csv and 2 more in many/; private/, closed by its .htaccess (hint: if a linked file may be public, move it to assets/ under a plain name, and change the link)";
-  const [dead, left] = sortNotes([], [{ kind: 'left-out', file: '', line: null, text }]);
-  assert.equal(dead.heading, 'Links that lead nowhere');
-  assert.deepEqual(dead.items[0].files, ['many/7.sql (linked from /, about)']);
-  assert.equal(left.heading, 'Files left out');
-  assert.deepEqual(left.items[0].files, ['users.csv', 'many/1.csv, many/2.csv and 2 more in many/', 'private/, closed by its .htaccess']);
-});
-
 test('every file from the site’s own folder is named', () => {
   const files = ['index.html', 'themes/t/style.css', 'images/b.png', 'assets/a.png', 'old/index.html', '.well-known/security.txt'];
   assert.deepEqual(ownFiles(files, [{ url: '', file: 'index.html' }]), ['.well-known/security.txt', 'assets/a.png', 'images/b.png', 'old/index.html']);
-});
-
-test('a rule that Alola can’t judge is said in plain words', () => {
-  const text =
-    "the site's .htaccess may keep something private, and Alola can't tell what: RewriteCond %{REMOTE_ADDR} !^10\\.; RewriteRule ^x/ - [F]. So files of the site's own folder that this could close are only taken if a page links to them. Check that everything in the export may be public";
-  const notes = [{ kind: 'left-out', file: '', line: null, text }];
-  assert.ok(hasUnclearRules(notes));
-  assert.ok(!hasUnclearRules([{ ...notes[0], text: "the site's .htaccess has rules that aren't Pico's" }]));
-  const [group] = sortNotes([], notes);
-  assert.equal(group.heading, 'Check these are meant to be public');
-  assert.match(JSON.stringify(group.items), /can’t tell what: RewriteCond .* - \[F\]\. So files in the site’s own folder/);
-});
-
-const doubt = (more = '') =>
-  `the site's .htaccess may keep something private, and Alola can't tell what: SomethingNew yes. So files of the site's own folder that this could close are only taken if a page links to them. Files in assets/ and the theme, linked files and all pages that no clear rule closes go along.${more} Check that everything in the export may be public`;
-
-test('the note on unclear rules says what is in the zip all the same, and that a password is gone', () => {
-  const say = (text) => sortNotes([], [note(text, 'left-out')])[0].items[0].text;
-  assert.match(say(doubt()), /what: SomethingNew yes\. So .* all the same: the files in “assets” and the theme, linked files, and all pages/);
-  assert.doesNotMatch(say(doubt()), /password/);
-  assert.match(say(doubt(' An export has no password, and lets everybody in, also those that a line here keeps out.')), /what: SomethingNew yes\. So .* The zip has no password/);
-  assert.ok(hasUnclearRules([note(doubt())]));
-});
-
-test('a page that the .htaccess closes is no fault', () => {
-  const closed = (what) => ({ what, why: 'closed', file: `content/${what}.md`, line: null, text: "the site's .htaccess closes this page with RewriteRule ^intern(/|$) - [F]" });
-  const both = [closed('intern/index'), closed('intern/deep')];
-  const [group] = sortNotes(both, []);
-  assert.equal(group.heading, 'Pages that your .htaccess closes');
-  assert.equal(group.items.length, 1);
-  assert.match(group.items[0].text, /^These aren’t in the zip, as a rule in your \.htaccess closes their addresses\./);
-  assert.match(group.items[0].text, /The rule is: RewriteRule \^intern\(\/\|\$\) - \[F\]$/);
-  assert.deepEqual(group.items[0].files, ['content/intern/index.md', 'content/intern/deep.md']);
-  assert.equal(sayLeftOut(both), '2 pages are left out, as your .htaccess closes them.');
-  assert.equal(sayLeftOut([...skipped.slice(3, 4), both[0], ...skipped.slice(5)]), '1 page couldn’t be made. 1 page is left out, as your .htaccess closes it. 1 other page is left out.');
-  assert.ok(isHidden(both[0]));
-});
-
-test('links to a closed page and a closed front page are in plain words', () => {
-  const [dead] = sortNotes([], [note("The page content/intern/deep.md isn't in the export, as the site's .htaccess closes it, but its title or description may show, with a dead link, on: /", 'left-out')]);
-  assert.equal(dead.heading, 'Links that lead nowhere');
-  assert.match(dead.items[0].text, /^A page that your \.htaccess closes may still be in a list, .*its description/);
-  const [front] = sortNotes([], [note("the site's .htaccess closes the front page with RewriteRule ^$ - [F], so the export has no index.html at the top", 'left-out')]);
-  assert.equal(front.heading, 'Pages that your .htaccess closes');
-  assert.match(front.items[0].text, /The rule is: RewriteRule \^\$ - \[F\]$/);
 });
 
 test('notes on sitemaps and feeds are in plain words, without the options of the command', () => {
@@ -195,21 +145,18 @@ test('notes on sitemaps and feeds are in plain words, without the options of the
 });
 
 test('folders with a page of their own have plain words', () => {
-  const shadowed = { ...page('cv', 'content/cv.md: the site has a folder with the address of this page, so visitors see cv/index.html there'), why: 'no-address' };
+  const shadowed = { ...page('cv', 'content/cv.md: the site has a file or folder with the address of this page, so visitors see cv/index.html there'), why: 'no-address' };
   const from = 'it is linked from /';
-  const rule = 'RewriteRule ^club/?$ - [F]';
   const groups = sortNotes([shadowed], [
     note(`photos is a folder without an index.html, but ${from}. A web server has nothing to show there, and Alola doesn't make a list of its files`, 'left-out'),
-    note(`club/ is left out, but ${from}. The site's .htaccess closes its address with ${rule}`, 'left-out'),
     note("both/index.php is left out, as it is PHP. Links to the folder lead to both/index.html: check that Pico's web server sends that one too", 'php'),
     note("tool/index.php can't work on a static site, as it is PHP. So the address has the page content/tool.md, which Pico's web server doesn't show", 'php'),
     note('some web hosts only send an index.html for the address of a folder, and not these: talks/index.htm'),
   ]);
   const texts = (heading) => groups.find((group) => group.heading === heading).items.map((item) => item.text);
   assert.match(texts('Pages left out')[0], /visitors see “cv\/index\.html” there and not this page/);
-  const [photos, club] = texts('Links that lead nowhere');
+  const [photos] = texts('Links that lead nowhere');
   assert.match(photos, /the folder “photos”, but it has no index\.html/);
-  assert.ok(club.startsWith('“club/” is left out') && club.endsWith(rule), club);
   const [both, tool] = texts('PHP isn’t run');
   assert.match(both, /^“both\/index\.php” is left out, .* lead to “both\/index\.html”/);
   assert.match(tool, /shows the page “content\/tool\.md” instead/);
@@ -220,24 +167,15 @@ test('what a link to a folder can lead to has plain words', () => {
   const page = (text) => ({ what: 'cv', why: 'no-address', text, file: 'content/cv.md', line: null });
   const from = 'it is linked from /';
   const groups = sortNotes([
-    page('the site has a folder with the address of this page, so visitors see cv/index.html there. Pico also shows the page at ?cv, and that is lost'),
-    page("the site has the folder cv/ with the address of this page, so visitors don't get the page. The folder's own page isn't in the export either, as the site's .htaccess may close its address with SomethingNew yes"),
+    page('the site has a file or folder with the address of this page, so visitors see cv/index.html there. Pico also shows the page at ?cv, and that is lost'),
   ], [
     note('CV isn\'t there, but cv is, and most web servers tell capitals from small letters. It is linked from / (hint: change the link)'),
-    note(`cv/ may not be public, but ${from}. The site's .htaccess may close its address with RewriteRule ^cv/?$ - [F]. cv/index.html goes along all the same, as something links to it by its name, and web hosts send it for the folder too`, 'left-out'),
-    note(`old is a folder without a page of its own, but ${from}. A DirectoryIndex in an .htaccess doesn't name old/index.html`, 'left-out'),
     note(`shop is a folder without an index.html, but ${from}. A web server has nothing to show there, and Alola doesn't make a list of its files (hint: rename shop/Index.HTML, as its name has to be in small letters)`, 'left-out'),
-    note('taken although no page of Pico links to them, as other files of the site do: cv/a.pdf (linked from cv/index.html): check that they may be public', 'left-out'),
   ]);
   const texts = (heading) => groups.find((group) => group.heading === heading).items.map((item) => item.text);
-  const [lost, neither] = texts('Pages left out');
+  const [lost] = texts('Pages left out');
   assert.match(lost, /at “\?cv”, and the zip can’t\.$/);
-  assert.match(neither, /“cv\/” with the same address.* may close its address with SomethingNew yes\.$/);
-  const [capital, old, shop] = texts('Links that lead nowhere');
+  const [capital, shop] = texts('Links that lead nowhere');
   assert.match(capital, /link to “CV”, but the name is “cv”/);
-  assert.match(old, /doesn’t name old\/index\.html/);
   assert.match(shop, /Rename “shop\/Index\.HTML”/);
-  const [doubt, through] = texts('Check these are meant to be public');
-  assert.match(doubt, /^“cv\/index\.html” is in the zip.* may close “cv\/”: RewriteRule \^cv\/\?\$ - \[F\]$/);
-  assert.match(through, /step by step: cv\/a\.pdf \(linked from cv\/index\.html\)$/);
 });

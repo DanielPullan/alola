@@ -71,19 +71,13 @@ CASES.forEach(([, make], i) => {
 });
 // And one without harm, which should look as it does elsewhere.
 const drawing = (inside) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="30" height="20"><style><![CDATA[ .a > .b { fill: #00f } ]]></style><g class="a"><rect class="b" width="30" height="20"/></g>${inside}</svg>`;
-// The rules of a folder come along in a zip, hidden as the file is.
-site['.htaccess'] = text('Options -Indexes\n');
-site['assets/logbook/.htaccess'] = text('Require all denied\n');
-site['assets/logbook/crew.csv'] = text('Ada,1\n');
 site['assets/inner.svg'] = text(drawing(''));
 site['assets/good.svg'] = text(`<?xml version="1.0"?><!-- made by hand -->${drawing('<image xlink:href="inner.svg" width="9" height="9"/><image xlink:href="good.svg" width="9" height="9"/>')}`);
 site['content/good.md'] = text('---\nTitle: good\nTemplate: good\n---\nx\n');
 site['themes/t/good.twig'] = text(`<!doctype html><title>x</title><img src="{{ assets_url }}/good.svg"><img src="data:image/svg+xml,${encodeURIComponent(drawing(''))}"><div style="width:9px;height:9px;background:url({{ assets_url }}/good.svg)"></div><video width="300" height="100" src="a.mp4">old browser</video><audio src="a.mp3"></audio>`);
 const temporary = mkdtempSync(join(tmpdir(), 'alola-ways-'));
 const zip = join(temporary, 'hostile.zip');
-// The site is in a folder, with rules above it.
-const inFolder = Object.fromEntries(Object.entries(site).map(([path, data]) => [`harbour/${path}`, data]));
-writeFileSync(zip, zipSync({ ...inFolder, '.htaccess': text('RewriteEngine On\n') }));
+writeFileSync(zip, zipSync(site));
 
 function talk(url) {
   const socket = new WebSocket(url);
@@ -237,8 +231,6 @@ try {
   };
   await browser.go(home);
   await until(`document.readyState === 'complete' && !!document.querySelector('#sea path')`, 'the page');
-  const isApart = await browser.run(`!!document.getElementById('zip-first')?.checkVisibility()`);
-  check(isApart === (options.browser === 'webkit'), 'only WebKit is asked for a zip from the start');
   // The trap works, and here is why requests aren't enough to look at: the
   // page's own policy lets this through.
   await browser.run(`(() => { const link = document.createElement('link'); link.rel = 'preconnect'; link.href = 'http://control.localhost:${port}/'; document.head.append(link); })()`);
@@ -249,10 +241,6 @@ try {
   await browser.choose(zip);
   await until('!result.hidden || !failure.hidden', 'the site');
   check(await browser.run('!result.hidden'), 'the site is made', await browser.run('failure.innerText'));
-  const kept = await browser.run(`[document.getElementById('own-list').textContent.includes('crew.csv'), /logbook\\/.*closed by its \\.htaccess/.test(document.getElementById('notes').textContent), document.getElementById('rules-lack').hidden].join()`);
-  check(kept === 'false,true,true', 'a folder that its .htaccess closes stays out of the zip', kept);
-  const above = await browser.run(`document.getElementById('rules-above').innerText`);
-  check(/ in \.htaccess\./.test(above), 'rules above the site are named', above);
   const names = await browser.run(`[...document.querySelectorAll('#page-list button')].map((button) => button.textContent)`);
   const inFrame = (code) => `(() => { const frame = document.querySelector('#frame iframe'); const inner = frame?.contentDocument; if (!inner) return null; ${code} })()`;
   let looked = 0;

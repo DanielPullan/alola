@@ -162,7 +162,8 @@ fn a_sitemap_has_the_pages_that_visitors_can_get() {
     let made = export(&root, Some(NEW));
     let xml = made.text("sitemap.xml");
     is_well_formed(&xml);
-    let wanted = ["", "both/", "%C3%BCber%20uns/"].map(|page| format!("{NEW}{page}"));
+    // An export doesn't look at the rules of a web server.
+    let wanted = ["", "both/", "closed/", "%C3%BCber%20uns/"].map(|page| format!("{NEW}{page}"));
     assert_eq!(all(&xml, "loc"), wanted);
     assert_eq!(
         made.text("robots.txt"),
@@ -423,12 +424,15 @@ fn a_feed_has_the_dated_pages_in_the_reverse_order_of_the_site() {
     );
     assert_eq!(text(&site, "/feed/").body, xml);
 
+    // An export doesn't look at the rules of a web server.
+    fs::remove_file(root.path().join(".htaccess")).unwrap();
+    let xml = text(&load(&root), "/feed").body;
     let made = export(&root, Some(NEW));
     let exported = made.text("feed/index.html");
     is_well_formed(&exported);
     assert_eq!(
         all(&exported, "guid"),
-        ["both/", "b/", "a/"].map(|page| format!("{NEW}{page}"))
+        ["closed/", "both/", "b/", "a/"].map(|page| format!("{NEW}{page}"))
     );
     // Otherwise they are the same.
     let same = exported
@@ -541,14 +545,7 @@ fn a_file_or_a_rule_of_the_site_comes_first() {
     let root = folder(&[ROBOTS, (".htaccess", "RewriteRule ^sitemap\\.xml$ - [F]")]);
     assert_eq!(get(&load(&root), "/sitemap.xml").status, 404);
     let made = export(&root, Some(NEW));
-    assert!(!made.has("sitemap.xml"));
-    assert_eq!(made.text("robots.txt"), "");
-    assert!(
-        made.report
-            .skipped
-            .iter()
-            .any(|item| item.what == "sitemap.xml" && item.why == "closed")
-    );
+    assert!(made.has("sitemap.xml"));
 }
 
 /// In Pico the plugin answers before the page does.

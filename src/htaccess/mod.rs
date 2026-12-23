@@ -2,6 +2,8 @@
 //! `Rules` are for any folder, and `Top` is for the site's own.
 
 mod pattern;
+#[cfg(test)]
+mod tests;
 mod top;
 
 use std::collections::BTreeSet;
@@ -14,7 +16,7 @@ use crate::static_files::is_html;
 use pattern::Pattern;
 #[cfg(test)]
 pub(crate) use pattern::READ;
-pub(crate) use top::{INDEXES, Known, Top, by_folder};
+pub(crate) use top::{Known, Top, by_folder};
 
 /// Directives of `.htaccess` that keep nothing private. Anything else might.
 const HARMLESS: [&str; 62] = [
@@ -246,29 +248,6 @@ fn is_about_few(name: &str, rest: &str) -> bool {
     };
     rest.strip_prefix(start)
         .is_some_and(|all| all.split(' ').all(is_few))
-}
-
-/// The names that the server tries for the address of a folder, if a line in this
-/// `.htaccess` says so.
-fn index_names(lines: &[String]) -> Option<Vec<String>> {
-    let mut blocks = Vec::new();
-    let mut found: Option<Vec<String>> = None;
-    for line in lines {
-        let (name, rest) = parts(line);
-        if name.starts_with("</") {
-            blocks.pop();
-        } else if name.starts_with('<') {
-            // A server may lack any other module.
-            blocks.push(name == "<ifmodule" && rest.to_lowercase().contains("dir"));
-        } else if name == "directoryindex" && blocks.iter().all(|is_there| *is_there) {
-            let names = found.get_or_insert_default();
-            match rest.eq_ignore_ascii_case("disabled") {
-                true => names.clear(),
-                false => names.extend(rest.split(' ').map(str::to_owned)),
-            }
-        }
-    }
-    found
 }
 
 /// Whether a line for a kind that is harmless puts a program in front of files or

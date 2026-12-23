@@ -1,7 +1,6 @@
 //! The files that are sent as they are: those of the active theme, and the
 //! site's assets. Nothing else on the disk can be reached from here.
 
-use std::collections::BTreeMap;
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
@@ -41,17 +40,18 @@ pub(crate) struct Wanted {
 }
 
 impl Wanted {
-    /// A file in the site's own folder `root`, which has no links in it.
-    pub(crate) fn own(root: &Path, names: Vec<String>) -> Wanted {
+    /// A file for an export, below a folder which has no links in it.
+    pub(crate) fn own(folder: &Path, names: Vec<String>) -> Wanted {
         Wanted {
-            folder: root.to_owned(),
+            folder: folder.to_owned(),
             names,
         }
     }
 
-    /// The one hidden file that is meant for everybody.
-    fn is_security_file(&self) -> bool {
-        self.names == [".well-known", "security.txt"]
+    /// Its real place.
+    fn path(&self) -> PathBuf {
+        let names = self.names.iter().map(Path::new);
+        std::iter::once(&*self.folder).chain(names).collect()
     }
 }
 
@@ -72,25 +72,21 @@ pub(crate) struct StaticFiles {
     /// The site's folder, without links.
     root: PathBuf,
     known: Known,
-    theme_dir: PathBuf,
+    pub(crate) theme_dir: PathBuf,
     /// What the names of content files end with, folded.
     content_ext: String,
 }
 
 /// What can be sent.
 #[derive(Default)]
-pub(crate) struct Served {
-    pub(crate) files: BTreeMap<String, Wanted>,
-    /// What an `.htaccess` closes, by its address. That of a folder ends with
-    /// `/`. `None` if a folder can't be read.
-    pub(crate) closed: Vec<(String, Option<Access>)>,
+struct Served {
+    /// By their addresses.
+    files: Vec<String>,
     /// The files that the site's own `.htaccess` closes, with the line that
     /// does. It is empty for a rule about names.
-    pub(crate) closed_at_top: Vec<(String, String)>,
+    closed_at_top: Vec<(String, String)>,
     /// Whether that file could close more of them.
-    pub(crate) is_unclear: bool,
-    /// Whether some of what is closed is the theme's.
-    pub(crate) has_lost_theme: bool,
+    is_unclear: bool,
 }
 
 #[derive(Debug)]
@@ -194,7 +190,7 @@ impl StaticFiles {
         let root = real_path(root).unwrap_or(root.to_owned());
         let mut found = Vec::new();
         let served = self.all().unwrap_or_default();
-        let open = served.files.keys().map(String::as_str);
+        let open = served.files.iter().map(String::as_str);
         let at_top = by_folder(&served.closed_at_top, open);
         found.extend(at_top.into_keys().map(|name| (name, Access::Closed)));
         if served.is_unclear {
@@ -214,7 +210,7 @@ impl StaticFiles {
                     .iter()
                     .fold(folder.dir.clone(), |path, name| path.join(name));
                 let path = path.strip_prefix(&root).unwrap_or(&path);
-                if let Some(access) = access.filter(|_| is_folder || self.has_public_name(&names)) {
+                if is_folder || self.has_public_name(&names) {
                     found.push((path.display().to_string() + end, access));
                 }
             }
@@ -227,86 +223,56 @@ impl StaticFiles {
         self.known.top(&self.root)
     }
 
+    /// The folders that are served, each with its address without the first `/`.
+    pub(crate) fn places(&self) -> impl Iterator<Item = (String, &Path)> {
+        let folders = self.folders.iter();
+        folders.map(|folder| (folder.names.join("/"), &*folder.dir))
+    }
+
     /// Every file that visitors can get, by its address without the first `/`,
     /// not encoded.
-    pub(crate) fn all(&self) -> io::Result<Served> {
-        let mut all = BTreeMap::new();
-        let mut closed = Vec::new();
-        let mut has_lost_theme = false;
+    fn all(&self) -> io::Result<Served> {
         let top = self.top();
-        let mut closed_at_top = Vec::new();
-        let mut is_unclear = !top.unclear.is_empty();
+        let mut found = Served {
+            is_unclear: !top.unclear.is_empty(),
+            ..Served::default()
+        };
         for folder in &self.folders {
             let below = names_below(&folder.dir)?;
-            has_lost_theme |= folder.dir == self.theme_dir
-                && below.lost.iter().any(|names| self.has_public_name(names));
-            for Closed {
-                names,
-                is_folder,
-                access,
-            } in below.closed
-            {
-                if !is_folder && !self.has_public_name(&names) {
-                    continue;
-                }
-                let end = if is_folder { "/" } else { "" };
-                let path: Vec<&str> = folder
-                    .names
-                    .iter()
-                    .chain(&names)
-                    .map(String::as_str)
-                    .collect();
-                closed.push((path.join("/") + end, access));
-            }
             for names in below.files {
                 let wanted = Wanted {
                     folder: folder.dir.clone(),
                     names,
                 };
-                if !self.may_send(&wanted) {
+                if !self.has_public_name(&wanted.names) {
                     continue;
                 }
-                let path: Vec<&str> = folder
-                    .names
-                    .iter()
-                    .chain(&wanted.names)
-                    .map(String::as_str)
-                    .collect();
+                let path: Vec<String> = folder.names.iter().chain(&wanted.names).cloned().collect();
                 let encoded: Vec<String> = path
                     .iter()
                     .map(|name| utf8_percent_encode(name, URL_ENCODED).to_string())
                     .collect();
                 // Another folder can have the same address.
-                if self.target(&format!("/{}", encoded.join("/"))) == Target::File(wanted.clone()) {
+                if self.target(&format!("/{}", encoded.join("/"))) == Target::File(wanted) {
                     let path = path.join("/");
                     let verdict = top.file(&path);
-                    is_unclear |= verdict.access == Access::Unclear;
-                    if verdict.access != Access::Closed {
-                        all.insert(path, wanted);
-                        continue;
+                    found.is_unclear |= verdict.access == Access::Unclear;
+                    match verdict.access {
+                        Access::Closed => {
+                            let line = verdict.line.unwrap_or_default();
+                            found.closed_at_top.push((path, line));
+                        }
+                        _ => found.files.push(path),
                     }
-                    has_lost_theme |= self.is_of_theme(&wanted) && !is_html(&path);
-                    closed_at_top.push((path, verdict.line.unwrap_or_default()));
                 }
             }
         }
-        Ok(Served {
-            files: all,
-            closed,
-            closed_at_top,
-            is_unclear,
-            has_lost_theme,
-        })
+        Ok(found)
     }
 
     /// Whether the file is one of the theme's.
     pub(crate) fn is_of_theme(&self, wanted: &Wanted) -> bool {
         wanted.folder == self.theme_dir
-    }
-
-    /// Whether the names allow it.
-    fn may_send(&self, wanted: &Wanted) -> bool {
-        self.has_public_name(&wanted.names)
     }
 
     fn has_public_name(&self, names: &[String]) -> bool {
@@ -327,16 +293,7 @@ impl StaticFiles {
         if self.is_closed(wanted) {
             return Ok(None);
         }
-        match self.open_with(wanted, open_file) {
-            Err(e) => match e.kind() {
-                ErrorKind::NotFound
-                | ErrorKind::NotADirectory
-                | ErrorKind::InvalidFilename
-                | ErrorKind::InvalidInput => Ok(None),
-                _ => Err(e),
-            },
-            found => found,
-        }
+        or_none(self.open_with(wanted, open_file))
     }
 
     /// Whether an `.htaccess` on the way to the file closes it. It
@@ -344,7 +301,6 @@ impl StaticFiles {
     fn is_closed(&self, wanted: &Wanted) -> bool {
         let served = |folder: &&Folder| folder.dir == wanted.folder;
         let Some(place) = self.folders.iter().find(served) else {
-            // One of the site's own folder, which the export has looked at.
             return false;
         };
         let address: Vec<&str> = place
@@ -374,35 +330,9 @@ impl StaticFiles {
         wanted: &Wanted,
         open: impl FnOnce(&Path) -> io::Result<File>,
     ) -> io::Result<Option<StaticFile>> {
-        let Some(before) = way_to(wanted)? else {
-            return Ok(None);
-        };
-        let path: PathBuf = std::iter::once(wanted.folder.as_path())
-            .chain(wanted.names.iter().map(Path::new))
-            .collect();
-        // The names as they are on disk. macOS finds `a.yml` as `A.YML` too.
-        let real = real_path(&path)?;
-        let name = match self.public_name(&real, &wanted.folder) {
-            Some(name) => name,
-            None if wanted.is_security_file() => "security.txt",
-            None => return Ok(None),
-        };
-        let content_type = content_type(name);
-        let file = match open(&path) {
-            Err(e) if is_link_error(&e) => return Ok(None),
-            file => file?,
-        };
-        let meta = file.metadata()?;
-        let after = way_to(wanted)?;
-        if after.as_ref() != Some(&before) || before.last() != Some(&identity(&meta)) {
-            return Ok(None);
-        }
-        Ok(Some(StaticFile {
-            file,
-            length: meta.len(),
-            modified: meta.modified().ok(),
-            content_type,
-        }))
+        open_checked(wanted, open, |real| {
+            self.public_name(real, &wanted.folder).map(content_type)
+        })
     }
 
     /// The name of the file, if visitors may have it.
@@ -420,6 +350,57 @@ impl StaticFiles {
     }
 }
 
+/// Opens a file for an export, whatever its name and what an `.htaccess` says.
+pub(crate) fn open_own(wanted: &Wanted) -> io::Result<Option<StaticFile>> {
+    or_none(open_checked(wanted, open_file, |_| Some("")))
+}
+
+/// `None` in the place of an error that says that there is no such file.
+fn or_none(found: io::Result<Option<StaticFile>>) -> io::Result<Option<StaticFile>> {
+    match found {
+        Err(e) => match e.kind() {
+            ErrorKind::NotFound
+            | ErrorKind::NotADirectory
+            | ErrorKind::InvalidFilename
+            | ErrorKind::InvalidInput => Ok(None),
+            _ => Err(e),
+        },
+        found => found,
+    }
+}
+
+/// Opens a file if there is no link on the way to it. `kind` gives its content type,
+/// or `None` if it may not be sent.
+fn open_checked(
+    wanted: &Wanted,
+    open: impl FnOnce(&Path) -> io::Result<File>,
+    kind: impl FnOnce(&Path) -> Option<&'static str>,
+) -> io::Result<Option<StaticFile>> {
+    let Some(before) = way_to(wanted)? else {
+        return Ok(None);
+    };
+    let path = wanted.path();
+    // The names as they are on disk. macOS finds `a.yml` as `A.YML` too.
+    let Some(content_type) = kind(&real_path(&path)?) else {
+        return Ok(None);
+    };
+    let file = match open(&path) {
+        Err(e) if is_link_error(&e) => return Ok(None),
+        file => file?,
+    };
+    let meta = file.metadata()?;
+    let after = way_to(wanted)?;
+    if after.as_ref() != Some(&before) || before.last() != Some(&identity(&meta)) {
+        return Ok(None);
+    }
+    Ok(Some(StaticFile {
+        file,
+        length: meta.len(),
+        modified: meta.modified().ok(),
+        content_type,
+    }))
+}
+
 /// Old themes have their templates in such files too.
 pub(crate) fn is_html(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
@@ -431,9 +412,7 @@ pub(crate) fn is_html(name: &str) -> bool {
 struct Below {
     /// Each as its names.
     files: Vec<Vec<String>>,
-    /// The files that an `.htaccess` closes.
-    lost: Vec<Vec<String>>,
-    /// The same for messages, where a closed folder is one entry.
+    /// What an `.htaccess` closes. A closed folder is one entry.
     closed: Vec<Closed>,
 }
 
@@ -442,8 +421,7 @@ struct Below {
 struct Closed {
     names: Vec<String>,
     is_folder: bool,
-    /// `None` if the folder can't be read.
-    access: Option<Access>,
+    access: Access,
 }
 
 /// Looks through a folder. Links are left out, and so are names that aren't
@@ -453,14 +431,8 @@ fn names_below(dir: &Path) -> io::Result<Below> {
     let mut folders = vec![(dir.to_owned(), Vec::<String>::new(), Rc::<Rules>::default())];
     while let Some((dir, before, mut rules)) = folders.pop() {
         let entries = match fs::read_dir(&dir) {
-            Err(_) if !before.is_empty() => {
-                found.closed.push(Closed {
-                    names: before,
-                    is_folder: true,
-                    access: None,
-                });
-                continue;
-            }
+            // Its files aren't sent anyway.
+            Err(_) if !before.is_empty() => continue,
             entries => entries?.collect::<io::Result<Vec<_>>>()?,
         };
         if entries.iter().any(|entry| entry.file_name() == ".htaccess") {
@@ -470,7 +442,7 @@ fn names_below(dir: &Path) -> io::Result<Below> {
                 found.closed.push(Closed {
                     names: before.clone(),
                     is_folder: true,
-                    access: Some(rules.folder),
+                    access: rules.folder,
                 });
             }
         }
@@ -492,15 +464,12 @@ fn names_below(dir: &Path) -> io::Result<Below> {
                 continue;
             } else if access == Access::Open {
                 found.files.push(names);
-            } else {
-                found.lost.push(names.clone());
-                if rules.folder == Access::Open {
-                    found.closed.push(Closed {
-                        names,
-                        is_folder: false,
-                        access: Some(access),
-                    });
-                }
+            } else if rules.folder == Access::Open {
+                found.closed.push(Closed {
+                    names,
+                    is_folder: false,
+                    access,
+                });
             }
         }
     }

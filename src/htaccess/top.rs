@@ -9,13 +9,12 @@
 //! For a page it is the same question, but there is no file. So Pico makes the
 //! page where a rule hands over to `index.php`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::pattern::Pattern;
-use super::{Access, Rules, directives, index_names, is_program, parts, read};
+use super::{Access, Rules, directives, is_program, parts, read};
 use crate::content::without_index;
 use crate::static_files::is_html;
 
@@ -24,9 +23,6 @@ pub(crate) const INDEXES: [&str; 2] = ["index.html", "index.htm"];
 
 /// Stands for a line in messages.
 const SOME_FILES: &str = "a block for some files";
-
-/// Stands for the whole path that a rule is asked about, in where it leads.
-const WHOLE: char = '\0';
 
 /// The names of the lines that are about addresses.
 const ABOUT_PATHS: [&str; 7] = [
@@ -118,16 +114,8 @@ pub(crate) struct Top {
     redirects: Vec<Rule>,
     /// The site's path on its server, if a line says so. Without the first `/`.
     base: String,
-    /// Whether a line says that, also if the path is empty.
-    has_base: bool,
-    /// What the server tries for the address of a folder, if a line says so.
-    index: Option<Vec<String>>,
-    /// Those of `unclear` that Alola can't read. They could be about any address.
-    pub(crate) unread: Vec<String>,
     /// Lines that could close anything, as Alola can't tell what they do.
     pub(crate) unclear: Vec<String>,
-    /// Whether the whole site has a password, or refuses some visitors.
-    pub(crate) is_locked: bool,
 }
 
 /// What the file says about one file or page.
@@ -136,22 +124,6 @@ pub(crate) struct Verdict {
     pub(crate) access: Access,
     /// The line that says so, if it is about addresses.
     pub(crate) line: Option<String>,
-    /// Whether it is only closed as Pico answers.
-    is_pico: bool,
-}
-
-/// What a visitor gets at the address of a folder.
-#[derive(Debug, PartialEq)]
-pub(crate) struct Sent {
-    pub(crate) access: Access,
-    /// What says so, if it isn't open.
-    pub(crate) line: Option<String>,
-    /// The name of the file in it that the server sends, which can be a program.
-    pub(crate) index: Option<String>,
-    /// Whether a line names it. Otherwise the server's own settings do.
-    pub(crate) is_sure: bool,
-    /// Whether Pico's page is shown there.
-    pub(crate) is_pico: bool,
 }
 
 #[derive(Debug)]
@@ -165,9 +137,6 @@ struct Rule {
     does: Does,
     /// Where one of `mod_alias` leads, without the first `/`.
     target: String,
-    /// The pattern as a text, and where it leads in the site's folder, if that is
-    /// in there. It can have `$1` in it.
-    leads: Option<(String, String)>,
 }
 
 #[derive(Debug)]
@@ -201,8 +170,6 @@ enum Does {
 enum Asked {
     File,
     Page,
-    /// A folder that is there.
-    Folder,
 }
 
 #[derive(Debug)]
@@ -286,7 +253,6 @@ impl Top {
             Ok(text) => Top::new(root, &directives(&text.unwrap_or_default())),
             Err(()) => Top {
                 unclear: vec!["it can't be read".into()],
-                unread: vec!["what can't be read".into()],
                 ..Top::default()
             },
         }
@@ -295,7 +261,6 @@ impl Top {
     fn new(root: &Path, lines: &[String]) -> Top {
         let mut top = Top {
             root: root.to_owned(),
-            index: index_names(lines),
             ..Top::default()
         };
         // These are needed to read the others.
@@ -303,7 +268,6 @@ impl Top {
             let (name, rest) = parts(line);
             if name == "rewritebase" {
                 top.base = rest.trim_matches('/').to_owned();
-                top.has_base = true;
             }
         }
         let mut others = Vec::new();
@@ -336,7 +300,7 @@ impl Top {
             let read = match &*name {
                 _ if !is_plain => None,
                 "rewriterule" => top.rewrite(&given, std::mem::take(&mut conditions)),
-                _ => redirect(&name, &given, &top),
+                _ => redirect(&name, &given),
             };
             if name == "rewriterule" {
                 conditions = Vec::new();
@@ -344,7 +308,6 @@ impl Top {
             }
             let Some(rule) = read else {
                 top.unclear.push(line.clone());
-                top.unread.push(line.clone());
                 continue;
             };
             let Some(mut rule) = rule else {
@@ -376,10 +339,7 @@ impl Top {
         let names = Rules::new(&others);
         if names.folder != Access::Open {
             let odd = others.iter().filter(|line| Rules::closes_all(line));
-            let odd: Vec<String> = odd.cloned().collect();
-            top.unclear.extend(odd.iter().cloned());
-            top.unread.extend(odd);
-            top.is_locked = names.folder == Access::Closed;
+            top.unclear.extend(odd.cloned());
         }
         // This file is at the front page, and not Pico.
         let is_in_front =
@@ -388,10 +348,9 @@ impl Top {
             let (name, rest) = parts(line);
             if name == "directoryindex"
                 && rest.split(' ').any(|name| is_in_front(&name))
-                && !top.unread.contains(line)
+                && !top.unclear.contains(line)
             {
                 top.unclear.push(line.clone());
-                top.unread.push(line.clone());
             }
         }
         top.unclear.extend(closed_index(&others));
@@ -405,15 +364,6 @@ impl Top {
             access: self.names.file(path.rsplit('/').next().unwrap_or("")),
             ..Verdict::default()
         };
-        // Many rules send visitors from `cv/index.html` to `cv/`, where they get it.
-        // With a `RedirectMatch`, they would be sent there again and again.
-        let (folder, last) = path.rsplit_once('/').unwrap_or(("", path));
-        let own = match INDEXES.contains(&last) {
-            true => vec![folder.to_owned(), format!("{folder}/")],
-            false => Vec::new(),
-        };
-        let is_to_folder =
-            |rule: &Rule| rule.does == Does::Moves && rule.leads_to(path, &own, self);
         let mut add = |access: Access, rule: &Rule| {
             if access > found.access {
                 found.access = access;
@@ -424,7 +374,6 @@ impl Top {
             match (rule.is_for(path, self, Asked::File), rule.does) {
                 (Some(false), _) | (None, Does::Stops) => {}
                 (Some(true), Does::Stops) => break,
-                _ if is_to_folder(rule) => {}
                 (None, _) => add(Access::Unclear, rule),
                 (Some(true), _) => {
                     add(Access::Closed, rule);
@@ -437,112 +386,6 @@ impl Top {
                 Some(false) => {}
                 None => add(Access::Unclear, rule),
                 Some(true) => add(Access::Closed, rule),
-            }
-        }
-        found
-    }
-
-    /// What a visitor gets at the address of the folder with this path, such as `/cv`
-    /// or `/cv/`. The file that is sent there has a verdict of its own, but if this
-    /// one isn't open, nobody gets it here.
-    pub(crate) fn sent_for(&self, folder: &str) -> Sent {
-        let mut names = self.index.clone();
-        let mut found = Verdict::default();
-        let mut add = |access: Access, line: String| {
-            if access > found.access {
-                (found.access, found.line) = (access, Some(line));
-            }
-        };
-        // The server takes the folder for a file with its name, and then for one
-        // without any.
-        let last = folder.rsplit('/').next().unwrap_or("");
-        let for_folder = |rules: &Rules| rules.file(last).max(rules.file(""));
-        add(for_folder(&self.names), SOME_FILES.into());
-        let ends = folder.match_indices('/').map(|(at, _)| at);
-        for above in ends.chain([folder.len()]).map(|end| &folder[..end]) {
-            let line = format!("a line in {above}/.htaccess");
-            match read(&self.root.join(above)) {
-                Err(()) => add(Access::Unclear, line),
-                Ok(None) => {}
-                Ok(Some(text)) => {
-                    let lines = directives(&text);
-                    add(for_folder(&Rules::new(&lines)), line);
-                    names = index_names(&lines).or(names);
-                }
-            }
-        }
-        let is_sure = names.is_some();
-        let names = names.unwrap_or_else(|| {
-            let usual = INDEXES.iter().chain(&["index.php"]);
-            usual.map(|name| (*name).to_owned()).collect()
-        });
-        let place = self.root.join(folder);
-        // As they are on disk, as many servers tell upper from lower case.
-        let there: HashSet<String> = fs::read_dir(&place)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|entry| entry.path().is_file())
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .collect();
-        let is_it = |name: &String| there.contains(name) || name.starts_with('/');
-        let index = names.into_iter().find(is_it);
-        let verdict = self.folder(folder, index.as_deref().unwrap_or(""));
-        let is_pico = found.access == Access::Open
-            && (verdict.is_pico || index.as_deref() == Some("/index.php"));
-        if verdict.access > found.access {
-            found = verdict;
-        }
-        if let Some(line) = self.unread.first()
-            && found.access == Access::Open
-        {
-            (found.access, found.line) = (Access::Unclear, Some(line.clone()));
-        }
-        Sent {
-            access: found.access,
-            line: found.line,
-            index: index.filter(|name| !name.starts_with('/')),
-            is_sure,
-            is_pico,
-        }
-    }
-
-    /// What the lines about addresses say of a folder, with and without the last
-    /// `/`. `index` is the file in it that the server sends.
-    fn folder(&self, path: &str, index: &str) -> Verdict {
-        let own = [path.to_owned(), format!("{path}/")];
-        let mut same = own.to_vec();
-        same.extend((!index.is_empty()).then(|| format!("{path}/{index}")));
-        let mut found = Verdict::default();
-        let mut has_stopped = [false; 2];
-        let rewrites = self.rewrites.iter().map(|rule| (rule, true));
-        let redirects = self.redirects.iter().map(|rule| (rule, false));
-        for (rule, is_rewrite) in rewrites.chain(redirects) {
-            for at in [0, 1] {
-                if is_rewrite && has_stopped[at] {
-                    continue;
-                }
-                let access = match (rule.is_for(&own[at], self, Asked::Folder), rule.does) {
-                    (Some(false), _) | (None, Does::Stops) => continue,
-                    (Some(true), Does::Stops) => {
-                        has_stopped[at] = true;
-                        continue;
-                    }
-                    // It only adds the last `/`, or the name of the file.
-                    _ if rule.leads_to(&own[at], &same, self) => continue,
-                    (Some(true), _) => Access::Closed,
-                    (None, _) => Access::Unclear,
-                };
-                let is_pico = access == Access::Closed && rule.does == Does::Hands;
-                // If one address leads to Pico and the other nowhere, nobody should
-                // take the page for open.
-                if access > found.access || access == found.access && found.is_pico && !is_pico {
-                    found = Verdict {
-                        access,
-                        line: Some(rule.line.clone()),
-                        is_pico,
-                    };
-                }
             }
         }
         found
@@ -696,44 +539,7 @@ impl Top {
             conditions,
             does,
             target: String::new(),
-            leads: match is_not {
-                true => None,
-                false => self
-                    .own_path(target, is_redirect)
-                    .map(|to| (bare.to_owned(), to)),
-            },
         }))
-    }
-
-    /// Where a rule with this target leads, as a path from the site's folder. `None`
-    /// if that may be somewhere else.
-    fn own_path(&self, target: &str, is_redirect: bool) -> Option<String> {
-        let target = target.split('?').next().unwrap_or("");
-        let host = ["https://", "http://"]
-            .iter()
-            .find_map(|scheme| target.strip_prefix(scheme))
-            .map(|rest| {
-                let mut hosts = ["%{HTTP_HOST}", "%{SERVER_NAME}"].iter();
-                hosts.find_map(|host| rest.strip_prefix(host))
-            });
-        let path = match host {
-            Some(rest) => rest?,
-            None => target,
-        };
-        let found = if let Some(rest) = path.strip_prefix("%{REQUEST_URI}") {
-            format!("{WHOLE}{rest}")
-        } else if let Some(rest) = path.strip_prefix('/') {
-            match &*self.base {
-                "" => rest.to_owned(),
-                base => rest.strip_prefix(base)?.strip_prefix('/')?.to_owned(),
-            }
-        } else if host.is_some() || is_redirect && !self.has_base {
-            // Without `RewriteBase`, this leads to a path on the server's disk.
-            return None;
-        } else {
-            path.to_owned()
-        };
-        (!found.contains(['%', '&', '#'])).then_some(found)
     }
 
     /// Whether a rule leads to the same path.
@@ -926,7 +732,7 @@ fn is_moved(status: &str) -> bool {
 }
 
 /// Reads one of the lines for `mod_alias`, in the same way.
-fn redirect(name: &str, given: &[&str], top: &Top) -> Option<Option<Rule>> {
+fn redirect(name: &str, given: &[&str]) -> Option<Option<Rule>> {
     let is_status = |word: &str| {
         ["permanent", "temp", "seeother", "gone"].contains(&word)
             || word.len() == 3 && word.bytes().all(|b| b.is_ascii_digit())
@@ -971,10 +777,6 @@ fn redirect(name: &str, given: &[&str], top: &Top) -> Option<Option<Rule>> {
         conditions: Vec::new(),
         does,
         target: to.trim_start_matches('/').to_owned(),
-        leads: match name {
-            "redirectmatch" => top.own_path(to, true).map(|to| (from.to_owned(), to)),
-            _ => None,
-        },
     }))
 }
 
@@ -1028,38 +830,6 @@ impl Rule {
         }
     }
 
-    /// Whether the rule sends whoever asks for `path` to one of the paths `wanted`, all
-    /// from the site's folder. If in doubt, it doesn't.
-    fn leads_to(&self, path: &str, wanted: &[String], top: &Top) -> bool {
-        let Some((pattern, to)) = &self.leads else {
-            return false;
-        };
-        let text = match self.test {
-            Test::Path(_) => path.to_owned(),
-            _ if top.base.is_empty() => format!("/{path}"),
-            _ => format!("/{}/{path}", top.base),
-        };
-        let is_wanted = |found: &str| wanted.iter().any(|wanted| wanted == found);
-        if let Some(rest) = to.strip_prefix(WHOLE) {
-            return !rest.contains('$') && is_wanted(&format!("{path}{rest}"));
-        }
-        let Some((front, back)) = to.split_once("$1") else {
-            return !to.contains('$') && is_wanted(to);
-        };
-        if front.contains('$') || back.contains('$') {
-            return false;
-        }
-        // Nothing here says what the group took. But if it took what it needs to for
-        // this, the pattern still fits with that in the place of the group.
-        wanted.iter().any(|wanted| {
-            let taken = wanted.strip_prefix(front);
-            let taken = taken.and_then(|rest| rest.strip_suffix(back));
-            let pattern = taken.and_then(|taken| with_group(pattern, taken));
-            let pattern = pattern.and_then(|pattern| Pattern::from_regex(&pattern));
-            pattern.is_some_and(|pattern| fits(&pattern, &text, self.any_case) == Some(true))
-        })
-    }
-
     /// Whether all conditions hold, if each is what `is_true` says.
     fn holds(&self, is_true: impl Fn(&Condition) -> Option<bool>) -> Option<bool> {
         let mut all = Some(true);
@@ -1080,57 +850,6 @@ impl Rule {
         }
         all
     }
-}
-
-/// The pattern with `text` in the place of its first group. `None` if that isn't
-/// sure to be what the group takes.
-fn with_group(pattern: &str, text: &str) -> Option<String> {
-    // These take as little as they can.
-    if ["*?", "+?", "??", "}?"]
-        .iter()
-        .any(|lazy| pattern.contains(lazy))
-    {
-        return None;
-    }
-    let mut depth = 0;
-    let mut start = None;
-    let mut is_escaped = false;
-    let mut is_class = false;
-    for (at, c) in pattern.char_indices() {
-        match c {
-            _ if is_escaped => is_escaped = false,
-            '\\' => is_escaped = true,
-            ']' => is_class = false,
-            _ if is_class => {}
-            '[' => is_class = true,
-            '(' => {
-                if start.is_none() {
-                    if pattern[at..].starts_with("(?") {
-                        return None;
-                    }
-                    start = Some(at);
-                }
-                depth += 1;
-            }
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    let after = &pattern[at + 1..];
-                    if after.starts_with(['*', '+', '{']) {
-                        return None;
-                    }
-                    let plain = |c: char| match c.is_alphanumeric() || "/-_ ".contains(c) {
-                        true => c.to_string(),
-                        false => format!("\\{c}"),
-                    };
-                    let text: String = text.chars().map(plain).collect();
-                    return Some(format!("{}({text}){after}", &pattern[..start?]));
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 fn is_under(path: &str, folder: &str) -> bool {
@@ -1290,7 +1009,6 @@ impl Condition {
                     Asked::File => *is_file,
                     Asked::Page if *is_file => top.root.join(path).is_file(),
                     Asked::Page => top.root.join(path).is_dir(),
-                    Asked::Folder => !*is_file,
                 };
                 Some(is_there != *is_not)
             }

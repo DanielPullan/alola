@@ -16,8 +16,7 @@ pub struct MadePage {
 #[derive(Debug)]
 pub struct Skipped {
     pub what: String,
-    /// `error`, `hidden-name`, `error-page`, `no-address`, `closed` or
-    /// `clash`.
+    /// `error`, `hidden-name`, `error-page`, `no-address` or `clash`.
     pub why: &'static str,
     pub text: String,
     pub file: Option<String>,
@@ -51,22 +50,14 @@ pub struct Note {
 /// Which notes come first. Those that the owner has to act on do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Rank {
-    /// The site's own `.htaccess` closes the front page.
-    Closed,
-    /// Something private may be in the export, as a rule wasn't clear.
-    Doubt,
     /// About the front page.
     Front,
-    /// Files that couldn't be read.
+    /// Files that couldn't be read, and links on the disk.
     Unread,
     /// Links to pages that aren't there.
     Dead,
     /// Files that are left out, but linked.
     Linked,
-    /// The site's own `.htaccess`.
-    Rules,
-    /// What comes from the site's own folder, and what doesn't.
-    Own,
     Rest,
 }
 
