@@ -1,6 +1,6 @@
 // Uses the built page in a real, headless Chrome and looks at what it does.
 //
-//     node web/test/browser.mjs --profile DIR --shots DIR [--site DIR]... [--chrome PROGRAM]
+//     node web/test/browser.mjs --profile DIR --shots DIR [--site DIR]... [--boats TIMES] [--chrome PROGRAM]
 //     node web/test/browser.mjs --webkit PLAYWRIGHT-CORE --shots DIR [--site DIR]...
 //
 // It isn't run by `node --test`, as it needs Chrome. DIR for the profile must
@@ -27,6 +27,7 @@ const { values: options } = parseArgs({
     shots: { type: 'string' },
     site: { type: 'string', multiple: true },
     webkit: { type: 'string' },
+    boats: { type: 'string', default: '1' },
     chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' },
   },
 });
@@ -125,6 +126,14 @@ writeFileSync(join(closed, 'themes/t/index.twig'), '<!doctype html><title>x</tit
 writeFileSync(join(closed, 'assets/logbook/.htaccess'), 'Require all denied\n');
 writeFileSync(join(closed, 'assets/logbook/crew.csv'), 'Ada,1\n');
 writeFileSync(join(closed, 'assets/tides.csv'), '06:12\n');
+// A site with a plugin from Composer, whose work Alola does.
+const plugged = join(temporary, 'plugged');
+for (const folder of ['config', 'content', 'themes/t', 'assets', 'vendor']) mkdirSync(join(plugged, folder), { recursive: true });
+writeFileSync(join(plugged, 'config/config.yml'), 'site_title: Plugged\ntheme: t\n');
+writeFileSync(join(plugged, 'content/index.md'), '[tides](%assets_url%/tides.csv)\n');
+writeFileSync(join(plugged, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
+writeFileSync(join(plugged, 'assets/tides.csv'), '06:12\n');
+writeFileSync(join(plugged, 'vendor/pico-plugin.php'), "<?php return ['a/b' => ['installerName' => 'PicoRobots']];\n");
 // The same site in a folder that has rules too, which are about the site.
 const above = join(temporary, 'harbour');
 cpSync(closed, join(above, 'pico'), { recursive: true });
@@ -227,7 +236,19 @@ const waysOut = (url, asPlaces = false) => `(async () => {
 
 /// Whether the page asks for a zip, whether the usual words are there, and
 /// what a screen reader says with the two buttons.
-const ADVICE = `(() => { const get = (id) => document.getElementById(id); return [get('zip-first')?.checkVisibility(), get('zip-words').checkVisibility(), ...['choose-folder', 'choose-zip'].map((id) => String(get(id).getAttribute('aria-describedby')))].join(); })()`;
+const ADVICE = `(() => { const get = (id) => document.getElementById(id); return [get('zip-first')?.checkVisibility(), get('zip-words').checkVisibility(), ...[...document.querySelectorAll('#drop button')].map((button) => button.id + ' ' + button.getAttribute('aria-describedby')), /^Drop a zip of/.test(document.querySelector('#welcome .lead').textContent)].join(); })()`;
+
+/// How many points round the words and buttons at the drop place aren't on the
+/// island, of how many.
+const IN_WATER = `(() => {
+  const coast = document.querySelector('#sea .unsurveyed');
+  const sea = document.getElementById('sea').getBoundingClientRect();
+  const range = document.createRange();
+  const parts = [...document.querySelectorAll('#drop p:not(.actions), #drop button')].filter((part) => part.checkVisibility());
+  const boxes = parts.flatMap((part) => (range.selectNodeContents(part), part.localName === 'button' ? [part.getBoundingClientRect()] : [...range.getClientRects()]));
+  const points = boxes.flatMap(({ left, top, width, height }) => Array.from({ length: 42 }, (_, i) => new DOMPoint(left - sea.x + (width * (i >> 1)) / 20, top - sea.y + (i % 2) * height)));
+  return [points.filter((point) => !coast.isPointInFill(point)).length, points.length > 100].join();
+})()`;
 
 function sayWaysOut(where, tried) {
   const open = Object.entries(tried).filter(([, what]) => what === 'LET THROUGH');
@@ -243,7 +264,7 @@ try {
     const tab = await open(url);
     const loaded = requests(from);
     const advice = await tab.run(ADVICE);
-    check(advice === (browser.isWebKit ? 'true,false,zip-first,zip-first' : 'false,true,null,zip-words'), `${where}: ${browser.isWebKit ? 'the page asks for a zip from the start' : 'no word on browsers that keep hidden files'}`, advice);
+    check(advice === (browser.isWebKit ? 'true,false,choose-zip zip-first,choose-folder zip-first,true' : 'false,true,choose-folder null,choose-zip zip-words,false'), `${where}: ${browser.isWebKit ? 'the page asks for a zip from the start, and its button is the first' : 'no word on browsers that keep hidden files'}`, advice);
     check(loaded.length === 1, `${where}: one request, for the page`, loaded.join('\n     '));
     const after = log.length;
     await tab.choose('folder', [first]);
@@ -425,6 +446,11 @@ try {
   await other.choose('folder', [sample]);
   await other.settle();
   check(await other.run('!result.hidden'), 'an address can be given', await other.run('failure.innerText'));
+  // What Alola makes itself isn't the owner's.
+  await drop([plugged]);
+  const madeNames = await other.save(join(temporary, 'plugged-out'), 'plugged.zip');
+  const ownNames = await other.run(`[...document.getElementById('own-list').children].map((item) => item.textContent).join()`);
+  check(['robots.txt', 'sitemap.xml'].every((name) => madeNames.includes(name)) && !madeNames.some((name) => name.startsWith('vendor')) && ownNames === 'assets/tides.csv', 'a sitemap and robots.txt are in the zip, but not among the owner’s files, for a plugin from Composer', `${madeNames} | ${ownNames}`);
   await other.close();
 
   // What is hard on the zip and on the preview.
@@ -503,6 +529,16 @@ try {
     await island.close();
   }
 
+  // Words and buttons at the drop place are on the island, however small it is.
+  for (const width of [320, 360, 390, 480, 800, 1440]) {
+    const drop = await open(home, { width, height: 844, mobile: width < 700, dark: width === 360 });
+    const wet = await drop.run(IN_WATER);
+    check(wet === '0,true', `the drop place is on land, ${width} pixels wide`, wet);
+    check(await drop.run('document.documentElement.scrollWidth <= innerWidth'), `the start hangs over no side, ${width} pixels wide`);
+    if (width === 320) await drop.shot('start-320', true);
+    await drop.close();
+  }
+
   // With no network at all.
   const offline = await open(home);
   await offline.goOffline();
@@ -511,84 +547,109 @@ try {
   check(await offline.run('!result.hidden'), 'offline: the site is made');
   await offline.close();
 
-  // The boats at night.
-  const places = `JSON.stringify([...document.querySelectorAll('#boats > i')].map((boat) => boat.style.transform))`;
-  const night = await open(home, { dark: true, still: false });
-  await wait(3500);
-  const before = await night.run(places);
-  for (const frame of [1, 2, 3]) {
-    await night.shot(`dark-3-boats-${frame}`);
-    await wait(6000);
-  }
-  check((await night.run(places)) !== before, 'night: the boats sail');
-  // The line ahead of each boat against the way the boat made, once a second.
-  const where = () =>
-    night.run(`(() => {
-      const sea = document.getElementById('boats').getBoundingClientRect();
-      return [...document.querySelectorAll('#boats > i')].map((boat) => {
-        const line = boat.querySelector('.course').getBoundingClientRect();
-        const { e: x, f: y } = new DOMMatrix(getComputedStyle(boat).transform);
-        const [ahead, down] = [line.x + line.width / 2 - sea.x - x, line.y + line.height / 2 - sea.y - y];
-        return { x, y, line: Math.atan2(down, ahead), at: performance.now() };
-      });
-    })()`);
-  const between = (a, b) => (Math.atan2(Math.sin(a - b), Math.cos(a - b)) * 180) / Math.PI;
-  const bends = [];
-  let worst = 0;
-  let last = await where();
-  for (let i = 0; i < 45; i++) {
-    await wait(1000);
-    const now = await where();
-    now.forEach((boat, k) => {
-      const old = last[k];
-      if (Math.hypot(boat.x - old.x, boat.y - old.y) < 2) return;
-      const bend = between(boat.line, old.line);
-      // In a bend, the way from one place to the next has the middle angle.
-      const middle = old.line + (bend * Math.PI) / 360;
-      const off = Math.abs(between(Math.atan2(boat.y - old.y, boat.x - old.x), middle));
-      worst = Math.max(worst, off);
-      if (Math.abs(bend) > 2) bends.push(off);
-    });
-    last = now;
-  }
-  console.log(`     lines and ways differ by ${worst.toFixed(2)} degrees at most, by ${Math.max(0, ...bends).toFixed(2)} in ${bends.length} looks at a bend`);
-  check(worst < 3 && bends.length > 0, 'night: each line points where its boat goes, in bends too');
-
-  // One boat in a bend, close by.
-  let turning = -1;
-  for (let i = 0; i < 300 && turning < 0; i++) {
-    const one = await where();
-    await wait(700);
-    const two = await where();
-    turning = one.findIndex((boat, k) => {
-      const inside = two[k].x > 90 && two[k].x < 1300 && two[k].y > 60 && two[k].y < 780;
-      return inside && (Math.abs(between(two[k].line, boat.line)) * 1000) / (two[k].at - boat.at) > 4.5;
-    });
-  }
-  check(turning >= 0, 'night: a boat was seen in a bend');
-  if (turning >= 0) {
-    const sea = await night.run(`(() => { const { x, y } = document.getElementById('boats').getBoundingClientRect(); return { x, y }; })()`);
-    const centre = (await where())[turning];
-    for (const moment of [1, 2, 3]) {
-      await night.shot(`dark-4-bend-${moment}`, false, { x: centre.x + sea.x - 70, y: centre.y + sea.y - 50, width: 140, height: 100 });
-      if (moment < 3) await wait(5000);
+  // The boats at night. They sail by chance, so --boats tries them more often.
+  for (let time = 0; time < Number(options.boats); time++) {
+    const places = `JSON.stringify([...document.querySelectorAll('#boats > i')].map((boat) => boat.style.transform))`;
+    // Boats move by steps of a tenth of a second, and a busy computer makes fewer
+    // of them. So bends are measured in steps, not by the clock.
+    const launch = async () => {
+      const tab = await open(home, { dark: true, still: false });
+      await tab.run(`(() => {
+        window.steps = 0;
+        new MutationObserver(() => window.steps++).observe(document.getElementById('boats'), { attributes: true, subtree: true });
+      })()`);
+      return tab;
+    };
+    let night = await launch();
+    const sailOn = async (steps) => {
+      const from = await night.run('steps');
+      for (const end = Date.now() + 60000; (await night.run('steps')) < from + steps; await wait(50)) {
+        if (Date.now() > end) throw new Error(`Not in time: ${steps} steps of the boats`);
+      }
+    };
+    await wait(3500);
+    const before = await night.run(places);
+    for (const frame of [1, 2, 3]) {
+      await night.shot(`dark-3-boats-${frame}`);
+      await wait(6000);
     }
+    check((await night.run(places)) !== before, 'night: the boats sail');
+    // The line ahead of each boat against the way the boat made, each 10 steps.
+    const where = () =>
+      night.run(`(() => {
+        const sea = document.getElementById('boats').getBoundingClientRect();
+        return [...document.querySelectorAll('#boats > i')].map((boat) => {
+          const line = boat.querySelector('.course').getBoundingClientRect();
+          const { e: x, f: y } = new DOMMatrix(getComputedStyle(boat).transform);
+          const [ahead, down] = [line.x + line.width / 2 - sea.x - x, line.y + line.height / 2 - sea.y - y];
+          return { x, y, line: Math.atan2(down, ahead), at: steps };
+        });
+      })()`);
+    const between = (a, b) => (Math.atan2(Math.sin(a - b), Math.cos(a - b)) * 180) / Math.PI;
+    const bends = [];
+    let worst = 0;
+    let last = await where();
+    for (let i = 0; i < 45; i++) {
+      await sailOn(10);
+      const now = await where();
+      now.forEach((boat, k) => {
+        const old = last[k];
+        if (Math.hypot(boat.x - old.x, boat.y - old.y) < 2) return;
+        const bend = between(boat.line, old.line);
+        // In a bend, the way from one place to the next has the middle angle.
+        const middle = old.line + (bend * Math.PI) / 360;
+        const off = Math.abs(between(Math.atan2(boat.y - old.y, boat.x - old.x), middle));
+        worst = Math.max(worst, off);
+        if (Math.abs(bend) > 2) bends.push(off);
+      });
+      last = now;
+    }
+    console.log(`     lines and ways differ by ${worst.toFixed(2)} degrees at most, by ${Math.max(0, ...bends).toFixed(2)} in ${bends.length} looks at a bend`);
+    check(worst < 3 && bends.length > 0, 'night: each line points where its boat goes, in bends too');
+
+    // One boat in a bend, close by.
+    let turning = -1;
+    // Half a second of sailing is enough to see it. Most boats bend at once, but
+    // out at sea they may go straight on for minutes. So after a minute of
+    // sailing others are launched: 1 fleet in 20 needs that, and none 5 times.
+    for (let i = 1; i <= 600 && turning < 0; i++) {
+      if (i % 120 === 0 && i < 600) {
+        await night.close();
+        night = await launch();
+      }
+      const one = await where();
+      await sailOn(5);
+      const two = await where();
+      turning = one.findIndex((boat, k) => {
+        const inside = two[k].x > 90 && two[k].x < 1300 && two[k].y > 60 && two[k].y < 780;
+        return inside && (Math.abs(between(two[k].line, boat.line)) * 10) / (two[k].at - boat.at) > 4.5;
+      });
+    }
+    check(turning >= 0, 'night: a boat was seen in a bend');
+    if (turning >= 0) {
+      const sea = await night.run(`(() => { const { x, y } = document.getElementById('boats').getBoundingClientRect(); return { x, y }; })()`);
+      const centre = (await where())[turning];
+      for (const moment of [1, 2, 3]) {
+        await night.shot(`dark-4-bend-${moment}`, false, { x: centre.x + sea.x - 70, y: centre.y + sea.y - 50, width: 140, height: 100 });
+        if (moment < 3) await wait(5000);
+      }
+    }
+    await wait(100);
+    const quietFrom = await night.work?.();
+    await wait(5000);
+    const sailing = (await night.work?.()) - quietFrom;
+    await night.run(`document.getElementById('boats-button').click()`);
+    const anchored = await night.run(places);
+    const stillFrom = await night.work?.();
+    await wait(5000);
+    const resting = (await night.work?.()) - stillFrom;
+    check((await night.run(places)) === anchored, 'night: they lie at anchor when the button says so');
+    if (night.work) console.log(`     of the time the page is at work: ${(sailing * 20).toFixed(2)} % sailing, ${(resting * 20).toFixed(2)} % at anchor`);
+    // The computers that run CI are slow and draw without a graphics card.
+    const most = process.env.CI ? 1 : 0.15;
+    if (night.work) check(sailing < most, `night: they need less than ${most * 20} % of one processor`);
+    await night.close();
   }
-  await wait(100);
-  const quietFrom = await night.work?.();
-  await wait(5000);
-  const sailing = (await night.work?.()) - quietFrom;
-  await night.run(`document.getElementById('boats-button').click()`);
-  const anchored = await night.run(places);
-  const stillFrom = await night.work?.();
-  await wait(5000);
-  const resting = (await night.work?.()) - stillFrom;
-  check((await night.run(places)) === anchored, 'night: they lie at anchor when the button says so');
-  if (night.work) console.log(`     of the time the page is at work: ${(sailing * 20).toFixed(2)} % sailing, ${(resting * 20).toFixed(2)} % at anchor`);
-  // The computers that run CI are slow and draw without a graphics card.
-  const most = process.env.CI ? 1 : 0.15;
-  if (night.work) check(sailing < most, `night: they need less than ${most * 20} % of one processor`);
-  await night.close();
   const stillNight = await open(home, { dark: true });
   const [there, asIs] = [await stillNight.run(`document.querySelectorAll('#boats > i').length`), await stillNight.run(places)];
   await wait(1500);
