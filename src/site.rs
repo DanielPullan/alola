@@ -27,7 +27,7 @@ use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
-use crate::stand_ins::redirects::{Redirects, To, inside};
+use crate::stand_ins::redirects::{Redirects, To, asked, inside};
 use crate::stand_ins::search::{self, Wanted};
 use crate::stand_ins::{MadeFile, PAGES_IMAGES, REDIRECTS, ROBOTS, SCHEDULED_POSTS, StandIns};
 use crate::stand_ins::{images, toc};
@@ -785,9 +785,7 @@ impl Site {
             To::Page(at, _) => verdict(&top, &self.pages[*at]).access == Access::Closed,
             // It could lead back here, and nobody knew before.
             To::Web(url) => own.and_then(|own| inside(url, own)).is_some_and(|path| {
-                let path = path.split(['?', '#']).next().unwrap_or("");
-                let names = safe_url_segments(path).unwrap_or_default();
-                self.redirects.get(&names.join("/")).is_some()
+                asked(path).is_some_and(|name| self.redirects.get(&name).is_some())
             }),
             To::Path(_) => false,
         };

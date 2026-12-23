@@ -90,7 +90,7 @@ impl Search {
     }
 
     pub(crate) fn may_find(&self, page: &Page, wanted: &Wanted) -> bool {
-        page.id.starts_with(&wanted.area) && !self.excluded.contains(&page.id)
+        page.id.starts_with(&wanted.area) && !page.is_draft() && !self.excluded.contains(&page.id)
     }
 
     /// How well a page fits. 0 if it doesn't. Each word counts once, and only so many

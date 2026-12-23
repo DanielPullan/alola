@@ -385,7 +385,9 @@ The variables, settings and addresses are those of [rewdy/Pico-Pagination](https
 
 `pagination_limit: 10` in `config/` changes how many there are on a page. An export has each `page/2` that something links to.
 
-Different from the plugin: a number that is too high is a 404, and a page of yours at such an address wins. Not covered: the filter
+A page with `Hidden: true` and a `Date` is in the list, as with the plugin; `{% if not page.hidden %}` leaves it out.
+
+Different from the plugin: drafts aren't in the list, a number that is too high is a 404, and a page of yours at such an address wins. Not covered: the filter
 `paginate`, which other plugins have, and folders called `pagination`, which hold older versions.
 
 ### PicoTags
@@ -408,8 +410,10 @@ As in [PontusHorn/Pico-Search](https://github.com/PontusHorn/Pico-Search), `cont
     {% for page in pages|apply_search %}
       <a href="{{ page.url }}">{{ page.title }}</a>
     {% else %}
-      Nothing found for {{ search_terms }}.
+      Nothing found for {{ search_terms|e }}.
     {% endfor %}
+
+Keep the `|e`: a theme without `api_version: 3` prints text as it is, and these are words of visitors.
 
 The settings `search_excludes` and `PicoSearch.low_value_words` count. A form with a field `q` gets its answer at once, without the
 plugin's redirect. As with the plugin, hidden pages are found too, unless the template tests `page.hidden`.
@@ -516,7 +520,8 @@ and a theme has the addresses of all such pages:
     {% endfor %}
 
 Both are in the order of the alphabet. `meta.category` and `page.category` are there too. Of two pages with the same category and
-title only the last is listed, as with the plugin.
+title only the last is listed, as with the plugin. Pages that are hidden and drafts aren't listed, as otherwise visitors would see
+their titles.
 
 ### All others
 
@@ -565,14 +570,15 @@ one is due: make a new export then. Not covered: files that belong to such a pag
 
 ### SmallerPictures
 
-For exports only, with the command and on the web page. A JPEG or PNG in an `<img>` that is wider than 1600 pixels gets a smaller
-version, such as `photo-1600.jpg` for `photo.jpg`, and the page shows that one. For another width:
+For exports only, with the command and on the web page. A JPEG or PNG in an `<img>` that is a good deal wider than 1600 pixels, by a
+quarter or more, gets a smaller version, such as `photo-1600.jpg` for `photo.jpg`, and the page shows that one. For another width:
 
     SmallerPictures:
         width: 1200
 
 The original stays, and links to it lead to it as before. Photos keep the right way up and their colours, and the smaller version has no
-place or camera in it. A picture that can't be read is shown as it is, with a note.
+place or camera in it. A picture that can't be read, or is so long or large that this takes too much memory, is shown as it is, with a
+note.
 
 A phone's photo takes a fifth of a second, on the web page twice that. The web page stops after two minutes of this and says so. If your
 theme doesn't limit how wide pictures are, they now show at the smaller size.

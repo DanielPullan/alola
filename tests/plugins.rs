@@ -92,20 +92,23 @@ fn follows_the_switch(plugin: &str, files: &[(&str, &str)], is_on: impl Fn(&Site
 
 /// Checks that five times as many pages take about five times as long.
 fn takes_linear_time(make: impl Fn(usize) -> TempDir, run: impl Fn(&Path)) {
-    let best = |count| {
-        let root = make(count);
-        let time = || {
-            let start = Instant::now();
-            run(root.path());
-            start.elapsed()
-        };
-        (0..3).map(|_| time()).min().unwrap()
+    let (small, large) = (make(1000), make(5000));
+    let time = |root: &TempDir| {
+        let start = Instant::now();
+        run(root.path());
+        start.elapsed()
     };
-    let (small, large) = (best(1000), best(5000));
-    assert!(
-        large < small * 12 + Duration::from_millis(200),
-        "{small:?} {large:?}"
-    );
+    // Other work on the computer can slow down any of them, so one good round will do.
+    // What isn't linear takes 25 times as long in each.
+    let rounds = (0..8).map(|_| (time(&small), time(&large)));
+    let mut seen = Vec::new();
+    for (small, large) in rounds {
+        if large < small * 12 + Duration::from_millis(200) {
+            return;
+        }
+        seen.push((small, large));
+    }
+    panic!("{seen:?}");
 }
 
 /// A site of posts, and the settings of the plugins.
@@ -795,8 +798,8 @@ fn drafts_have_no_address_with_any_plugin() {
               Redirects, RelatedPosts]\nRedirects: {to-draft: blog/secret, to-file: blog/_2020.secret}\n\
               PicoFilePrefixes: {recursiveDirs: [.]}";
     let draft = "---\nTitle: SECRET\nDate: 2020-01-01\nTags: a\nAliases: old\n---\nword";
-    let list = "{{ content }}{% for page in pages|apply_search if not page.hidden %}{{ page.title }}{% endfor %}\
-                {% for page in paged_pages if not page.hidden %}{{ page.title }}{% endfor %}\
+    let list = "{{ content }}{% for page in pages|apply_search %}{{ page.title }}{% endfor %}\
+                {% for page in paged_pages %}{{ page.title }}{% endfor %}\
                 {% for page in related_pages %}{{ page.title }}{% endfor %}";
     let files = [
         ("config/z.yml", on),
@@ -1014,6 +1017,10 @@ Redirects:
     a: b
     b: /a
     c: c
+    q: /?q
+    r: /new?r&x=1
+    s: /?t
+    t: /s
     script: javascript:alert(1)
     host: //evil.example
     ../up: /new
@@ -1037,6 +1044,10 @@ Redirects:
         "a",
         "b",
         "c",
+        "q",
+        "r",
+        "s",
+        "t",
         "script",
         "host",
         "robots.txt",
@@ -1479,6 +1490,14 @@ const CATEGORIES: &[(&str, &str)] = &[
     ("content/sub/b.md", "---\nTitle: 10\nCategory: 2026\n---\n"),
     ("content/sub/c.md", "---\nTitle: 9\nCategory: 2026\n---\n"),
     ("content/plain.md", "---\nTitle: Plain\n---\n"),
+    (
+        "content/hid.md",
+        "---\nTitle: Hid\nHidden: true\nCategory: Story\n---\n",
+    ),
+    (
+        "content/_draft.md",
+        "---\nTitle: Draft\nCategory: Story\n---\n",
+    ),
 ];
 
 #[test]
@@ -2037,10 +2056,52 @@ fn a_picture_that_cannot_be_read_is_only_a_note() {
     );
 }
 
+/// Half of one would do, but making it smaller takes more memory than the picture.
+#[test]
+fn a_picture_that_would_take_much_memory_stays_as_it_is() {
+    let root = pictures("");
+    let size = |width: u16, height: u16| {
+        let mut jpeg = picture(400, 200, ImageFormat::Jpeg);
+        let at = jpeg.windows(2).position(|two| two == [0xff, 0xc0]).unwrap() + 5;
+        jpeg[at..at + 2].copy_from_slice(&height.to_be_bytes());
+        jpeg[at + 2..at + 4].copy_from_slice(&width.to_be_bytes());
+        jpeg
+    };
+    write_bytes(&root, "assets/photo.jpg", &size(1501, 60000));
+    write(
+        root.path(),
+        "config/zz.yml",
+        "SmallerPictures: {width: 1000}",
+    );
+    write(
+        root.path(),
+        "config/z.yml",
+        "alola_plugins: [SmallerPictures]",
+    );
+    write_bytes(
+        &root,
+        "assets/small.jpg",
+        &picture(1200, 40, ImageFormat::Jpeg),
+    );
+    let made = export(&root);
+    let notes = made.notes();
+    assert!(
+        notes.contains("it is too long to be made smaller"),
+        "{notes}"
+    );
+    assert!(
+        notes.contains(
+            "a little wider than 1000 pixels, so they stay as they are: assets/small.jpg"
+        ),
+        "{notes}"
+    );
+    assert!(!made.has("assets/photo-1000.jpg") && !made.has("assets/small-1000.jpg"));
+}
+
 #[test]
 fn pictures_are_only_made_smaller_if_named() {
     // The width is the one that counts if nothing is set.
-    let photo = picture(1700, 100, ImageFormat::Jpeg);
+    let photo = picture(2000, 100, ImageFormat::Jpeg);
     is_only_on_if_named("SmallerPictures", &PICTURES[2..], |site| {
         write_bytes(site, "assets/photo.jpg", &photo);
         export(site).has("assets/photo-1600.jpg")

@@ -49,6 +49,8 @@ fn a_new_blog_works_at_once() {
 
     let site = Site::load(&root).unwrap();
     assert_eq!(site.warnings, [] as [&str; 0]);
+    let typed = get(&site, "/search?q=%22%3E%3Cscript%3E").body;
+    assert!(!typed.contains("<script>") && typed.contains("&lt;script&gt;"));
     let found = get(&site, "/search?q=quotation").body;
     assert!(found.contains("1 found for “quotation”"), "{found}");
     assert!(

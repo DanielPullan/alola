@@ -11,11 +11,12 @@ pub(crate) const HEADERS: [(&str, &str); 2] = [("Purpose", "purpose"), ("Categor
 /// Each category, with the titles and places of its pages.
 pub(crate) type Categories = Vec<(String, Vec<(String, usize)>)>;
 
-/// In the order of their names, as are the pages.
+/// In the order of their names, as are the pages. The plugin has hidden pages and
+/// drafts too, but its lists have nothing by which a theme could leave them out.
 pub(crate) fn of_pages(pages: &[Page]) -> Categories {
     let text = |page: &Page, key: &str| page.meta.get(key).and_then(php::to_text);
     let mut all: Vec<(Value, Value, usize)> = Vec::new();
-    for (at, page) in pages.iter().enumerate() {
+    for (at, page) in pages.iter().enumerate().filter(|(_, page)| !page.hidden) {
         if page.meta.get("category").is_some_and(is_truthy)
             && let Some(category) = text(page, "category")
         {
