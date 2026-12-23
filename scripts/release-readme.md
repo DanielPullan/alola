@@ -37,6 +37,6 @@ it, in the folder where the program is:
 
 ## Licences
 
-Alola has the MIT licence, in [LICENSE](LICENSE). The notices of the code by others in the program are in
-[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), and those of the Rust library in
-[COPYRIGHT-library.html](COPYRIGHT-library.html). These files must go with every copy of the program.
+Alola has the MIT licence, in [LICENSE](LICENSE). The notices of all the code by others in the program, the Rust
+library's too, are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). Those two files must go with every copy of
+the program. [COPYRIGHT-library.html](COPYRIGHT-library.html) is the Rust project's own longer list for its library.

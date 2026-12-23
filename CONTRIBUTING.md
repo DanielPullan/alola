@@ -91,4 +91,7 @@ program, make the list of notices anew:
 
     python3 scripts/third_party_licenses.py
 
+The list also has the notices of the Rust library, so the script needs the Rust that CI uses. For another version of
+Rust, set `RUST` in the script and go through what follows it, as `--check` will tell you.
+
 For ported code, add the program to `FOLLOWED` in that script, and its licence to `licences/`.

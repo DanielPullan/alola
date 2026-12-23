@@ -24,7 +24,7 @@ Everything in the zip that the page saves will be public once you put it online.
 
 ## Licences
 
-Alola has the MIT licence, in [LICENSE](LICENSE). The notices of the code by others in the page are in
-[THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), and those of the Rust library in
-[COPYRIGHT-library.html](COPYRIGHT-library.html). The page shows the first two itself, under "Licences". These files
-belong to every copy of the page.
+Alola has the MIT licence, in [LICENSE](LICENSE). The notices of all the code by others in the page, the Rust library's
+too, are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). The page has both in itself and shows them under
+"Licences", so whoever gets `index.html` gets them. [COPYRIGHT-library.html](COPYRIGHT-library.html) is the Rust
+project's own longer list for its library.
