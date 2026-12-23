@@ -17,6 +17,10 @@ const PAGE: &str = "search";
 /// More than these don't count.
 const MOST: usize = 3;
 
+/// How many words of a question count, and how many letters.
+const MOST_WORDS: usize = 10;
+const MOST_LETTERS: usize = 200;
+
 /// The plugin's settings.
 #[derive(Debug)]
 pub(crate) struct Search {
@@ -89,43 +93,67 @@ impl Search {
         page.id.starts_with(&wanted.area) && !self.excluded.contains(&page.id)
     }
 
-    /// How well a page fits. 0 if it doesn't.
+    /// How well a page fits. 0 if it doesn't. Each word counts once, and only so many
+    /// of them, as anyone can ask.
     pub(crate) fn rank(&self, page: &Page, wanted: &Wanted) -> f64 {
-        let terms = wanted.terms.trim().to_lowercase();
-        let title = page.title.to_lowercase();
+        let terms = wanted.terms.trim();
+        let end = terms.char_indices().nth(MOST_LETTERS);
+        let terms = terms[..end.map_or(terms.len(), |(at, _)| at)].to_lowercase();
         if terms.is_empty() {
             return 0.0;
         }
-        if count(&title, &terms, true, true) > 0 {
+        let title = page.title.to_lowercase();
+        if count(&title, &terms)[0] > 0 {
             return 5.0;
         }
         let text = page.raw_content.to_lowercase();
-        let is_low = |word: &&str| self.low.iter().any(|low| low == word);
-        let has_others = terms.split_whitespace().any(|word| !is_low(&word));
-        let words = terms.split_whitespace();
-        let words = words.filter(|word| !has_others || !is_low(word));
-        let rank = |word| {
-            let value = if is_low(&word) { 0.2 } else { 1.0 };
+        let mut words: Vec<&str> = Vec::new();
+        for word in terms.split_whitespace() {
+            if words.len() < MOST_WORDS && !words.contains(&word) {
+                words.push(word);
+            }
+        }
+        let is_low = |word: &str| self.low.iter().any(|low| low == word);
+        let has_others = words.iter().any(|word| !is_low(word));
+        let words = words.iter().filter(|word| !has_others || !is_low(word));
+        let rank = |word: &&str| {
+            let value = if is_low(word) { 0.2 } else { 1.0 };
             (rank_in(&title, word) + rank_in(&text, word) * 0.2) * value
         };
         words.map(rank).sum()
+    }
+
+    /// How many bytes have to be read for that at most.
+    pub(crate) fn work(page: &Page, wanted: &Wanted) -> usize {
+        let words = wanted.terms.split_whitespace().take(MOST_WORDS).count();
+        (1 + words) * page.raw_content.len()
     }
 }
 
 /// Whole words count most, then the starts of words, and then what is inside.
 fn rank_in(text: &str, word: &str) -> f64 {
-    let kinds = [(true, true, 1.0), (true, false, 0.5), (false, false, 0.05)];
-    let ranks = kinds.map(|(start, end, value)| (count(text, word, start, end), value));
+    let ranks = count(text, word).into_iter().zip([1.0, 0.5, 0.05]);
     let found = ranks.into_iter().find(|(count, _)| *count > 0);
     found.map_or(0.0, |(count, value)| count as f64 * value)
 }
 
-/// How often `word` is in the text, up to `MOST`, where its start and its end are the
-/// edges of a word or not.
-fn count(text: &str, word: &str, start: bool, end: bool) -> usize {
-    let found = memmem::find_iter(text.as_bytes(), word);
-    let fits = |at: &usize| is_edge(text, *at) == start && is_edge(text, at + word.len()) == end;
-    found.filter(fits).take(MOST).count()
+/// How often `word` is in the text as a whole word, as the start of one and inside
+/// one, each up to `MOST`.
+fn count(text: &str, word: &str) -> [usize; 3] {
+    let mut counts = [0; 3];
+    for at in memmem::find_iter(text.as_bytes(), word) {
+        let kind = match (is_edge(text, at), is_edge(text, at + word.len())) {
+            (true, true) => 0,
+            (true, false) => 1,
+            (false, false) => 2,
+            (false, true) => continue,
+        };
+        counts[kind] = MOST.min(counts[kind] + 1);
+        if counts[0] == MOST {
+            break;
+        }
+    }
+    counts
 }
 
 fn is_edge(text: &str, at: usize) -> bool {

@@ -18,7 +18,7 @@ use super::twig_api::value::{
 use super::twig_api::{Args, Helper, filter, form_query, function, strip_tags};
 use crate::config::is_truthy;
 use crate::content::encoded_url;
-use crate::stand_ins::{self, menu};
+use crate::stand_ins::{self, menu, search::Search};
 
 /// The version of Pico whose behaviour this follows.
 pub(crate) const PICO_VERSION: &str = "2.1.4";
@@ -323,7 +323,7 @@ impl PageObject {
             "search_rank" => {
                 let (search, wanted) =
                     (site.extras.search.as_ref()?, self.request.wanted.as_ref()?);
-                note(page.raw_content.len());
+                note(Search::work(page, wanted) / 8);
                 search.rank(page, wanted).into()
             }
             _ => return None,
@@ -871,13 +871,12 @@ fn apply_search(state: &State, args: &Args) -> Result<Value, Error> {
     let Some(wanted) = &request.wanted else {
         return Ok(request.pages(Some(Vec::new())));
     };
-    let words = wanted.terms.split_whitespace().count();
     let mut found = Vec::new();
     for at in places {
         let page = &request.site.pages[at];
         if search.may_find(page, wanted) {
             // It goes through a text much faster than templates do.
-            charge(state, (1 + words) * (1 + page.raw_content.len() / 512))?;
+            charge(state, 1 + Search::work(page, wanted) / 512)?;
             let rank = search.rank(page, wanted);
             if rank > 0.0 {
                 found.push((rank, at));

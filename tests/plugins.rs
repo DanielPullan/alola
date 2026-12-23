@@ -530,6 +530,61 @@ fn a_search_of_many_pages_takes_linear_time() {
     );
 }
 
+/// Anyone can ask, and as often as they like.
+#[test]
+fn no_question_takes_a_search_long() {
+    let theme = [SEARCHED[0], ("themes/default/search.twig", RESULTS)];
+    let root = posts(300, "alola_plugins: [PicoSearch]", &theme);
+    let text_of_7_kb =
+        "The weather is nice here on the coast, and nobody stays inside. ".repeat(110);
+    for n in 0..300 {
+        let page = format!("---\nTitle: P{n}\n---\n{text_of_7_kb}");
+        write(root.path(), &format!("content/blog/{n}.post{n}.md"), &page);
+    }
+    let site = load(&root);
+    let letters: Vec<String> = ('a'..='z').map(String::from).collect();
+    let pairs = letters
+        .iter()
+        .flat_map(|a| letters.iter().map(move |b| format!("{a}{b}")));
+    let pairs: Vec<String> = pairs.collect();
+    for words in [
+        vec!["e"; 500].join("+"),
+        letters.join("+"),
+        "e+t+a+o+i+n+s+r+h+l".into(),
+        pairs.join("+"),
+        "e".repeat(20_000),
+        "e+".repeat(20_000),
+    ] {
+        let time = || {
+            let start = Instant::now();
+            assert_eq!(get(&site, &format!("/search?q={words}")).status, 200);
+            start.elapsed()
+        };
+        let best = (0..5).map(|_| time()).min().unwrap();
+        // It takes about 30 ms, but the computer can be busy.
+        assert!(
+            best < Duration::from_millis(300),
+            "{best:?} {}",
+            &words[..19]
+        );
+    }
+}
+
+#[test]
+fn a_search_takes_each_word_once_and_only_the_first_ones() {
+    let root = folder(SEARCHED);
+    let site = load(&root);
+    let found = |words: &str| {
+        let page = text(&site, &format!("/search/{words}"));
+        page.split_once("</h2>").map(|(_, list)| list.to_owned())
+    };
+    assert_eq!(found("cup+CUP+cup+zz"), found("cup+zz"));
+    assert!(found("cup+zz").is_some());
+    let many = |count: usize| (0..count).map(|n| format!("zz{n}+")).collect::<String>();
+    assert!(found(&(many(9) + "cup")).is_some());
+    assert_eq!(found(&(many(10) + "cup")), None);
+}
+
 const EXCERPTS: &[(&str, &str)] = &[
     (
         "content/a.md",
