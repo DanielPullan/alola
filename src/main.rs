@@ -132,13 +132,15 @@ fn convert(root: &Path, out: &Path) -> anyhow::Result<()> {
     if made.unsteady > 0 {
         result += &format!(" {} couldn't be compared.", count(made.unsteady, "page"));
     }
-    let same = match result.is_empty() {
-        true => "The pages",
-        false => "All others",
+    let left = made.pages.saturating_sub(made.failed + made.unsteady);
+    let same = match (left, result.is_empty()) {
+        (0, _) => "",
+        (_, true) => " The pages are the same as before, and need neither Pico nor PHP",
+        (1, _) => " The other one is the same as before, and needs neither Pico nor PHP",
+        _ => " All others are the same as before, and need neither Pico nor PHP",
     };
     println!(
-        "Copied the site to {}: {} and {}.{result} {same} are the same as before, and need neither \
-         Pico nor PHP",
+        "Copied the site to {}: {} and {}.{result}{same}",
         out.display(),
         count(made.pages, "page"),
         count(made.files, "other file")

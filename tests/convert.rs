@@ -685,8 +685,17 @@ fn php_is_told_by_the_last_ending_and_by_what_is_in_a_file() {
         note("PHP code").ends_with(": a.inc, long.html, script, x.html"),
         "{notes:?}"
     );
-    let left = ": .user.ini, b.PHP_old, b.php, b.php.bak, b.php.old.2, b.php5~, b.phtml";
-    assert!(note("aren't in the copy").ends_with(left), "{notes:?}");
+    let left = [
+        ".user.ini",
+        "b.PHP_old",
+        "b.php",
+        "b.php.bak",
+        "b.php.old.2",
+        "b.php5~",
+        "b.phtml",
+    ];
+    let left = format!(":\n    {}", left.join("\n    "));
+    assert!(note("aren't in the copy").ends_with(&left), "{notes:?}");
 }
 
 #[test]
@@ -889,4 +898,60 @@ fn a_whole_path_in_braces_is_refused() {
     );
     let error = error(&site);
     assert!(error.contains("on a line of its own"), "{error}");
+}
+
+#[test]
+fn pages_without_their_template_are_named_together_after_private_files() {
+    let names: Vec<String> = (1..=8).map(|n| format!("content/p{n}.md")).collect();
+    let mut files: Vec<(&str, &str)> = names
+        .iter()
+        .map(|name| (&**name, "---\nTemplate: noBlog\n---\n"))
+        .collect();
+    files.extend([
+        ("content/one.md", "---\nTemplate: other\n---\n"),
+        ("form.html", "<?php"),
+        ("site.key", "x"),
+    ]);
+    let notes = Copy::of(&files).made.notes;
+    assert_eq!(notes.len(), 4, "{notes:?}");
+    assert!(notes[0].contains("look private"), "{notes:?}");
+    assert!(
+        notes[1].contains("visitors would see the code itself"),
+        "{notes:?}"
+    );
+    // A long list has a line for each name.
+    let wanted = "the theme has no template \"noBlog.twig\", so these 8 pages can't be made, \
+                  neither from the site nor from the copy:\n    content/p1.md\n    content/p2.md\n";
+    assert!(notes[2].starts_with(wanted), "{notes:?}");
+    let wanted = "the theme has no template \"other.twig\", so this page can't be made, neither \
+                  from the site nor from the copy: content/one.md";
+    assert_eq!(notes[3], wanted);
+}
+
+/// The page for what isn't there isn't one of those that were copied.
+#[test]
+fn the_last_sentence_is_true_if_no_page_is_left() {
+    let bad = ("themes/default/bad.twig", "{{ nofunc() }}");
+    let page = "---\nTemplate: bad\n---\n";
+    let said = |files: &[(&str, &str)]| {
+        let (said, notes) = command(folder(files).path());
+        // One fault is said once.
+        assert_eq!(notes.matches("nofunc").count(), 1, "{notes}");
+        said.trim_end()
+            .split_once("other files. ")
+            .unwrap()
+            .1
+            .to_owned()
+    };
+    let none = said(&[("themes/default/index.twig", bad.1)]);
+    assert_eq!(
+        none,
+        "1 page can't be made, neither from the site nor from the copy."
+    );
+    let one = said(&[bad, ("content/a.md", page)]);
+    let end = "The other one is the same as before, and needs neither Pico nor PHP";
+    assert_eq!(one, format!("{none} {end}"));
+    let more = said(&[bad, ("content/a.md", page), ("content/b.md", "x")]);
+    let end = "All others are the same as before, and need neither Pico nor PHP";
+    assert_eq!(more, format!("{none} {end}"));
 }

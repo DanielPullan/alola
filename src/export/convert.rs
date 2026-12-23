@@ -32,9 +32,9 @@ pub struct Converted {
     pub pages: usize,
     /// Those that aren't pages.
     pub files: usize,
-    /// How many pages can be made neither from the site nor from the copy.
+    /// How many of the pages can be made neither from the site nor from the copy.
     pub failed: usize,
-    /// How many couldn't be compared, as they are never twice the same.
+    /// How many of them couldn't be compared, as they are never twice the same.
     pub unsteady: usize,
     /// What the owner should know, the most important first.
     pub notes: Vec<String>,
@@ -127,6 +127,9 @@ Keep this file. The settings have `autoescape: html`, and the theme is for an
 older version of Pico. Such a theme only escapes text if there is a plugin that
 may be for an older version too. For Alola, this file stands for that plugin.
 ";
+
+/// What notes call the page that isn't a file of the site.
+const NOWHERE: &str = "the page for what isn't there";
 
 /// How often a page is made again that isn't the same, as it may show something
 /// random or the time.
@@ -271,6 +274,34 @@ struct Folder {
     private: Option<String>,
 }
 
+/// A list for the end of a note. A long one has a line for each name.
+fn listing(names: &[String]) -> String {
+    match names.len() {
+        0..=5 => format!(" {}", names.join(", ")),
+        _ => names.iter().map(|name| format!("\n    {name}")).collect(),
+    }
+}
+
+/// Without the column in `file:line:column: text`, which only some messages have.
+fn without_column(message: &str) -> String {
+    let Some((place, text)) = message.split_once(": ") else {
+        return message.to_owned();
+    };
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    let place = match place.rsplit_once(':') {
+        Some((line, column))
+            if is_number(column)
+                && line
+                    .rsplit_once(':')
+                    .is_some_and(|(_, line)| is_number(line)) =>
+        {
+            line
+        }
+        _ => place,
+    };
+    format!("{place}: {text}")
+}
+
 /// Names of files and folders, each with what follows it in a note. Those of
 /// folders end with `/`.
 #[derive(Default)]
@@ -294,7 +325,7 @@ impl List {
             .iter()
             .map(|(name, why)| format!("{name}{why}"))
             .collect();
-        (!names.is_empty()).then(|| format!("{about}: {}", names.join(", ")))
+        (!names.is_empty()).then(|| format!("{about}:{}", listing(&names)))
     }
 }
 
@@ -386,42 +417,53 @@ impl<'a> Copier<'a> {
         Ok(Converted {
             pages: self.pages.len(),
             files: self.files,
-            failed: compared.failed.len(),
-            unsteady: compared.unsteady.len(),
+            failed: {
+                let failed = compared.failed.iter();
+                failed.filter(|(name, _)| name != NOWHERE).count()
+            },
+            unsteady: {
+                let unsteady = compared.unsteady.iter();
+                unsteady.filter(|name| *name != NOWHERE).count()
+            },
             notes,
         })
     }
 
     fn notes(&self, changed: Vec<String>, compared: &Compared) -> Vec<String> {
         let mut notes = plugin_notes(self.site);
-        notes.extend(
-            self.php
-                .note("PHP files aren't in the copy, and what they do is lost"),
-        );
-        let mut failed: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (page, reason) in &compared.failed {
-            failed.entry(reason).or_default().push(page);
-        }
-        for (reason, pages) in &failed {
-            notes.push(format!(
-                "these can't be made, neither from the site nor from the copy: {}. The reason is: \
-                 {reason}",
-                pages.join(", ")
-            ));
-        }
+        // Before the lists that can be long.
         notes.extend(self.private.note(
             "these look private, and are in the copy too. The copy is for you, and not for a web \
              host",
         ));
-        notes.extend(self.linked(compared));
         notes.extend(self.code.note(
-            "these files are in the copy, but have PHP code in them, which Alola doesn't run",
+            "these files are in the copy, and have PHP code in them. Alola doesn't run it, so \
+             visitors would see the code itself",
         ));
+        notes.extend(
+            self.php
+                .note("PHP files aren't in the copy, and what they do is lost"),
+        );
+        let mut failed: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (page, reason) in &compared.failed {
+            failed.entry(reason).or_default().push(page.clone());
+        }
+        for (reason, pages) in &failed {
+            let these = match pages.len() {
+                1 => "this page".to_owned(),
+                count => format!("these {count} pages"),
+            };
+            notes.push(format!(
+                "{reason}, so {these} can't be made, neither from the site nor from the copy:{}",
+                listing(pages)
+            ));
+        }
+        notes.extend(self.linked(compared));
         notes.extend(self.odd.note("these can't be copied"));
         if !compared.unsteady.is_empty() {
             notes.push(format!(
-                "these pages show something else each time, so they couldn't be compared: {}",
-                compared.unsteady.join(", ")
+                "these pages show something else each time, so they couldn't be compared:{}",
+                listing(&compared.unsteady)
             ));
         }
         notes.extend(changed);
@@ -432,7 +474,8 @@ impl<'a> Copier<'a> {
         }
         for warning in self.site.warnings.iter().chain(&compared.warnings) {
             let warning = without_root(warning, &self.site.root);
-            let is_said = failed.keys().any(|reason| warning.contains(reason))
+            let plain = without_column(&warning);
+            let is_said = failed.keys().any(|reason| plain.contains(reason))
                 || self
                     .odd
                     .0
@@ -468,8 +511,8 @@ impl<'a> Copier<'a> {
         (!linked.is_empty()).then(|| {
             format!(
                 "pages link to these, but they aren't in the copy (hint: if visitors need a file, \
-                 put it in assets/, and change the link): {}",
-                linked.join(", ")
+                 put it in assets/, and change the link):{}",
+                listing(&linked)
             )
         })
     }
@@ -873,14 +916,14 @@ fn plugin_notes(site: &Site) -> Vec<String> {
         .collect();
     if !others.is_empty() {
         notes.push(format!(
-            "these plugins are lost, with all that they add to the site: {}",
-            others.join(", ")
+            "these plugins are lost, with all that they add to the site:{}",
+            listing(&others)
         ));
     }
     if !off.is_empty() {
         notes.push(format!(
-            "these plugins were switched off, and are left out: {}",
-            off.join(", ")
+            "these plugins were switched off, and are left out:{}",
+            listing(&off)
         ));
     }
     notes
@@ -1025,9 +1068,7 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
     let links = Links::new(site, &offers.files, &optional, address::HOSTS[0], None);
     for id in before.iter().map(Some).chain([None]) {
         let id = id.map(String::as_str);
-        let name = id.map_or("the page for what isn't there".into(), |id| {
-            site.id_file_name(id)
-        });
+        let name = id.map_or(NOWHERE.into(), |id| site.id_file_name(id));
         let make = |site: &Site| -> Page {
             let made = site.make(id).map(|made| made.body);
             made.unwrap_or_else(|| Err("there is no such page".into()))
@@ -1065,6 +1106,9 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
         if is_same {
             if let Err(reason) = first {
                 let reason = without_root(&reason, &site.root);
+                // Then pages with the same fault have the same reason.
+                let start = format!("{name}: ");
+                let reason = reason.strip_prefix(&start).unwrap_or(&reason).to_owned();
                 found.failed.push((name, reason));
             }
             continue;
