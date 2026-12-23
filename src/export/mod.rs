@@ -360,6 +360,7 @@ fn write_page(
     report: &mut Report,
 ) -> Result<Option<usize>> {
     let id = page.id.as_deref();
+    let address = id.map(|id| site.address_of(id));
     let Some(made) = site.make(id) else {
         return Ok(None);
     };
@@ -382,7 +383,7 @@ fn write_page(
             return Ok(None);
         }
     };
-    let (body, seen) = html::write(links, Place::new(id), &body);
+    let (body, seen) = html::write(links, Place::new(address), &body);
     if !html::is_html(&body) {
         all.feeds.push(page.name.clone());
     }
@@ -391,7 +392,7 @@ fn write_page(
     match folder.write(&page.file, &mut body.as_bytes())? {
         Written::Yes => {
             report.pages.push(MadePage {
-                url: id.map_or("404", folder_of).to_owned(),
+                url: address.map_or("404", folder_of).to_owned(),
                 file: page.file.clone(),
             });
             Ok(listed)

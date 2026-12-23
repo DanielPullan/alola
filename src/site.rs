@@ -16,11 +16,12 @@ use serde_json::{Map, Value as Json};
 use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
 use crate::content::{
     ContentError, ContentTree, Converter, MarkdownOptions, MetaOptions, Page, PageFile, Refused,
-    Resolution, YamlCount, build_pages, line_ends, safe_segments, safe_url_segments, without_index,
+    Resolution, YamlCount, build_pages, line_ends, page_url, safe_segments, safe_url_segments,
+    without_index,
 };
 use crate::date::{self, Basis};
 use crate::export::made_files::{self, Listing};
-use crate::htaccess::Access;
+use crate::htaccess::{Access, Top, Verdict};
 use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
@@ -337,7 +338,11 @@ impl Site {
         let tree = ContentTree::scan(&cfg.content_dir, &cfg.content_ext)?;
         warnings.extend(tree.warnings.iter().cloned());
         let base_url = cfg.base_url.as_deref().unwrap_or("http://localhost/");
-        let pages = build_pages(&tree, &cfg, base_url, &opts);
+        let mut pages = build_pages(&tree, &cfg, base_url, &opts);
+        stand_ins.change_addresses(&cfg, &mut pages);
+        for page in pages.iter_mut().filter(|page| page.address != page.id) {
+            page.url = page_url(&page.address, base_url, cfg.rewrite_url.unwrap_or(true));
+        }
         let is_error_page = |file: &&PageFile| file.id.rsplit('/').next() == Some("404");
         let error_pages: Vec<Page> = tree
             .files
@@ -466,7 +471,7 @@ impl Site {
         }
         let shown = self.find(req);
         if let Some(at) = shown.at
-            && self.files.top().page(&self.pages[at].id).access == Access::Closed
+            && verdict(&self.files.top(), &self.pages[at]).access == Access::Closed
         {
             return self.not_found(req.clone());
         }
@@ -522,7 +527,7 @@ impl Site {
         let is_named = matches!(self.asked(&request), Asked::Name(_));
         let shown = self.find(&request);
         let page = &self.pages[shown.at?];
-        let id = match self.part_name(&page.id, shown.part) {
+        let id = match self.part_name(&page.address, shown.part) {
             Some(name) => name.into(),
             None => Cow::from(&page.id),
         };
@@ -530,9 +535,14 @@ impl Site {
     }
 
     /// The address of a part of a list. `None` for the page itself.
-    fn part_name(&self, id: &str, part: usize) -> Option<String> {
+    fn part_name(&self, address: &str, part: usize) -> Option<String> {
         let pagination = self.data.extras.pagination.as_ref()?;
-        (part > 0).then(|| pagination.address(without_index(id), part))
+        (part > 0).then(|| pagination.address(without_index(address), part))
+    }
+
+    /// The address of the page with this id. A part of a list has its address as its id.
+    pub(crate) fn address_of<'a>(&'a self, id: &'a str) -> &'a str {
+        self.data.find(id).map_or(id, |at| &self.pages[at].address)
     }
 
     /// Whether this is the address of a part of a list, and not the id of a page.
@@ -645,7 +655,7 @@ impl Site {
         let mut request = Request::new(self.data.clone(), base_url, query, shown.at);
         if self.data.extras.search.is_some() {
             let words = request.query.get("q").and_then(Option::as_deref);
-            let address = without_index(&shown.page.id);
+            let address = without_index(&shown.page.address);
             let of_form = Wanted::of_form(address, words.unwrap_or(""));
             request.wanted = shown.wanted.clone().or(of_form);
         }
@@ -689,7 +699,12 @@ impl Site {
             Asked::Path(path) => safe_url_segments(path),
             Asked::Name(name) => safe_segments(name.split('/').map(str::to_owned)),
         }?;
-        self.part(&names.join("/")).or_else(|| self.found(req))
+        let address = names.join("/");
+        let short = self.data.extras.short.get(&address);
+        let short = short.map(|at| self.on(*at));
+        short
+            .or_else(|| self.part(&address))
+            .or_else(|| self.found(req))
     }
 
     /// The page that shows what a visitor looks for at an address such as
@@ -983,13 +998,27 @@ fn doubts<'p>(pages: impl Iterator<Item = &'p Page>, cfg: &Config) -> Vec<(&'p P
     pages.filter_map(doubt).collect()
 }
 
+/// What the site's `.htaccess` says about a page, at whichever of its addresses.
+pub(crate) fn verdict(top: &Top, page: &Page) -> Verdict {
+    let own = top.page(&page.id);
+    if page.address == page.id {
+        return own;
+    }
+    let short = top.page(&page.address);
+    if short.access > own.access {
+        short
+    } else {
+        own
+    }
+}
+
 /// What the `.htaccess` files in the served folders do.
 fn closed_warnings(files: &StaticFiles, root: &Path, data: &SiteData) -> Vec<String> {
     let mut found = files.closed(root);
     let top = files.top();
     let mut pages = Vec::new();
     for page in data.pages.iter() {
-        let verdict = top.page(&page.id);
+        let verdict = verdict(&top, page);
         match (verdict.access, verdict.line) {
             (Access::Closed, Some(line)) => pages.push((data.file_name(&page.id), line)),
             (Access::Unclear, _) if !found.iter().any(|(name, _)| name == ".htaccess") => {

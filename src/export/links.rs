@@ -58,7 +58,7 @@ pub(super) struct Links<'a> {
 
 /// The page that is being written.
 pub(super) struct Place {
-    /// `None` for the page for what isn't there.
+    /// The page's address. `None` for the page for what isn't there.
     id: Option<String>,
     /// The way from the page's folder to the front page: `../` for each folder.
     up: String,
@@ -417,7 +417,7 @@ impl<'a> Links<'a> {
         let page = page.or_else(|| self.site.leads_to(&path, None));
         page.map_or(Target::Nothing, |(id, is_named)| {
             // The export has only one place for the two.
-            match self.index_of(folder_of(&id)) {
+            match self.index_of(folder_of(self.site.address_of(&id))) {
                 Some(index) => Target::Folder(index, is_named),
                 None => Target::Page(id, is_named),
             }
@@ -640,11 +640,12 @@ impl<'a> Links<'a> {
         if let Target::Page(id, is_named) = target
             && self.is_export
         {
-            path = page_url(&id, "", true);
+            let address = self.site.address_of(&id);
+            path = page_url(address, "", true);
             if !path.is_empty() {
                 path.push('/');
             }
-            is_same = place.id.as_deref() == Some(&*id);
+            is_same = place.id.as_deref() == Some(address);
             seen.pages.insert(id.into_owned());
             if is_named {
                 // The first part of the query is the page.

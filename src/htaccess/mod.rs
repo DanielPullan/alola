@@ -16,7 +16,7 @@ use crate::static_files::is_html;
 use pattern::Pattern;
 #[cfg(test)]
 pub(crate) use pattern::READ;
-pub(crate) use top::{Known, Top, by_folder};
+pub(crate) use top::{Known, Top, Verdict, by_folder};
 
 /// Directives of `.htaccess` that keep nothing private. Anything else might.
 const HARMLESS: [&str; 62] = [

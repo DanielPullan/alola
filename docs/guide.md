@@ -275,6 +275,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoTags (PontusHorn) | The headers `Tags` and `Filter`, `apply_tag_filter`, `get_all_tags()` | A theme that uses them |
 | PicoExcerpt | `page.excerpt`, the first words of each page | `PicoExcerpt.enabled: true`, or its name in `alola_plugins` |
 | PicoParsePagesContent | `page.content`, the HTML of each page | The same |
+| PicoFilePrefixes | `/blog/hello` for `content/blog/20160707.hello.md` | Nothing. Reads its settings |
 | PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
 
 In an export, the first three need `--address`.
@@ -383,6 +384,18 @@ HTML, so a theme that escapes text needs `raw`:
     {% endfor %}
 
 Not covered: where several pages with footnotes are shown together, their numbers can differ from Pico's.
+
+### PicoFilePrefixes
+
+Pages lose what is before the first `.` in their file's name from their address, in `content/blog/` and all below if nothing is set.
+Of two with the same address, the higher prefix gets it. For other folders, as in Pico:
+
+    PicoFilePrefixes:
+        recursiveDirs: [blog, showcase]
+        dirs: [misc]
+
+`dirs` leaves out folders below, and `.` in `recursiveDirs` stands for all. The long address goes on working in `alola serve`. An
+export only has the short one, and links lead there. Not covered: with two prefixes, as in `1.2.hello.md`, only `/blog/2.hello` works.
 
 ### All others
 

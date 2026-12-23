@@ -597,3 +597,154 @@ fn excerpts_of_many_pages_take_linear_time() {
         },
     );
 }
+
+const PREFIXED: &[(&str, &str)] = &[
+    (
+        "content/blog/20160707.visit-us-on-github.md",
+        "---\nTitle: Visit\n---\n[b](%base_url%/blog/20160708.next)",
+    ),
+    (
+        "content/blog/20160708.next.md",
+        "---\nTitle: Next\n---\nnext",
+    ),
+    // The higher one gets the address.
+    (
+        "content/blog/20160709.next.md",
+        "---\nTitle: Newer\n---\nnewer",
+    ),
+    ("content/blog/sub/1.deep.md", "deep"),
+    ("content/blog/1.real.md", "prefixed"),
+    ("content/blog/real.md", "real"),
+    ("content/misc/1.page.md", "misc"),
+    ("content/misc/sub/1.page.md", "misc sub"),
+    ("content/1.top.md", "top"),
+    (
+        "themes/default/index.twig",
+        "{{ content }}{% for page in pages %}<a href=\"{{ page.url }}\">{{ page.id }}</a>{% endfor %}",
+    ),
+    ("plugins/PicoFilePrefixes.php", "<?php"),
+];
+
+#[test]
+fn prefixes_are_left_out_of_addresses() {
+    let root = folder(PREFIXED);
+    let site = load(&root);
+    let page = text(&site, "/blog/visit-us-on-github");
+    assert!(
+        page.starts_with("<p><a href=\"http://x/blog/20160708.next\">"),
+        "{page}"
+    );
+    for (url, id) in [
+        (
+            "blog/visit-us-on-github",
+            "blog/20160707.visit-us-on-github",
+        ),
+        ("blog/20160708.next", "blog/20160708.next"),
+        ("blog/next", "blog/20160709.next"),
+        ("blog/sub/deep", "blog/sub/1.deep"),
+        ("blog/1.real", "blog/1.real"),
+        ("blog/real", "blog/real"),
+        ("misc/1.page", "misc/1.page"),
+        ("1.top", "1.top"),
+    ] {
+        assert!(
+            page.contains(&format!("<a href=\"http://x/{url}\">{id}</a>")),
+            "{url}: {page}"
+        );
+        assert_eq!(get(&site, &format!("/{url}")).status, 200, "{url}");
+    }
+    assert!(text(&site, "/blog/next").starts_with("<p>newer</p>"));
+    assert!(text(&site, "/blog/real").starts_with("<p>real</p>"));
+    // The name of the file goes on working, as with the plugin.
+    assert_eq!(get(&site, "/blog/20160707.visit-us-on-github").status, 200);
+    assert_eq!(get(&site, "/misc/page").status, 404);
+
+    let made = export(&root);
+    let page = made.text("blog/visit-us-on-github/index.html");
+    assert!(
+        page.contains("<a href=\"../../blog/20160708.next/\">b</a>"),
+        "{page}"
+    );
+    assert!(
+        page.contains("<a href=\"../../blog/next/\">blog/20160709.next</a>"),
+        "{page}"
+    );
+    assert!(!made.has("blog/20160707.visit-us-on-github"));
+    assert!(made.report.skipped.is_empty(), "{}", made.notes());
+    assert!(!made.notes().contains("isn't there"), "{}", made.notes());
+}
+
+#[test]
+fn prefixes_have_their_settings() {
+    for (setting, wanted) in [
+        (
+            "{recursiveDirs: [], dirs: [misc]}",
+            ["blog/1.real", "misc/page", "misc/sub/1.page", "1.top"],
+        ),
+        (
+            "{recursiveDirs: [misc]}",
+            ["blog/1.real", "misc/page", "misc/sub/page", "1.top"],
+        ),
+        (
+            "{recursiveDirs: [.]}",
+            ["blog/1.real", "misc/page", "misc/sub/page", "top"],
+        ),
+        (
+            "{recursiveDirs: [], dirs: [.]}",
+            ["blog/1.real", "misc/1.page", "misc/sub/1.page", "top"],
+        ),
+    ] {
+        let setting = format!("PicoFilePrefixes: {setting}");
+        let site = load(&folder(&[PREFIXED, &[("config/z.yml", &setting)]].concat()));
+        let page = text(&site, "/");
+        for url in wanted {
+            assert!(
+                page.contains(&format!("\"http://x/{url}\"")),
+                "{setting} {url}: {page}"
+            );
+        }
+    }
+}
+
+/// What the site's own rules close stays closed at the short address too.
+#[test]
+fn prefixes_open_nothing_that_is_closed() {
+    for rule in ["^blog/2016", "^blog/visit"] {
+        let rule = format!("RewriteRule {rule} - [F]");
+        let robots = ("config/z.yml", "alola_plugins: [PicoRobots]");
+        // The rules are read each time, so the folder has to stay.
+        let root = folder(&[PREFIXED, &[(".htaccess", &rule), robots]].concat());
+        let site = load(&root);
+        assert_eq!(get(&site, "/blog/visit-us-on-github").status, 404, "{rule}");
+        let map = text(&site, "/sitemap.xml");
+        assert!(
+            !map.contains("visit") && map.contains("http://x/blog/real"),
+            "{map}"
+        );
+        assert!(
+            site.warnings.iter().any(|w| w.contains("visit-us")),
+            "{:?}",
+            site.warnings
+        );
+    }
+}
+
+#[test]
+fn prefixes_follow_the_switch() {
+    follows_the_switch("PicoFilePrefixes", &PREFIXED[..1], |site| {
+        get(site, "/blog/visit-us-on-github").status == 200
+    });
+}
+
+#[test]
+fn prefixes_of_many_pages_take_linear_time() {
+    takes_linear_time(
+        |count| posts(count, "alola_plugins: [PicoFilePrefixes]", &[]),
+        |root| {
+            let site = Site::load(root).unwrap();
+            for n in 0..1000 {
+                assert_eq!(get(&site, &format!("/blog/post{n}")).status, 200);
+            }
+        },
+    );
+}

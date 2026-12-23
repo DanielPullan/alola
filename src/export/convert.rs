@@ -44,7 +44,7 @@ pub struct Converted {
 }
 
 /// What some plugins do, by the names of their classes, as their authors say.
-const KNOWN: [(&str, &str); 8] = [
+const KNOWN: [(&str, &str); 7] = [
     (
         "PicoAuth",
         "it asks visitors to sign in. Without it, everybody can read the pages that it protects",
@@ -53,10 +53,6 @@ const KNOWN: [(&str, &str); 8] = [
     (
         "PicoDeprecated",
         "older plugins need it. Older themes work without it in Alola",
-    ),
-    (
-        "PicoFilePrefixes",
-        "it takes the prefix of a file's name, such as a date, out of the page's address",
     ),
     (
         "PicoHttpParams",
@@ -1119,7 +1115,7 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
             None => continue,
         };
         if let Ok(body) = &first {
-            let linked = html::write(&links, Place::new(id), body).1;
+            let linked = html::write(&links, Place::new(id.map(|id| site.address_of(id))), body).1;
             seen.add(&name, linked, false);
             let new = seen.new.drain(..);
             ids.extend(new.filter(|id| site.is_part(id)).map(Some));

@@ -23,7 +23,7 @@ use crate::date::{self, Zone};
 use crate::htaccess::Access;
 use crate::left_out::listed;
 use crate::php::{self, float_text};
-use crate::site::{PageResponse, Site};
+use crate::site::{PageResponse, Site, verdict};
 use crate::stand_ins::{MadeFile, ROBOTS, XML_SITEMAP};
 
 /// What a sitemap can say about how often a page changes.
@@ -114,7 +114,7 @@ pub(super) fn can_be_seen(site: &Site, page: &Page) -> bool {
         return false;
     }
     let top = site.cfg.base_url.as_deref().map_or("/", url_path);
-    let url = page_url(&page.id, top, site.cfg.rewrite_url.unwrap_or(true));
+    let url = page_url(&page.address, top, site.cfg.rewrite_url.unwrap_or(true));
     let (path, query) = match url.split_once('?') {
         Some((path, query)) => (path, Some(query)),
         None => (&*url, None),
@@ -153,7 +153,7 @@ pub(crate) fn answer(
     let top = site.files.top();
     let listed = listed.iter().map(|at| &site.pages[*at]);
     let open: Vec<&Page> = listed
-        .filter(|page| top.page(&page.id).access != Access::Closed)
+        .filter(|page| verdict(&top, page).access != Access::Closed)
         .collect();
     let (body, told) = text(site, file, &links, &open);
     PageResponse {
@@ -378,7 +378,7 @@ fn sitemap(site: &Site, links: &Links, listed: &[&Page], told: &mut Told) -> Str
             let time = page.time.filter(|_| has_date(page));
             entry(
                 &mut out,
-                &links.page_address(&page.id),
+                &links.page_address(&page.address),
                 time,
                 &Value::Null,
                 zone.as_ref(),
@@ -394,7 +394,7 @@ fn sitemap(site: &Site, links: &Links, listed: &[&Page], told: &mut Told) -> Str
         let time = last_change(site, &about["lastmod"]);
         entry(
             &mut out,
-            &links.page_address(&page.id),
+            &links.page_address(&page.address),
             time,
             about,
             zone.as_ref(),
@@ -447,7 +447,7 @@ fn feed(site: &Site, links: &Links, listed: &[&Page]) -> String {
         xml(&links.feed_address())
     );
     for page in listed.iter().rev().filter(|page| has_date(page)) {
-        let url = xml(&links.page_address(&page.id));
+        let url = xml(&links.page_address(&page.address));
         let summary = page
             .meta
             .get("description")

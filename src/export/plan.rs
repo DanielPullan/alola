@@ -66,7 +66,7 @@ pub(super) fn pages(
             report.skip(id, "search", &format!("{file_name}: {text}"));
             continue;
         }
-        let url = page_url(id, "/", true);
+        let url = page_url(&page.address, "/", true);
         if site
             .leads_to(&url, None)
             .is_none_or(|(found, _)| found != id)
@@ -74,7 +74,7 @@ pub(super) fn pages(
             report.skip(id, "no-address", &format!("{file_name}: {NO_ADDRESS}"));
             continue;
         }
-        let folder = folder_of(id);
+        let folder = folder_of(&page.address);
         // The web server only asks Pico for what isn't there.
         if let Some(file) = in_place_of_page(files, folder) {
             let more = match site.cfg.has_query_urls {

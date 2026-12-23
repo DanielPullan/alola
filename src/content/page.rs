@@ -27,6 +27,8 @@ pub(crate) const URL_ENCODED: &AsciiSet = &NON_ALPHANUMERIC
 pub struct Page {
     /// The path under the content folder without the extension.
     pub id: String,
+    /// What its URL is made of. It is the `id`, unless a plugin gives it a shorter one.
+    pub(crate) address: String,
     pub url: String,
     /// Empty if the page gives none. This, `hidden` and `time` are what other
     /// pages see. `filled` says where the page itself has more.
@@ -85,6 +87,7 @@ impl Page {
     fn empty(id: &str, url: String) -> Page {
         Page {
             id: id.to_owned(),
+            address: id.to_owned(),
             url,
             title: String::new(),
             meta: Map::new(),

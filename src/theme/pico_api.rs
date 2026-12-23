@@ -261,7 +261,7 @@ impl PageObject {
             "id" => page.id.as_str().into(),
             "url" => {
                 note(URL_BYTES + page.id.len());
-                self.request.page_url(&page.id).into()
+                self.request.page_url(&page.address).into()
             }
             "title" | "description" | "author" | "time" | "date" | "date_formatted" => {
                 if !is_shown && page.is_filled(key) {

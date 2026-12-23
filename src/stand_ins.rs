@@ -3,9 +3,11 @@
 //! `export::made_files` has their texts. The others give templates more.
 
 pub(crate) mod pagination;
+mod prefixes;
 pub(crate) mod search;
 pub(crate) mod tags;
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::Value;
@@ -27,13 +29,15 @@ pub(crate) const RSS: &str = "RssMaker";
 
 const CONTENT: &str = "PicoParsePagesContent";
 const EXCERPT: &str = "PicoExcerpt";
+const FILE_PREFIXES: &str = "PicoFilePrefixes";
 const PAGINATION: &str = "Pagination";
 pub(crate) const SEARCH: &str = "PicoSearch";
 pub(crate) const TAGS: &str = "PicoTags";
 
-const ALL: [&str; 8] = [
+const ALL: [&str; 9] = [
     PAGINATION,
     EXCERPT,
+    FILE_PREFIXES,
     CONTENT,
     ROBOTS,
     SEARCH,
@@ -101,6 +105,8 @@ pub(crate) struct Extras {
     pub(crate) pagination: Option<Pagination>,
     pub(crate) search: Option<Search>,
     pub(crate) tags: Option<Tags>,
+    /// The places of pages by the addresses that PicoFilePrefixes gives them.
+    pub(crate) short: HashMap<String, usize>,
 }
 
 /// The plugins that a site has or asks for.
@@ -183,6 +189,13 @@ impl StandIns {
         headers
     }
 
+    /// Gives pages other addresses.
+    pub(crate) fn change_addresses(&self, cfg: &Config, pages: &mut [Page]) {
+        if self.has(FILE_PREFIXES) {
+            prefixes::shorten(pages, &cfg.raw[FILE_PREFIXES]);
+        }
+    }
+
     pub(crate) fn extras(&self, cfg: &Config, pages: &[Page]) -> Extras {
         let length = php::to_text(&cfg.raw[EXCERPT_LENGTH]);
         let length = length.and_then(|length| length.trim().parse().ok());
@@ -197,6 +210,7 @@ impl StandIns {
                 .has(SEARCH)
                 .then(|| Search::new(&cfg.raw, &cfg.raw[SEARCH])),
             tags: self.has(TAGS).then(|| Tags::new(pages)),
+            short: prefixes::places(pages),
         }
     }
 
