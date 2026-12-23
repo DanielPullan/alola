@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { build } from '../src/engine.js';
+import { build, readReport } from '../src/engine.js';
 import { filesIn, makeFileSystem } from '../src/file-system.js';
 import { text } from './helpers.mjs';
 
@@ -40,6 +40,16 @@ test('an exit code is a failure', async () => {
 test('no report is a failure', async () => {
   await assert.rejects(build(program([]), { files: new Map() }), /without its report/);
   await assert.rejects(build(program([0x41, 0, 0x10, 0]), { files: new Map() }), /without its report/);
+});
+
+test('the report names what Alola made itself', () => {
+  const { root } = makeFileSystem(new Map());
+  const read = (report) => {
+    root.contents.set('report.json', { data: text(JSON.stringify(report)) });
+    return readReport(root);
+  };
+  assert.deepEqual(read({ pages: [], made: ['robots.txt', 'sitemap.xml'] }).made, ['robots.txt', 'sitemap.xml']);
+  assert.deepEqual(read({ pages: [] }).made, []);
 });
 
 const rights = 0xffffffffn;

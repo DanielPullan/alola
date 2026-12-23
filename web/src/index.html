@@ -26,7 +26,7 @@
 
       <div id="welcome">
         <h1>Turn your Pico site into plain files</h1>
-        <p class="lead"><span id="what-to-drop">Drop the site’s folder on the island, or a zip of it.</span> You get back a zip of ordinary web pages that any host can serve, with no PHP.</p>
+        <p class="lead">Drop the site’s folder on the island, or a zip of it. You get back a zip of ordinary web pages that any host can serve, with no PHP.</p>
         <p class="promise">It all happens in this tab. Your files stay on your computer, and you can <a href="#check">check that yourself</a>.</p>
         <p class="field">
           <label for="address">Where will the site live? <span>You can leave this empty</span></label>
@@ -46,12 +46,9 @@
         <h1 id="result-title" tabindex="-1"></h1>
         <p class="lead" id="result-count"></p>
         <p id="theme-lacks" hidden><strong id="theme-words"></strong> <a href="#notes">See which</a></p>
-        <p id="rules-lack" hidden><strong>The site’s .htaccess didn’t come along, so files that it keeps private may be in this zip.</strong> Make a zip of the whole folder and drop that instead. The .htaccess is a hidden file at the top of the site, so it stays behind if you pick files one by one, and some browsers leave it out of a folder too. If your site has none, look through the files with care.</p>
-        <p id="rules-unclear" hidden><strong>The site’s .htaccess may keep something private, and Alola can’t tell what.</strong> Look through the files in the zip with care. The <a href="#notes">notes</a> name the rules.</p>
-        <p id="rules-above" hidden><strong>Files that rules above the site keep private may be in this zip.</strong> A web server follows those rules too, but Alola doesn’t look at them. They are in <bdi id="rules-above-names"></bdi>. Look through the files with care.</p>
-        <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
-        <p class="public">Look through the files before you put them online. Everything in the zip will be public, even what an .htaccess in a folder above your site closes.</p>
+        <p class="public">Everything in your folder has been converted. Look through the files and take out what shouldn’t be public before you upload them.</p>
         <details id="own-files" hidden><summary id="own-count"></summary><p>The theme’s files, in “themes”, aren’t in this list.</p><ul id="own-list" tabindex="0" aria-labelledby="own-count"></ul></details>
+        <p class="actions"><a class="button" id="download">Download the zip</a> <button type="button" class="plain" data-again>Make another</button></p>
         <p class="promise">Then unpack it and put the files on any web host. This is an early version, so look at the pages too.</p>
         <p class="promise"><a href="#pages">See the pages</a><span id="to-notes" hidden> and <a href="#notes">what to know about them</a></span></p>
       </div>
@@ -61,7 +58,6 @@
       <div id="drop">
         <p class="big" id="drop-words">Drop your site here</p>
         <p class="small" id="both-words">A folder or a zip</p>
-        <p class="small" id="zip-first" hidden><strong>Use a zip of the folder here.</strong> This browser leaves out hidden files, such as the .htaccess that keeps files private.</p>
         <p class="actions"><button type="button" id="choose-folder">Choose a folder</button></p>
         <p class="small" id="zip-words">Got a zip? Choose it here, or just drop it on the page.</p>
         <p class="actions"><button type="button" id="choose-zip" aria-describedby="zip-words">Choose a zip</button></p>

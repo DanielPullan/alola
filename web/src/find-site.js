@@ -3,8 +3,10 @@
 import { Failure } from './failure.js';
 import { isClutter } from './names.js';
 
-/// Folders at the top of a site that hold programs, not the site.
-export const LEFT_OUT = ['.git', 'node_modules', 'vendor', 'lib'];
+/// Folders at the top of a site that hold Pico's program.
+const PROGRAMS = ['vendor', 'lib'];
+/// Folders that no site is looked for in.
+export const NO_SITES = [...PROGRAMS, 'node_modules'];
 
 /// Composer's list of the site's plugins. Alola reads the names in it, as it does
 /// the work of some, so this one file is taken all the same.
@@ -19,7 +21,7 @@ export function findSite(paths) {
     if (isClutter(path)) continue;
     const parts = path.split('/');
     for (let depth = 0; depth <= DEEPEST && depth < parts.length - 1; depth++) {
-      if (depth > 0 && (LEFT_OUT.includes(parts[depth - 1]) || parts[depth - 1].startsWith('.'))) break;
+      if (depth > 0 && (NO_SITES.includes(parts[depth - 1]) || parts[depth - 1].startsWith('.'))) break;
       const name = parts[depth];
       if (name !== 'content' && name !== 'config') continue;
       const root = parts.slice(0, depth).map((part) => `${part}/`).join('');
@@ -52,23 +54,14 @@ export function findSite(paths) {
   return roots[0];
 }
 
-const isProgram = (folder) => isClutter(folder) || folder.split('/').some((part) => LEFT_OUT.includes(part) || part.startsWith('.'));
-
-/// The .htaccess files in the folders above the site at `root`. A web server
-/// follows them for the site too, but Alola only gets the site.
-export function rulesAbove(paths, root) {
-  const parts = root.split('/').slice(0, -1);
-  const above = parts.map((_, depth) => [...parts.slice(0, depth), '.htaccess'].join('/'));
-  const all = new Set(paths);
-  return above.filter((path) => all.has(path));
-}
+const isProgram = (folder) => isClutter(folder) || folder.split('/').some((part) => NO_SITES.includes(part) || part.startsWith('.'));
 
 /// Whether `path` is a settings file of the site at `root`.
 export function isSettings(path, root) {
   return path.startsWith(`${root}config/`) && /^[^/.][^/]*\.yml$/.test(path.slice(root.length + 'config/'.length));
 }
 
-/// The names in LEFT_OUT that the site's settings use as a folder.
+/// The names in PROGRAMS that the site's settings use as a folder.
 export function foldersInUse(settings) {
   const used = new Set();
   for (const text of settings) {
@@ -76,17 +69,18 @@ export function foldersInUse(settings) {
       const setting = /^\s*["']?\w+_(?:dir|url)["']?\s*:\s*(.*)$/.exec(line);
       if (!setting) continue;
       for (const part of setting[1].replace(/\s#.*$/, '').split(/[\s"'/\\]+/)) {
-        if (LEFT_OUT.includes(part) && part !== '.git') used.add(part);
+        if (PROGRAMS.includes(part)) used.add(part);
       }
     }
   }
   return used;
 }
 
-/// Whether the engine gets this file or folder of the site at `root`.
+/// Whether the engine gets this file or folder of the site at `root`: all but
+/// Pico's program and what is hidden.
 export function isWanted(path, root, inUse) {
   if (!path.startsWith(root) || isClutter(path)) return false;
   const parts = path.slice(root.length).split('/');
-  if (parts.includes('.git')) return false;
-  return !LEFT_OUT.includes(parts[0]) || inUse.has(parts[0]) || path === root + PLUGIN_LIST;
+  if (parts.some((part) => part.startsWith('.'))) return false;
+  return !PROGRAMS.includes(parts[0]) || inUse.has(parts[0]) || path === root + PLUGIN_LIST;
 }

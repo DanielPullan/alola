@@ -112,20 +112,20 @@ for (const folder of ['tides', 'winds', 'birds', 'walks', 'boats', 'recipes']) {
   mkdirSync(join(almanac, 'content', folder));
   for (let i = 1; i <= 30; i++) writeFileSync(join(almanac, `content/${folder}/${folder.slice(0, -1)}-${i}.md`), `# ${folder} ${i}\n`);
 }
-// A folder that its own .htaccess closes. A link leads into it, and a file
-// beside it is for all.
-const closed = join(temporary, 'closed');
-for (const folder of ['config', 'content', 'themes/t', 'assets/logbook']) mkdirSync(join(closed, folder), { recursive: true });
-writeFileSync(join(closed, '.htaccess'), 'Options -Indexes\n');
-writeFileSync(join(closed, 'config/config.yml'), 'site_title: Closed\ntheme: t\n');
-writeFileSync(join(closed, 'content/index.md'), '[crew](%assets_url%/logbook/crew.csv) [tides](%assets_url%/tides.csv)\n');
-writeFileSync(join(closed, 'content/later.md'), '---\nTemplate: not-yet\n---\nx\n');
-writeFileSync(join(closed, 'content/_plan.md'), 'x\n');
-writeFileSync(join(closed, 'content/index.html.md'), 'x\n');
-writeFileSync(join(closed, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
-writeFileSync(join(closed, 'assets/logbook/.htaccess'), 'Require all denied\n');
-writeFileSync(join(closed, 'assets/logbook/crew.csv'), 'Ada,1\n');
-writeFileSync(join(closed, 'assets/tides.csv'), '06:12\n');
+// A site with an .htaccess of its own and one in a folder. Alola reads neither:
+// all goes along but them, and the owner looks through it.
+const ruled = join(temporary, 'ruled');
+for (const folder of ['config', 'content', 'themes/t', 'assets/logbook']) mkdirSync(join(ruled, folder), { recursive: true });
+writeFileSync(join(ruled, '.htaccess'), 'Options -Indexes\n');
+writeFileSync(join(ruled, 'config/config.yml'), 'site_title: Ruled\ntheme: t\n');
+writeFileSync(join(ruled, 'content/index.md'), '[crew](%assets_url%/logbook/crew.csv) [tides](%assets_url%/tides.csv)\n');
+writeFileSync(join(ruled, 'content/later.md'), '---\nTemplate: not-yet\n---\nx\n');
+writeFileSync(join(ruled, 'content/_plan.md'), 'x\n');
+writeFileSync(join(ruled, 'content/index.html.md'), 'x\n');
+writeFileSync(join(ruled, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
+writeFileSync(join(ruled, 'assets/logbook/.htaccess'), 'Require all denied\n');
+writeFileSync(join(ruled, 'assets/logbook/crew.csv'), 'Ada,1\n');
+writeFileSync(join(ruled, 'assets/tides.csv'), '06:12\n');
 // A site with a plugin from Composer, whose work Alola does.
 const plugged = join(temporary, 'plugged');
 for (const folder of ['config', 'content', 'themes/t', 'assets', 'vendor']) mkdirSync(join(plugged, folder), { recursive: true });
@@ -134,10 +134,6 @@ writeFileSync(join(plugged, 'content/index.md'), '[tides](%assets_url%/tides.csv
 writeFileSync(join(plugged, 'themes/t/index.twig'), '<!doctype html><title>x</title>{{ content }}');
 writeFileSync(join(plugged, 'assets/tides.csv'), '06:12\n');
 writeFileSync(join(plugged, 'vendor/pico-plugin.php'), "<?php return ['a/b' => ['installerName' => 'PicoRobots']];\n");
-// The same site in a folder that has rules too, which are about the site.
-const above = join(temporary, 'harbour');
-cpSync(closed, join(above, 'pico'), { recursive: true });
-writeFileSync(join(above, '.htaccess'), 'RewriteEngine On\nRewriteRule ^pico/assets/tides - [F]\n');
 const sites = [sample, ...(options.site ?? [])];
 
 let failed = 0;
@@ -234,10 +230,6 @@ const waysOut = (url, asPlaces = false) => `(async () => {
   return tried;
 })()`;
 
-/// Whether the page asks for a zip, whether the usual words are there, and
-/// what a screen reader says with the two buttons.
-const ADVICE = `(() => { const get = (id) => document.getElementById(id); return [get('zip-first')?.checkVisibility(), get('zip-words').checkVisibility(), ...[...document.querySelectorAll('#drop button')].map((button) => button.id + ' ' + button.getAttribute('aria-describedby')), /^Drop a zip of/.test(document.querySelector('#welcome .lead').textContent)].join(); })()`;
-
 /// How many points round the words and buttons at the drop place aren't on the
 /// island, of how many.
 const IN_WATER = `(() => {
@@ -263,8 +255,6 @@ try {
     const from = log.length;
     const tab = await open(url);
     const loaded = requests(from);
-    const advice = await tab.run(ADVICE);
-    check(advice === (browser.isWebKit ? 'true,false,choose-zip zip-first,choose-folder zip-first,true' : 'false,true,choose-folder null,choose-zip zip-words,false'), `${where}: ${browser.isWebKit ? 'the page asks for a zip from the start, and its button is the first' : 'no word on browsers that keep hidden files'}`, advice);
     check(loaded.length === 1, `${where}: one request, for the page`, loaded.join('\n     '));
     const after = log.length;
     await tab.choose('folder', [first]);
@@ -340,74 +330,45 @@ try {
   check(called.length === 0, 'hostile: nobody was called', called.join(' '));
   await guarded.close();
 
-  // The .htaccess of a folder is hidden, and has to come along each way.
-  writeFileSync(join(temporary, 'closed.zip'), zipSync(Object.fromEntries(filesUnder(closed))));
-  const parts = ['assets', 'config', 'content', 'themes'].map((name) => join(closed, name));
-  writeFileSync(join(temporary, 'harbour.zip'), zipSync(Object.fromEntries(filesUnder(above))));
+  // Whichever way a folder comes, the same is in the zip, and before the
+  // download the owner is asked to look through it.
+  writeFileSync(join(temporary, 'ruled.zip'), zipSync(Object.fromEntries(filesUnder(ruled))));
+  const parts = ['assets', 'config', 'content', 'themes'].map((name) => join(ruled, name));
   const ways = [
-    ['a folder that is chosen', (tab) => tab.choose('folder', [closed]), true],
-    ['a folder that is dropped', (tab) => tab.drop([closed]), true],
-    ['a zip that is chosen', (tab) => tab.choose('zip', [join(temporary, 'closed.zip')]), true],
-    ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'closed.zip')]), true],
-    ['the parts of a folder, without its hidden files', (tab) => tab.drop(parts), false],
-    ['a folder that is dropped along with some text', (tab) => tab.drop([closed], [{ mimeType: 'text/plain', data: 'x' }]), true],
+    ['a folder that is chosen', (tab) => tab.choose('folder', [ruled])],
+    ['a folder that is dropped', (tab) => tab.drop([ruled])],
+    ['a zip that is chosen', (tab) => tab.choose('zip', [join(temporary, 'ruled.zip')])],
+    ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'ruled.zip')])],
+    ['the parts of a folder', (tab) => tab.drop(parts)],
+    ['a folder that is dropped along with some text', (tab) => tab.drop([ruled], [{ mimeType: 'text/plain', data: 'x' }])],
   ];
-  const waysAbove = [
-    ['a folder that is chosen', (tab) => tab.choose('folder', [above]), 'harbour/.htaccess'],
-    ['a folder that is dropped', (tab) => tab.drop([above]), 'harbour/.htaccess'],
-    ['the parts of a folder that are dropped', (tab) => tab.drop([join(above, '.htaccess'), join(above, 'pico')]), '.htaccess'],
-    ['a zip that is chosen', (tab) => tab.choose('zip', [join(temporary, 'harbour.zip')]), '.htaccess'],
-    ['a zip that is dropped', (tab) => tab.drop([join(temporary, 'harbour.zip')]), '.htaccess'],
-  ];
-  const warningAbove = `(() => { const words = document.getElementById('rules-above'); return [words?.checkVisibility(), document.getElementById('rules-above-names')?.textContent, !!words && !!(words.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)].join(); })()`;
-  // WebKit gives no hidden files out of a folder, and only `dropOn` can drop.
-  const canDo = ([way]) => !(browser.isWebKit && /drop|parts/.test(way));
+  const IS_ASKED = `(() => {
+    const [words, list, link] = ['.public', '#own-files', '#download'].map((name) => document.querySelector(name));
+    const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return words.checkVisibility() && list.checkVisibility() && /take out what shouldn’t be public before you upload/.test(words.textContent) && isBefore(words, list) && isBefore(list, link);
+  })()`;
   for (const [where, url] of [['served', home], ['from the disk', pathToFileURL(join(web, 'dist/index.html')).href]]) {
-    for (const [number, [way, bring, isWhole]] of ways.entries()) {
-      if (!canDo([way])) continue;
-      const isBlind = Boolean(browser.isWebKit) && way.startsWith('a folder');
+    for (const [number, [way, bring]] of ways.entries()) {
+      // In WebKit only `dropOn` can drop.
+      if (browser.isWebKit && !way.endsWith('chosen')) continue;
       const tab = await open(url);
       await bring(tab);
       await tab.settle();
-      const folder = join(temporary, `${where}-${number}`);
-      const names = (await tab.run('!result.hidden')) ? await tab.save(folder, 'closed.zip') : [await tab.run('failure.innerText')];
-      if (isBlind) {
-        check(names.includes('assets/tides.csv') && names.includes('assets/logbook/crew.csv'), `${where}, ${way}: the browser keeps the .htaccess to itself, so what it closes is in the zip`, names.join(' '));
-      } else {
-        check(names.includes('assets/tides.csv') && !names.some((name) => /crew|htaccess/.test(name)), `${where}, ${way}: what its .htaccess closes isn't in the zip`, names.join(' '));
-        const words = await tab.run(`document.getElementById('notes').textContent`);
-        check(/crew\.csv/.test(words), `${where}, ${way}: and that is said`, words);
-      }
-      const warning = await tab.run(`(() => { const words = document.getElementById('rules-lack'); return [words.checkVisibility(), !!(words.compareDocumentPosition(document.getElementById('download')) & Node.DOCUMENT_POSITION_FOLLOWING)].join(); })()`);
-      const isWarned = !isWhole || isBlind;
-      check(warning === `${isWarned},true`, `${where}, ${way}: ${isWarned ? 'a warning before the download' : 'no warning'}`, warning);
-      check((await tab.run(warningAbove)) === 'false,,true', `${where}, ${way}: no word of rules above the site`, await tab.run(warningAbove));
-      if (isWarned && where === 'served') await tab.shot('no-htaccess');
+      const names = (await tab.run('!result.hidden')) ? await tab.save(join(temporary, `${where}-${number}`), 'ruled.zip') : [await tab.run('failure.innerText')];
+      check(['assets/tides.csv', 'assets/logbook/crew.csv'].every((name) => names.includes(name)) && !names.some((name) => name.includes('htaccess')), `${where}, ${way}: all is in the zip but what is hidden`, names.join(' '));
+      check(await tab.run(IS_ASKED), `${where}, ${way}: before the download, the owner is asked to look through the files`);
       if (number === 0) {
         const count = await tab.run(`document.getElementById('result-count').textContent`);
         check(/ 1 page couldn’t be made\. 1 page asks for a template that isn’t there, .* 1 draft is left out/.test(count), `${where}: drafts, missing templates and faults are told apart`, count);
+        if (where === 'served') await tab.shot('result');
       }
       await tab.close();
     }
-    for (const [way, bring, name] of waysAbove) {
-      if (!canDo([way]) || (browser.isWebKit && way.startsWith('a folder'))) continue;
-      const tab = await open(url);
-      await bring(tab);
-      await tab.settle();
-      const warning = await tab.run(warningAbove);
-      check(warning === `true,${name},true`, `${where}, ${way}: rules above the site are named before the download`, `${warning} ${await tab.run('failure.innerText')}`);
-      if (way === 'a folder that is chosen' && where === 'served') await tab.shot('rules-above');
-      await tab.run(`document.querySelector('#result [data-again]').click()`);
-      check((await tab.run(`document.getElementById('rules-above-names')?.textContent`)) === '', `${where}, ${way}: their names don't stay in the page`);
-      await tab.close();
-    }
     if (!browser.dropOn) continue;
-    const answer = `const shown = (id) => document.getElementById(id).checkVisibility(); return { text: (result.hidden ? failure : result).innerText, own: document.getElementById('own-list').textContent, notes: document.getElementById('notes').textContent, lack: shown('rules-lack'), above: document.getElementById('rules-above-names').textContent };`;
-    const folder = await browser.dropOn(url, [closed], answer);
-    check(/is ready/.test(folder.text) && /tides\.csv/.test(folder.own), `${where}, a folder that is dropped: the site is made`, folder.text);
-    check(/crew\.csv/.test(folder.own) && folder.lack, `${where}, a folder that is dropped: its .htaccess stays behind, with a warning`, JSON.stringify(folder));
-    const zip = await browser.dropOn(url, [join(temporary, 'harbour.zip')], answer);
-    check(/tides\.csv/.test(zip.own) && !/crew/.test(zip.own) && /crew\.csv/.test(zip.notes) && !zip.lack && zip.above === '.htaccess', `${where}, a zip that is dropped: all .htaccess files come along`, JSON.stringify(zip));
+    for (const [way, path] of [['a folder', ruled], ['a zip', join(temporary, 'ruled.zip')]]) {
+      const { text, own } = await browser.dropOn(url, [path], `return { text: (result.hidden ? failure : result).innerText, own: document.getElementById('own-list').textContent };`);
+      check(/is ready/.test(text) && /crew\.csv/.test(own) && /tides\.csv/.test(own) && !/htaccess/.test(own), `${where}, ${way} that is dropped: all is in the zip but what is hidden`, `${text} ${own}`);
+    }
   }
 
   // The other ways in, and the ways it can go wrong.
@@ -548,8 +509,8 @@ try {
   await offline.close();
 
   // The boats at night. They sail by chance, so --boats tries them more often.
+  const places = `JSON.stringify([...document.querySelectorAll('#boats > i')].map((boat) => boat.style.transform))`;
   for (let time = 0; time < Number(options.boats); time++) {
-    const places = `JSON.stringify([...document.querySelectorAll('#boats > i')].map((boat) => boat.style.transform))`;
     // Boats move by steps of a tenth of a second, and a busy computer makes fewer
     // of them. So bends are measured in steps, not by the clock.
     const launch = async () => {

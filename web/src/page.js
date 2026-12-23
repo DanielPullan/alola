@@ -5,7 +5,7 @@ import { Fleet } from './boats.js';
 import { drawChart, markOpen } from './chart.js';
 import { Failure } from './failure.js';
 import { entriesOf, gatherDropped, gatherList } from './gather.js';
-import { isHidden, hasUnclearRules, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
+import { isHidden, lacksTheme, ownFiles, sayLeftOut, sortNotes } from './notes.js';
 import { Preview, PreviewFrame } from './preview.js';
 import { buffersIn, withBytes } from './read.js';
 
@@ -53,14 +53,13 @@ function reset() {
     made = null;
   }
   // Nothing of the last site stays in the page.
-  for (const id of ['result-title', 'result-count', 'page-name', 'page-aside', 'page-list', 'note-groups', 'own-count', 'own-list', 'theme-words', 'rules-above-names', 'failure-what', 'failure-next', 'failure-details']) {
+  for (const id of ['result-title', 'result-count', 'page-name', 'page-aside', 'page-list', 'note-groups', 'own-count', 'own-list', 'theme-words', 'failure-what', 'failure-next', 'failure-details']) {
     $(id).replaceChildren();
   }
   $('page-aside').removeAttribute('title');
   $('download').removeAttribute('href');
   $('download').removeAttribute('download');
   $('theme-lacks').hidden = true;
-  $('rules-lack').hidden = $('rules-unclear').hidden = $('rules-above').hidden = true;
   $('own-files').hidden = true;
   $('own-files').open = false;
 }
@@ -115,7 +114,7 @@ function fail({ what, next, details }) {
   $('failure-what').focus();
 }
 
-function finish({ report, files, zip, size, links, guessed, hasRules, rulesAbove }, address) {
+function finish({ report, files, zip, size, links, guessed }, address) {
   stop();
   const pages = report.pages
     .map((page) => ({ ...page, name: nameOf(page, report) }))
@@ -157,10 +156,6 @@ function finish({ report, files, zip, size, links, guessed, hasRules, rulesAbove
   const groups = sortNotes(report.skipped, notes);
   $('theme-words').textContent = lacksTheme(notes);
   $('theme-lacks').hidden = $('theme-words').textContent === '';
-  $('rules-lack').hidden = hasRules;
-  $('rules-unclear').hidden = !hasUnclearRules(notes);
-  $('rules-above-names').textContent = rulesAbove.join(', ');
-  $('rules-above').hidden = rulesAbove.length === 0;
   showNotes(groups);
   show('done');
   $('notes').hidden = $('to-notes').hidden = groups.length === 0;
@@ -263,18 +258,6 @@ function readAddress() {
 
 // Ways in: two buttons and a drop anywhere on the page.
 
-/// Safari, and every browser on an iPhone or iPad, has WebKit as its engine,
-/// which leaves hidden files out of a folder. So these are asked for a zip.
-if (navigator.vendor.startsWith('Apple')) {
-  $('zip-first').hidden = false;
-  $('zip-words').hidden = $('both-words').hidden = true;
-  for (const id of ['choose-folder', 'choose-zip']) $(id).setAttribute('aria-describedby', 'zip-first');
-  $('what-to-drop').textContent = 'Drop a zip of the site’s folder on the island.';
-  $('choose-folder').parentElement.before($('choose-zip').parentElement);
-}
-/// Where the keyboard goes on after a cancel or for another site.
-const firstButton = document.querySelector('#drop button');
-
 const isZip = (file) => /\.zip$/i.test(file.name) || /zip/.test(file.type);
 
 $('choose-folder').addEventListener('click', () => $('folder').click());
@@ -326,13 +309,13 @@ $('cancel').addEventListener('click', () => {
   reset();
   $('status').textContent = 'Cancelled';
   show('ready');
-  firstButton.focus();
+  $('choose-folder').focus();
 });
 for (const button of document.querySelectorAll('[data-again]')) {
   button.addEventListener('click', () => {
     reset();
     show('ready');
-    firstButton.focus();
+    $('choose-folder').focus();
   });
 }
 

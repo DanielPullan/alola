@@ -1,7 +1,7 @@
-// Collects the files of a folder that was dropped or chosen. It opens only
-// what the site needs, so a large `node_modules` costs nothing.
+// Collects the files of a folder that was dropped or chosen. It doesn't open
+// what is hidden, or Pico's program.
 
-import { findSite, foldersInUse, isSettings, isWanted, LEFT_OUT, PLUGIN_LIST, rulesAbove } from './find-site.js';
+import { findSite, foldersInUse, isSettings, isWanted, NO_SITES, PLUGIN_LIST } from './find-site.js';
 import { Failure } from './failure.js';
 import { MOST_FILES } from './limits.js';
 import { cleanName, isClutter } from './names.js';
@@ -70,7 +70,6 @@ async function pick(files, folders) {
   return {
     files: files.filter(([path]) => isWanted(path, root, inUse)).map(([path, file]) => [short(path), file]),
     folders: folders.filter((path) => path.length > root.length && isWanted(path, root, inUse)).map(short),
-    rulesAbove: rulesAbove(files.map(([path]) => path), root),
   };
 }
 
@@ -78,11 +77,11 @@ function readSettings(files, root) {
   return Promise.all(files.filter(([path]) => isSettings(path, root)).map(([, file]) => file.text()));
 }
 
-/// Down to where a site can begin, folders with one of the LEFT_OUT names are
-/// put aside until it is known whether the site uses them.
+/// Down to where a site can begin, folders with one of the NO_SITES names are
+/// put aside until it is known where the site is and what it uses.
 async function walk(entry, name, found, depth) {
   const path = cleanName(name);
-  if (isClutter(path)) return;
+  if (isClutter(path) || entry.name.startsWith('.')) return;
   if (entry.isFile) {
     if (found.files.length >= MOST_FILES) {
       throw new Failure(
@@ -93,8 +92,7 @@ async function walk(entry, name, found, depth) {
     found.files.push([path, await fileOf(entry, path)]);
     return;
   }
-  if (entry.name === '.git') return;
-  if (depth > 0 && depth <= 3 && LEFT_OUT.includes(entry.name)) {
+  if (depth > 0 && depth <= 3 && NO_SITES.includes(entry.name)) {
     found.unopened.push([path, entry]);
     return;
   }

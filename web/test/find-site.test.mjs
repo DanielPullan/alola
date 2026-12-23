@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findSite, foldersInUse, isSettings, isWanted, rulesAbove } from '../src/find-site.js';
+import { findSite, foldersInUse, isSettings, isWanted } from '../src/find-site.js';
 
 test('the site is found at the top, or one or two folders down', () => {
   assert.equal(findSite(['content/index.md', 'config/config.yml']), '');
@@ -57,15 +57,13 @@ test('folders of programs are left out unless the settings use them', () => {
   assert.ok(isWanted('site/vendor/pico-plugin.php', 'site/', none));
   for (const path of ['site/vendor', 'site/vendor/autoload.php', 'site/vendor/a/pico-plugin.php', 'site/lib/pico-plugin.php']) assert.ok(!isWanted(path, 'site/', none), path);
   assert.ok(isWanted('site/themes/story/vendor/a.css', 'site/', none));
-  assert.ok(!isWanted('site/themes/story/.git/HEAD', 'site/', none));
   assert.ok(!isWanted('other/content/a.md', 'site/', none));
   assert.ok(isWanted('site/plugins/PicoSearch', 'site/', none));
 });
 
-test('rules in the folders above the site are found, and no others', () => {
-  const paths = ['.htaccess', 'a/.htaccess', 'a/b/.htaccess', 'a/b/assets/.htaccess', 'a/c/.htaccess', 'a/x.htaccess'];
-  assert.deepEqual(rulesAbove(paths, 'a/b/'), ['.htaccess', 'a/.htaccess']);
-  assert.deepEqual(rulesAbove(paths, 'a/'), ['.htaccess']);
-  assert.deepEqual(rulesAbove(paths, ''), []);
-  assert.deepEqual(rulesAbove(['a/b/.htaccess'], 'a/b/'), []);
+test('all else in the site’s folder is taken, but nothing hidden', () => {
+  const none = new Set();
+  for (const path of ['backup.zip', 'old/users.sql', 'content/notes.txt', 'node_modules/a/b.js', 'assets/lib/a.js', 'a.b/c.d']) assert.ok(isWanted(path, '', none), path);
+  for (const path of ['.htaccess', '.env', '.git', '.git/HEAD', 'assets/.htaccess', 'themes/story/.git/HEAD', 'a/.b/c.txt']) assert.ok(!isWanted(path, '', none), path);
+  assert.ok(isWanted('.www/content/index.md', '.www/', none));
 });

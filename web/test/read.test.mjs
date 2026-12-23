@@ -5,7 +5,7 @@ import { buffersIn, bytesOf, sizeOf, withBytes } from '../src/read.js';
 import { text } from './helpers.mjs';
 
 const always = () => true;
-const site = () => ({ files: [['a.md', new Blob(['tide'])], ['b.md', new Blob([''])]], folders: ['content'], rulesAbove: ['par/.htaccess'] });
+const site = () => ({ files: [['a.md', new Blob(['tide'])], ['b.md', new Blob([''])]], folders: ['content'] });
 
 test('a job from the disk has bytes in place of files, and is the same otherwise', async () => {
   const job = await withBytes({ site: site() }, always);

@@ -42,9 +42,12 @@ The boats keep still for those who ask their system for less motion.
 
 ## Before the zip goes online
 
-Everything in the zip will be public. The page says so beside the download, with a list of all files in it that are no page
-and no part of the theme, as they come from the site's own folder. Alola leaves out what looks private, but only the owner
-of a site can know.
+Alola converts everything in the site's folder. It doesn't judge what may be private, and it doesn't read an `.htaccess`. So
+look through the files and take out what shouldn't be public before you upload them. The page says so before the download,
+with a list of all files in the zip that are no page, no part of the theme and not made by Alola.
+
+Only this stays out: Pico's program, the settings, templates and Markdown sources, PHP files,
+and hidden files and folders, whose names start with a dot. Drafts aren't made into pages, as with Pico.
 
 ## Host it
 
@@ -99,20 +102,7 @@ windows, reading ahead of links, Lockdown Mode, and iPhones and iPads. Older ver
 connections, so a question to a name server alone wouldn't show. If the page matters to you in Safari, do the first check
 above.
 
-**Hidden files in a folder.** Alola leaves out what an `.htaccess` closes, so the page has to get those files. Chrome 159
-and Firefox 162 on a Mac give it all hidden files, from a chosen folder, a dropped one and a zip. They stay behind if
-someone picks the visible files in a folder and drops or packs only those. So if the `.htaccess` at the top of the site is
-missing, the page warns before the download. It can't tell if only one further down is.
-
-WebKit 27.2 gives the page no hidden files from a folder, chosen or dropped. So with a folder the `.htaccess` is always missing
-there, files that it closes go into the zip, and the page always warns. A zip of the whole folder has the hidden files in it.
-Use one in Safari: the page asks for it from the start in browsers on that engine, known by `navigator.vendor`, and has the
-button for a zip first there.
-
-A web server also follows an `.htaccess` in the folders above the site. Alola doesn't look at those. If one comes along, the
-page names it in a warning before the download. If only the site's own folder is dropped, the page can't know of it.
-
-**Programs in a folder.** The page doesn't read `vendor/`, `lib/` and `node_modules/` unless the settings use them. One file in
+**What the page doesn't read.** It leaves hidden files alone, and `vendor/` and `lib/` unless the settings use them. One file in
 there it does take: `vendor/pico-plugin.php`, Composer's list of plugins. Alola reads the names in it, as it makes the sitemap,
 `robots.txt` and the feed for sites with such a plugin. It isn't run and isn't in the zip.
 
@@ -124,7 +114,7 @@ the page isn't told. Look for missing files, or drop a zip: for a zip, the page 
 | File | What it does |
 |---|---|
 | `src/page.js` | The page: takes the site, starts the worker, shows the result |
-| `src/gather.js`, `src/find-site.js`, `src/read.js` | Read a dropped folder, find the site in it, leave out programs |
+| `src/gather.js`, `src/find-site.js`, `src/read.js` | Read a dropped folder, find the site in it, leave out Pico's program and what is hidden |
 | `src/zip-read.js` | Reads zips that nobody has checked |
 | `src/worker.js`, `src/engine.js`, `src/file-system.js` | Run Alola on files in memory |
 | `src/preview.js`, `src/allowed.js`, `src/covered.js`, `src/css.js`, `src/media.js`, `src/paths.js` | The preview |

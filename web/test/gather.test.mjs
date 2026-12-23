@@ -32,25 +32,22 @@ test('everything is asked for at once, as the list is soon empty', () => {
   assert.equal(asked, 2);
 });
 
-test('rules above the site come with a chosen and a dropped folder', async () => {
-  const names = ['par/.htaccess', 'par/pico/.htaccess', 'par/pico/content/index.md'];
+test('hidden files stay behind, and a hidden folder isn’t opened', async () => {
+  const names = ['par/.htaccess', 'par/pico/.htaccess', 'par/pico/old/copy.zip', 'par/pico/content/index.md'];
   const chosen = await gatherList(names.map((path) => ({ webkitRelativePath: path, name: path })));
-  assert.deepEqual(chosen.rulesAbove, ['par/.htaccess']);
-  assert.deepEqual(chosen.files.map(([path]) => path), ['.htaccess', 'content/index.md']);
+  assert.deepEqual(chosen.files.map(([path]) => path), ['old/copy.zip', 'content/index.md']);
   const file = (name) => ({ name, isFile: true, file: (done) => done({ name }) });
-  const folder = (name, ...children) => ({
-    name,
-    createReader: () => ({ readEntries: (done) => done(children.splice(0)) }),
-  });
-  const dropped = await gatherDropped([folder('par', file('.htaccess'), folder('pico', file('.htaccess'), folder('content', file('index.md'))))]);
-  assert.deepEqual(dropped.rulesAbove, ['par/.htaccess']);
+  const shut = (name) => ({ name, createReader: () => assert.fail(`${name} was opened`) });
+  const folder = (name, ...children) => ({ name, createReader: () => ({ readEntries: (done) => done(children.splice(0)) }) });
+  const dropped = await gatherDropped([folder('par', shut('node_modules'), folder('pico', file('.htaccess'), shut('.git'), folder('node_modules', file('a.js')), folder('content', file('index.md'))))]);
+  assert.deepEqual(dropped.files.map(([path]) => path), ['content/index.md', 'node_modules/a.js']);
 });
 
 test('of the programs only Composer’s list of plugins is opened', async () => {
   const file = (name) => ({ name, isFile: true, file: (done) => done({ name }) });
   const shut = (name) => ({ name, createReader: () => assert.fail(`${name} was opened`) });
   const folder = (name, ...children) => ({ name, createReader: () => ({ readEntries: (done) => done(children.splice(0)) }) });
-  const site = folder('site', folder('content', file('index.md')), folder('vendor', shut('picocms'), file('autoload.php'), file('pico-plugin.php')), shut('node_modules'));
+  const site = folder('site', folder('content', file('index.md')), folder('vendor', shut('picocms'), file('autoload.php'), file('pico-plugin.php')), shut('lib'));
   const { files, folders } = await gatherDropped([site]);
   assert.deepEqual(files.map(([path]) => path), ['content/index.md', 'vendor/pico-plugin.php']);
   assert.deepEqual(folders, ['content']);
