@@ -31,6 +31,13 @@ The same program runs in the [web page](web/README.md), so CI checks that too. T
     node web/test/browser.mjs --profile /tmp/alola-chrome --shots /tmp/alola-shots
     node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
 
+CI runs the tests on Windows too, with what is different there in `tests/windows.rs`. Some tests need links or rights that
+only Linux and macOS have, so they don't run there. What Alola makes of the names of Windows is in `src/windows.rs`. Its
+tests run on every system. To see whether a change compiles for Windows, from any system:
+
+    rustup target add x86_64-pc-windows-msvc
+    cargo clippy --locked --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+
 CI also tries what makes the [releases](#make-a-release):
 
     python3 scripts/test_release.py
@@ -53,9 +60,9 @@ If a change is about what Pico does, add a case for it, and let real Pico give t
 
 ## Make a release
 
-This is for the owner. [The release workflow](.github/workflows/release.yml) builds the programs for Linux and macOS and
-the web page, tries them, and packs them with their licences and a file of checksums. It never publishes anything. For
-a tag it also runs all of CI, and makes no draft if that fails.
+This is for the owner. [The release workflow](.github/workflows/release.yml) builds the programs for Linux, macOS and
+Windows and the web page, tries them, and packs them with their licences and a file of checksums. It never publishes
+anything. For a tag it also runs all of CI, and makes no draft if that fails.
 
 Before the repository is public, add a tag ruleset for `v*` in its settings, so that only the owner can set or move such
 a tag.
@@ -77,7 +84,7 @@ a tag.
 The README in the archives is `scripts/release-readme.md`, and `scripts/release-readme-web.md` for the web page.
 
 If the run fails after the draft was made, delete the draft before you run it again. The macOS programs aren't signed with
-an Apple developer's certificate, nor notarised.
+an Apple developer's certificate, nor notarised. The Windows programs aren't signed either. Their archives are `.zip` files.
 
 To make an archive on your own computer, for the system it has (here a Mac with Apple's chip):
 
