@@ -7,13 +7,15 @@ send, without PHP. Pico makes a site from Markdown files, without a database. Al
 There are four ways to use it:
 
 - **On a web page.** Drop your site on it, look through the pages, and save a zip. All of it happens in your browser, and
-  nothing is sent anywhere. For now you have to build the page yourself: [web/README.md](web/README.md) says how, and how to
-  check that nothing is sent.
+  nothing is sent anywhere. It is at <https://alola.3264.uk>. [web/README.md](web/README.md) says how to check that nothing is
+  sent, and how to build the page yourself.
 - **`alola build`** makes the same files from the command line.
 - **`alola serve`** shows the site as Pico does, straight from its folders. It is for your own computer so far.
 - **`alola convert`** makes a copy of the site without Pico and PHP, so that you can go on writing without them.
 
 Alola is an independent project. It is not made by, or connected with, the Pico CMS project.
+
+**[The guide](docs/guide.md)** says how to use each of them, what differs from Pico, and what the messages mean.
 
 It is an early version. Try it on your own computer first, and compare the pages with your old site.
 
@@ -76,7 +78,7 @@ To use another port, add `--listen`:
 Ctrl-C stops it. `alola serve --help` shows the options.
 
 - **It never changes your site's files.** It only reads them.
-- **Edits show at once.** Change a page, a setting or a template and load the page again.
+- **Edits show without a restart**, usually after a second or two. Change a page, a setting or a template and load the page again.
 - **Read what it prints at the start.** It names what it can't use, with the file and line where there is one.
   A page or template that can't be used gives an error page, not a wrong one. A few rare things can
   differ without a warning. The [roadmap](docs/roadmap.md) names those we know.
