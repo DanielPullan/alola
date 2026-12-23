@@ -2759,8 +2759,7 @@ fn pages_say_that_they_are_utf_8() {
         "<!DOCTYPE html>|é<p>",
         "<!DOCTYPE html>|<script>'<head>'</script><head></head>",
         "<!DOCTYPE html>|",
-        "|<p>é</p>",
-        "\n |<header>é</header>",
+        "<!-- a -->|<body>é</body>",
         // These don't count.
         "<head>|<!-- <meta charset=utf-8> --><title><meta charset=utf-8></title>",
         "<head>|<script>'<meta charset=utf-8>'</script>",
@@ -2771,7 +2770,19 @@ fn pages_say_that_they_are_utf_8() {
         "<head>|<meta data-charset=utf-8>",
         // The first one counts, and it is wrong.
         "<head>|<meta charset=\"iso-8859-1\"><meta charset=utf-8>",
-        "|<meta charset=latin1><head></head>",
+        "<html>|<meta charset=latin1><head></head>",
+        // Browsers don't take these for UTF-8.
+        "<html><head>|</head x=\"<meta charset=utf-8>\"><body>é",
+        "<html><head>|</ <meta charset=utf-8>é",
+        "<html><head>|<plaintext><meta charset=utf-8>é",
+        "<head>|<meta charset=''utf-8''>",
+        "<head>|<meta charset='\u{a0}utf-8'>",
+        "<head>|<meta charset=utf-8",
+        "<head>|<meta http-equiv=' content-type' content='text/html; charset=utf-8'>",
+        "<head>|<meta http-equiv=content-type content=\"text/html; charset='utf-8\">",
+        "<head>|<meta http-equiv=content-type content=\"text/html; charset=''utf-8''\">",
+        "<head>|<meta http-equiv=content-type content='text/html; charset=\u{a0}utf-8'>",
+        "<head>|<meta http-equiv=content-type content='charset a; charset=latin1'><meta charset=utf-8>",
         "<head>|<meta http-equiv=Content-Type content='text/html; charset=windows-1252'>",
         &far,
     ];
@@ -2788,6 +2799,10 @@ fn pages_say_that_they_are_utf_8() {
         "<head><title>é</title><META CharSet = 'UTF-8' ></head>",
         "<head><meta charset=utf8></head>",
         "<head><meta/charset=\"utf-8\"/></head>",
+        "<head><meta http-equiv=content-type content='charset a; charset=utf-8;a'></head>",
+        "<p>é</p><meta charset=utf-8>",
+        // XML has to start with this, and is in UTF-8 without a word.
+        "<?xml version=\"1.0\"?><svg><title>é</title></svg>",
         "<html><meta content=\"text/html; CHARSET = 'utf-8'\" http-equiv=\"Content-type\">",
         "\u{feff}<!DOCTYPE html><head></head>é",
         "",
@@ -2811,8 +2826,17 @@ fn pages_say_that_they_are_utf_8() {
 /// Scripts can read such a page, and a tag would be wrong there. A byte order mark
 /// isn't, and browsers trust it as well.
 #[test]
-fn a_page_that_starts_with_text_gets_a_mark() {
-    for text in ["var words = ['é', '<b>'];", " é <b>é</b>"] {
+fn a_part_of_a_page_gets_a_mark() {
+    for text in [
+        "var words = ['é', '<b>'];",
+        " é <b>é</b>",
+        "<p>é</p>",
+        "\n <header>é</header>",
+        "<!-- a --><li>é</li>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>é</title></svg>",
+        "<opml><head><title>é</title></head></opml>",
+        "<meta charset=latin1><p>é</p>",
+    ] {
         assert_eq!(with_template(text), format!("\u{feff}{text}"));
     }
 }
@@ -2850,6 +2874,11 @@ fn many_comments_take_no_long_time() {
         with_template(&part.repeat(100_000));
         assert!(start.elapsed() < Duration::from_secs(10), "{part}");
     }
+    // Each has another name.
+    let names: String = (0..150_000).map(|n| format!(" a{n}=b")).collect();
+    let start = Instant::now();
+    with_template(&format!("<head{names}><p{names}>"));
+    assert!(start.elapsed() < Duration::from_secs(10));
 }
 
 /// A folder of the owner's own, beside Pico's.

@@ -181,7 +181,7 @@ test('notes on sitemaps and feeds are in plain words, without the options of the
     note("robots.txt, sitemap.xml: left out, as they need whole addresses, and the address of the new site isn't known (hint: give it with --address)"),
     note("robots.txt only counts in the top folder of a host, and the address of the new site is a folder below. Search engines don't look for it there"),
     note('the sitemap has no pages, as each page asks to be left out or can\'t be shown. Search engines may take an empty sitemap for a fault'),
-    note('some rules of robots.txt start with the site\'s old folder /pico/, and do nothing at the new address (hint: change them in the setting "PicoRobots"): /pico/a, /pico/b'),
+    note('some rules of robots.txt start with the site\'s old folder /my pico/, and do nothing at the new address (hint: change them in the setting "PicoRobots"): /pico/a, /pico/b'),
     note('the sitemap leaves out %base_url%/x, which the setting "PicoRobots" names, as visitors can\'t get it here'),
   ]);
   const texts = groups.flatMap(({ items }) => items.map(({ text }) => text));
@@ -190,7 +190,7 @@ test('notes on sitemaps and feeds are in plain words, without the options of the
   assert.match(texts[1], /^The sitemap has no pages/);
   assert.match(texts[2], /whole address of the site: robots\.txt, sitemap\.xml\. Fill it in at the start/);
   assert.match(texts[3], /only look for robots\.txt in the top folder/);
-  assert.match(texts[4], /start with \/pico\/, where your site was before.*: \/pico\/a, \/pico\/b$/);
+  assert.match(texts[4], /start with \/my pico\/, where your site was before.*: \/pico\/a, \/pico\/b$/);
   assert.ok(texts.every((text) => !text.includes('--')));
 });
 

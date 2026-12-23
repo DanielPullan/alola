@@ -321,7 +321,7 @@ fn an_address_with_accents_is_spelt_in_one_way() {
         ["sitemap.xml", "feed/index.html", "robots.txt"].map(|file| made.text(file));
     check(&sitemap, &feed, &robots, "https://ö.example/%C3%B6/", "/");
     assert!(
-        made.notes().contains("old folder /%C3%A4%20b/"),
+        made.notes().contains("old folder /ä b/"),
         "{}",
         made.notes()
     );

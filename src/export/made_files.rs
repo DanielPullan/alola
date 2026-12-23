@@ -280,7 +280,9 @@ fn all(value: &Value) -> Vec<&Value> {
 
 fn robots(site: &Site, links: &Links, told: &mut Told) -> String {
     let mut out = String::new();
-    let old = &*spelt(site.own_address.as_deref().map_or("/", url_path));
+    // As the owner wrote it.
+    let folder = site.own_address.as_deref().map_or("/", url_path);
+    let old = &*spelt(folder);
     let front = links.front_address();
     let new = url_path(&front);
     let is_old = |rule: &str| {
@@ -326,7 +328,7 @@ fn robots(site: &Site, links: &Links, told: &mut Told) -> String {
     }
     if !lost.is_empty() {
         told.warnings.push(format!(
-            "some rules of robots.txt start with the site's old folder {old}, and do nothing at the \
+            "some rules of robots.txt start with the site's old folder {folder}, and do nothing at the \
              new address (hint: change them in the setting \"{ROBOTS}\"): {}",
             lost.join(", ")
         ));

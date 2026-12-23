@@ -65,7 +65,8 @@ few in `src/export/address.rs`, and Alola takes the first of which the site has 
 an address up, the rest of it goes, with a note.
 
 **UTF-8.** Hosts often don't name the encoding, so a page that doesn't name UTF-8 in its first 1024 bytes gets `<meta charset="utf-8">` at
-the start of its head, or a byte order mark if it starts with text, as a script may read it. `alola serve` says it in a header.
+the start of its head. If it has no doctype, `<html>`, `<head>` or `<body>` at its start, a script may read it, and a tag would be in the way.
+Then it gets a byte order mark. `alola serve` says it in a header.
 
 **Folders on the server.** Old themes can print `base_dir` and `theme_dir`. In an export these are `/site` and
 `/site/themes/NAME`, and not the folders of the computer that made it.
