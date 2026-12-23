@@ -9,8 +9,9 @@
   </picture>
 </a>
 
-Pico makes a website from a folder of Markdown files. Alola reads the same folders and makes the same pages. It is one program,
-written in Rust. You don't need PHP or a database, and your site's files are never changed.
+Pico CMS is a flat file CMS that had its last stable release in 2020 and was
+[declared end of life in 2025](https://github.com/picocms/Pico#readme). Alola is a Rust-powered tool that turns existing Pico websites into
+static HTML and CSS sites, or runs them as they are, without PHP.
 
 ## Try it
 
