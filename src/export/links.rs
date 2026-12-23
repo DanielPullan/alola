@@ -25,6 +25,17 @@ const NOT_IN_URLS: &AsciiSet = &CONTROLS
     .add(b'|')
     .add(b'}');
 
+/// An address that is spelt as `page_url` spells what follows it. The host stays, as
+/// it is written in another way. A path alone starts with a `/`.
+pub(super) fn spelt(url: &str) -> String {
+    let start = url.find("//").filter(|_| !url.starts_with('/'));
+    let host = start.map_or(0, |at| at + 2);
+    let path = url[host..].find(['/', '?', '#']);
+    let path = path.map_or(url.len(), |at| host + at);
+    let after = utf8_percent_encode(&url[path..], NOT_IN_URLS);
+    format!("{}{after}", &url[..path])
+}
+
 /// What all pages of an export share.
 pub(super) struct Links<'a> {
     site: &'a Site,
@@ -296,13 +307,13 @@ impl<'a> Links<'a> {
     }
 
     /// The whole address of the site, with a `/` at the end.
-    pub(super) fn front_address(&self) -> &str {
-        self.address.unwrap_or("")
+    pub(super) fn front_address(&self) -> String {
+        spelt(self.address.unwrap_or(""))
     }
 
     /// The whole address of a page.
     pub(super) fn page_address(&self, id: &str) -> String {
-        let url = page_url(id, self.front_address(), self.rewrites());
+        let url = page_url(id, &self.front_address(), self.rewrites());
         let end = if self.is_export && !url.ends_with('/') {
             "/"
         } else {
@@ -333,19 +344,18 @@ impl<'a> Links<'a> {
         seen: &mut Seen,
     ) -> Option<String> {
         let link = link.trim();
-        let encoded = |url: &str| utf8_percent_encode(url, NOT_IN_URLS).to_string();
         let place = Place::new(None);
         let Some(own) = self.own(link, &place) else {
             let lower = link.to_ascii_lowercase();
             let is_web = ["https://", "http://"].iter().any(|s| lower.starts_with(s));
-            return is_web.then(|| encoded(link));
+            return is_web.then(|| spelt(link));
         };
         let is_there = match self.target(&own) {
             Target::Page(id, _) => is_seen(id),
             Target::Made(..) | Target::File => true,
             Target::Nothing => false,
         };
-        is_there.then(|| encoded(&self.written(&own, &place, true, seen)))
+        is_there.then(|| spelt(&self.written(&own, &place, true, seen)))
     }
 
     /// Large sites have the same links on every page, so this keeps them.

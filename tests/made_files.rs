@@ -277,6 +277,56 @@ fn addresses_of_the_settings_are_encoded() {
     assert!(made.has("assets/ä b.pdf"));
 }
 
+/// The host stays, as it is no part of a path.
+#[test]
+fn an_address_with_accents_is_spelt_in_one_way() {
+    let config = "base_url: https://ü.example/ä b/\nPicoRobots:\n  sitemap:\n    \
+                  - url: '%base_url%/assets/é.pdf'\n    - url: https://é.example\n    \
+                  - url: https://é.example/é?é\n  robots:\n    - disallow: /ä b/x\n";
+    let page = "---\nDate: 2020-01-01\n---\nx";
+    let root = folder(&[
+        ROBOTS,
+        FEED,
+        FEED_ON,
+        ("assets/é.pdf", "x"),
+        ("content/index.md", page),
+        ("config/r.yml", config),
+    ]);
+    let others = ["https://é.example", "https://é.example/%C3%A9?%C3%A9"];
+    let check = |sitemap: &str, feed: &str, robots: &str, base: &str, slash: &str| {
+        let file = format!("{base}assets/%C3%A9.pdf");
+        assert_eq!(all(sitemap, "loc"), [base, &file, others[0], others[1]]);
+        assert_eq!(all(feed, "link"), [base, base]);
+        assert!(
+            feed.contains(&format!("href=\"{base}feed{slash}\"")),
+            "{feed}"
+        );
+        assert!(
+            robots.starts_with(&format!("Sitemap: {base}sitemap.xml\n")),
+            "{robots}"
+        );
+    };
+    let site = load(&root);
+    let [sitemap, feed, robots] =
+        ["/sitemap.xml", "/feed", "/robots.txt"].map(|url| text(&site, url).body);
+    check(
+        &sitemap,
+        &feed,
+        &robots,
+        "https://ü.example/%C3%A4%20b/",
+        "",
+    );
+    let made = export(&root, Some("https://ö.example/ö"));
+    let [sitemap, feed, robots] =
+        ["sitemap.xml", "feed/index.html", "robots.txt"].map(|file| made.text(file));
+    check(&sitemap, &feed, &robots, "https://ö.example/%C3%B6/", "/");
+    assert!(
+        made.notes().contains("old folder /%C3%A4%20b/"),
+        "{}",
+        made.notes()
+    );
+}
+
 #[test]
 fn an_export_names_rules_for_the_old_folder() {
     let rules = "base_url: https://old.example/pico/\nPicoRobots:\n  robots:\n    \

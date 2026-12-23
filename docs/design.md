@@ -126,7 +126,8 @@ the square of their number, and can take many seconds for thousands of them. So 
 - Others who ask meanwhile get the last answer. If there is none, they get the status 503, and are asked to come back in 5 seconds.
 - The answer is kept for a minute, or for nine times as long as it took, if that is more. So this takes a tenth of the time of one
   processor at most. For that long, a page that starts or stops failing with the time is judged by the old answer.
-- It stops as soon as the site has changed, and the next request starts with the new site.
+- It stops as soon as the site has changed, and the next request starts with the new site. So a site that changes more often than
+  its pages take to make never gets a sitemap or feed from the server.
 
 **No text in the feed.** RssMaker has none either. A template can show only a part of a page, such as a request to sign in, and a
 feed would give the rest away.

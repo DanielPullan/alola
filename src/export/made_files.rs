@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use super::address;
 use super::html;
-use super::links::{Links, Seen};
+use super::links::{Links, Seen, spelt};
 use super::names::{Claim, Names};
 use super::report::Report;
 use crate::config::{is_truthy, url_path};
@@ -280,16 +280,18 @@ fn all(value: &Value) -> Vec<&Value> {
 
 fn robots(site: &Site, links: &Links, told: &mut Told) -> String {
     let mut out = String::new();
-    let old = site.own_address.as_deref().map_or("/", url_path);
-    let new = url_path(links.front_address());
+    let old = &*spelt(site.own_address.as_deref().map_or("/", url_path));
+    let front = links.front_address();
+    let new = url_path(&front);
     let is_old = |rule: &str| {
+        let rule = &*spelt(rule);
         let is_below = rule.starts_with(old) || rule == old.trim_end_matches('/');
         let still_counts = new.starts_with(rule) || new.starts_with(old) && rule.starts_with(new);
         old != "/" && is_below && !still_counts
     };
     let mut lost = Vec::new();
     if links.made().contains(&MadeFile::Sitemap) || site.has_own(MadeFile::Sitemap) {
-        out += &format!("Sitemap: {}sitemap.xml\n", links.front_address());
+        out += &format!("Sitemap: {}sitemap.xml\n", front);
     }
     for rule in all(&site.cfg.raw[ROBOTS]["robots"]) {
         let texts = |name: &str| -> Vec<String> {
@@ -436,7 +438,7 @@ fn is_kept_from_search(page: &Page) -> bool {
 fn feed(site: &Site, links: &Links, listed: &[&Page]) -> String {
     let zone = Zone::new(&site.cfg.timezone);
     let title = xml(&site.cfg.site_title);
-    let front = xml(links.front_address());
+    let front = xml(&links.front_address());
     let mut out = format!(
         "{XML}<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\">\n<channel>\n    \
          <title>{title}</title>\n    <link>{front}</link>\n    <description>{title}</description>\n    \
