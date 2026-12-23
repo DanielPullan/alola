@@ -1,0 +1,9 @@
+{# The front page, and all pages that ask for no other template. #}
+{% extends "layout.twig" %}
+{% block content %}
+{{ content }}
+{% if current_page.id == 'index' %}
+{% include "parts/cards.twig" with {posts: pages('blog')|reverse|slice(0, 5)} %}
+<p><a href="{{ 'blog'|link }}">All posts</a></p>
+{% endif %}
+{% endblock %}

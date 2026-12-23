@@ -1,0 +1,128 @@
+//! `alola new`: a blog that is ready to write in.
+#![cfg(unix)]
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+
+use alola::export::build;
+use alola::site::Site;
+use support::get;
+
+fn new(dir: &Path, folder: &str) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_alola"));
+    let command = command.current_dir(dir).args(["new", folder]);
+    command.output().unwrap()
+}
+
+fn files(top: &Path, dir: &Path) -> BTreeSet<String> {
+    let entries = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path());
+    entries
+        .flat_map(|path| match path.is_dir() {
+            true => files(top, &path),
+            false => [path.strip_prefix(top).unwrap().display().to_string()].into(),
+        })
+        .collect()
+}
+
+#[test]
+fn a_new_blog_works_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let made = new(dir.path(), "a/my blog");
+    let said = String::from_utf8_lossy(&made.stdout);
+    assert!(made.status.success(), "{made:?}");
+    assert!(said.contains("alola serve --root 'a/my blog'\n"), "{said}");
+    assert!(
+        said.contains("alola build --root 'a/my blog' --out "),
+        "{said}"
+    );
+
+    let root = dir.path().join("a/my blog");
+    let starter = Path::new(env!("CARGO_MANIFEST_DIR")).join("starter");
+    // Each file of the starter is in the program.
+    assert_eq!(files(&root, &root), files(&starter, &starter));
+
+    let site = Site::load(&root).unwrap();
+    assert_eq!(site.warnings, [] as [&str; 0]);
+    let found = get(&site, "/search?q=quotation").body;
+    assert!(found.contains("1 found for “quotation”"), "{found}");
+    assert!(
+        found.contains("/blog/first-post\">How to write a post</a>"),
+        "{found}"
+    );
+    assert!(
+        get(&site, "/search?q=zebra")
+            .body
+            .contains("Nothing found for")
+    );
+
+    let out = tempfile::tempdir().unwrap();
+    let report = build(&root, out.path(), Some("https://example.com/notes/"));
+    assert_eq!(report.error, None);
+    // The search only works in `alola serve`.
+    let skipped = report.skipped.iter().map(|page| &*page.what);
+    assert!(skipped.eq(["search"]), "{:?}", report.skipped);
+    let notes: Vec<&str> = report.notes.iter().map(|note| &*note.text).collect();
+    // As for any blog in a folder of a host, and any with a feed.
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[0].starts_with("robots.txt only counts"));
+    assert!(notes[1].ends_with("page feed"));
+
+    let text = |name: &str| fs::read_to_string(out.path().join(name)).unwrap();
+    let post = text("blog/pictures-and-links/index.html");
+    for part in [
+        "<a class=\"skip\" href=\"#main\">",
+        "<html lang=\"en\">",
+        "<link rel=\"canonical\" href=\"https://example.com/notes/blog/pictures-and-links/\">",
+        "<meta property=\"og:image\" content=\"https://example.com/notes/assets/harbour.png\">",
+        "<a href=\"../../blog/\" aria-current=\"true\">Posts</a>",
+        ">08.12.2026</time>",
+        "![A boat in the harbour](%assets_url%/harbour.png)",
+        "<a href=\"../../tags/pictures/\">pictures</a>",
+    ] {
+        assert!(post.contains(part), "{part}: {post}");
+    }
+    let place =
+        |text: &str, part: &str| text.find(part).unwrap_or_else(|| panic!("{part}: {text}"));
+    let (older, newer) = ("How to write a post</", "Pictures and links</");
+    for list in [
+        "index.html",
+        "blog/index.html",
+        "tags/writing/index.html",
+        "feed/index.html",
+    ] {
+        let list = text(list);
+        assert!(place(&list, newer) < place(&list, older), "{list}");
+    }
+    assert!(!text("tags/pictures/index.html").contains(older));
+    assert!(text("404.html").contains("There is nothing here"));
+    assert!(text("tags/index.html").contains("Writing</a>"));
+    assert!(text("robots.txt").contains("Sitemap: https://example.com/notes/sitemap.xml"));
+    assert!(!text("robots.txt").contains("Disallow"));
+}
+
+#[test]
+fn a_folder_that_has_something_stays_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("mine")).unwrap();
+    fs::write(dir.path().join("mine/.hidden"), "x").unwrap();
+    fs::write(dir.path().join("file"), "x").unwrap();
+    let before = files(dir.path(), dir.path());
+    for name in ["mine", "file"] {
+        let made = new(dir.path(), name);
+        assert!(!made.status.success());
+        let said = String::from_utf8_lossy(&made.stderr);
+        assert!(said.contains(name), "{said}");
+    }
+    let said = String::from_utf8(new(dir.path(), "mine").stderr).unwrap();
+    assert!(said.contains("mine is not empty"), "{said}");
+    assert_eq!(files(dir.path(), dir.path()), before);
+    // An empty one will do.
+    fs::create_dir(dir.path().join("empty")).unwrap();
+    assert!(new(dir.path(), "empty").status.success());
+}

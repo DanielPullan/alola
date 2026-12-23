@@ -1,0 +1,18 @@
+{# One post. #}
+{% extends "layout.twig" %}
+{% block content %}
+<article>
+<h1>{{ meta.title }}</h1>
+{% if meta.date %}<p class="date"><time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.date_formatted }}</time></p>{% endif %}
+{{ content }}
+{% if meta.tags %}
+{% set tags = meta.tags is iterable ? meta.tags : meta.tags|split(',') %}
+<p class="tags">Tags:
+{% for tag in tags %}
+{% set page = 'tags/' ~ tag|trim|lower|replace({' ': '-'}) %}
+{% if pages[page] is defined %}<a href="{{ page|link }}">{{ tag|trim }}</a>{% else %}{{ tag|trim }}{% endif %}{{ loop.last ? '' : ',' }}
+{% endfor %}
+</p>
+{% endif %}
+</article>
+{% endblock %}

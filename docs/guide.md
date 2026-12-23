@@ -206,6 +206,46 @@ Then:
 It runs as a user of its own, which has to be able to read the site. `ProtectHome` hides `/home`. Each site needs its own process
 and port.
 
+## A new blog
+
+    alola new my-blog
+    alola serve --root my-blog
+
+The folder has to be new or empty. Open <http://127.0.0.1:8080/> and change the files; the page shows it after a reload.
+
+- `config/config.yml` has the name, the menu, the date format and what is switched on, each with a comment
+- `content/blog/` has the posts. The two in it say how to write one
+- `content/tags/` has a page for each tag, and `content/search.md` is the search
+- `themes/slipway/` is the look, and `assets/` has the pictures
+
+It is an ordinary Pico 2.1 site. With Pico, the feed, the sitemap, the tags and the search need the plugins.
+
+### Your first theme
+
+A theme is a folder in `themes/`, which the setting `theme` names. The smallest one is two files, `pico-theme.yml` with `api_version: 3`
+and `index.twig`:
+
+    <!DOCTYPE html>
+    <html lang="en">
+    <head><meta charset="utf-8"><title>{{ meta.title }}</title></head>
+    <body>
+    {% for page in pages if page.title and not page.hidden %}<a href="{{ page.url }}">{{ page.title }}</a> {% endfor %}
+    <main>{{ content }}</main>
+    </body>
+    </html>
+
+`Template: post` in a page's header takes `post.twig` in its place. Put the frame into `layout.twig`, and let the others begin with
+`{% extends "layout.twig" %}`, as in `themes/slipway/`. Good to know:
+
+- `{{ theme_url }}/style.css` and `{{ assets_url }}/a.png` are the addresses of files. `base_url` has no `/` at its end
+- `{{ 'about'|link }}` is the address of a page. `'blog'|link` works for `content/blog/index.md`, and `'feed'|link` for the feed
+- `pages('blog')` gives the pages in that folder, without its own `index.md`. `|reverse` turns them round
+- the feed wants the site's order oldest first: `pages_order_by: date` with `pages_order: asc`
+- settings under `theme_config` are `config.theme_config.menu` and so on
+- a header of your own, such as `Image`, needs a name in `pico-theme.yml` to be `meta.image`: `meta: { Image: image }`
+- `Image: "%assets_url%/a.png"` keeps its placeholder until the template says `{{ meta.image|url }}`
+- with `Tags`, `meta.tags` is a list for the page that is shown, and text for the others, if PicoTags is on
+
 ## Publishing plain files
 
     alola build --root /srv/notes --out /srv/www/notes-new --address https://example.com/

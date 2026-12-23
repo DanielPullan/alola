@@ -36,6 +36,16 @@ enum Command {
         #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:8080")]
         listen: SocketAddr,
     },
+    /// Make a small blog that is ready to write in
+    ///
+    /// It has a theme, two posts that say how to go on, and settings with a word
+    /// on each. `alola serve` and `alola build` work with it straight away.
+    #[cfg(not(target_os = "wasi"))]
+    New {
+        /// The folder for the blog. It must be new or empty
+        #[arg(value_name = "FOLDER", value_parser = folder)]
+        folder: PathBuf,
+    },
     /// Write a site as plain files that any web host can send
     ///
     /// The export needs no server of its own: each page is a folder with an
@@ -76,6 +86,10 @@ fn folder(name: &str) -> Result<PathBuf, Infallible> {
     Ok(if name.is_empty() { "." } else { name }.into())
 }
 
+fn quoted(name: &str) -> String {
+    format!("'{}'", name.replace('\'', r"'\''"))
+}
+
 /// For someone who gives the folder without `--root`.
 fn with_hint(mut error: clap::Error) -> clap::Error {
     if error.kind() == ErrorKind::UnknownArgument
@@ -83,8 +97,10 @@ fn with_hint(mut error: clap::Error) -> clap::Error {
         && !given.starts_with('-')
     {
         // As one word for a shell, whatever is in it.
-        let given = given.replace('\'', r"'\''");
-        let hint = format!("to serve the site in this folder, use --root '{given}'");
+        let hint = format!(
+            "to serve the site in this folder, use --root {}",
+            quoted(given)
+        );
         let hint = ContextValue::StyledStrs(vec![hint.into()]);
         error.insert(ContextKind::Suggested, hint);
     }
@@ -103,6 +119,8 @@ fn main() -> ExitCode {
             report,
         } => build(&root, &out, address.as_deref(), report.as_deref()),
         #[cfg(not(target_os = "wasi"))]
+        Command::New { folder } => new(&folder),
+        #[cfg(not(target_os = "wasi"))]
         Command::Convert { root, out } => convert(&root, &out),
     };
     match result {
@@ -112,6 +130,20 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn new(folder: &Path) -> anyhow::Result<()> {
+    alola::starter::make(folder)?;
+    let name = quoted(&folder.display().to_string());
+    println!(
+        "Made a blog in {}. Its name and menu are in config/config.yml, and its posts in content/blog/.\n\n\
+         To see it while you write:\n    alola serve --root {name}\n\n\
+         To make plain files for a web host, into a new folder:\n    \
+         alola build --root {name} --out FOLDER --address https://example.com/",
+        folder.display()
+    );
+    Ok(())
 }
 
 #[cfg(not(target_os = "wasi"))]

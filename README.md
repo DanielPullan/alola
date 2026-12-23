@@ -85,6 +85,13 @@ Ctrl-C stops it. `alola serve --help` shows the options.
   A page or template that can't be used gives an error page, not a wrong one. A few rare things can
   differ without a warning. The [roadmap](docs/roadmap.md) names those we know.
 
+## Start a new blog
+
+    target/release/alola new my-blog
+
+makes a small blog in a new folder: a theme with light and dark, two posts that say how to write more, a feed, a search, pages for tags
+and settings with a word on each. The program says how to go on. The [guide](docs/guide.md#a-new-blog) has more, also on themes.
+
 ## Turn a site into plain files
 
 `alola build` writes the whole site as HTML and files that any web host can send, without PHP and without Alola:

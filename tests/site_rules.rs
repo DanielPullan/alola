@@ -415,5 +415,9 @@ fn a_function_for_map_is_named() {
         warnings.contains("index.twig:2: `map` gives the list back as it is"),
         "{warnings}"
     );
-    assert_eq!(warnings.matches("gives the list back").count(), 1, "{warnings}");
+    assert_eq!(
+        warnings.matches("gives the list back").count(),
+        1,
+        "{warnings}"
+    );
 }
