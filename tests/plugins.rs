@@ -1300,3 +1300,80 @@ fn pictures_are_only_made_smaller_if_named() {
         export(site).has("assets/photo-1600.jpg")
     });
 }
+
+const RELATED: &[(&str, &str)] = &[
+    (
+        "content/a.md",
+        "---\nTitle: A\nTags: x, y, z, z\nDate: 2016-01-01\n---\n",
+    ),
+    (
+        "content/one.md",
+        "---\nTitle: One\nTags: x\nDate: 2016-01-05\n---\n",
+    ),
+    (
+        "content/two.md",
+        "---\nTitle: Two\nTags: [z, y]\nDate: 2016-01-02\n---\n",
+    ),
+    (
+        "content/newer.md",
+        "---\nTitle: Newer\nTags: x, y, q\nDate: 2016-01-03\n---\n",
+    ),
+    ("content/undated.md", "---\nTitle: Undated\nTags: y\n---\n"),
+    ("content/none.md", "---\nTitle: None\nTags: other\n---\n"),
+    (
+        "content/hid.md",
+        "---\nTitle: Hid\nTags: x, y, z\nHidden: true\n---\n",
+    ),
+    (
+        "content/_draft.md",
+        "---\nTitle: Draft\nTags: x, y, z\n---\n",
+    ),
+    (
+        "content/later.md",
+        "---\nTitle: Later\nTags: x, y, z\nDate: 2999-01-01\n---\n",
+    ),
+    (
+        "themes/default/index.twig",
+        "{% for page in related_pages %}{{ page.title }} {% endfor %}",
+    ),
+];
+
+#[test]
+fn related_posts_share_the_most_tags() {
+    let settings = (
+        "config/z.yml",
+        "alola_plugins: [RelatedPosts, ScheduledPosts]",
+    );
+    let root = folder(&[RELATED, &[settings]].concat());
+    let site = load(&root);
+    assert_eq!(text(&site, "/a"), "Newer Two One Undated");
+    assert_eq!(text(&site, "/none"), "");
+    assert_eq!(text(&site, "/"), "");
+    assert_eq!(get(&site, "/nothing").body, "");
+    assert_eq!(export(&root).text("a/index.html"), "Newer Two One Undated");
+    let fewer = "alola_plugins: [RelatedPosts, ScheduledPosts]\nRelatedPosts: {limit: 2}";
+    let site = load(&folder(&[RELATED, &[("config/z.yml", fewer)]].concat()));
+    assert_eq!(text(&site, "/a"), "Newer Two");
+}
+
+#[test]
+fn related_posts_are_only_there_if_named() {
+    let theme = "{{ related_pages is defined ? 'yes' : 'no' }}";
+    let files = [RELATED[0], ("themes/default/index.twig", theme)];
+    is_only_on_if_named("RelatedPosts", &files, |root| {
+        text(&load(root), "/a") == "yes"
+    });
+}
+
+#[test]
+fn related_posts_of_many_pages_take_linear_time() {
+    takes_linear_time(
+        |count| posts(count, "alola_plugins: [RelatedPosts]", &RELATED[9..]),
+        |root| {
+            let site = Site::load(root).unwrap();
+            for n in 0..50 {
+                assert!(text(&site, &format!("/blog/{n}.post{n}")).contains('P'));
+            }
+        },
+    );
+}

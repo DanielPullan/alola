@@ -1014,6 +1014,13 @@ impl Site {
         if let Some(pagination) = &self.data.extras.pagination {
             own.extend(pagination_variables(pagination, shown.part.max(1), request));
         }
+        if let Some(related) = &self.data.extras.related {
+            let places = shown.at.map(|at| related.to(at, &self.pages));
+            own.push((
+                "related_pages",
+                request.pages(Some(places.unwrap_or_default())),
+            ));
+        }
         if self.data.extras.search.is_some() {
             let terms = request.wanted.as_ref().map(|wanted| &*wanted.terms);
             own.push(("search_terms", terms.into()));

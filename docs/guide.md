@@ -459,6 +459,19 @@ theme doesn't limit how wide pictures are, they now show at the smaller size.
 Not covered: pictures in style sheets, in `srcset` or `data-src`, moving pictures, those with colours for printing, and other kinds such
 as WebP. `alola serve` sends pictures as they are.
 
+### RelatedPosts
+
+`related_pages` has the pages that share the most `Tags` with the one being shown, the newest first among equals:
+
+    Tags: rust, blog
+
+    {% for page in related_pages %}
+      <a href="{{ page.url }}">{{ page.title }}</a>
+    {% endfor %}
+
+There are 5 at most, or as many as `RelatedPosts: { limit: 3 }` says. Hidden pages, drafts and posts that are still to come aren't
+among them. Not covered: pages without `Tags` have none, as Alola doesn't compare texts.
+
 ## Settings
 
 Alola reads `config/config.yml`, then the other `.yml` files in alphabetical order. The first file to set a name wins, as in Pico.

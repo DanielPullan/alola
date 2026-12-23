@@ -7,6 +7,7 @@
 pub(crate) mod pagination;
 mod prefixes;
 pub(crate) mod redirects;
+mod related;
 pub(crate) mod search;
 pub(crate) mod tags;
 
@@ -20,6 +21,7 @@ use crate::content::Page;
 use crate::left_out::{composer_plugins, installed, is_off};
 use crate::php;
 use pagination::Pagination;
+use related::Related;
 use search::Search;
 use tags::Tags;
 
@@ -50,11 +52,12 @@ const ALL: [&str; 9] = [
 ];
 
 pub(crate) const REDIRECTS: &str = "Redirects";
+const RELATED_POSTS: &str = "RelatedPosts";
 pub(crate) const SCHEDULED_POSTS: &str = "ScheduledPosts";
 pub(crate) const SMALLER_PICTURES: &str = "SmallerPictures";
 
 /// What only Alola has. A plugin of Pico with such a name does something else.
-const OWN: [&str; 3] = [REDIRECTS, SCHEDULED_POSTS, SMALLER_PICTURES];
+const OWN: [&str; 4] = [REDIRECTS, SCHEDULED_POSTS, SMALLER_PICTURES, RELATED_POSTS];
 
 /// Those that are off if nothing is said.
 const ASLEEP: [&str; 3] = [RSS, EXCERPT, CONTENT];
@@ -117,6 +120,7 @@ pub(crate) struct Extras {
     /// Whether each page has its HTML.
     pub(crate) has_contents: bool,
     pub(crate) pagination: Option<Pagination>,
+    pub(crate) related: Option<Related>,
     pub(crate) search: Option<Search>,
     pub(crate) tags: Option<Tags>,
     /// The places of pages by the addresses that PicoFilePrefixes gives them.
@@ -208,6 +212,8 @@ impl StandIns {
         }
         if self.has(TAGS) {
             headers.extend(tags::HEADERS);
+        } else if self.has(RELATED_POSTS) {
+            headers.push(tags::HEADERS[0]);
         }
         if self.has(REDIRECTS) {
             headers.push(redirects::HEADER);
@@ -232,6 +238,9 @@ impl StandIns {
             pagination: self
                 .has(PAGINATION)
                 .then(|| Pagination::new(&cfg.raw, pages)),
+            related: self
+                .has(RELATED_POSTS)
+                .then(|| Related::new(&cfg.raw[RELATED_POSTS], pages)),
             search: self
                 .has(SEARCH)
                 .then(|| Search::new(&cfg.raw, &cfg.raw[SEARCH])),
