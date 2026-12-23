@@ -239,7 +239,7 @@ pub(super) enum Source<'a> {
 pub(crate) struct Request {
     pub(crate) site: Arc<SiteData>,
     /// Ends with `/`, like the other three.
-    pub(super) base_url: String,
+    pub(crate) base_url: String,
     plugins_url: String,
     themes_url: String,
     assets_url: String,

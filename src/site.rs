@@ -29,12 +29,14 @@ use crate::real_path::{link_targets, real_path};
 use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::redirects::{Redirects, To, inside};
 use crate::stand_ins::search::{self, Wanted};
-use crate::stand_ins::toc;
-use crate::stand_ins::{MadeFile, REDIRECTS, ROBOTS, SCHEDULED_POSTS, StandIns};
+use crate::stand_ins::{MadeFile, PAGES_IMAGES, REDIRECTS, ROBOTS, SCHEDULED_POSTS, StandIns};
+use crate::stand_ins::{images, toc};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData};
 use crate::theme::version::{ThemeVersion, is_unreadable};
-use crate::theme::{Content, RenderError, ThemeEnv, escape, html_name, no_template, normal_name};
+use crate::theme::{
+    Content, RenderError, ThemeEnv, escape, from_json, html_name, no_template, normal_name,
+};
 use crate::theme_choice::{self, Kept};
 
 /// What a page is always sent as.
@@ -1037,6 +1039,14 @@ impl Site {
             own.push((
                 "related_pages",
                 request.pages(Some(places.unwrap_or_default())),
+            ));
+        }
+        if self.stand_ins.has(PAGES_IMAGES) {
+            let base_url = &request.base_url;
+            let found = images::of_page(&self.root, &self.cfg.raw, &shown.page.id, base_url);
+            own.push((
+                "images",
+                from_json(&found.map_err(|reason| anyhow!(reason))?),
             ));
         }
         own.extend(toc.map(|toc| ("toc", toc)));

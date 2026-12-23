@@ -1144,6 +1144,139 @@ fn many_scheduled_posts_take_linear_time() {
     );
 }
 
+const IMAGES: &[(&str, &str)] = &[
+    (
+        "themes/default/index.twig",
+        "{% for image in images %}[{{ image.url }} {{ image.path }} {{ image.name }} {{ image.ext }} \
+         {{ image.width }}x{{ image.height }} {{ image.size|raw }} {{ image.meta.title }}]\
+         <img src=\"{{ image.url }}\">{% endfor %}",
+    ),
+    ("content/index.md", "x"),
+    ("content/trip/index.md", "x"),
+    ("content/trip/garden.md", "x"),
+    ("content/none.md", "x"),
+];
+
+/// A site with pictures, and `above` is the folder that they are in.
+fn images(settings: &str, above: &str) -> TempDir {
+    let root = folder(IMAGES);
+    write(root.path(), "config/z.yml", settings);
+    let gif = b"GIF89a\x2c\x01\x05\x00rest";
+    for (name, bytes) in [
+        ("top.png", picture(30, 20, ImageFormat::Png)),
+        ("trip/b.JPG", turned(picture(40, 20, ImageFormat::Jpeg))),
+        ("trip/a.gif", gif.to_vec()),
+        ("trip/c.jpg", b"no picture".to_vec()),
+        ("trip/.hidden.jpg", b"x".to_vec()),
+        ("trip/d.webp", b"x".to_vec()),
+        ("trip/garden/e.png", picture(5, 6, ImageFormat::Png)),
+    ] {
+        write_bytes(&root, &format!("{above}/{name}"), &bytes);
+    }
+    write(
+        root.path(),
+        &format!("{above}/trip/b.JPG.meta.yml"),
+        "title: Beach",
+    );
+    root
+}
+
+#[test]
+fn a_page_has_the_pictures_of_its_folder() {
+    let named = "alola_plugins: [PicoPagesImages]";
+    for (settings, above) in [
+        (named.to_owned(), "images"),
+        (
+            format!("{named}\nimages_path: assets//photos"),
+            "assets/photos",
+        ),
+    ] {
+        let root = images(&settings, above);
+        let site = load(&root);
+        let shown = |folder: &str, rest: &str| {
+            let name = rest.split_once(' ').unwrap();
+            let file = format!("{}.{}", name.0, name.1.split(' ').next().unwrap());
+            let url = format!("http://x/{above}/{folder}{file}");
+            format!("[{url} {above}/{folder} {rest}]<img src=\"{url}\">")
+        };
+        // By kind, and then by name, as in the plugin.
+        let trip = [
+            "b JPG 40x20 width=\"40\" height=\"20\" Beach",
+            "c jpg x  ",
+            "a gif 300x5 width=\"300\" height=\"5\" ",
+        ];
+        assert_eq!(
+            text(&site, "/trip"),
+            trip.map(|rest| shown("trip/", rest)).concat()
+        );
+        let top = shown("", "top png 30x20 width=\"30\" height=\"20\" ");
+        assert_eq!(text(&site, "/"), top);
+        let garden = shown("trip/garden/", "e png 5x6 width=\"5\" height=\"6\" ");
+        assert_eq!(text(&site, "/trip/garden"), garden);
+        assert_eq!(text(&site, "/none"), "");
+        // The plugin cuts too much from this name.
+        let place = root.path().join(above).join("trip");
+        fs::rename(place.join("garden"), place.join("gar")).unwrap();
+        let cut = garden.replace("garden", "gar");
+        assert_eq!(text(&site, "/trip/garden"), cut);
+        fs::rename(place.join("gar"), place.join("garden")).unwrap();
+        let made = export(&root);
+        let link = format!("src=\"../{above}/trip/b.JPG\"");
+        assert!(made.text("trip/index.html").contains(&link));
+        assert!(made.has(&format!("{above}/trip/b.JPG")));
+    }
+}
+
+#[test]
+fn pictures_are_only_looked_for_in_the_site() {
+    let root = images(
+        "alola_plugins: [PicoPagesImages]\nimages_path: assets/../images",
+        "images",
+    );
+    assert_eq!(text(&load(&root), "/"), "");
+}
+
+#[test]
+fn a_fault_in_what_is_said_of_a_picture_is_named() {
+    let root = images("alola_plugins: [PicoPagesImages]", "images");
+    write(root.path(), "images/top.png.meta.yml", "a: [");
+    let error = get(&load(&root), "/").error.unwrap_or_default();
+    assert!(error.contains("images/top.png.meta.yml"), "{error}");
+}
+
+#[test]
+fn the_pictures_of_pages_follow_the_switch() {
+    for (more, wanted) in ways("PicoPagesImages") {
+        let root = folder(IMAGES);
+        write(root.path(), "images/a.jpg", "x");
+        for (name, text) in more {
+            write(root.path(), &name, &text);
+        }
+        let site = load(&root);
+        assert_eq!(text(&site, "/").contains("http://x/images/a.jpg"), wanted);
+        let warnings = site.warnings.join("\n");
+        assert!(!warnings.contains("unknown setting"), "{warnings}");
+    }
+}
+
+#[test]
+fn the_pictures_of_many_pages_take_linear_time() {
+    takes_linear_time(
+        |count| {
+            let root = posts(count, "alola_plugins: [PicoPagesImages]", &IMAGES[..1]);
+            for n in 0..count {
+                write(root.path(), &format!("images/blog/{n}.post{n}/a.jpg"), "x");
+            }
+            root
+        },
+        |root| {
+            let out = tempfile::tempdir().unwrap();
+            let report = build(root, out.path(), None);
+            assert_eq!(report.error, None);
+        },
+    );
+}
+
 const TOC: &[(&str, &str)] = &[
     (
         "themes/default/index.twig",

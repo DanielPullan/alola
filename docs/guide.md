@@ -278,6 +278,7 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoFilePrefixes | `/blog/hello` for `content/blog/20160707.hello.md` | Nothing. Reads its settings |
 | PicoSearch (PontusHorn) | `/search/words`, `/blog/search/words`, `apply_search`, `search_terms` | `search.md` and its template. Only in `alola serve` |
 | TableOfContents (iridescent-dev) | `[toc]` in a page, `toc` in a template: a list of the page's headings | Nothing. Reads its settings and the page header `TOC` |
+| PicoPagesImages (nliautaud) | `images`, the pictures in the folder of the page | Pictures in `images/`. Reads its setting |
 
 In an export, the first three need `--address`.
 
@@ -415,6 +416,22 @@ The other settings are `min_headers` (2), `max_level` (5) and `tag` (`ol` or `ul
 `{{ plugins_url }}/TableOfContents/style.css`. It is Alola's own there, so if you have changed the plugin's, put yours into the theme.
 
 As with the plugin, the list ends early if a page starts below its highest level, or goes from `#` to `###` and only then to `##`.
+
+### PicoPagesImages
+
+As in [nliautaud/pico-pages-images](https://github.com/nliautaud/pico-pages-images), the page `content/trip/paris.md` has the pictures
+in `images/trip/paris/`, and `content/trip/index.md` those in `images/trip/`:
+
+    {% for image in images %}
+      <img src="{{ image.url }}" alt="{{ image.name }}" width="{{ image.width }}" height="{{ image.height }}">
+      {{ image.meta.title }}
+    {% endfor %}
+
+What `image.meta` has comes from a file such as `beach.jpg.meta.yml` next to `beach.jpg`. There are `image.path`, `image.ext` and
+`image.size` too. `images_path: assets/photos` in `config/` names another folder. `alola serve` only sends pictures below `assets/`
+itself, so a folder there saves you a rule for your web server. JPEG, PNG and GIF are found, as in the plugin.
+
+Different from the plugin: a picture without a `.meta.yml` has none, and not that of the one before.
 
 ### All others
 

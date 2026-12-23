@@ -4,6 +4,7 @@
 //!
 //! The same setting switches on what only Alola has.
 
+pub(crate) mod images;
 pub(crate) mod pagination;
 mod prefixes;
 pub(crate) mod redirects;
@@ -38,14 +39,16 @@ const CONTENT: &str = "PicoParsePagesContent";
 const EXCERPT: &str = "PicoExcerpt";
 const FILE_PREFIXES: &str = "PicoFilePrefixes";
 const PAGINATION: &str = "Pagination";
+pub(crate) const PAGES_IMAGES: &str = "PicoPagesImages";
 pub(crate) const SEARCH: &str = "PicoSearch";
 pub(crate) const TAGS: &str = "PicoTags";
 pub(crate) const TOC: &str = "TableOfContents";
 
-const ALL: [&str; 10] = [
+const ALL: [&str; 11] = [
     PAGINATION,
     EXCERPT,
     FILE_PREFIXES,
+    PAGES_IMAGES,
     CONTENT,
     ROBOTS,
     SEARCH,
@@ -128,7 +131,13 @@ pub(crate) fn has_setting(name: &str) -> bool {
     is_known(plugin)
         || OWN.contains(&plugin)
         || name.starts_with(pagination::PREFIX)
-        || [search::EXCLUDES, EXCERPT_LENGTH, toc::HEADER.0].contains(&name)
+        || [
+            search::EXCLUDES,
+            EXCERPT_LENGTH,
+            images::FOLDER,
+            toc::HEADER.0,
+        ]
+        .contains(&name)
 }
 
 /// What the plugins that a site has give to its pages and templates.
