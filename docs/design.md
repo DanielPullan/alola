@@ -74,7 +74,7 @@ Then it gets a byte order mark. `alola serve` says it in a header.
 **What goes along.** Everything in the site's folder, at the same place. Alola can't know what is private, so it doesn't guess. It says
 each time that the owner has to look through the files. An `.htaccess` isn't read.
 
-- Only what isn't part of a site stays behind, by one fixed rule: Pico and its settings, PHP files, and what is hidden.
+- Only what isn't part of a site stays behind, by one fixed rule: Pico and its settings, `node_modules/`, PHP files, and what is hidden.
   The comment at the top of `src/export/own_files.rs` has it.
 - Files in `content/` that aren't pages go along.
 - There are never two files at one place. A web server looks for a file before it asks Pico, so a file or folder of the owner's

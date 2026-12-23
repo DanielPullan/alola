@@ -15,7 +15,8 @@ Put the program `alola` where you like. In the folder where it is now:
     ./alola build --root /path/to/your/site --out /path/to/a/new/folder
     ./alola convert --root /path/to/your/site --out /path/to/another/new/folder
 
-- `serve` shows the site at <http://127.0.0.1:8080/>. It is for your own computer. Don't put it on a public address yet.
+- `serve` shows the site at <http://127.0.0.1:8080/>. For a public site, plain files are the
+  safer choice; `serve` always needs a web server in front.
 - `build` writes the site as plain files. Read the notes that it prints before you put them online: all that is in that
   folder is public then.
 - `convert` copies the site without Pico and PHP, to go on writing without them. Don't put that copy on a web host.

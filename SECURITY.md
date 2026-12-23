@@ -7,9 +7,9 @@ Only the newest version gets fixes.
 
 ## Running `alola serve`
 
-Don't put `alola serve` straight on a public address. It has no HTTPS, it doesn't limit slow visitors or the number of
-connections, and its error pages show the names of your files. If others are to reach it, put a proxy in front that does
-HTTPS and sets such limits. Even then the error pages show those details.
+For a public site, plain files from `alola build` are the safer choice. `alola serve` has no HTTPS and no limits for slow or very
+many visitors, so it always needs a web server in front that has both. Its error pages show the names of your files and what is wrong
+in them. The [guide](docs/guide.md#running-a-site) has examples for nginx and Apache that hide those.
 
 These count as security problems: a request that gets a file which isn't meant to be sent, a page or template that reads
 files outside of its site, and one that stops the whole server.

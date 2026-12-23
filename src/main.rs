@@ -21,8 +21,10 @@ struct Cli {
 enum Command {
     /// Serve a site over HTTP
     ///
-    /// Slow visitors and the number of connections are not limited. So if others
-    /// can reach the address, a proxy such as nginx or Caddy must be in front.
+    /// For a public site, plain files from `alola build` are the safer choice.
+    /// This has no HTTPS and no limits for slow or very many visitors. So if
+    /// others can reach the address, a proxy such as nginx or Caddy must be in
+    /// front.
     #[cfg(feature = "server")]
     Serve {
         /// The folder of the site

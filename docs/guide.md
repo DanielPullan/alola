@@ -37,7 +37,8 @@ runs in the tab and nothing is uploaded. The page takes up to 20,000 files and 5
 outside the site. Leave out `--address` if you don't know it. For a small site it prints something like this:
 
     skipped: _drafts/plan: content/_drafts/plan.md: its name, or that of its folder, starts with `_`, so Pico doesn't show it
-    note: plugins aren't run, so what they add to the site is missing: PicoDeprecated, PicoSearch
+    note: plugins aren't run, so what they add to the site is missing: PicoSearch
+    note: the plugin PicoDeprecated isn't run: plugins for older versions of Pico, and an old config.php, don't work. Themes for older versions work without it
     note: files/prices.pdf isn't there, but it is linked from /
     Made 5 pages and 43 other files in /tmp/notes
     Everything in the folder has been converted. Look through it and take out what shouldn't be public before you upload it.
@@ -48,7 +49,8 @@ outside the site. Leave out `--address` if you don't know it. For a small site i
 - Pico and its settings: `config/`, `plugins/`, `vendor/`, `lib/`, `index.php`, Composer's files, and the README, licence and
   changelog at the top
 - the Markdown files in `content/`, and the templates and `.yml` files of themes
-- PHP files. You only get a note about one if a page links to it
+- `node_modules/` at the top
+- PHP files. A note names them
 - names that start with a dot, and links on the disk
 
 Pages with `Hidden: true` are made, as Pico shows them to anyone who has the address.
@@ -98,7 +100,7 @@ Don't upload the copy itself. It has your settings and drafts in it.
 
 The default is `127.0.0.1:8080` and the current folder. Changes to pages, settings and templates show without a restart, usually after
 a second or two. If a change breaks the settings or a template, the last version that worked stays, and the log says why. On a network
-disk, edits made on another machine need a restart.
+disk, edits made on another machine take some seconds.
 
 **Before you make it public:** plain files are the safer choice so far. `alola serve` has no HTTPS and no limits for slow or very
 many visitors, so it always needs a web server in front. Its error pages show file names and what is wrong in them; the examples below

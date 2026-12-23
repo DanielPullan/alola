@@ -10,7 +10,7 @@ There are four ways to use it:
   nothing is sent anywhere. It is at <https://alola.3264.uk>. [web/README.md](web/README.md) says how to check that nothing is
   sent, and how to build the page yourself.
 - **`alola build`** makes the same files from the command line.
-- **`alola serve`** shows the site as Pico does, straight from its folders. It is for your own computer so far.
+- **`alola serve`** shows the site as Pico does, straight from its folders. For a public site, plain files are the safer choice.
 - **`alola convert`** makes a copy of the site without Pico and PHP, so that you can go on writing without them.
 
 Alola is an independent project. It is not made by, or connected with, the Pico CMS project.
@@ -101,8 +101,8 @@ The new folder can't be inside the site.
   at the same place. So does a folder of your own, such as `cv/` with its `index.html`.
 - **An `.htaccess` isn't read.** What one closes on your server now, or keeps behind a password, is in the new folder too.
 - **Only this stays behind**, as it isn't part of what a site shows: Pico and its settings (`config/`, `plugins/`,
-  `vendor/`, `lib/`, Composer's files, the Markdown files in `content/` and the templates of themes), PHP files,
-  and hidden files and folders, whose names start with a dot.
+  `vendor/`, `lib/`, Composer's files, the Markdown files in `content/` and the templates of themes), `node_modules/`, PHP files,
+  which a note names, and hidden files and folders, whose names start with a dot.
 - **Drafts aren't made into pages**, as with Pico.
 - **If a page and a file or folder of yours have the same address, yours wins**, and a note names the page.
 - **Links on the disk aren't followed.** A note names them.
@@ -228,10 +228,11 @@ As in Pico, all of this is off with `PicoDeprecated.enabled: false` in the setti
 
 ## Before others can see it
 
-Don't put it on a public address yet. Slow visitors and the number of connections aren't limited, and
-error pages show the names of your files and what is wrong in them.
+For a public site, plain files are the safer choice. `alola serve` has no HTTPS and no limits for slow or very many visitors, so it
+always needs a web server in front. Its error pages show the names of your files and what is wrong in them. The
+[guide](docs/guide.md#running-a-site) has examples for nginx and Apache that hide those.
 
-If a proxy in front does HTTPS, set `base_url` in `config/config.yml`. Without it, the links in your pages start
+If the web server in front does HTTPS, set `base_url` in `config/config.yml`. Without it, the links in your pages start
 with `http://`:
 
     base_url: https://example.com/

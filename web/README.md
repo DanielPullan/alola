@@ -46,7 +46,7 @@ Alola converts everything in the site's folder. It doesn't judge what may be pri
 look through the files and take out what shouldn't be public before you upload them. The page says so before the download,
 with a list of all files in the zip that are no page, no part of the theme and not made by Alola.
 
-Only this stays out: Pico's program, the settings, templates and Markdown sources, PHP files,
+Only this stays out: Pico's program, the settings, templates and Markdown sources, `node_modules/`, PHP files,
 and hidden files and folders, whose names start with a dot. Drafts aren't made into pages, as with Pico.
 
 ## Host it
@@ -102,7 +102,7 @@ windows, reading ahead of links, Lockdown Mode, and iPhones and iPads. Older ver
 connections, so a question to a name server alone wouldn't show. If the page matters to you in Safari, do the first check
 above.
 
-**What the page doesn't read.** It leaves hidden files alone, and `vendor/` and `lib/` unless the settings use them. One file in
+**What the page doesn't read.** It leaves hidden files alone, and `vendor/`, `lib/` and `node_modules/` unless the settings use them. One file in
 there it does take: `vendor/pico-plugin.php`, Composer's list of plugins. Alola reads the names in it, as it makes the sitemap,
 `robots.txt` and the feed for sites with such a plugin. It isn't run and isn't in the zip.
 
