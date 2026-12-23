@@ -18,6 +18,7 @@ use crate::content::{
     Converter, Doubt, Html, MarkdownOptions, Page, PlaceholderCtx, Refused, page_url, substitute,
 };
 use crate::php::to_text;
+use crate::stand_ins::Extras;
 
 /// Where a folder is on the web.
 #[derive(Debug)]
@@ -84,6 +85,7 @@ pub(crate) struct SiteData {
     themes: Place,
     assets: Place,
     pub(super) rewrite: bool,
+    pub(crate) extras: Extras,
 }
 
 impl SiteData {
@@ -93,6 +95,7 @@ impl SiteData {
         content_name: String,
         assets_folder: String,
         doubtful: HashSet<String>,
+        extras: Extras,
     ) -> SiteData {
         let config_items = match &cfg.raw {
             Json::Object(map) => map
@@ -126,6 +129,7 @@ impl SiteData {
             themes: place("themes_url", "themes/".into()),
             assets: place("assets_url", assets_folder),
             rewrite: cfg.rewrite_url.unwrap_or(true),
+            extras,
             pages,
         }
     }
@@ -404,7 +408,7 @@ impl Request {
         Ok(html)
     }
 
-    pub(super) fn page_url(&self, id: &str) -> String {
+    pub(crate) fn page_url(&self, id: &str) -> String {
         page_url(id, &self.base_url, self.site.rewrite)
     }
 
@@ -455,7 +459,7 @@ impl Request {
         ]
     }
 
-    pub(super) fn pages(self: &Arc<Self>, some: Option<Vec<usize>>) -> Value {
+    pub(crate) fn pages(self: &Arc<Self>, some: Option<Vec<usize>>) -> Value {
         Value::from_object(Pages {
             request: self.clone(),
             some: some.map(|places| (places.iter().copied().collect(), places)),

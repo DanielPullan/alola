@@ -31,6 +31,8 @@ pub(super) struct AllSeen {
     /// Each linked page, with the first of the pages that link to it, and how
     /// many there are. A large site has very many of these links.
     linked: BTreeMap<String, (Vec<String>, usize)>,
+    /// Those that were seen for the first time. Whoever makes the pages takes them.
+    pub(super) new: Vec<String>,
     /// Style sheets with links that start at the host's top folder.
     pub(super) styles: Vec<String>,
     /// The same for the owner's HTML files.
@@ -54,6 +56,9 @@ impl AllSeen {
         self.used.extend(seen.used);
         self.indexes.extend(seen.indexes);
         for id in seen.pages {
+            if !self.linked.contains_key(&id) {
+                self.new.push(id.clone());
+            }
             let (first, count) = self.linked.entry(id).or_default();
             *count += 1;
             if first.len() < LISTED {

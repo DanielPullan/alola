@@ -1,14 +1,18 @@
-//! The plugins of Pico whose files Alola makes itself: `robots.txt`, a sitemap and
-//! a feed. It does so where Pico would, or where the site's own setting asks for it.
-//! `export::made_files` makes the texts.
+//! The plugins of Pico whose work Alola does itself. It does so where Pico would, or
+//! where the site's own setting asks for it. Some make files, and
+//! `export::made_files` has their texts. The others give templates more.
+
+pub(crate) mod pagination;
 
 use std::path::Path;
 
 use serde_json::Value;
 
 use crate::config::{Config, is_truthy};
-use crate::left_out::{composer_plugins, installed, is_off, listed};
+use crate::content::Page;
+use crate::left_out::{composer_plugins, installed, is_off};
 use crate::php;
+use pagination::Pagination;
 
 /// Alola's own setting, with the names of plugins which needn't be there.
 pub(crate) const SETTING: &str = "alola_plugins";
@@ -17,7 +21,9 @@ pub(crate) const ROBOTS: &str = "PicoRobots";
 pub(crate) const XML_SITEMAP: &str = "PicoXMLSitemap";
 pub(crate) const RSS: &str = "RssMaker";
 
-const ALL: [&str; 3] = [ROBOTS, XML_SITEMAP, RSS];
+const PAGINATION: &str = "Pagination";
+
+const ALL: [&str; 4] = [PAGINATION, ROBOTS, XML_SITEMAP, RSS];
 
 /// A file that no one has written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +63,17 @@ pub(crate) fn is_known(plugin: &str) -> bool {
     ALL.contains(&plugin)
 }
 
+/// Whether a plugin has this setting under a name of its own.
+pub(crate) fn has_setting(name: &str) -> bool {
+    name.starts_with(pagination::PREFIX)
+}
+
+/// What the plugins that a site has give to its pages and templates.
+#[derive(Debug, Default)]
+pub(crate) struct Extras {
+    pub(crate) pagination: Option<Pagination>,
+}
+
 /// The plugins that a site has or asks for.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct StandIns(Vec<&'static str>);
@@ -64,7 +81,7 @@ pub(crate) struct StandIns(Vec<&'static str>);
 impl StandIns {
     /// Those in `plugins/` which Pico would run.
     pub(crate) fn of_plugins(root: &Path, settings: &Value) -> StandIns {
-        // All three are for older versions, and this one runs those.
+        // All of them are for older versions, and this one runs those.
         if is_off("PicoDeprecated", settings) {
             return StandIns::default();
         }
@@ -126,6 +143,14 @@ impl StandIns {
         self.0.contains(&plugin)
     }
 
+    pub(crate) fn extras(&self, cfg: &Config, pages: &[Page]) -> Extras {
+        Extras {
+            pagination: self
+                .has(PAGINATION)
+                .then(|| Pagination::new(&cfg.raw, pages)),
+        }
+    }
+
     pub(crate) fn names(&self) -> Vec<String> {
         self.0.iter().map(ToString::to_string).collect()
     }
@@ -141,12 +166,6 @@ impl StandIns {
     pub(crate) fn files(&self) -> impl Iterator<Item = MadeFile> {
         let all = MadeFile::ALL.into_iter();
         all.filter(|file| self.makes(*file))
-    }
-
-    /// The names of their files, for messages.
-    pub(crate) fn file_names(&self) -> String {
-        let names: Vec<String> = self.files().map(|file| file.name().to_owned()).collect();
-        listed(&names)
     }
 
     /// About templates of the theme that would take the place of the plugin's.

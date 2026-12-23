@@ -80,7 +80,7 @@ This copies the sources of the site. From then on you edit the copy, and use `al
     note: these plugins are lost, with all that they add to the site: PicoSearch
     note: these look private, and are in the copy too. The copy is for you, and not for a web host: backup/
     note: PHP files aren't in the copy, and what they do is lost: contact.php
-    note: keep the new file config/alola.yml. With it, Alola makes these files itself, and the site needs no plugin for them: robots.txt, sitemap.xml
+    note: keep the new file config/alola.yml. With it, Alola does the work of these plugins itself: PicoRobots
 
 **It checks itself.** Alola makes every page from both folders. If one differs, you get an error and no copy.
 
@@ -271,8 +271,9 @@ Alola runs no PHP, so it runs no plugins. It does the work of some itself, in `a
 | PicoRobots | `/robots.txt`, `/sitemap.xml` | Nothing. Reads its settings and the page header `Sitemap` |
 | PicoXMLSitemap | `/sitemap.xml` | Nothing |
 | RssMaker | `/feed`, an RSS feed | Pages with a `Date`. In `plugins/`, also `RssMaker.enabled: true` |
+| Pagination (rewdy) | Lists in parts: `paged_pages`, `/page/2` | Pages with a `Date`, and a theme that uses it |
 
-In an export, all of them need `--address`.
+In an export, the first three need `--address`.
 
 **On.** If the plugin is in `plugins/` and Pico would run it, there is nothing to do. Without the plugin, name it in any `.yml` file in
 `config/`. This is what `alola convert` does for you:
@@ -318,6 +319,21 @@ Each entry has the title, `Description` and date, and no text. The order is that
 `pages_order_by: date`. In an export the file is `feed/index.html`, which hosts send as HTML; the
 [examples above](#publishing-plain-files) mend that. Feed readers may show old entries once more after an export, as the addresses
 now end in `/`.
+
+### Pagination
+
+The variables, settings and addresses are those of [rewdy/Pico-Pagination](https://github.com/rewdy/Pico-Pagination):
+
+    {% for page in paged_pages %}
+      <h3><a href="{{ page.url }}">{{ page.title }}</a></h3>
+    {% endfor %}
+    {% if prev_page_url %}<a href="{{ prev_page_url }}">Newer</a>{% endif %}
+    {% if next_page_url %}<a href="{{ next_page_url }}">Older</a>{% endif %}
+
+`pagination_limit: 10` in `config/` changes how many there are on a page. An export has each `page/2` that something links to.
+
+Different from the plugin: a number that is too high is a 404, and a page of yours at such an address wins. Not covered: the filter
+`paginate`, which other plugins have, and folders called `pagination`, which hold older versions.
 
 ### All others
 

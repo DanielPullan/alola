@@ -395,7 +395,7 @@ impl<'a> Copier<'a> {
                  plugins, and this file stands for them"
             ));
         }
-        changed.extend(self.keep_made_files()?);
+        changed.extend(self.keep_stand_ins()?);
         let copy = load(self.out.place(), now).context("the copy can't be used")?;
         let compared = compare(self.site, &copy)?;
         #[cfg(unix)]
@@ -556,9 +556,9 @@ impl<'a> Copier<'a> {
         Ok(())
     }
 
-    /// Without its plugins, a site only keeps its sitemap and feed if a setting asks
-    /// for them. Returns what to tell the owner.
-    fn keep_made_files(&mut self) -> Result<Option<String>> {
+    /// Without its plugins, a site only keeps what Alola does for them if a setting
+    /// asks for it. Returns what to tell the owner.
+    fn keep_stand_ins(&mut self) -> Result<Option<String>> {
         let wanted = &self.site.stand_ins;
         let cfg = Config::load(self.out.place())?.0;
         if StandIns::of(self.out.place(), &cfg, &mut Vec::new()) == *wanted {
@@ -580,15 +580,10 @@ impl<'a> Copier<'a> {
         let name = free
             .next()
             .context("no name is left for the new settings")?;
-        let text = format!(
-            "# Alola does what these plugins of Pico did. It makes: {}\n{setting}: [{names}]\n",
-            wanted.file_names()
-        );
+        let text = format!("# Alola does what these plugins of Pico did.\n{setting}: [{names}]\n");
         self.write_new(&name, &text)?;
         Ok(Some(format!(
-            "keep the new file {name}. With it, Alola makes these files itself, and the site needs no \
-             plugin for them: {}",
-            wanted.file_names()
+            "keep the new file {name}. With it, Alola does the work of these plugins itself: {names}"
         )))
     }
 
@@ -1107,9 +1102,16 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
     let host = address::HOSTS[0];
     let links = Links::new(site, &known, host, None, made);
     let mut seen = AllSeen::default();
-    for id in before.iter().map(Some).chain([None]) {
-        let id = id.map(String::as_str);
-        let name = id.map_or(NOWHERE.into(), |id| site.id_file_name(id));
+    let mut ids: Vec<Option<String>> = before.iter().cloned().map(Some).chain([None]).collect();
+    let mut next = 0;
+    while let Some(id) = ids.get(next).cloned() {
+        next += 1;
+        let id = id.as_deref();
+        let name = match id {
+            Some(id) if site.is_part(id) => id.to_owned(),
+            Some(id) => site.id_file_name(id),
+            None => NOWHERE.into(),
+        };
         let make = |site: &Site| -> Page {
             let made = site.make(id).map(|made| made.body);
             made.unwrap_or_else(|| Err("there is no such page".into()))
@@ -1124,6 +1126,8 @@ fn compare(site: &Site, copy: &Site) -> Result<Compared> {
         if let Ok(body) = &first {
             let linked = html::write(&links, Place::new(id), body).1;
             seen.add(&name, linked, false);
+            let new = seen.new.drain(..);
+            ids.extend(new.filter(|id| site.is_part(id)).map(Some));
         }
         let other = make(copy);
         let mut is_same = alike.is_same(&first, &other);

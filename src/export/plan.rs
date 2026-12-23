@@ -31,6 +31,18 @@ pub(super) struct PlannedPage {
     pub(super) file: String,
 }
 
+impl PlannedPage {
+    /// A part of a list, such as `page/2`.
+    pub(super) fn part(address: String) -> PlannedPage {
+        PlannedPage {
+            at: None,
+            name: address.clone(),
+            file: format!("{address}/index.html"),
+            id: Some(address),
+        }
+    }
+}
+
 /// The pages that visitors can get. Any other page is noted. `files` are those of the
 /// site's folder.
 pub(super) fn pages(
@@ -49,7 +61,10 @@ pub(super) fn pages(
             continue;
         }
         let url = page_url(id, "/", true);
-        if site.leads_to(&url, None).map(|(found, _)| found) != Some(id) {
+        if site
+            .leads_to(&url, None)
+            .is_none_or(|(found, _)| found != id)
+        {
             report.skip(id, "no-address", &format!("{file_name}: {NO_ADDRESS}"));
             continue;
         }

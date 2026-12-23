@@ -1,5 +1,6 @@
 //! A site: its settings, pages and theme, and how it answers a request.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::Ipv6Addr;
@@ -15,7 +16,7 @@ use serde_json::{Map, Value as Json};
 use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out};
 use crate::content::{
     ContentError, ContentTree, Converter, MarkdownOptions, MetaOptions, Page, PageFile, Refused,
-    Resolution, YamlCount, build_pages, line_ends,
+    Resolution, YamlCount, build_pages, line_ends, safe_segments, safe_url_segments, without_index,
 };
 use crate::date::{self, Basis};
 use crate::export::made_files::{self, Listing};
@@ -23,6 +24,7 @@ use crate::htaccess::Access;
 use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path};
+use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::{MadeFile, ROBOTS, StandIns};
 use crate::static_files::{StaticFiles, Target};
 use crate::theme::request::{Request, SiteData, meta_value};
@@ -171,6 +173,8 @@ struct Shown<'a> {
     status: u16,
     /// Whether the visitor asked for the home page, also if there is none.
     is_front: bool,
+    /// Which part of a list the address names.
+    part: usize,
 }
 
 impl Site {
@@ -395,6 +399,7 @@ impl Site {
         let reread_at = date::time_zone(&cfg.timezone)
             .and_then(|zone| date::next_change(basis.unwrap_or(Basis::Fixed), now, &zone));
 
+        let extras = stand_ins.extras(&cfg, &pages);
         let pages = Arc::new(pages);
         let data = SiteData::new(
             &cfg,
@@ -402,6 +407,7 @@ impl Site {
             folder_name(root, &cfg.content_dir),
             assets_folder(root, &cfg.raw),
             doubtful,
+            extras,
         );
         let (theme_url, assets_url) = data.static_urls();
         let theme_folder = (&*theme_source.dir, &*theme_url);
@@ -497,8 +503,9 @@ impl Site {
     }
 
     /// The id of the page that the server shows for this address, and whether
-    /// the query names it, as in `/?sub/page`.
-    pub(crate) fn leads_to(&self, path: &str, query: Option<&str>) -> Option<(&str, bool)> {
+    /// the query names it, as in `/?sub/page`. A part of a list has its address as
+    /// its id, such as `page/2`.
+    pub(crate) fn leads_to(&self, path: &str, query: Option<&str>) -> Option<(Cow<'_, str>, bool)> {
         let Target::Page(path) = self.files.target(path) else {
             return None;
         };
@@ -512,7 +519,47 @@ impl Site {
         }
         let is_named = matches!(self.asked(&request), Asked::Name(_));
         let shown = self.find(&request);
-        Some((&shown.at.map(|at| &self.pages[at])?.id, is_named))
+        let page = &self.pages[shown.at?];
+        let id = match self.part_name(&page.id, shown.part) {
+            Some(name) => name.into(),
+            None => Cow::from(&page.id),
+        };
+        Some((id, is_named))
+    }
+
+    /// The address of a part of a list. `None` for the page itself.
+    fn part_name(&self, id: &str, part: usize) -> Option<String> {
+        let pagination = self.data.extras.pagination.as_ref()?;
+        (part > 0).then(|| pagination.address(without_index(id), part))
+    }
+
+    /// Whether this is the address of a part of a list, and not the id of a page.
+    pub(crate) fn is_part(&self, id: &str) -> bool {
+        self.data.find(id).is_none() && self.part(id).is_some()
+    }
+
+    /// The part of a list that has this address.
+    fn part(&self, address: &str) -> Option<Shown<'_>> {
+        let pagination = self.data.extras.pagination.as_ref()?;
+        let (page, part) = pagination.split(address)?;
+        let Resolution::Page(file) = self.tree.resolve_decoded(page) else {
+            return None;
+        };
+        Some(Shown {
+            part,
+            ..self.on(self.data.find(&file.id)?)
+        })
+    }
+
+    /// The page with this place.
+    fn on(&self, at: usize) -> Shown<'_> {
+        Shown {
+            page: &self.pages[at],
+            at: Some(at),
+            status: 200,
+            is_front: self.pages[at].id == "index",
+            part: 0,
+        }
     }
 
     /// The file that Alola makes for this address, and whether the query names it.
@@ -605,17 +652,13 @@ impl Site {
     fn find(&self, req: &PageRequest) -> Shown<'_> {
         let error_page = match self.resolve(req) {
             Resolution::Page(file) => match self.data.find(&file.id) {
-                Some(at) => {
-                    return Shown {
-                        page: &self.pages[at],
-                        at: Some(at),
-                        status: 200,
-                        is_front: file.id == "index",
-                    };
-                }
+                Some(at) => return self.on(at),
                 None => None,
             },
-            Resolution::NotFound { error_page } => error_page,
+            Resolution::NotFound { error_page } => match self.find_more(req) {
+                Some(shown) => return shown,
+                None => error_page,
+            },
         };
         let page =
             error_page.and_then(|file| self.error_pages.iter().find(|page| page.id == file.id));
@@ -624,7 +667,18 @@ impl Site {
             at: None,
             status: 404,
             is_front: self.asked(req).is_index(),
+            part: 0,
         }
+    }
+
+    /// What a plugin shows at an address for which the site has no page.
+    fn find_more(&self, req: &PageRequest) -> Option<Shown<'_>> {
+        let names = match self.asked(req) {
+            Asked::Nothing => None,
+            Asked::Path(path) => safe_url_segments(path),
+            Asked::Name(name) => safe_segments(name.split('/').map(str::to_owned)),
+        }?;
+        self.part(&names.join("/"))
     }
 
     fn resolve(&self, req: &PageRequest) -> Resolution {
@@ -706,16 +760,18 @@ impl Site {
         let Some(id) = id else {
             return Some(self.find(&PageRequest::nowhere()));
         };
-        let at = self.data.find(id);
-        let page = match at {
-            Some(at) => self.pages.get(at),
-            None => self.error_pages.iter().find(|page| page.id == id),
-        };
+        if let Some(at) = self.data.find(id) {
+            return Some(self.on(at));
+        }
+        if let Some(shown) = self.part(id) {
+            return Some(shown);
+        }
         Some(Shown {
-            page: page?,
-            at,
-            status: if at.is_some() { 200 } else { 404 },
-            is_front: id == "index",
+            page: self.error_pages.iter().find(|page| page.id == id)?,
+            at: None,
+            status: 404,
+            is_front: false,
+            part: 0,
         })
     }
 
@@ -803,10 +859,51 @@ impl Site {
                 ("is_front_page", shown.is_front.into()),
             ]);
         }
+        if let Some(pagination) = &self.data.extras.pagination {
+            own.extend(pagination_variables(pagination, shown.part.max(1), request));
+        }
         Ok(Value::from_pairs(
             request.variables().into_iter().chain(own),
         ))
     }
+}
+
+/// What the plugin Pagination gives to templates. As there, a list or number that
+/// is empty isn't there at all.
+fn pagination_variables(
+    pagination: &Pagination,
+    part: usize,
+    request: &Arc<Request>,
+) -> Vec<(&'static str, Value)> {
+    let total = pagination.total();
+    // As there, also on other pages, these lead to the main list.
+    let url = |part| request.page_url(&pagination.address("", part));
+    let next = if part < total {
+        url(part + 1)
+    } else {
+        String::new()
+    };
+    let prev = if part > 1 {
+        url(part - 1)
+    } else {
+        String::new()
+    };
+    let [both, next_link, prev_link] = pagination.links(&next, &prev);
+    let mut variables = vec![
+        ("page_number", part.into()),
+        ("page_indicator", pagination.indicator.as_str().into()),
+        ("next_page_url", next.into()),
+        ("prev_page_url", prev.into()),
+        ("next_page_link", next_link.into()),
+        ("prev_page_link", prev_link.into()),
+        ("pagination_links", both.into()),
+        ("page_of_page", format!("Page {part} of {total}.").into()),
+    ];
+    if total > 0 {
+        variables.push(("total_pages", total.into()));
+        variables.push(("paged_pages", request.pages(Some(pagination.part(part)))));
+    }
+    variables
 }
 
 /// What a request names, before anything is looked up.

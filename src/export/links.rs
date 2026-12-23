@@ -1,5 +1,6 @@
 //! Where a link in a page leads, and how the exported page says so.
 
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -101,10 +102,10 @@ struct Own {
     part: Option<String>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Target<'a> {
     /// Its id, and whether the query names it.
-    Page(&'a str, bool),
+    Page(Cow<'a, str>, bool),
     /// The same for a file that Alola makes.
     Made(MadeFile, bool),
     File,
@@ -369,7 +370,7 @@ impl<'a> Links<'a> {
             return is_web.then(|| spelt(link));
         };
         let is_there = match self.target(&own) {
-            Target::Page(id, _) => is_seen(id),
+            Target::Page(id, _) => is_seen(&id),
             Target::Made(..) | Target::File | Target::Folder(..) => true,
             Target::Nothing => false,
         };
@@ -383,10 +384,10 @@ impl<'a> Links<'a> {
             None => own.path.clone(),
         };
         if let Some(target) = self.targets.borrow().get(&key) {
-            return *target;
+            return target.clone();
         }
         let target = self.look_up(own);
-        self.targets.borrow_mut().insert(key, target);
+        self.targets.borrow_mut().insert(key, target.clone());
         target
     }
 
@@ -416,7 +417,7 @@ impl<'a> Links<'a> {
         let page = page.or_else(|| self.site.leads_to(&path, None));
         page.map_or(Target::Nothing, |(id, is_named)| {
             // The export has only one place for the two.
-            match self.index_of(folder_of(id)) {
+            match self.index_of(folder_of(&id)) {
                 Some(index) => Target::Folder(index, is_named),
                 None => Target::Page(id, is_named),
             }
@@ -620,31 +621,31 @@ impl<'a> Links<'a> {
         let mut is_same = false;
         self.note_used(own, seen);
         let target = self.target(own);
-        if let Target::Made(file, is_named) = target
+        if let Target::Made(file, is_named) = &target
             && self.is_export
         {
-            path = match file {
+            path = match *file {
                 MadeFile::Feed => format!("{}/", file.name()),
                 file => file.name().to_owned(),
             };
             query = query.filter(|_| !is_named);
         }
-        if let Target::Folder(index, is_named) = target {
+        if let Target::Folder(index, is_named) = &target {
             // Not all hosts look for an `index.htm`.
             path = encoded_url(index.strip_suffix(INDEXES[0]).unwrap_or(index), "", true);
-            if is_named {
+            if *is_named {
                 query = query.and_then(|query| Some(query.split_once('&')?.1.to_owned()));
             }
         }
         if let Target::Page(id, is_named) = target
             && self.is_export
         {
-            path = page_url(id, "", true);
+            path = page_url(&id, "", true);
             if !path.is_empty() {
                 path.push('/');
             }
-            is_same = place.id.as_deref() == Some(id);
-            seen.pages.insert(id.to_owned());
+            is_same = place.id.as_deref() == Some(&*id);
+            seen.pages.insert(id.into_owned());
             if is_named {
                 // The first part of the query is the page.
                 query = query.and_then(|query| Some(query.split_once('&')?.1.to_owned()));

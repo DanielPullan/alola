@@ -125,7 +125,7 @@ fn build_into(
     let known = files.keys().cloned().collect();
     let links = Links::new(&site, &known, host, address.as_deref(), made);
     let mut folder = OutFolder::new(out, limits.output)?;
-    let result = write_all(limits, &site, &links, &planned, &files, &mut folder, report);
+    let result = write_all(limits, &site, &links, planned, &files, &mut folder, report);
     if result.is_err() {
         folder.undo();
     }
@@ -208,7 +208,7 @@ fn write_all(
     limits: &Limits,
     site: &Site,
     links: &Links,
-    planned: &[PlannedPage],
+    mut planned: Vec<PlannedPage>,
     files: &Files,
     folder: &mut OutFolder,
     report: &mut Report,
@@ -216,7 +216,9 @@ fn write_all(
     let mut seen = AllSeen::default();
     let mut work = Duration::ZERO;
     let mut listed = Vec::new();
-    for page in planned {
+    let mut next = 0;
+    while let Some(page) = planned.get(next) {
+        next += 1;
         let start = Instant::now();
         listed.extend(write_page(site, links, page, folder, &mut seen, report)?);
         // A computer that slept in between didn't work for all that time.
@@ -228,6 +230,9 @@ fn write_all(
                 page.name
             );
         }
+        // The parts of a list are only made where something links to them.
+        let new = seen.new.drain(..).filter(|id| site.is_part(id));
+        planned.extend(new.map(PlannedPage::part));
     }
     if !report.pages.iter().any(|page| page.file != NOT_FOUND) {
         let first = report.skipped.iter().find(|page| page.why == "error");
@@ -267,7 +272,7 @@ fn write_all(
         }
     }
     look_in_files(links, files, &mut seen);
-    plan::note_names(planned, files, report);
+    plan::note_names(&planned, files, report);
     for (name, wanted) in files {
         // It could be read when the files were planned.
         let Ok(Some(mut found)) = open_own(wanted) else {

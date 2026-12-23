@@ -101,7 +101,8 @@ impl Config {
                 let is_known = key == "PicoDeprecated.enabled"
                     || key == "PicoDeprecated" && !value["enabled"].is_null()
                     || key == stand_ins::SETTING
-                    || stand_ins::is_known(plugin);
+                    || stand_ins::is_known(plugin)
+                    || stand_ins::has_setting(&key);
                 if !is_known && !defaults.contains_key(&key) {
                     warnings.push(format!(
                         "{}: unknown setting \"{key}\", kept for themes",

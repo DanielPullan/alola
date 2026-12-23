@@ -119,7 +119,8 @@ pub(super) fn can_be_seen(site: &Site, page: &Page) -> bool {
         Some((path, query)) => (path, Some(query)),
         None => (&*url, None),
     };
-    site.leads_to(path, query).map(|(id, _)| id) == Some(&page.id)
+    let found = site.leads_to(path, query);
+    found.is_some_and(|(id, _)| id == page.id)
 }
 
 fn has_date(page: &Page) -> bool {

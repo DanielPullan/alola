@@ -183,7 +183,7 @@ pub fn safe_url_segments(url_path: &str) -> Option<Vec<String>> {
     safe_segments(decoded.into_iter())
 }
 
-fn safe_segments(segments: impl Iterator<Item = String>) -> Option<Vec<String>> {
+pub(crate) fn safe_segments(segments: impl Iterator<Item = String>) -> Option<Vec<String>> {
     segments
         .filter(|segment| !segment.is_empty() && segment != ".")
         .map(|segment| (segment != ".." && !segment.contains('\0')).then_some(segment))

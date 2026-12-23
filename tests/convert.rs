@@ -224,7 +224,7 @@ fn a_composer_install_names_the_plugins_of_composer() {
     ]);
     // This `lib` isn't Pico's.
     assert_eq!(copy.files(), ["config/alola.yml", "lib/own.js"]);
-    assert!(copy.made.notes[0].contains("robots.txt, sitemap.xml"));
+    assert!(copy.made.notes[0].contains("itself: PicoRobots"));
 }
 
 /// The plugins that made them are gone.

@@ -1,0 +1,301 @@
+//! Plugins of Pico whose work Alola does: pagination, tags, search, excerpts and
+//! prefixes of files. The templates are the examples of the plugins' own guides.
+
+mod support;
+
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use alola::export::{Report, build, convert};
+use alola::site::Site;
+use support::{folder, get, write};
+use tempfile::TempDir;
+
+fn load(root: &TempDir) -> Site {
+    Site::load(root.path()).unwrap_or_else(|e| panic!("{e:#}"))
+}
+
+/// What a visitor gets, without line ends and spaces at the start of lines.
+fn text(site: &Site, url: &str) -> String {
+    let page = get(site, url);
+    assert_eq!(page.status, 200, "{url}: {}", page.body);
+    page.body.lines().map(str::trim).collect()
+}
+
+struct Export {
+    out: TempDir,
+    report: Report,
+}
+
+fn export(root: &TempDir) -> Export {
+    let out = tempfile::tempdir().unwrap();
+    let report = build(root.path(), out.path(), None);
+    assert_eq!(report.error, None);
+    Export { out, report }
+}
+
+impl Export {
+    fn text(&self, file: &str) -> String {
+        let text = fs::read_to_string(self.out.path().join(file));
+        let text = text.unwrap_or_else(|e| panic!("{file}: {e}"));
+        let text = text.trim_start_matches('\u{feff}');
+        text.lines().map(str::trim).collect()
+    }
+
+    fn has(&self, file: &str) -> bool {
+        self.out.path().join(file).exists()
+    }
+
+    fn notes(&self) -> String {
+        let notes = self.report.notes.iter().map(|note| &*note.text);
+        let skipped = self.report.skipped.iter().map(|page| &*page.text);
+        notes
+            .chain(skipped)
+            .map(|text| format!("{text}\n"))
+            .collect()
+    }
+}
+
+/// The three ways to have a plugin, and two not to.
+fn ways(plugin: &str) -> [(Vec<(String, String)>, bool); 5] {
+    let file = || (format!("plugins/{plugin}.php"), "<?php".to_owned());
+    let setting = |text: String| ("config/z.yml".to_owned(), text);
+    let on = format!("{plugin}.enabled: true");
+    let named = format!("alola_plugins: [{plugin}]");
+    let off = format!("{plugin}.enabled: false");
+    [
+        (vec![file(), setting(on)], true),
+        (vec![setting(named.clone())], true),
+        (vec![], false),
+        (vec![file(), setting(off.clone())], false),
+        (vec![setting(format!("{named}\n{off}"))], false),
+    ]
+}
+
+/// Checks that `is_on` holds for a site just as the plugin is on.
+fn follows_the_switch(plugin: &str, files: &[(&str, &str)], is_on: impl Fn(&Site) -> bool) {
+    for (more, wanted) in ways(plugin) {
+        let more = more.iter().map(|(name, text)| (&**name, &**text));
+        let site = load(&folder(
+            &files.iter().copied().chain(more).collect::<Vec<_>>(),
+        ));
+        assert_eq!(is_on(&site), wanted, "{:?}", site.warnings);
+        let warnings = site.warnings.join("\n");
+        assert!(!warnings.contains("aren't run"), "{warnings}");
+        assert!(!warnings.contains("unknown setting"), "{warnings}");
+    }
+}
+
+/// Checks that five times as many pages take about five times as long.
+fn takes_linear_time(make: impl Fn(usize) -> TempDir, run: impl Fn(&Path)) {
+    let best = |count| {
+        let root = make(count);
+        let time = || {
+            let start = Instant::now();
+            run(root.path());
+            start.elapsed()
+        };
+        (0..3).map(|_| time()).min().unwrap()
+    };
+    let (small, large) = (best(1000), best(5000));
+    assert!(
+        large < small * 12 + Duration::from_millis(200),
+        "{small:?} {large:?}"
+    );
+}
+
+/// A site of posts, and the settings of the plugins.
+fn posts(count: usize, settings: &str, files: &[(&str, &str)]) -> TempDir {
+    let root = folder(files);
+    write(root.path(), "config/z.yml", settings);
+    for n in 0..count {
+        let day = n % 28 + 1;
+        let page = format!(
+            "---\nTitle: P{n}\nDate: {}-01-{day:02}\nTags: blog, t{}\n---\nSome *text* {n}",
+            2000 + n / 28 % 90,
+            n % 7
+        );
+        write(root.path(), &format!("content/blog/{n}.post{n}.md"), &page);
+    }
+    root
+}
+
+const FRONT: &str = "\
+{% if current_page.id == 'index' %}
+{% for page in paged_pages %}<h3><a href=\"{{ page.url }}\">{{ page.title }}</a></h3>{% endfor %}
+{% if prev_page_url %}<a href=\"{{ prev_page_url }}\">Previous</a>{% endif %}
+{% if next_page_url %}<a href=\"{{ next_page_url }}\">Next</a>{% endif %}
+<p>{{ page_of_page }}</p>
+{% else %}{{ content }}{% endif %}";
+
+fn dated(names: &[(&'static str, &'static str)]) -> Vec<(String, String)> {
+    let page = |(name, date): &(&str, &str)| {
+        let text = format!("---\nTitle: {name}\nDate: {date}\n---\nx");
+        (format!("content/{name}.md"), text)
+    };
+    names.iter().map(page).collect()
+}
+
+fn paged(settings: &str, template: &str) -> TempDir {
+    let days = [
+        ("a", "2020-01-01"),
+        ("b", "2 March 2020"),
+        ("c", "2020-02-01"),
+        ("d", "2020-01-01"),
+        ("e", "2021-01-01"),
+    ];
+    let root = folder(&[
+        ("plugins/10-Pagination.php", "<?php"),
+        ("content/about.md", "---\nTitle: About\n---\nx"),
+        ("config/z.yml", settings),
+        ("themes/default/index.twig", template),
+    ]);
+    for (name, text) in dated(&days) {
+        write(root.path(), &name, &text);
+    }
+    root
+}
+
+#[test]
+fn pagination_splits_the_dated_pages() {
+    let root = paged("pagination_limit: 2", FRONT);
+    let site = load(&root);
+    let item = |name: &str| format!("<h3><a href=\"http://x/{name}\">{name}</a></h3>");
+    let first = format!(
+        "{}{}<a href=\"http://x/page/2\">Next</a><p>Page 1 of 3.</p>",
+        item("e"),
+        item("b")
+    );
+    assert_eq!(text(&site, "/"), first);
+    assert_eq!(text(&site, "/page/1"), first);
+    assert_eq!(
+        text(&site, "/page/2"),
+        format!(
+            "{}{}<a href=\"http://x/page/1\">Previous</a><a href=\"http://x/page/3\">Next</a>\
+             <p>Page 2 of 3.</p>",
+            item("c"),
+            item("a")
+        )
+    );
+    assert!(text(&site, "/page/3/").starts_with(&item("d")));
+    for url in [
+        "/page/0",
+        "/page/4",
+        "/page/x",
+        "/page/02",
+        "/page",
+        "/nothing/page/1",
+    ] {
+        assert_eq!(get(&site, url).status, 404, "{url}");
+    }
+
+    let made = export(&root);
+    let page = made.text("page/2/index.html");
+    assert!(page.contains("<a href=\"../../c/\">c</a>"), "{page}");
+    assert!(
+        page.contains("<a href=\"../../page/1/\">Previous</a>"),
+        "{page}"
+    );
+    assert!(made.text("page/3/index.html").contains("Page 3 of 3."));
+    assert!(made.has("page/1/index.html") && !made.has("page/4"));
+    assert!(!made.notes().contains("isn't there"), "{}", made.notes());
+}
+
+#[test]
+fn pagination_has_its_settings_and_its_html() {
+    let show = "{{ pagination_links|raw }}|{{ prev_page_link|raw }}|{{ page_number }}/{{ total_pages }}|{{ page_indicator }}";
+    let site = load(&paged(
+        "pagination_limit: 3\npagination_filter_date: false\npagination_page_indicator: seite\n\
+         pagination_flip_links: true\npagination_output_format: list\npagination_next_text: '< Older'\n\
+         pagination_prev_text: 'Newer >'",
+        show,
+    ));
+    let (prev, next) = (
+        "<a href=\"http://x/seite/1\" id=\"prev_page_link\">Newer ></a>",
+        "<a href=\"http://x/seite/3\" id=\"next_page_link\">< Older</a>",
+    );
+    assert_eq!(
+        text(&site, "/seite/2"),
+        format!("<ul id=\"pagination\"><li>{next}</li><li>{prev}</li></ul>|{prev}|2/3|seite")
+    );
+    let site = load(&paged("", show));
+    assert_eq!(text(&site, "/"), "||1/1|page");
+    let site = load(&paged("pagination_limit: 4\nrewrite_url: false", FRONT));
+    assert!(text(&site, "/").contains("http://x/?page%2F2"));
+    assert!(text(&site, "/?page%2F2").contains("Page 2 of 2."));
+}
+
+/// The guide's second way, and lists in folders for which the theme makes the links.
+#[test]
+fn pagination_works_below_the_front_page() {
+    let list = "{% for page in paged_pages %}{{ page.title }} {% endfor %}\
+                <a href=\"{{ next_page_url }}\">next</a>";
+    let files = [
+        ("content/blog/index.md", "x"),
+        ("content/blog/2020.md", "real"),
+    ];
+    let sub_page =
+        "pagination_sub_page: true\npagination_page_indicator: blog\npagination_limit: 2";
+    let root = paged(sub_page, list);
+    for (name, text) in files {
+        write(root.path(), name, text);
+    }
+    let site = load(&root);
+    assert!(text(&site, "/blog").starts_with("e b <a href=\"http://x/blog/2\""));
+    assert!(text(&site, "/blog/2").starts_with("c a "));
+    assert_eq!(get(&site, "/2").status, 404);
+    assert!(export(&root).text("blog/3/index.html").starts_with("d "));
+
+    let links = "{{ page_number }}{% for n in 1..total_pages %}\
+                 <a href=\"{{ current_page.url }}/page/{{ n }}\">{{ n }}</a>{% endfor %}";
+    let root = paged("pagination_limit: 2", links);
+    write(root.path(), "content/blog/index.md", "x");
+    assert!(text(&load(&root), "/blog/page/2").starts_with('2'));
+    let made = export(&root);
+    assert!(made.text("blog/page/3/index.html").starts_with('3'));
+    assert!(
+        made.text("a/page/2/index.html")
+            .contains("href=\"../../../a/page/3/\"")
+    );
+}
+
+#[test]
+fn pagination_follows_the_switch() {
+    let files = [
+        ("themes/default/index.twig", "[{{ page_of_page }}]"),
+        ("content/a.md", "---\nDate: 2020-01-01\n---\n"),
+    ];
+    follows_the_switch("Pagination", &files, |site| {
+        text(site, "/") == "[Page 1 of 1.]" && get(site, "/page/1").status == 200
+    });
+}
+
+#[test]
+fn pagination_of_many_pages_takes_linear_time() {
+    let theme = [("themes/default/index.twig", FRONT)];
+    takes_linear_time(
+        |count| posts(count, "alola_plugins: [Pagination]", &theme),
+        |root| {
+            let out = tempfile::tempdir().unwrap();
+            assert_eq!(build(root, out.path(), None).error, None);
+        },
+    );
+}
+
+/// The copy has no plugins, and shows the same all the same.
+#[test]
+fn a_copy_without_plugins_does_the_same() {
+    let root = paged("pagination_limit: 2", FRONT);
+    let out = tempfile::tempdir().unwrap();
+    let made = convert(root.path(), out.path()).unwrap_or_else(|e| panic!("{e:#}"));
+    let notes = made.notes.join("\n");
+    assert!(
+        notes.contains("itself: Pagination") && !notes.contains("lost"),
+        "{notes}"
+    );
+    let (site, copy) = (load(&root), load(&out));
+    for url in ["/", "/page/3"] {
+        assert_eq!(text(&site, url), text(&copy, url), "{url}");
+    }
+}
