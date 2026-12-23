@@ -3,10 +3,9 @@
 import { Failure } from './failure.js';
 import { isClutter } from './names.js';
 
-/// Folders at the top of a site that hold Pico's program.
-const PROGRAMS = ['vendor', 'lib'];
-/// Folders that no site is looked for in.
-export const NO_SITES = [...PROGRAMS, 'node_modules'];
+/// Folders at the top of a site that hold programs. No site is looked for in
+/// them.
+export const PROGRAMS = ['vendor', 'lib', 'node_modules'];
 
 /// Composer's list of the site's plugins. Alola reads the names in it, as it does
 /// the work of some, so this one file is taken all the same.
@@ -21,7 +20,7 @@ export function findSite(paths) {
     if (isClutter(path)) continue;
     const parts = path.split('/');
     for (let depth = 0; depth <= DEEPEST && depth < parts.length - 1; depth++) {
-      if (depth > 0 && (NO_SITES.includes(parts[depth - 1]) || parts[depth - 1].startsWith('.'))) break;
+      if (depth > 0 && (PROGRAMS.includes(parts[depth - 1]) || parts[depth - 1].startsWith('.'))) break;
       const name = parts[depth];
       if (name !== 'content' && name !== 'config') continue;
       const root = parts.slice(0, depth).map((part) => `${part}/`).join('');
@@ -54,7 +53,7 @@ export function findSite(paths) {
   return roots[0];
 }
 
-const isProgram = (folder) => isClutter(folder) || folder.split('/').some((part) => NO_SITES.includes(part) || part.startsWith('.'));
+const isProgram = (folder) => isClutter(folder) || folder.split('/').some((part) => PROGRAMS.includes(part) || part.startsWith('.'));
 
 /// Whether `path` is a settings file of the site at `root`.
 export function isSettings(path, root) {
@@ -77,7 +76,7 @@ export function foldersInUse(settings) {
 }
 
 /// Whether the engine gets this file or folder of the site at `root`: all but
-/// Pico's program and what is hidden.
+/// programs and what is hidden.
 export function isWanted(path, root, inUse) {
   if (!path.startsWith(root) || isClutter(path)) return false;
   const parts = path.slice(root.length).split('/');

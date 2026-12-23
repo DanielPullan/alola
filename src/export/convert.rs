@@ -22,7 +22,7 @@ use super::plan::Files;
 use super::report::Report;
 use super::{address, html, look_in_files, plan, without_root};
 use crate::config::{Config, config_files};
-use crate::left_out::{self, OLD_PLUGIN, is_php, listed};
+use crate::left_out::{self, OLD_PLUGIN, is_php, listed, listing};
 use crate::private_names::{folded, is_private_file, is_private_folder};
 use crate::real_path::real_path;
 use crate::site::{Site, check_folder};
@@ -268,14 +268,6 @@ struct Folder {
     is_left: bool,
     /// The outermost folder on the way with a private name.
     private: Option<String>,
-}
-
-/// A list for the end of a note. A long one has a line for each name.
-fn listing(names: &[String]) -> String {
-    match names.len() {
-        0..=5 => format!(" {}", names.join(", ")),
-        _ => names.iter().map(|name| format!("\n    {name}")).collect(),
-    }
 }
 
 /// Without the column in `file:line:column: text`, which only some messages have.

@@ -1,7 +1,7 @@
 // Collects the files of a folder that was dropped or chosen. It doesn't open
 // what is hidden, or Pico's program.
 
-import { findSite, foldersInUse, isSettings, isWanted, NO_SITES, PLUGIN_LIST } from './find-site.js';
+import { findSite, foldersInUse, isSettings, isWanted, PLUGIN_LIST, PROGRAMS } from './find-site.js';
 import { Failure } from './failure.js';
 import { MOST_FILES } from './limits.js';
 import { cleanName, isClutter } from './names.js';
@@ -77,7 +77,7 @@ function readSettings(files, root) {
   return Promise.all(files.filter(([path]) => isSettings(path, root)).map(([, file]) => file.text()));
 }
 
-/// Down to where a site can begin, folders with one of the NO_SITES names are
+/// Down to where a site can begin, folders with one of the PROGRAMS names are
 /// put aside until it is known where the site is and what it uses.
 async function walk(entry, name, found, depth) {
   const path = cleanName(name);
@@ -92,7 +92,7 @@ async function walk(entry, name, found, depth) {
     found.files.push([path, await fileOf(entry, path)]);
     return;
   }
-  if (depth > 0 && depth <= 3 && NO_SITES.includes(entry.name)) {
+  if (depth > 0 && depth <= 3 && PROGRAMS.includes(entry.name)) {
     found.unopened.push([path, entry]);
     return;
   }

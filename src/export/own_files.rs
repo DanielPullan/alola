@@ -2,14 +2,14 @@
 //! whether or not something links to them. What shouldn't be public is for the
 //! owner to take out. Only what a site doesn't show stays behind:
 //!
-//! - Pico with its settings and plugins, what Composer brings, the sources of the
-//!   pages, and the templates and settings of the themes.
+//! - Pico with its settings and plugins, what Composer and npm bring, the sources
+//!   of the pages, and the templates and settings of the themes.
 //! - PHP files.
 //! - Hidden files and folders, and what systems leave in folders.
 //!
 //! Links on the disk aren't followed, as they could lead anywhere.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -30,6 +30,8 @@ pub(super) struct Found {
     pub(super) unread: Vec<String>,
     /// Links on the disk.
     pub(super) links: Vec<String>,
+    /// PHP files, which stay behind. Without Pico's.
+    pub(super) php: BTreeSet<String>,
 }
 
 /// A folder to look through.
@@ -71,7 +73,7 @@ pub(super) fn find(site: &Site) -> io::Result<Found> {
     let is_picos = |path: &Path| {
         let mut names = path.strip_prefix(&root).into_iter().flatten();
         let top = names.next().and_then(|name| name.to_str()).unwrap_or("");
-        (left_out::is_own(top) || top == "auth.json")
+        (left_out::is_own(top) || ["auth.json", "node_modules"].contains(&top))
             && ![&pages, &themes].iter().any(|own| path.starts_with(own))
             && (content == root || !path.starts_with(&content) && !content.starts_with(path))
             && !is_served(path)
@@ -84,8 +86,7 @@ pub(super) fn find(site: &Site) -> io::Result<Found> {
         if is_folder {
             return false;
         }
-        is_php(name)
-            || (is_in(&content) || is_in(&pages)) && name.ends_with(&site.cfg.content_ext)
+        (is_in(&content) || is_in(&pages)) && name.ends_with(&site.cfg.content_ext)
             || (is_in(&themes) || is_in(&site.files.theme_dir)) && is_template(path, name)
     };
     let mut found = Found::default();
@@ -118,6 +119,10 @@ pub(super) fn find(site: &Site) -> io::Result<Found> {
                     "" => name.clone(),
                     above => format!("{above}/{name}"),
                 };
+                if !kind.is_dir() && is_php(&name) {
+                    found.php.insert(address);
+                    continue;
+                }
                 if kind.is_symlink() {
                     // Those of the settings have been followed.
                     let real = real_path(&path).unwrap_or_default();

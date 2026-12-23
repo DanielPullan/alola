@@ -49,6 +49,14 @@ test('common notes are in plain words, with the engine’s own as the detail', (
   assert.equal(group('Links that lead nowhere').items[1].text, '“tool.php” isn’t in the zip, but there is a link to it.');
 });
 
+test('PHP files that are left out are named, few and many', () => {
+  const about = 'PHP files aren\'t in the export, and what they do is lost:';
+  for (const names of [' a.php, b.php', '\n    a.php\n    b.php']) {
+    const [php] = sortNotes([], [note(about + names, 'php')]);
+    assert.equal(php.items[0].text, 'These PHP files aren’t in the zip, and what they do is lost: a.php, b.php');
+  }
+});
+
 test('links on the disk are named', () => {
   assert.match(group('Files left out').items[0].text, /links to other places on the disk.* the zip: old, assets\/a\.png$/);
 });

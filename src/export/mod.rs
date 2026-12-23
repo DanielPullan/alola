@@ -324,7 +324,7 @@ fn look_in_files(links: &Links, files: &Files, seen: &mut AllSeen) {
 
 /// What was wrong when the site was read.
 fn note_warnings(site: &Site, report: &mut Report) {
-    let plugins = left_out::plugins_on(&site.root, &site.cfg.raw);
+    let (plugins, deprecated) = left_out::plugins_on(&site.root, &site.cfg.raw);
     if !plugins.is_empty() {
         report.note(
             "plugin",
@@ -333,6 +333,9 @@ fn note_warnings(site: &Site, report: &mut Report) {
                 listed(&plugins)
             ),
         );
+    }
+    if let Some(deprecated) = deprecated {
+        report.note("plugin", deprecated);
     }
     for warning in &site.warnings {
         let kind = match site.markdown_warnings.contains(warning) {

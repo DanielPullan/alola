@@ -10,7 +10,7 @@ use super::own_files::{Found, INDEXES};
 use super::report::{Rank, Report};
 use super::{FRONT, NOT_FOUND};
 use crate::content::{Page, page_url};
-use crate::left_out::listed;
+use crate::left_out::{listed, listing};
 use crate::site::Site;
 use crate::static_files::{Wanted, is_html};
 
@@ -212,6 +212,11 @@ pub(super) fn files(
             let text = format!("left out, as {why}: {}", all.join(", "));
             report.note_early(Rank::Unread, "left-out", text);
         }
+    }
+    if !found.php.is_empty() {
+        let names = listing(&Vec::from_iter(found.php.iter().cloned()));
+        let text = format!("PHP files aren't in the export, and what they do is lost:{names}");
+        report.note("php", text);
     }
     Ok(files)
 }

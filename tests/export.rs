@@ -547,7 +547,7 @@ fn everything_in_the_folder_goes_along() {
         "id_rsa",
         "images/a.jpg.bak",
         "images/vendor/a.png",
-        "node_modules/a.js",
+        "js/node_modules/a.js",
         "notes.md",
         "private/passwords.txt",
         "themes/default/_a.png",
@@ -581,6 +581,7 @@ fn everything_in_the_folder_goes_along() {
         "images/a.php.bak",
         "index.php",
         "lib/a.png",
+        "node_modules/a/b.js",
         "plugins/A/a.png",
         "themes/default/a.php",
         "themes/default/pico-theme.yml",
@@ -947,6 +948,42 @@ fn what_needs_a_server_is_noted() {
     assert!(notes.contains("mail.php can't work"), "{notes}");
     let notes = export.notes("plugin");
     assert!(notes.ends_with("missing: Other, PicoTags\n"), "{notes}");
+}
+
+#[test]
+fn php_files_that_are_left_out_are_named_in_one_note() {
+    let about = "PHP files aren't in the export, and what they do is lost:";
+    let few = [
+        ("contact.php", "<?php"),
+        ("shop/a.php.bak", "<?php"),
+        ("index.php", "<?php"),
+        ("plugins/A.php", "<?php"),
+        ("vendor/a.php", "<?php"),
+        ("themes/default/f.php", "<?php"),
+    ];
+    let notes = Export::of(&few, None).notes("php");
+    let names = "contact.php, shop/a.php.bak, themes/default/f.php";
+    assert_eq!(notes, format!("{about} {names}\n"));
+    let more: Vec<String> = (1..=6).map(|n| format!("form/{n}.php")).collect();
+    let site: Vec<(&str, &str)> = more.iter().map(|name| (&**name, "<?php")).collect();
+    let notes = Export::of(&site, None).notes("php");
+    let lines = "\n    form/1.php\n    form/2.php\n";
+    assert!(notes.starts_with(&format!("{about}{lines}")), "{notes}");
+    assert_eq!(notes.lines().count(), 7);
+    assert_eq!(Export::of(&few[2..5], None).notes("php"), "");
+}
+
+/// Old themes work without it, so nothing is missing from the site.
+#[test]
+fn pico_deprecated_has_a_note_of_its_own() {
+    let deprecated = ("plugins/PicoDeprecated/PicoDeprecated.php", "<?php");
+    let notes = Export::of(&[deprecated], None).notes("plugin");
+    assert!(notes.starts_with("the plugin PicoDeprecated isn't run: plugins for older"));
+    assert!(notes.ends_with("work without it\n") && notes.lines().count() == 1);
+    let both = [deprecated, ("plugins/PicoTags.php", "<?php")];
+    let notes = Export::of(&both, None).notes("plugin");
+    assert!(notes.contains("is missing: PicoTags\n"), "{notes}");
+    assert_eq!(notes.lines().count(), 2, "{notes}");
 }
 
 #[test]

@@ -31,6 +31,7 @@ const NOTES = [
   [/more links to (?:what isn't in the export|folders that show nothing)/, 'dead'],
   [/^left out, as they can't be read: (.*)$/s, 'left-out', (_, files) => `These couldn’t be read, so they aren’t in the zip: ${files}`],
   [/^left out, as Alola doesn't follow links on the disk: (.*)$/s, 'left-out', (_, files) => `These are links to other places on the disk. Alola doesn’t follow them, so they aren’t in the zip: ${files}`],
+  [/^PHP files aren't in the export, and what they do is lost:\s*(.*)$/s, 'php', (_, files) => `These PHP files aren’t in the zip, and what they do is lost: ${files.replace(/\n\s*/g, ', ')}`],
   [/^the front page couldn't be made/, 'skipped', () => 'The front page couldn’t be made, so the zip has no index.html at the top.'],
   [/^unknown setting "([^"]+)"/, 'settings', (_, name) => name],
   [/^cannot read the date "([^"]*)"/, 'dates', (_, date) => `The date ${named(date)} can’t be read, so the page counts as one without a date.`],

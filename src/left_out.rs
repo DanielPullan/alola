@@ -98,6 +98,14 @@ pub(crate) fn listed(names: &[String]) -> String {
     }
 }
 
+/// A list for the end of a note. A long one has a line for each name.
+pub(crate) fn listing(names: &[String]) -> String {
+    match names.len() {
+        0..=5 => format!(" {}", names.join(", ")),
+        _ => names.iter().map(|name| format!("\n    {name}")).collect(),
+    }
+}
+
 /// `alola convert` leaves this file where there was a plugin which could be for
 /// an older version of Pico, if the theme's templates depend on that.
 pub(crate) const OLD_PLUGIN: &str = "plugins/older-plugin.txt";
@@ -160,26 +168,25 @@ pub(crate) fn is_off(name: &str, settings: &Value) -> bool {
     set.is_some_and(|value| !is_truthy(value))
 }
 
-/// The plugins which Pico would run, but for those whose work Alola does.
-pub(crate) fn plugins_on(root: &Path, settings: &Value) -> Vec<String> {
+/// The plugins which Pico would run, but for those whose work Alola does. And
+/// what to say of PicoDeprecated, if it is one of them.
+pub(crate) fn plugins_on(root: &Path, settings: &Value) -> (Vec<String>, Option<String>) {
     let mut names = installed(root);
     names.retain(|name| !is_off(name, settings) && !stand_ins::is_known(name));
-    names
+    let count = names.len();
+    names.retain(|name| name != "PicoDeprecated");
+    let deprecated = (names.len() < count).then(|| {
+        "the plugin PicoDeprecated isn't run: plugins for older versions of Pico, and an old \
+         config.php, don't work. Themes for older versions work without it"
+            .into()
+    });
+    (names, deprecated)
 }
 
 /// About the plugins which Pico would run.
 pub(crate) fn plugins(root: &Path, settings: &Value) -> Vec<String> {
-    let mut names = plugins_on(root, settings);
-    let count = names.len();
-    names.retain(|name| name != "PicoDeprecated");
-    let mut warnings = Vec::new();
-    if names.len() < count {
-        warnings.push(
-            "the plugin PicoDeprecated isn't run: plugins for older versions of Pico, and an old \
-             config.php, don't work. Themes for older versions work without it"
-                .into(),
-        );
-    }
+    let (names, deprecated) = plugins_on(root, settings);
+    let mut warnings = Vec::from_iter(deprecated);
     if !names.is_empty() {
         warnings.push(format!(
             "the plugins in plugins/ aren't run, as there are no plugins yet: {}",

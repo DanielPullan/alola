@@ -39,8 +39,8 @@ test('hidden files stay behind, and a hidden folder isn’t opened', async () =>
   const file = (name) => ({ name, isFile: true, file: (done) => done({ name }) });
   const shut = (name) => ({ name, createReader: () => assert.fail(`${name} was opened`) });
   const folder = (name, ...children) => ({ name, createReader: () => ({ readEntries: (done) => done(children.splice(0)) }) });
-  const dropped = await gatherDropped([folder('par', shut('node_modules'), folder('pico', file('.htaccess'), shut('.git'), folder('node_modules', file('a.js')), folder('content', file('index.md'))))]);
-  assert.deepEqual(dropped.files.map(([path]) => path), ['content/index.md', 'node_modules/a.js']);
+  const dropped = await gatherDropped([folder('par', shut('node_modules'), folder('pico', file('.htaccess'), shut('.git'), shut('node_modules'), folder('content', file('index.md'))))]);
+  assert.deepEqual(dropped.files.map(([path]) => path), ['content/index.md']);
 });
 
 test('of the programs only Composer’s list of plugins is opened', async () => {
