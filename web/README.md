@@ -106,7 +106,7 @@ missing, the page warns before the download. It can't tell if only one further d
 
 WebKit 27.2 gives the page no hidden files from a folder, chosen or dropped. So with a folder the `.htaccess` is always missing
 there, files that it closes go into the zip, and the page always warns. A zip of the whole folder has the hidden files in it.
-Use one in Safari.
+Use one in Safari: the page asks for it from the start in browsers on that engine, known by `navigator.vendor`.
 
 A web server also follows an `.htaccess` in the folders above the site. Alola doesn't look at those. If one comes along, the
 page names it in a warning before the download. If only the site's own folder is dropped, the page can't know of it.

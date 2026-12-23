@@ -21,13 +21,17 @@ export async function bytesOf(path, file) {
 export const sizeOf = (file) => (file instanceof Uint8Array ? file.length : file.size);
 
 /// The same job with bytes in place of files. WebKit, the engine of Safari,
-/// gives a worker no files if the page was opened from the disk.
-export async function withBytes({ zip, site }) {
+/// gives a worker no files if the page was opened from the disk. Before each
+/// file it asks whether to go on, and gives null if not.
+export async function withBytes({ zip, site }, isWanted) {
   checkSizes((zip ? [zip] : site.files.map(([, file]) => file)).map(sizeOf));
-  if (zip) return { zip: await bytesOf(zip.name, zip) };
+  if (zip) return isWanted() ? { zip: await bytesOf(zip.name, zip) } : null;
   const files = [];
   // One after the other, as the worker does it.
-  for (const [path, file] of site.files) files.push([path, await bytesOf(path, file)]);
+  for (const [path, file] of site.files) {
+    if (!isWanted()) return null;
+    files.push([path, await bytesOf(path, file)]);
+  }
   return { site: { ...site, files } };
 }
 

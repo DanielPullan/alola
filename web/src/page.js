@@ -84,7 +84,7 @@ async function start(gather) {
     if (mine !== turn) return;
     if (isFromDisk) {
       step('Reading your files');
-      job = await withBytes(job);
+      job = await withBytes(job, () => mine === turn);
       if (mine !== turn) return;
     }
     const source = URL.createObjectURL(new Blob([$('worker').textContent], { type: 'text/javascript' }));
@@ -262,6 +262,14 @@ function readAddress() {
 }
 
 // Ways in: two buttons and a drop anywhere on the page.
+
+/// Safari, and every browser on an iPhone or iPad, has WebKit as its engine,
+/// which leaves hidden files out of a folder. So these are asked for a zip.
+if (navigator.vendor.startsWith('Apple')) {
+  $('zip-first').hidden = false;
+  $('zip-words').hidden = $('both-words').hidden = true;
+  for (const id of ['choose-folder', 'choose-zip']) $(id).setAttribute('aria-describedby', 'zip-first');
+}
 
 const isZip = (file) => /\.zip$/i.test(file.name) || /zip/.test(file.type);
 
