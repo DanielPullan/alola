@@ -245,6 +245,7 @@ path on as it is.
     ProtectSystem=strict
     ProtectHome=yes
     NoNewPrivileges=yes
+    MemoryMax=512M
     Restart=on-failure
 
     [Install]
@@ -255,7 +256,7 @@ Then:
     systemctl enable --now alola
     journalctl -u alola -f
 
-It runs as a user of its own, which has to be able to read the site. `ProtectHome` hides `/home`. Each site needs its own process
+`MemoryMax` keeps a faulty page from taking the memory of everything else on the server. It runs as a user of its own, which has to be able to read the site. `ProtectHome` hides `/home`. Each site needs its own process
 and port.
 
 ## A new blog
