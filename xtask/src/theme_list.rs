@@ -203,6 +203,10 @@ fn is_wanted(path: &str) -> bool {
         return false;
     }
     let stem = name.split('.').next().unwrap_or("");
+    // At the top, it is the theme's own picture.
+    if stem == "screenshot" && !path.contains('/') {
+        return false;
+    }
     let ending = name.rsplit_once('.').map(|(_, ending)| ending);
     // These stay with the work whatever their ending is.
     ["notice", "readme"].contains(&stem)
@@ -270,6 +274,7 @@ mod tests {
             "readme.txt",
             "a/content/x.css",
             "pico-theme.yml",
+            "img/screenshot.jpg",
         ] {
             assert!(is_wanted(path), "{path}");
         }
@@ -286,6 +291,7 @@ mod tests {
             "run.sh",
             "a.exe",
             "style.css.map",
+            "screenshot.jpg",
         ] {
             assert!(!is_wanted(path), "{path}");
         }

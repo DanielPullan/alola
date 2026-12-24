@@ -77,9 +77,9 @@ enum Command {
     },
     /// List themes, or get one and use it
     ///
-    /// The files of a theme come from its author's place on GitHub, and are
-    /// compared with those that were tried with Alola. They are other people's
-    /// work, and can put scripts into your pages.
+    /// The files of a theme come from its place on GitHub, and are compared with
+    /// those that were tried with Alola. Those that aren't made for Alola are
+    /// other people's work, and can put scripts into your pages.
     #[cfg(not(target_os = "wasi"))]
     Theme {
         /// The theme to use. Without this, all are listed

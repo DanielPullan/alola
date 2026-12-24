@@ -294,19 +294,20 @@ This makes `content/blog/my-new-post.md` and says which address the post will ha
 ### Another theme
 
     alola theme
-    alola theme NotePaper --root my-blog
+    alola theme moonlight --root my-blog
 
-The first lists the [themes that work](themes.md), with their authors and licences, and says which one the site has. The second gets one
-from its author's place on GitHub, puts it into `themes/`, and changes the setting `theme`. It also says how to go back, as the old theme
-stays. A theme that is in `themes/` already, such as your own, can be named in the same way, and then nothing is fetched.
+The first lists the [themes that work](themes.md), with their authors and licences, and says which one the site has. First come nine that
+are made for Alola: they work with any blog, and need no settings. The others are made for Pico, by other people. The second command gets a
+theme from its place on GitHub, puts it into `themes/`, and changes the setting `theme`. It also says how to go back, as the old theme stays.
+A theme that is in `themes/` already, such as your own, can be named in the same way, and then nothing is fetched.
 
-- **Themes are other people's work, and we haven't reviewed them.** A theme can put scripts into your pages, also from other websites, and
-  visitors run those. Where no licence is stated, ask the author before you use it for more than a look
+- **The Pico themes are other people's work, and we haven't reviewed them.** A theme can put scripts into your pages, also from other
+  websites, and visitors run those. Where no licence is stated, ask the author before you use it for more than a look
 - You get the files that we tried with Alola, and each is compared with its SHA-256. Later changes of the author aren't in them.
   Alola runs none of these files itself
 - If the site's front page can't be made with the theme, the settings stay as they are. It also names the
   templates that your pages ask for and the theme lacks. Such pages are shown as ordinary ones, so lists of posts or tags may be missing
-- Many themes want settings of their own, such as links for the menu. The README of the theme says which
+- Many Pico themes want settings of their own, such as links for the menu. The README of the theme says which
 - If `themes/` has a folder with that name and other files in it, nothing is changed. Rename your folder first
 - Only the value of `theme` changes in the settings, and your comments stay. If that line has an unusual form, Alola names it and you change
   it by hand

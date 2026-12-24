@@ -138,6 +138,14 @@ If you use GitHub, it can do this step for you each time you change something, a
 
 The folder after `--out` has to be new or empty. So after your next post, give another name or delete the old folder first.
 
+## Try another look
+
+    ./alola theme
+    ./alola theme moonlight --root my-blog
+
+The first lists themes. The second gets one and uses it, and says how to go back. Those at the top of the list are made for Alola and work
+with any blog. The [pictures](themes.md) show what they look like.
+
 ## Leave out the `./`
 
 On a Mac and on Linux, this puts Alola where your computer looks for programs. It asks for your password:

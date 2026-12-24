@@ -377,6 +377,8 @@ fn the_command_lists_and_changes() {
             .unwrap()
             .to_owned()
     };
+    assert!(text.starts_with("Made for Alola"), "{text}");
+    assert!(line("moonlight ").ends_with(" MIT"), "{text}");
     assert!(line("story ").contains("Mohamed Safouan Besrour"));
     assert!(line("anatole-pico-theme ").ends_with("no licence stated"));
     assert!(!text.contains("in use"));
