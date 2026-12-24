@@ -2,7 +2,7 @@
 
 use std::cell::OnceCell;
 use std::future::IntoFuture;
-use std::io::{self, ErrorKind, Write as _};
+use std::io::{self, ErrorKind, IsTerminal as _, Write as _};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -28,7 +28,7 @@ use tokio::time::timeout;
 use tokio_util::io::ReaderStream;
 
 use crate::log::Log;
-use crate::site::{PageRequest, PageResponse, Site};
+use crate::site::{PageRequest, PageResponse, Site, is_local_host, public_error_page};
 use crate::static_files::{StaticFile, Target};
 use crate::watch::Prepared;
 
@@ -57,15 +57,15 @@ const PLAIN: &str = "text/plain; charset=utf-8";
 
 /// Answers requests with whatever site is in `site` at that time.
 pub fn router(site: Arc<ArcSwap<Site>>) -> Router {
-    router_with(site, Log::to_stderr())
+    router_with(site, Log::to_stderr(), false)
 }
 
 /// The same without a log, for tools that only want the answers.
 pub fn quiet_router(site: Arc<ArcSwap<Site>>) -> Router {
-    router_with(site, Log::new(io::sink(), 1))
+    router_with(site, Log::new(io::sink(), 1), false)
 }
 
-fn router_with(site: Arc<ArcSwap<Site>>, log: Log) -> Router {
+fn router_with(site: Arc<ArcSwap<Site>>, log: Log, is_private: bool) -> Router {
     let cpus = std::thread::available_parallelism().map_or(2, usize::from);
     with_server(Server {
         site,
@@ -73,6 +73,7 @@ fn router_with(site: Arc<ArcSwap<Site>>, log: Log) -> Router {
         listing: Arc::new(Semaphore::new(1)),
         log,
         page: Site::handle_while,
+        is_private,
     })
 }
 
@@ -148,7 +149,10 @@ async fn serve(root: &Path, listen: SocketAddr, log: &Log) -> Result<()> {
             let msg = format!("changes to the site need a restart, as it can't be watched: {e:#}");
             log.line("watch", &msg);
         });
-    let router = router_with(site, log.clone());
+    // Somebody sits at this computer and writes. A site for the public runs as a
+    // service, whose log isn't a terminal. A visitor can send any `Host`.
+    let is_private = address.ip().to_canonical().is_loopback() && io::stderr().is_terminal();
+    let router = router_with(site, log.clone(), is_private);
     let server = axum::serve(listener, router).with_graceful_shutdown(async {
         let _ = told.await;
     });
@@ -200,6 +204,8 @@ struct Server {
     log: Log,
     /// `Site::handle_while`. Tests use another one.
     page: MakePage,
+    /// Whether error pages may say what is wrong, if the `Host` is this computer too.
+    is_private: bool,
 }
 
 type MakePage = fn(&Site, &PageRequest, &dyn Fn() -> bool) -> PageResponse;
@@ -344,13 +350,17 @@ impl Server {
     ) -> Response {
         let (path, log) = (url.clone(), self.log.clone());
         let may_list = self.may_list(&site);
+        let says_why = self.is_private && is_local_host(&request.host);
         let work = move || {
-            let page = make(&site, &request, &may_list);
+            let mut page = make(&site, &request, &may_list);
             for warning in &page.warnings {
                 log.line(&path, &format!("warning: {warning}"));
             }
             if let Some(error) = &page.error {
                 log.line(&path, &format!("error {}: {error}", page.status));
+                if !says_why {
+                    page.body = public_error_page(page.status);
+                }
             }
             page
         };
@@ -494,6 +504,7 @@ mod tests {
                 "/panic" => panic!("as the test wants"),
                 _ => site.handle_while(request, may_list),
             },
+            is_private: false,
         };
         (server, kept)
     }
@@ -603,6 +614,49 @@ mod tests {
         server.log.finish(Duration::from_secs(20));
         let line = "/panic: error 500: the page stopped with a panic\n";
         assert_eq!(kept.text(), line.repeat(3));
+    }
+
+    #[tokio::test]
+    async fn only_somebody_at_this_computer_sees_what_is_wrong() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut server, kept) = server(root.path());
+        let local = [
+            "localhost:8080",
+            "LOCALHOST",
+            "127.0.0.1:8080",
+            "[::1]:8080",
+        ];
+        let others = [
+            "example.com",
+            "localhost.example.com",
+            "127.0.0.1.example.com",
+            "192.0.2.1",
+            "",
+        ];
+        for (is_private, hosts, says_why) in [
+            (true, &local[..], true),
+            (true, &others[..], false),
+            (false, &local[..], false),
+            (false, &others[..], false),
+        ] {
+            server.is_private = is_private;
+            for host in hosts {
+                let request = Request::get("/bad").header(HOST, *host);
+                let request = request.body(Body::empty()).unwrap();
+                let response = with_server(server.clone()).oneshot(request).await.unwrap();
+                assert_eq!(response.status(), 500);
+                let length = response.headers()[CONTENT_LENGTH].clone();
+                let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+                assert_eq!(length, body.len().to_string());
+                let text = String::from_utf8(body.to_vec()).unwrap();
+                assert!(text.contains("This page can't be shown."), "{text}");
+                assert_eq!(text.contains("bad.md"), says_why, "{is_private} {host}");
+                assert_eq!(text.contains("<pre>"), says_why, "{is_private} {host}");
+            }
+        }
+        // The log has it each time.
+        server.log.finish(Duration::from_secs(20));
+        assert_eq!(kept.text().matches("content/bad.md:2").count(), 18);
     }
 
     /// Other tests may panic as well at that time.

@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::ErrorKind;
-use std::net::Ipv6Addr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -1725,6 +1725,16 @@ fn base_url(host: &str, https: bool) -> String {
     }
 }
 
+/// Whether a `Host` header is that of a browser on this computer.
+pub(crate) fn is_local_host(host: &str) -> bool {
+    let Some((name, _)) = split_host(host) else {
+        return false;
+    };
+    let address = name.trim_start_matches('[').trim_end_matches(']');
+    name.eq_ignore_ascii_case("localhost")
+        || address.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 /// The name and port of a `Host` header, if it is one.
 fn split_host(host: &str) -> Option<(&str, Option<u16>)> {
     if host.len() > 255 {
@@ -1765,6 +1775,11 @@ fn error_page(status: u16, msg: &str) -> String {
          <title>Error {status}</title>\n</head>\n<body>\n    <h1>Error {status}</h1>\n    \
          <p>This page can't be shown.</p>\n    <pre>{escaped}</pre>\n</body>\n</html>\n"
     )
+}
+
+/// The same for the public, who isn't told what is wrong.
+pub(crate) fn public_error_page(status: u16) -> String {
+    error_page(status, "").replace("    <pre></pre>\n", "")
 }
 
 #[cfg(test)]

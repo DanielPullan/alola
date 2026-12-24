@@ -835,7 +835,8 @@ async fn a_broken_page_is_a_500_and_others_work() {
     let app = open(root.path());
     let bad = fetch(&app, "/bad").await;
     assert_eq!(bad.status, 500);
-    assert!(bad.text().contains("content/bad.md:"), "{}", bad.text());
+    // Why is in the log, and not for the public.
+    assert!(!bad.text().contains("bad.md"), "{}", bad.text());
     assert_eq!(fetch(&app, "/").await.status, 200);
 }
 

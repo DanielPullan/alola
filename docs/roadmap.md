@@ -70,7 +70,6 @@ What is planned:
   refuses with 403. `alola serve` says 404 to both.
 - `X-Forwarded-Proto`, from a trusted proxy only.
 - A time limit for headers, a cap on connections, and a limit for visitors who read slowly.
-- Hiding the details of errors from the public.
 
 ## To be written down for users
 

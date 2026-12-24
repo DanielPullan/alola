@@ -139,8 +139,10 @@ a second or two. If a change breaks the settings or a template, the last version
 disk, edits made on another machine take some seconds.
 
 **Before you make it public:** plain files are the safer choice so far. `alola serve` has no HTTPS and no limits for slow or very
-many visitors, so it always needs a web server in front. Its error pages show file names and what is wrong in them; the examples below
-hide those.
+many visitors, so it always needs a web server in front, as in the examples below.
+
+**If a page is broken,** visitors only see that it can't be shown, and the log says why. You see it on the page as well if you started
+`alola serve` in a terminal and open the site on the same computer, as `127.0.0.1` or `localhost`.
 
 ### What your web server has to send
 
