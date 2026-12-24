@@ -14,6 +14,7 @@ mod folder;
 mod git;
 mod list;
 mod plan;
+mod run;
 mod sftp;
 #[cfg(test)]
 mod tests;
@@ -23,13 +24,17 @@ use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 pub use list::{List, Published};
 pub use plan::{ByHand, Plan};
+use run::Stop;
 
 /// What went wrong, for the person.
 #[derive(Debug, Clone, PartialEq)]
@@ -53,6 +58,8 @@ pub const CHANGED_SERVER: &str = "changed_server";
 pub const BY_HAND: &str = "by_hand";
 /// Something changed since the plan. Make another.
 pub const OLD_PLAN: &str = "old_plan";
+/// The person stopped it. Another plan goes on.
+pub const STOPPED: &str = "stopped";
 
 impl Trouble {
     fn new(code: &'static str, text: impl Into<String>, hint: impl Into<String>) -> Trouble {
@@ -270,12 +277,31 @@ impl Done {
     }
 }
 
-/// For tests, which must not touch the person's own settings of `ssh` and `git`.
-#[derive(Debug, Clone, Default)]
+/// Mostly for tests, which must not touch the person's own settings of `ssh` and `git`.
+#[derive(Debug, Clone)]
 struct Tools {
     /// Takes the place of all settings and known servers of the person and the system.
     ssh_config: Option<PathBuf>,
     env: Vec<(&'static str, String)>,
+    /// Lets Git push to a folder.
+    #[cfg(test)]
+    has_local_remotes: bool,
+    /// How long a program may say nothing.
+    silence: Duration,
+    stop: Stop,
+}
+
+impl Default for Tools {
+    fn default() -> Tools {
+        Tools {
+            ssh_config: None,
+            env: Vec::new(),
+            #[cfg(test)]
+            has_local_remotes: false,
+            silence: Duration::from_secs(60),
+            stop: Stop::default(),
+        }
+    }
 }
 
 /// One way of publishing one site.
@@ -302,6 +328,13 @@ impl Publisher {
         };
         make_private(&publisher.own).map_err(|e| Trouble::of_file("make the app's folder", &e))?;
         Ok(publisher)
+    }
+
+    /// Another thread can set this flag, and `test`, `plan` and `go` then end soon with the
+    /// code `STOPPED`. Once `go` has begun to swap files, it finishes that first. The caller
+    /// clears the flag before the next run.
+    pub fn stop_with(&mut self, flag: Arc<AtomicBool>) {
+        self.tools.stop = Stop(flag);
     }
 
     /// Whether `plan` wants the finished site, as `alola::export::build` makes it.
@@ -335,7 +368,7 @@ impl Publisher {
     pub fn plan(&self, built: Option<&Path>) -> Result<Plan, Trouble> {
         let made = match built {
             _ if matches!(self.way, Way::Git { .. }) => return self.git().plan(),
-            Some(built) if self.needs_build() => plan::Made::files(built)?,
+            Some(built) if self.needs_build() => plan::Made::files(built, &self.tools.stop)?,
             None if self.needs_build() => {
                 return Err(Trouble::new(
                     "not_built",
@@ -343,7 +376,7 @@ impl Publisher {
                     "Try again. If that doesn't help, it is a mistake in the app.",
                 ));
             }
-            _ => plan::Made::site(&self.site)?,
+            _ => plan::Made::site(&self.site, &self.tools.stop)?,
         };
         let target = self.target();
         let (last, broken) = List::load(&self.own, &target);
@@ -387,8 +420,22 @@ impl Publisher {
         let _lock = Locked(lock);
         let (mut list, _) = List::load(&self.own, &target);
         match &self.way {
-            Way::Folder { folder } => plan::go(&self.folder(folder)?, plan, &mut list, hand, step),
-            Way::Sftp(way) => plan::go(&self.sftp(way)?, plan, &mut list, hand, step),
+            Way::Folder { folder } => plan::go(
+                &self.folder(folder)?,
+                plan,
+                &mut list,
+                hand,
+                &self.tools.stop,
+                step,
+            ),
+            Way::Sftp(way) => plan::go(
+                &self.sftp(way)?,
+                plan,
+                &mut list,
+                hand,
+                &self.tools.stop,
+                step,
+            ),
             Way::Git { .. } => self.git().go(plan, &mut list, step),
         }
     }
@@ -399,7 +446,7 @@ impl Publisher {
     }
 
     fn folder(&self, folder: &Path) -> Result<folder::Folder, Trouble> {
-        folder::Folder::new(folder, &self.site)
+        folder::Folder::new(folder, &self.site, &self.tools.stop)
     }
 
     fn sftp<'a>(&'a self, way: &'a Sftp) -> Result<sftp::Server<'a>, Trouble> {
@@ -456,14 +503,13 @@ fn old_plan(text: &str) -> Trouble {
     Trouble::new(
         OLD_PLAN,
         text,
-        "Nothing was published. Look at the changes once more, then publish.",
+        "Look at the changes once more, then publish.",
     )
 }
 
 /// A program of the system, which can't ask anything.
 fn program(name: &str, tools: &Tools) -> Command {
     let mut command = Command::new(name);
-    command.stdin(Stdio::null());
     command.env("LC_ALL", "C").env("TZ", "UTC");
     command.env("SSH_ASKPASS_REQUIRE", "never");
     command.envs(tools.env.iter().map(|(name, value)| (name, value)));
@@ -553,6 +599,12 @@ fn write_whole(path: &Path, text: &[u8]) -> io::Result<()> {
     file.sync_all()?;
     drop(file);
     fs::rename(&beside, path)
+}
+
+/// For names that nobody can know before.
+fn random() -> String {
+    use std::hash::{BuildHasher, RandomState};
+    format!("{:016x}", RandomState::new().hash_one(()))
 }
 
 /// The first few names, for a sentence.

@@ -18,6 +18,8 @@ pub struct Published {
     pub size: u64,
     /// The target's time, as it says it. Empty if that isn't known.
     pub time: String,
+    /// Whether it was there before the app, and the same. The app never removes it unasked.
+    pub is_adopted: bool,
 }
 
 /// A file that is on its way.
@@ -82,6 +84,7 @@ impl List {
                 sha256: file["sha256"].as_str()?.to_owned(),
                 size: file["size"].as_u64()?,
                 time: file["time"].as_str()?.to_owned(),
+                is_adopted: file["adopted"] == true,
             };
             self.files.insert(path.clone(), file);
         }
@@ -105,7 +108,12 @@ impl List {
 
     pub(super) fn save(&self) -> Result<(), Trouble> {
         let files = self.files.iter().map(|(path, file)| {
-            let value = json!({ "sha256": file.sha256, "size": file.size, "time": file.time });
+            let value = json!({
+                "sha256": file.sha256,
+                "size": file.size,
+                "time": file.time,
+                "adopted": file.is_adopted,
+            });
             (path.clone(), value)
         });
         let sending = self.sending.iter().map(|(path, file)| {

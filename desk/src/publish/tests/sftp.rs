@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
-use std::process::Child;
+use std::process::{Child, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -159,6 +159,105 @@ fn an_old_server_that_cannot_replace_files_works_too() {
 }
 
 #[test]
+fn an_edit_on_a_server_during_the_run_is_seen() {
+    let Some(server) = Server::start("") else {
+        return;
+    };
+    an_edit_during_the_run_is_seen(&server.case, &server.publisher());
+}
+
+#[test]
+fn an_unfinished_file_on_a_server_is_read_before_it_counts() {
+    let Some(server) = Server::start("") else {
+        return;
+    };
+    an_unfinished_file_is_read_before_it_counts(&server.case, &server.publisher());
+}
+
+#[test]
+fn a_run_to_a_server_stops_when_asked() {
+    let Some(server) = Server::start("") else {
+        return;
+    };
+    stops_when_asked(&server.case, server.publisher());
+}
+
+#[test]
+fn a_strange_file_with_another_form_of_a_name_stays_on_a_server() {
+    let Some(server) = Server::start("") else {
+        return;
+    };
+    let case = &server.case;
+    let publisher = server.publisher();
+    write(&case.at("target/cafe\u{301}.html"), "theirs");
+    case.build(&[("caf\u{e9}.html", "ours")]);
+    if !case.is_same("cafe\u{301}", "caf\u{e9}") {
+        return eprintln!("skipped, as this disk tells the two names apart");
+    }
+    assert_eq!(case.plan(&publisher).by_hand.len(), 1);
+}
+
+#[test]
+fn a_server_that_says_nothing_is_given_up() {
+    let Some(mut server) = Server::start("") else {
+        return;
+    };
+    drop(server.publisher());
+    server.sshd.kill().unwrap();
+    server.sshd.wait().unwrap();
+    let sshd = SSHD.iter().find(|path| Path::new(path).exists()).unwrap();
+    // It lets the app in, and then has no word for it.
+    let config = fs::read_to_string(server.case.at("sshd_config")).unwrap();
+    let silent = config.replace("internal-sftp", "/bin/sleep 20");
+    write(&server.case.at("silent_config"), &silent);
+    let mut command = Command::new(sshd);
+    command
+        .args(["-D", "-e", "-f"])
+        .arg(server.case.at("silent_config"));
+    server.sshd = command.stderr(Stdio::null()).spawn().unwrap();
+    server.wait();
+    let mut publisher = server.publisher();
+    publisher.tools.silence = Duration::from_secs(2);
+    let start = std::time::Instant::now();
+    assert_eq!(publisher.test().unwrap_err().code, "no_answer");
+    assert!(start.elapsed() < Duration::from_secs(15));
+}
+
+#[test]
+fn nothing_is_removed_through_a_link() {
+    let Some(server) = Server::start("") else {
+        return;
+    };
+    let case = &server.case;
+    let publisher = server.publisher();
+    case.build(&[("index.html", "i"), ("img/a.png", "a")]);
+    case.go(&publisher);
+    // The owner moved the folder, and left a link.
+    fs::rename(case.at("target/img"), case.at("precious")).unwrap();
+    std::os::unix::fs::symlink(case.at("precious"), case.at("target/img")).unwrap();
+    case.build(&[("index.html", "i")]);
+    assert!(case.plan(&publisher).removed.is_empty());
+    case.go(&publisher);
+    assert_eq!(all(&case.at("precious")), texts(&[("a.png", "a")]));
+}
+
+#[test]
+fn a_strange_file_of_another_size_is_not_fetched() {
+    let Some(server) = Server::start("") else {
+        return;
+    };
+    let case = &server.case;
+    let publisher = server.publisher();
+    case.build(&[("video.mp4", "small")]);
+    let place = case.at("target/video.mp4");
+    fs::write(&place, "a large one").unwrap();
+    // It couldn't be read, so a try to fetch it would be an error.
+    fs::set_permissions(&place, fs::Permissions::from_mode(0o000)).unwrap();
+    let plan = case.plan(&publisher);
+    assert_eq!(plan.by_hand[0].file, "video.mp4");
+}
+
+#[test]
 fn any_name_arrives_as_it_is() {
     let Some(server) = Server::start("") else {
         return;
@@ -255,7 +354,16 @@ fn a_server_is_only_trusted_after_its_fingerprint_was_accepted() {
     for name in ["host", "host.pub"] {
         fs::remove_file(server.case.at(name)).unwrap();
     }
-    make_key(&server.case.at("host"), "");
+    // Of another kind, which `ssh` calls an unknown one.
+    let mut keygen = Command::new("ssh-keygen");
+    keygen.args(["-q", "-t", "ecdsa", "-N", "", "-f"]);
+    assert!(
+        keygen
+            .arg(server.case.at("host"))
+            .status()
+            .unwrap()
+            .success()
+    );
     let sshd = SSHD.iter().find(|path| Path::new(path).exists()).unwrap();
     server.sshd = Server::run(sshd, &server.case, server.port, "");
     server.wait();
@@ -361,6 +469,9 @@ fn the_site_itself_goes_without_what_is_only_for_here() {
         "themes/a/index.twig",
         "assets/a.png",
         "assets/.htaccess",
+        "backup.zip",
+        "dump.sql",
+        "content/a.md~",
     ];
     let bad = [
         ".git/config",
@@ -368,11 +479,14 @@ fn the_site_itself_goes_without_what_is_only_for_here() {
         "vendor/a.php",
         "node_modules/b.js",
         "config/id_rsa",
+        "server.pem",
         ".DS_Store",
     ];
     for name in good.iter().chain(&bad) {
         write(&server.case.at("site").join(name), name);
     }
+    let late = "Bag Attributes\n-----BEGIN PRIVATE KEY-----\n";
+    write(&server.case.at("site/server.pem"), late);
     let known = server.publisher();
     let Way::Sftp(way) = &known.way else { panic!() };
     let publisher = server.publisher_of(Sftp {
@@ -382,7 +496,12 @@ fn the_site_itself_goes_without_what_is_only_for_here() {
     assert!(!publisher.needs_build() && known.needs_build());
     let plan = publisher.plan(None).unwrap();
     assert!(plan.problems[0].contains("config/id_rsa"), "{plan:?}");
-    assert!(plan.problems[1].contains("content/_meta.md"), "{plan:?}");
+    assert!(plan.problems[1].contains("server.pem"), "{plan:?}");
+    assert!(plan.problems[2].contains("content/_meta.md"), "{plan:?}");
+    assert!(
+        plan.problems[3].ends_with("backup.zip, content/a.md~, dump.sql"),
+        "{plan:?}"
+    );
     publisher.go(&plan, Hand::Stop, &mut quiet).unwrap();
     let files: Vec<(&str, &str)> = good.iter().map(|name| (*name, *name)).collect();
     assert_eq!(server.case.there(), texts(&files));
