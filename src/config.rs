@@ -222,7 +222,7 @@ pub(crate) fn url_path(url: &str) -> &str {
 }
 
 /// `config.yml` first, then the other `*.yml` files in alphabetical order.
-pub(crate) fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
+pub fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
     let dir = &site_root.join("config");
     let cannot_read = || format!("cannot read {}", shown(dir));
     let entries = match fs::read_dir(dir) {

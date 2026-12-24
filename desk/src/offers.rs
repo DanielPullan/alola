@@ -129,6 +129,23 @@ pub fn offers(name: &str, theme: &Path) -> Offers {
     listed(name).unwrap_or_else(|| read(theme))
 }
 
+/// The files in `content/` that a listed theme reads for the whole site and that are no
+/// pages, such as `_meta.md`.
+pub fn parts() -> impl Iterator<Item = String> {
+    let all = LISTED.iter().flat_map(|(_, offers)| &offers.options);
+    all.filter_map(Offer::part)
+}
+
+impl Offer {
+    /// The same for this option.
+    pub fn part(&self) -> Option<String> {
+        match &self.store {
+            Store::HeaderOf(file) if file.starts_with('_') => Some(format!("{file}.md")),
+            _ => None,
+        }
+    }
+}
+
 fn parse(text: &str) -> Result<Vec<(String, Offers)>, String> {
     let mut themes: Vec<(String, Offers)> = Vec::new();
     for (number, line) in text.lines().enumerate() {

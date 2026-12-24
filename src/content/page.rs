@@ -167,9 +167,10 @@ impl Page {
         ))
     }
 
-    /// Whether a site with scheduled posts doesn't show the page yet at the time `now`.
-    /// `Err` says why nobody can tell, and then it isn't shown either.
-    pub fn is_to_come(&self, timezone: &str, now: Timestamp) -> Result<bool, String> {
+    /// Whether a site with scheduled posts doesn't show the page yet. `Err` says why nobody
+    /// can tell, and then it isn't shown either.
+    pub fn is_to_come(&self, timezone: &str) -> Result<bool, String> {
+        let now = Timestamp::now();
         let zone = date::time_zone(timezone).unwrap_or(TimeZone::UTC);
         let time = self.local_time(&zone, now)?;
         Ok(time.is_some_and(|time| time > now.as_second()))

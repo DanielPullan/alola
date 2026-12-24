@@ -29,6 +29,13 @@ pub struct PageFile {
     pub(crate) text: Option<Arc<str>>,
 }
 
+impl PageFile {
+    pub fn new(id: String, path: PathBuf) -> PageFile {
+        let text = None;
+        PageFile { id, path, text }
+    }
+}
+
 /// The files in a content folder.
 ///
 /// `resolve` and `resolve_decoded` answer from what the scan found. They use

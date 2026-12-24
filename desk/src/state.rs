@@ -1,0 +1,269 @@
+//! The app's own folder: recent sites, texts that aren't saved, the bin, and what was
+//! published. Nothing of it is in the folder of a site.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use std::{fs, io};
+
+use serde_json::{Value, json};
+
+use crate::NAME;
+use crate::files::{self, hash, private_folder, write_private};
+use crate::trouble::Trouble;
+
+/// Names another folder, for tests.
+pub const FOLDER: &str = "ALOLA_DESK_STATE";
+
+/// How many recent sites are kept.
+const RECENT: usize = 12;
+
+const RECENT_FILE: &str = "recent.json";
+const PUBLISHED_FILE: &str = "published.json";
+
+#[derive(Debug, Clone)]
+pub struct State {
+    folder: PathBuf,
+}
+
+fn usual_folder() -> Option<PathBuf> {
+    let given = |name: &str| {
+        let folder = std::env::var_os(name).map(PathBuf::from);
+        folder.filter(|folder| folder.is_absolute())
+    };
+    if let Some(folder) = given(FOLDER) {
+        return Some(folder);
+    }
+    if cfg!(windows) {
+        return Some(given("LOCALAPPDATA")?.join(NAME));
+    }
+    let home = std::env::home_dir().filter(|home| home.is_absolute())?;
+    if cfg!(target_os = "macos") {
+        return Some(home.join("Library/Application Support").join(NAME));
+    }
+    let state = given("XDG_STATE_HOME").unwrap_or_else(|| home.join(".local/state"));
+    Some(state.join("alola-desk"))
+}
+
+pub fn now() -> u64 {
+    seconds(SystemTime::now())
+}
+
+pub fn seconds(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs())
+}
+
+fn read_json(path: &Path) -> Option<Value> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+fn write_json(path: &Path, value: &Value) -> Result<(), Trouble> {
+    let write = || -> io::Result<()> {
+        private_folder(path.parent().unwrap_or(path))?;
+        write_private(path, value.to_string().as_bytes())
+    };
+    write().map_err(|e| Trouble::io("write", path, &e))
+}
+
+impl State {
+    pub fn usual() -> Result<State, Trouble> {
+        let folder = usual_folder().ok_or_else(|| {
+            let error = "There is no place for what the app has to keep.";
+            Trouble::new(500, error, "Set HOME to your own folder.")
+        })?;
+        State::at(folder)
+    }
+
+    pub fn at(folder: PathBuf) -> Result<State, Trouble> {
+        private_folder(&folder).map_err(|e| Trouble::io("write", &folder, &e))?;
+        Ok(State { folder })
+    }
+
+    /// The folders of the last sites, the newest first.
+    pub fn recent(&self) -> Vec<String> {
+        let all = read_json(&self.folder.join(RECENT_FILE)).unwrap_or_default();
+        let all = all.as_array().into_iter().flatten();
+        all.filter_map(|folder| folder.as_str().map(str::to_owned))
+            .collect()
+    }
+
+    pub fn add_recent(&self, folder: &str) -> Result<(), Trouble> {
+        let mut all = self.recent();
+        all.retain(|other| other != folder);
+        all.insert(0, folder.to_owned());
+        all.truncate(RECENT);
+        write_json(&self.folder.join(RECENT_FILE), &json!(all))
+    }
+
+    /// What belongs to the site in this folder.
+    pub fn of_site(&self, id: &str) -> SiteState {
+        SiteState {
+            folder: self.folder.join("sites").join(id),
+        }
+    }
+}
+
+/// The name of a site for the app, from the real place of its folder.
+pub fn site_id(root: &str) -> String {
+    hash(root.as_bytes())[..32].to_owned()
+}
+
+#[derive(Debug, Clone)]
+pub struct SiteState {
+    folder: PathBuf,
+}
+
+/// A text that isn't saved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Safety {
+    pub text: String,
+    /// The hash of the file that it began with.
+    pub seen: Option<String>,
+    pub time: u64,
+}
+
+/// Something in the bin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Binned {
+    pub id: String,
+    /// Where it came from, below `content/`.
+    pub file: String,
+    pub title: String,
+    pub time: u64,
+}
+
+impl SiteState {
+    /// A file of the publishing or another part. `name` is a plain name.
+    pub fn read(&self, name: &str) -> Option<Value> {
+        read_json(&self.folder.join(name))
+    }
+
+    pub fn write(&self, name: &str, value: &Value) -> Result<(), Trouble> {
+        write_json(&self.folder.join(name), value)
+    }
+
+    fn safety_file(&self, file: &str) -> PathBuf {
+        let name = format!("{}.json", hash(file.as_bytes()));
+        self.folder.join("unsaved").join(name)
+    }
+
+    pub fn safety(&self, file: &str) -> Option<Safety> {
+        let value = read_json(&self.safety_file(file))?;
+        Some(Safety {
+            text: value["text"].as_str()?.to_owned(),
+            seen: value["seen"].as_str().map(str::to_owned),
+            time: value["time"].as_u64().unwrap_or(0),
+        })
+    }
+
+    pub fn keep_safety(&self, file: &str, text: &str, seen: Option<&str>) -> Result<(), Trouble> {
+        let value = json!({ "file": file, "text": text, "seen": seen, "time": now() });
+        write_json(&self.safety_file(file), &value)
+    }
+
+    /// The last one that was put aside stays beside it, as a wrong click is quick.
+    pub fn drop_safety(&self, file: &str) -> Result<(), Trouble> {
+        let path = self.safety_file(file);
+        match fs::rename(&path, path.with_extension("old")) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                Err(Trouble::io("put aside", &path, &e))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// For a page that has another name now.
+    pub fn move_safety(&self, from: &str, to: &str) -> Result<(), Trouble> {
+        let Some(safety) = self.safety(from) else {
+            return Ok(());
+        };
+        self.keep_safety(to, &safety.text, safety.seen.as_deref())?;
+        self.drop_safety(from)
+    }
+
+    fn bin(&self) -> PathBuf {
+        self.folder.join("bin")
+    }
+
+    /// Moves a file into the bin.
+    pub fn throw(&self, path: &Path, file: &str, title: &str) -> Result<Binned, Trouble> {
+        let trouble = |e: io::Error| Trouble::io("put into the bin", path, &e);
+        private_folder(&self.bin()).map_err(trouble)?;
+        let time = now();
+        let mut number = 0;
+        let (id, folder) = loop {
+            let id = format!("{time}-{number}");
+            let folder = self.bin().join(&id);
+            match fs::create_dir(&folder) {
+                Ok(()) => break (id, folder),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => number += 1,
+                Err(e) => return Err(trouble(e)),
+            }
+        };
+        // First where it came from, so that nothing is in there that nobody can place.
+        let about = json!({ "file": file, "title": title, "time": time });
+        write_json(&folder.join("about.json"), &about)?;
+        if let Err(e) = files::move_away(path, &folder.join("page")) {
+            if path.exists() {
+                let _ = fs::remove_dir_all(&folder);
+            }
+            return Err(trouble(e));
+        }
+        Ok(Binned {
+            id,
+            file: file.to_owned(),
+            title: title.to_owned(),
+            time,
+        })
+    }
+
+    fn binned(&self, id: &str) -> Option<Binned> {
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
+            return None;
+        }
+        let folder = self.bin().join(id);
+        let about = read_json(&folder.join("about.json"))?;
+        folder.join("page").is_file().then_some(())?;
+        Some(Binned {
+            id: id.to_owned(),
+            file: about["file"].as_str()?.to_owned(),
+            title: about["title"].as_str().unwrap_or("").to_owned(),
+            time: about["time"].as_u64().unwrap_or(0),
+        })
+    }
+
+    /// The newest first.
+    pub fn thrown(&self) -> Vec<Binned> {
+        let entries = fs::read_dir(self.bin()).into_iter().flatten().flatten();
+        let names = entries.filter_map(|entry| entry.file_name().into_string().ok());
+        let mut all: Vec<Binned> = names.filter_map(|id| self.binned(&id)).collect();
+        all.sort_by(|a, b| (b.time, &b.id).cmp(&(a.time, &a.id)));
+        all
+    }
+
+    /// Something in the bin, with the place of its file.
+    pub fn find_thrown(&self, id: &str) -> Option<(Binned, PathBuf)> {
+        Some((self.binned(id)?, self.bin().join(id).join("page")))
+    }
+
+    /// For what is back in its place.
+    pub fn forget_thrown(&self, id: &str) {
+        if self.binned(id).is_some() {
+            let _ = fs::remove_dir_all(self.bin().join(id));
+        }
+    }
+
+    /// The pages of the last publishing, each with the hash of its text.
+    pub fn published(&self) -> BTreeMap<String, String> {
+        let all = self.read(PUBLISHED_FILE).unwrap_or_default();
+        let all = all.as_object().cloned().unwrap_or_default();
+        all.into_iter()
+            .filter_map(|(file, hash)| Some((file, hash.as_str()?.to_owned())))
+            .collect()
+    }
+
+    pub fn set_published(&self, pages: &BTreeMap<String, String>) -> Result<(), Trouble> {
+        self.write(PUBLISHED_FILE, &json!(pages))
+    }
+}
