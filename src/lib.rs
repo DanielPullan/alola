@@ -38,6 +38,6 @@ mod yaml;
 
 pub use htaccess::above as htaccess_above;
 pub use real_path::{real_path, shown as shown_path};
-pub use stand_ins::all_plugins;
+pub use stand_ins::{Because, SETTING as PLUGINS_SETTING, plugins, unknown_plugins};
 pub use windows::{is_odd_here, is_plain_name, quoted as quoted_for_windows};
 pub use yaml::text as yaml_text;

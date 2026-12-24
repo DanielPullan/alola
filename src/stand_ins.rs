@@ -35,7 +35,7 @@ use tags::Tags;
 use toc::Toc;
 
 /// Alola's own setting, with the names of plugins which needn't be there.
-pub(crate) const SETTING: &str = "alola_plugins";
+pub const SETTING: &str = "alola_plugins";
 
 pub(crate) const ROBOTS: &str = "PicoRobots";
 pub(crate) const XML_SITEMAP: &str = "PicoXMLSitemap";
@@ -132,9 +132,37 @@ impl MadeFile {
     }
 }
 
-/// The names that the setting `alola_plugins` can have.
-pub fn all_plugins() -> impl Iterator<Item = &'static str> {
-    ALL.into_iter().chain(OWN)
+/// Why the work of a plugin is done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Because {
+    /// It is in `plugins/`, and Pico would run it.
+    Folder,
+    /// The setting `alola_plugins` names it.
+    Setting,
+}
+
+/// All plugins whose work Alola can do, and why it does so on this site. `None` is off.
+pub fn plugins(root: &Path, cfg: &Config) -> Vec<(&'static str, Option<Because>)> {
+    let in_folder = StandIns::of_plugins(root, &cfg.raw);
+    let all = StandIns::of(root, cfg, &mut Vec::new());
+    let because = |name: &str| match (in_folder.has(name), all.has(name)) {
+        (true, _) => Some(Because::Folder),
+        (_, true) => Some(Because::Setting),
+        _ => None,
+    };
+    let names = ALL.into_iter().chain(OWN);
+    names.map(|name| (name, because(name))).collect()
+}
+
+/// The plugins that the site has and whose work Alola doesn't do, also those which are
+/// switched off. Without PicoDeprecated, as old themes work without it.
+pub fn unknown_plugins(root: &Path) -> Vec<String> {
+    let mut names = installed(root);
+    names.extend(composer_plugins(root));
+    names.retain(|name| !is_known(name) && name != "PicoDeprecated");
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// Whether Alola knows what this plugin does, and does it.

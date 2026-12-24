@@ -39,9 +39,16 @@ version = "0.0.0"
 dependencies = [
  "alola",
  "anyhow",
+ "arc-swap",
+ "axum",
+ "clap",
+ "getrandom",
+ "percent-encoding",
  "serde_json",
  "sha2",
  "tempfile",
+ "tokio",
+ "tower",
 ]
 
 [[package]]

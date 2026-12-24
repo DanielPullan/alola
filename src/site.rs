@@ -1009,11 +1009,6 @@ impl Site {
         files.find(|file| self.theme.has(file))
     }
 
-    /// The plugins whose work is done for this site.
-    pub fn plugins(&self) -> Vec<String> {
-        self.stand_ins.names()
-    }
-
     pub(crate) fn has_index(&self) -> bool {
         self.template_file(INDEX).is_some()
     }
