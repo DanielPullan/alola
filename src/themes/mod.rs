@@ -6,7 +6,6 @@
 mod list;
 mod setting;
 
-use std::fmt::Write;
 use std::fs::{self, File};
 use std::path::Path;
 
@@ -37,7 +36,7 @@ pub struct Changed<'a> {
 }
 
 /// The themes to choose from, a line for each.
-pub fn overview(root: &Path) -> String {
+pub fn overview(root: &Path, themes: &[Theme]) -> String {
     let current = Config::load(root).ok().map(|(config, _)| config.theme);
     let own = folders(&root.join("themes"));
     let mark = |name: &str| match current.as_deref() == Some(name) && own.iter().any(|n| n == name)
@@ -45,32 +44,35 @@ pub fn overview(root: &Path) -> String {
         true => "   (in use)",
         false => "",
     };
-    let themes = all();
     let width = |of: fn(&Theme) -> &str| {
         let widths = themes.iter().map(|theme| of(theme).chars().count());
         widths.max().unwrap_or(0)
     };
     let (names, authors) = (width(|theme| theme.name), width(|theme| theme.author));
-    let mut out = String::new();
-    for theme in &themes {
+    let line = |theme: &Theme| {
         let licence = theme.licence.unwrap_or("no licence stated");
         let (name, author) = (theme.name, theme.author);
-        // Writing to a text can't fail.
-        let _ = writeln!(
-            out,
-            "{name:names$}  {author:authors$}  {licence}{}",
-            mark(name)
-        );
-    }
+        format!("{name:names$}  {author:authors$}  {licence}{}", mark(name))
+    };
+    let (ours, others): (Vec<&Theme>, Vec<&Theme>) =
+        themes.iter().partition(|theme| theme.is_made_for_alola);
+    let lines = |themes: Vec<&Theme>| themes.into_iter().map(line).collect::<Vec<_>>();
     let is_own = |name: &&String| !themes.iter().any(|theme| theme.name == **name);
-    let others: Vec<String> = own.iter().filter(is_own).cloned().collect();
-    if !others.is_empty() {
-        out += "\nOther themes that the site has:\n";
-        for name in others {
-            let _ = writeln!(out, "{name}{}", mark(&name));
-        }
-    }
-    out
+    let own = own.iter().filter(is_own);
+    let groups = [
+        ("Made for Alola: these work with any blog", lines(ours)),
+        (
+            "Pico themes: many want settings of their own, see their README",
+            lines(others),
+        ),
+        (
+            "Other themes that this site has",
+            own.map(|name| format!("{name}{}", mark(name))).collect(),
+        ),
+    ];
+    let groups = groups.iter().filter(|(_, lines)| !lines.is_empty());
+    let groups = groups.map(|(title, lines)| format!("{title}\n{}\n", lines.join("\n")));
+    groups.collect::<Vec<_>>().join("\n")
 }
 
 /// Makes `wanted` the theme of the site, and gets it if it isn't there. `themes` are

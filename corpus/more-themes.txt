@@ -1,5 +1,6 @@
-# Themes that `alola theme` offers and that aren't compared with Pico, such as
-# those made for Alola. The lines are like those of themes.txt:
+# The themes made for Alola. `alola theme` offers them first, as they work with any
+# blog without settings. They aren't compared with Pico. The lines are like those of
+# themes.txt:
 #
 #   NAME  URL  COMMIT  [FOLDER]
 #

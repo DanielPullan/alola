@@ -14,6 +14,8 @@ pub struct Theme {
     pub original: Option<&'static str>,
     /// `None` if the author states none.
     pub licence: Option<&'static str>,
+    /// It has all that a blog from `alola new` needs, and wants no settings.
+    pub is_made_for_alola: bool,
     /// Its owner and name on GitHub.
     repository: &'static str,
     commit: &'static str,
@@ -82,6 +84,7 @@ pub fn read(list: &'static str) -> Vec<Theme> {
             "author" => theme.author = value,
             "original" => theme.original = Some(value),
             "licence" => theme.licence = Some(value),
+            "made-for-alola" => theme.is_made_for_alola = true,
             "repository" => theme.repository = value,
             "commit" => theme.commit = value,
             "folder" => theme.folder = Some(value),

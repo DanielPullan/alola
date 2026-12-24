@@ -32,12 +32,11 @@ const HEAD: &str = "\
 /// `cache` has the themes that were fetched before.
 pub fn write(root: &Path, cache: &Path) -> Result<()> {
     let page = fs::read_to_string(root.join("docs/themes.md"))?;
-    let mut themes = Vec::new();
-    for list in ["themes.txt", "more-themes.txt"] {
-        themes.extend(parse_themes(&fs::read_to_string(
-            root.join("corpus").join(list),
-        )?)?);
-    }
+    let read = |list: &str| {
+        let text = fs::read_to_string(root.join("corpus").join(list))?;
+        parse_themes(&text).with_context(|| format!("corpus/{list}"))
+    };
+    let (public, ours) = (read("themes.txt")?, read("more-themes.txt")?);
     let fetcher = Fetcher {
         cache: cache.to_owned(),
         protocol: "https",
@@ -47,7 +46,8 @@ pub fn write(root: &Path, cache: &Path) -> Result<()> {
     credits.sort_by_key(|credit| credit.name.to_lowercase());
     let mut out = HEAD.to_owned();
     for credit in &credits {
-        let theme = themes.iter().find(|theme| theme.name == credit.name);
+        let mut themes = public.iter().chain(&ours);
+        let theme = themes.find(|theme| theme.name == credit.name);
         let theme = theme.with_context(|| {
             format!(
                 "{} is in docs/themes.md, and in no list of corpus/",
@@ -55,7 +55,8 @@ pub fn write(root: &Path, cache: &Path) -> Result<()> {
             )
         })?;
         let files = fetcher.fetch(theme)?.dir;
-        add(&mut out, theme, credit, &files, &fetcher)
+        let is_ours = ours.contains(theme);
+        add(&mut out, theme, credit, is_ours, &files, &fetcher)
             .with_context(|| format!("the theme \"{}\"", theme.name))?;
     }
     fs::write(root.join("src/themes/list.txt"), out)?;
@@ -108,6 +109,7 @@ fn add(
     out: &mut String,
     theme: &Theme,
     credit: &Credit,
+    is_ours: bool,
     files: &Path,
     fetcher: &Fetcher,
 ) -> Result<()> {
@@ -119,6 +121,9 @@ fn add(
         if let Some(value) = value {
             writeln!(out, "{key} {value}")?;
         }
+    }
+    if is_ours {
+        writeln!(out, "made-for-alola yes")?;
     }
     let repository = repository.strip_suffix(".git").unwrap_or(repository);
     writeln!(out, "repository {repository}")?;

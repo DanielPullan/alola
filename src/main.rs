@@ -288,7 +288,7 @@ fn post(root: &Path, folder: Option<&Path>, title: &str) -> anyhow::Result<()> {
 fn themes(root: &Path) -> anyhow::Result<()> {
     let text = format!(
         "{}\nTo use one: {} theme NAME\nPictures of them: https://github.com/DanielPullan/alola/blob/main/docs/themes.md\n",
-        alola::themes::overview(root),
+        alola::themes::overview(root, &alola::themes::all()),
         program()
     );
     // Whoever reads it may have seen enough, such as `head`.
@@ -320,11 +320,13 @@ fn theme(root: &Path, name: &str) -> anyhow::Result<()> {
                 "Licence: none stated, so ask the author before you use it for more than a look"
             ),
         }
-        println!(
-            "Its page: {}\n\nSome themes want settings of their own, such as links for the menu. \
-             If its author wrote about them, it is on that page.",
-            theme.page()
-        );
+        println!("Its page: {}", theme.page());
+        if !theme.is_made_for_alola {
+            println!(
+                "\nMany Pico themes want settings of their own, such as links for the menu. If its \
+                 author wrote about them, it is on that page."
+            );
+        }
     }
     if !done.lacks.is_empty() {
         println!(

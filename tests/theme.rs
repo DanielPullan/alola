@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 
 use alola::fetch::{Fetch, Wanted, sha256};
 use alola::site::Site;
-use alola::themes::{Changed, Theme, all, read, set};
+use alola::themes::{Changed, Theme, all, overview, read, set};
 use anyhow::{Result, bail};
 use support::{files, folder, get, write};
 use tempfile::TempDir;
@@ -339,6 +339,25 @@ fn rights_stay_and_are_respected() {
         mode("themes/story/css/a.css"),
         mode("themes/old/index.twig")
     );
+}
+
+#[test]
+fn the_list_has_two_groups() {
+    let text = "theme b\nauthor Bo\n\ntheme a\nauthor Al\nlicence MIT\nmade-for-alola yes\n";
+    let root = site(&[("themes/a/index.twig", "x")]);
+    let wanted = "Made for Alola: these work with any blog\n\
+        a  Al  MIT\n\n\
+        Pico themes: many want settings of their own, see their README\n\
+        b  Bo  no licence stated\n\n\
+        Other themes that this site has\n\
+        default\nold   (in use)\n";
+    assert_eq!(overview(root.path(), &read(text)), wanted);
+    let themes = read(text);
+    assert!(!themes[0].is_made_for_alola && themes[1].is_made_for_alola);
+    // A group without themes isn't there.
+    let only = overview(root.path(), &themes[..1]);
+    assert!(only.starts_with("Pico themes"), "{only}");
+    assert!(!only.contains("Made for Alola"), "{only}");
 }
 
 fn alola(dir: &Path, args: &[&str]) -> Output {
