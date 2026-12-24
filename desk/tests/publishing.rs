@@ -338,7 +338,7 @@ fn a_new_look_does_not_find_the_old_one_in_its_way() {
     let ends: Vec<_> = looks.into_iter().map(|look| look.join().unwrap()).collect();
     assert!(ends.iter().any(Result::is_ok));
     for end in ends.into_iter().filter_map(Result::err) {
-        assert_eq!(end.more["code"], "busy");
+        assert!([json!("busy"), json!("stopped")].contains(&end.more["code"]));
     }
     let last = text_of(&plan(&site.site).unwrap()["id"]);
     go(&site.site, &last, "stop").unwrap();
@@ -355,7 +355,13 @@ fn a_stop_says_when_it_is_too_late() {
     // Either nothing changed, or it is said that something did.
     let answer = stop(&site.site);
     match end(&site.site)["state"].as_str() {
-        Some("stopped") => assert!(answer.is_ok()),
+        Some("stopped") => {
+            assert!(answer.is_ok());
+            assert_eq!(progress(&site.site)["trouble"], Value::Null);
+            assert!(all_in(&site.folder.path().join("online")).is_empty());
+            // The next run isn't stopped by that.
+            publish(&site, "stop");
+        }
         state => {
             assert_eq!(state, Some("done"));
             assert_eq!(answer.unwrap_err().more["code"], "too_late");

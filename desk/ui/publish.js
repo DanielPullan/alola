@@ -113,6 +113,12 @@ async function start(choice) {
 }
 /* Some troubles have an answer of their own. The others are shown as they are. */
 function failed(e) { if (['old_plan', 'by_hand'].includes(e.code)) publishShown(true); else if (isServer(e) && here()) cant(e); else trouble(e); }
+/* What readers have now can be another site than before, so the words of the program come first, and stay */
+function again(t) {
+  const here = location.hash.startsWith('#/publish'), says = t && ['old_plan', 'stopped'].includes(t.code) && why({ message: t.error, hint: t.hint }); S.run = null;
+  if (says) toast(says, { stay: true }); else if (!here) toast(w.toastFail);
+  if (here) go('publish'); else refreshPub();
+}
 function follow() {
   clearTimeout(timer); let misses = 0;
   const step = async () => {
@@ -121,7 +127,7 @@ function follow() {
     if (S.run !== r) return;
     const old = r.state + r.step; Object.assign(r, a);
     if (a.state === 'running') timer = setTimeout(step, 300);
-    else { r.phase = a.state === 'done' ? 'done' : a.state === 'failed' ? 'fail' : ''; if (['old_plan', 'by_hand', 'new_server', 'changed_server'].includes(a.trouble?.code)) r.phase = ''; r.at = Date.now() / 1000; if (!r.phase) { S.run = null; return go('publish'); } await loadPages().catch(() => {}); }
+    else { r.phase = a.state === 'done' ? 'done' : a.state === 'failed' ? 'fail' : ''; if (['old_plan', 'by_hand', 'new_server', 'changed_server'].includes(a.trouble?.code)) r.phase = ''; r.at = Date.now() / 1000; if (!r.phase) return again(a.trouble); await loadPages().catch(() => {}); }
     if (!location.hash.startsWith('#/publish')) { if (r.phase !== 'send') { S.run = null; refreshPub(); toast(r.phase === 'done' ? w.toastDone : w.toastFail); dispatchEvent(new Event('alola-published')); } return; }
     if (old !== r.state + r.step) go('publish'); else { const b = $('#bar'); if (b) { b.max = r.of || 1; b.value = r.done; } if ($('#cnt')) $('#cnt').textContent = plain(w.of, r); }
   };

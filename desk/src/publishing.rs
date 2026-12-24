@@ -14,8 +14,8 @@ use crate::files::private_folder;
 use crate::pages::{Content, hashes, to_publish};
 use crate::public_key::public_key;
 use crate::publish::{
-    BY_HAND, CHANGED_SERVER, Hand, List, NEW_SERVER, OLD_PLAN, Plan, Progress, Publisher, Way,
-    add_pages_file,
+    BY_HAND, CHANGED_SERVER, Hand, List, NEW_SERVER, OLD_PLAN, Plan, Progress, Publisher, STOPPED,
+    Way, add_pages_file,
 };
 use crate::readers::Now;
 use crate::sites::Open;
@@ -25,9 +25,6 @@ const SETTINGS: &str = "publish.json";
 
 /// The names of the folders with a site that was made.
 const MADE: &str = "made-";
-
-/// The code of a run that the person stopped.
-pub const STOPPED: &str = "stopped";
 
 /// Steps after which readers get something new, so that there is no way back.
 const TOO_LATE: [&str; 3] = ["swapping", "removing", "pushing"];
@@ -71,8 +68,7 @@ struct State {
     plan: Option<Ready>,
     /// What the page of the app gets to see.
     progress: Map<String, Value>,
-    /// Set when the person wants the run to stop. Whoever sends looks at it between two
-    /// files, and ends with a trouble that has the code `STOPPED`.
+    /// Ends what is going on. Each time has one of its own, so that none meets an old one.
     stop: Arc<AtomicBool>,
 }
 
@@ -179,6 +175,13 @@ fn publisher(site: &Open) -> Result<Publisher, Trouble> {
     Ok(Publisher::new(way, &site.root, &site.state.publish())?)
 }
 
+/// One that ends once `State::stop` is set.
+fn stoppable(site: &Open) -> Result<Publisher, Trouble> {
+    let mut publisher = publisher(site)?;
+    publisher.stop_with(state(site).stop.clone());
+    Ok(publisher)
+}
+
 /// The way that is chosen, if it can work.
 pub fn way(site: &Open) -> Option<Way> {
     Way::from_json(&settings(site)).ok()
@@ -206,13 +209,14 @@ fn busy() -> Trouble {
 }
 
 impl Busy {
-    /// Waits for a look that is still going on, as the page may have gone away from it. A
-    /// run is never waited for.
+    /// Ends a look that is still going on, as the page may have gone away from it. A run is
+    /// never waited for.
     fn new(site: &Arc<Open>, doing: Doing) -> Result<Busy, Trouble> {
         let mut now = state(site);
         now.asked += 1;
         let own = now.asked;
         while now.doing == Doing::Looking {
+            now.stop.store(true, Ordering::SeqCst);
             let over = site.publishing.over.wait(now);
             now = over.unwrap_or_else(PoisonError::into_inner);
             if now.asked != own {
@@ -223,6 +227,7 @@ impl Busy {
             return Err(busy());
         }
         now.doing = doing;
+        now.stop = Arc::default();
         Ok(Busy {
             site: site.clone(),
             is_over: false,
@@ -316,7 +321,7 @@ pub fn put(site: &Arc<Open>, wanted: &Value) -> Result<Value, Trouble> {
 
 pub fn test(site: &Arc<Open>) -> Result<Value, Trouble> {
     let _busy = Busy::new(site, Doing::Looking)?;
-    Ok(publisher(site)?.test()?.to_json())
+    Ok(stoppable(site)?.test()?.to_json())
 }
 
 /// Accepts the server with this fingerprint. One that has another than before could be
@@ -349,7 +354,7 @@ pub fn plan(site: &Arc<Open>) -> Result<Value, Trouble> {
     let _busy = Busy::new(site, Doing::Looking)?;
     // The folder of the last one goes first, as it can be large.
     state(site).plan = None;
-    let publisher = publisher(site)?;
+    let publisher = stoppable(site)?;
     let shows_in_time = settings(site)["what"] == "site";
     let content = Content::of(site)?;
     let pages = to_publish(&content, shows_in_time)?;
@@ -382,9 +387,11 @@ pub fn plan(site: &Arc<Open>) -> Result<Value, Trouble> {
                     remarks.push(page.text.clone().into());
                 }
             }
+            // The hints are for the terminal.
+            let words = |text: &str| text.replace("give it with --address", "put it into Settings");
             remarks.extend(report.notes.iter().map(|note| match &note.file {
-                Some(file) => format!("{file}: {}", note.text).into(),
-                None => note.text.clone().into(),
+                Some(file) => format!("{file}: {}", words(&note.text)).into(),
+                None => words(&note.text).into(),
             }));
             Some(made)
         }
@@ -446,7 +453,7 @@ pub fn go(site: &Arc<Open>, id: &str, hand: &str) -> Result<Value, Trouble> {
     let address = settings(site)["address"].clone();
     {
         let mut now = state(site);
-        now.stop.store(false, Ordering::SeqCst);
+        ready.publisher.stop_with(now.stop.clone());
         now.progress = idle();
         now.progress.insert("state".into(), "running".into());
         now.progress.insert("address".into(), address);
@@ -475,9 +482,16 @@ pub fn go(site: &Arc<Open>, id: &str, hand: &str) -> Result<Value, Trouble> {
                 }
                 ("done", "result", done)
             }
-            Err(trouble) if trouble.code == STOPPED => ("stopped", "trouble", Value::Null),
+            // The page says itself that nothing changed for readers, if that is so.
+            Err(trouble) if trouble.code == STOPPED && !is_too_late(&busy.site) => {
+                ("stopped", "trouble", Value::Null)
+            }
             Err(trouble) => (
-                "failed",
+                if trouble.code == STOPPED {
+                    "stopped"
+                } else {
+                    "failed"
+                },
                 "trouble",
                 Trouble::from(trouble.clone()).to_json(),
             ),
@@ -504,6 +518,12 @@ pub fn go(site: &Arc<Open>, id: &str, hand: &str) -> Result<Value, Trouble> {
 
 pub fn progress(site: &Open) -> Value {
     state(site).progress.clone().into()
+}
+
+/// Whether readers may have got something new already.
+fn is_too_late(site: &Open) -> bool {
+    let now = state(site);
+    TOO_LATE.iter().any(|step| now.progress["step"] == *step)
 }
 
 /// Asks the run to stop, and answers when it has. Once readers may have got something new
@@ -533,8 +553,14 @@ pub fn stop(site: &Open) -> Result<Value, Trouble> {
         let over = site.publishing.over.wait(now);
         now = over.unwrap_or_else(PoisonError::into_inner);
     }
-    match now.progress["state"] == "done" {
-        true => Err(too_late()),
-        false => Ok(json!({})),
+    let text = |name: &str| now.progress["trouble"][name].as_str().unwrap_or("");
+    match now.progress["state"].as_str() {
+        Some("done") => Err(too_late()),
+        // It says what readers have now.
+        Some("stopped") if now.progress["trouble"].is_object() => {
+            let trouble = Trouble::new(409, text("error"), text("hint"));
+            Err(trouble.with("code", "too_late"))
+        }
+        _ => Ok(json!({})),
     }
 }

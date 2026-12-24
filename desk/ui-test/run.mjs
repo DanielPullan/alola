@@ -146,6 +146,12 @@ for (const [hand, name] of [['keep', 'Leave what is there alone'], ['replace', '
 test('publishing: stop, and going on elsewhere meanwhile', async (p, T) => {
   T.step = 150; await nav(p, 'publish'); await p.click('text=Publish anyway'); await p.until(`${h1} === 'Publishing'`); await p.click('text=Stop'); await p.until("document.querySelector('#toast').textContent.includes('Stopped.')"); await p.until(`${h1} === 'Nearly ready'`); T.step = 20; await p.click('text=Publish anyway'); await p.until(`${h1} === 'Publishing'`); await nav(p, 'writing'); await p.until("document.querySelector('#toast').textContent.includes('Your site is out.')");
 });
+test('publishing: what the program says after the swap is read before the next look', async (p, T) => {
+  T.step = 60; T.failAt = 6; T.failWith = { error: 'The new files are online, but not all old ones are gone. a.html has changed there just now.', hint: 'Look at the changes once more, then publish.', code: 'old_plan' };
+  await nav(p, 'publish'); await p.click('text=Publish anyway'); await p.until("document.querySelector('#toast').textContent.includes('The new files are online')"); await p.until(`${h1} === 'Nearly ready'`);
+  /* Somebody who writes meanwhile stays there */
+  T.failAt = 6; await p.click('text=Publish anyway'); await p.until(`${h1} === 'Publishing'`); await p.eval("document.querySelector('#toast').replaceChildren()"); await nav(p, 'writing'); await p.until("document.querySelector('#toast').textContent.includes('The new files are online')"); assert.equal(await p.eval('location.hash'), '#/writing');
+});
 test('first start: a new blog, and a folder with a site', async (p, T) => {
   await p.until(`${h1}.startsWith('Write here.')`); await p.set('#nn', 'My Boats'); assert.equal(await p.eval("document.querySelector('#nf').textContent"), 'Documents/my-boats'); await p.click('text=Choose a folder'); await p.click('text=Documents'); await p.click('text=the-slipway'); await p.until("document.querySelector('dialog').textContent.includes('11 posts and 9 pages, with the theme Silt.')"); await p.key('Escape');
   await p.set('#nn', 'taken'); await p.click('text=Make the blog'); await p.until("document.querySelector('form').textContent.includes('Choose another name.')"); await p.set('#nn', 'My Boats'); await p.click('text=Make the blog'); await p.until(`${h1} === 'Nothing is written yet.'`); assert.deepEqual(T.made, [{ folder: '/Users/me/Documents/my-boats', title: 'My Boats' }]);
