@@ -37,6 +37,11 @@ export async function chrome() {
     };
     p.type = text => p.call('Input.insertText', { text });
     p.key = async (key, { mod = 0, code = key, vk = { Escape: 27, Enter: 13, Tab: 9 }[key] || 0 } = {}) => { for (const type of ['rawKeyDown', 'keyUp']) await p.call('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers: mod }); };
+    /* Letters as keys of a keyboard, and the pointer by itself */
+    p.press = async text => { for (const c of text) { const k = { key: c, code: 'Key' + c.toUpperCase(), windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) }; await p.call('Input.dispatchKeyEvent', { type: 'keyDown', text: c, ...k }); await p.call('Input.dispatchKeyEvent', { type: 'keyUp', ...k }); } };
+    p.move = (x, y) => p.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    p.wheel = (x, y, deltaY) => p.call('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY });
+    p.tap = async (x, y) => { await p.move(x, y); for (const type of ['mousePressed', 'mouseReleased']) await p.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
     p.set = async (s, v) => { await p.until(`!!document.querySelector(${JSON.stringify(s)})`, s); await p.eval(`(() => { const e = document.querySelector(${JSON.stringify(s)}); e.focus(); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })()`); };
     p.size = (width, height = 900) => p.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     p.dark = on => p.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });

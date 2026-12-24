@@ -55,8 +55,9 @@ Marked with **new**: not in the design, or more than it says. All bodies are JSO
 
 ## Preview
 
-- `PUT preview {file, text?, theme?}` gives `{url, warnings: []}`. **new:** without `text` it is the saved page. A theme that
-  isn't here yet is fetched, and an error of that comes back here.
+- `PUT preview {file, text?, theme?, scripts?}` gives `{url, warnings: []}`. Without `scripts: true` only the app's own script runs in the
+  page, and nothing in it is a frame; both kinds have a secret of their own. The page asks for scripts only while no field
+  is on show. **new:** without `text` it is the saved page. A theme that isn't here yet is fetched, and an error of that comes back here.
 - **new, wished:** a small script in each previewed page that sends `{alola: "at", y}` on scrolling and `"escape"` in the same form
   on Escape by `postMessage`, and takes `{alola: "go", y, line}`. The exact messages are in `preview.js`, which checks where they
   come from. Without it all works, but each new preview starts at the top.
