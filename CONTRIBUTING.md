@@ -54,7 +54,7 @@ the program has in itself, so there is nothing to build but the program:
     node desk/ui-test/run.mjs
     node desk/ui-test/real.mjs target/release/alola target/release/alola-desk
 
-Both tests with `node` need Chrome, with its path in `CHROME` if they don't find it. CI doesn't run them, so do that if you change the app. `run.mjs`
+Both tests with `node` need Chrome, with its path in `CHROME` if they don't find it. CI runs both, in Chrome on Linux. `run.mjs`
 tries the page with answers that are made up, and a part of a name after it runs only those tests. `real.mjs` goes the main way with the real
 programs, from a new blog to publishing. With `SHOTS=FOLDER` in front, both take pictures.
 
