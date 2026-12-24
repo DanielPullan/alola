@@ -68,6 +68,8 @@ For:
     Copyright (c) Individual contributors
 - clap_lex 1.1.2
     Copyright (c) Individual contributors
+- color_quant 1.1.0
+    Copyright (c) 2016 PistonDevelopers
 - cpufeatures 0.2.17
     Copyright (c) 2020-2025 The RustCrypto Project Developers
 - crc32fast 1.5.6
@@ -99,6 +101,8 @@ For:
     Copyright (c) 2017 The Tokio Authors
 - generic-array 0.14.7
     Copyright (c) 2015 Bartłomiej Kamiński
+- gif 0.14.2
+    Copyright (c) 2015 nwin
 - hashbrown 0.17.2
     Copyright (c) 2016 Amanieu d'Antras
 - heck 0.5.0
@@ -119,6 +123,8 @@ For:
     Copyright (c) 2023-2025 Sean McArthur
 - image 0.25.10
     Authors: The image-rs Developers
+- image-webp 0.2.5
+    No authors named. See https://github.com/image-rs/image-webp
 - indexmap 2.15.0
     Copyright (c) 2016--2017
     No authors named. See https://github.com/indexmap-rs/indexmap
@@ -176,6 +182,8 @@ For:
     Copyright (c) 2015 nwin
 - proc-macro2 1.0.107
     Authors: David Tolnay, Alex Crichton
+- quick-error 2.0.1
+    Copyright (c) 2015 The quick-error Developers
 - quote 1.0.47
     Authors: David Tolnay
 - rustversion 1.0.23
@@ -231,6 +239,8 @@ For:
     Copyright (c) 2015 Andrew Gallant
 - wasi 0.11.1+wasi-snapshot-preview1
     Authors: The Cranelift Project Developers
+- weezl 0.1.12
+    Copyright (c) HeroicKatora 2020
 - winapi-util 0.1.11
     Copyright (c) 2017 Andrew Gallant
 - windows-link 0.101.0
