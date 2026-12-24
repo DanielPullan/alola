@@ -328,10 +328,9 @@ impl PageObject {
             "tree_node" => tree_node(&self.request, site.tree.node_of(self.at)),
             // Not among the keys, as only pages that were found have it.
             "search_rank" => {
-                let (search, wanted) =
-                    (site.extras.search.as_ref()?, self.request.wanted.as_ref()?);
-                note(Search::work(page, wanted) / 8);
-                search.rank(page, wanted).into()
+                site.extras.search.as_ref()?;
+                note(Search::work(page, self.request.wanted.as_ref()?) / 8);
+                self.request.search_rank(page).into()
             }
             _ => return None,
         })
@@ -888,7 +887,7 @@ fn apply_search(state: &State, args: &Args) -> Result<Value, Error> {
         if search.may_find(page, wanted) {
             // It goes through a text much faster than templates do.
             charge(state, 1 + Search::work(page, wanted) / 512)?;
-            let rank = search.rank(page, wanted);
+            let rank = request.search_rank(page);
             if rank > 0.0 {
                 found.push((rank, at));
             }

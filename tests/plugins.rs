@@ -497,6 +497,34 @@ fn search_ranks_the_pages() {
     assert_eq!(get(&site, "/bread/search/cake").status, 404);
 }
 
+/// The plugin finds hidden pages. Here a search must not give away what nobody gets a
+/// link to, also if the template only shows how many were found.
+#[test]
+fn search_finds_only_what_visitors_can_see() {
+    let template = "{{ pages|apply_search|length }}:\
+        {% for page in pages if page.search_rank %}{{ page.id }} {% endfor %}";
+    let files = [
+        SEARCHED[0],
+        ("themes/default/search.twig", template),
+        ("content/hidden.md", "---\nHidden: true\n---\nwalrus"),
+        ("content/_draft.md", "walrus"),
+        ("content/closed.md", "walrus"),
+        ("content/club/minutes.md", "walrus"),
+        ("content/seen.md", "---\nMood: walrus\n---\nx"),
+        (".htaccess", "RewriteRule ^closed - [F]"),
+        ("club/.htaccess", "Require all denied"),
+        ("config/z.yml", "alola_plugins: [PicoSearch]"),
+    ];
+    // The rules are read each time, so the folder has to stay.
+    let root = folder(&files);
+    let site = load(&root);
+    for url in ["/search/walrus", "/search?q=walrus"] {
+        assert_eq!(text(&site, url), "1:seen", "{url}");
+    }
+    write(root.path(), ".htaccess", "");
+    assert_eq!(text(&site, "/search/walrus"), "2:closed seen");
+}
+
 /// Each page of a list for the search, as its address, its title and its words.
 fn list(made: &Export, folder: &str) -> Vec<[String; 3]> {
     let list = made.text(&format!("{folder}/alola-search.json"));

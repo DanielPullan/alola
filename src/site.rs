@@ -706,6 +706,9 @@ impl Site {
             let address = without_index(&shown.page.address);
             let of_form = Wanted::of_form(address, words.unwrap_or(""));
             request.wanted = shown.wanted.clone().or(of_form);
+            // An export doesn't read it.
+            let has_rules = request.wanted.is_some() && !self.is_export;
+            request.rules = has_rules.then(|| self.files.top());
         }
         Arc::new(request)
     }

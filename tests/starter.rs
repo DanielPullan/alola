@@ -153,3 +153,17 @@ fn the_commands_work_as_they_are() {
         }
     }
 }
+
+/// Not even how many pages have a word may tell what is on a hidden one.
+#[test]
+fn the_search_of_a_new_blog_says_nothing_of_hidden_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(new(dir.path(), "blog").status.success());
+    let root = dir.path().join("blog");
+    let page = "---\nTitle: Staff\nHidden: true\nDoor: walrus\n---\nx";
+    fs::write(root.join("content/staff.md"), page).unwrap();
+    let site = Site::load(&root).unwrap();
+    assert_eq!(get(&site, "/staff").status, 200);
+    let found = get(&site, "/search?q=walrus").body;
+    assert!(found.contains("Nothing found for"), "{found}");
+}

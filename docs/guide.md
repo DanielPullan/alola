@@ -469,7 +469,10 @@ As in [PontusHorn/Pico-Search](https://github.com/PontusHorn/Pico-Search), `cont
 Keep the `|e`: a theme without `api_version: 3` prints text as it is, and these are words of visitors.
 
 The settings `search_excludes` and `PicoSearch.low_value_words` count. A form with a field `q` gets its answer at once, without the
-plugin's redirect. As with the plugin, hidden pages are found too, unless the template tests `page.hidden`.
+plugin's redirect.
+
+Different from the plugin: hidden pages are never found, nor are pages that an `.htaccess` closes. A search would give their words away.
+The headers of all other pages are searched as in the plugin, so visitors can find out which words are in a page's headers.
 
 Not covered: versions from before 2020, and mwgg's plugin with the same name.
 
