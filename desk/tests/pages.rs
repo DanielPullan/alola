@@ -89,9 +89,10 @@ fn a_file_that_has_gone_can_be_saved_anew() {
     let one = "blog/one.md";
     let seen = site.seen(one);
     std::fs::remove_file(site.site.root.join("content/blog/one.md")).unwrap();
-    let trouble = refused(save(&site.site, one, "mine", Some(&seen)), 409);
-    assert_eq!(trouble.more["text"], Value::Null);
-    assert_eq!(trouble.more["seen"], Value::Null);
+    refused(save(&site.site, one, "mine", Some(&seen)), 404);
+    // It is kept all the same.
+    let kept = site.site.state.safety(one).unwrap();
+    assert_eq!(kept.text, "mine");
     assert!(!site.has("content/blog/one.md"));
     save(&site.site, one, "mine", None).unwrap();
     assert_eq!(site.text("content/blog/one.md"), "mine");
@@ -221,7 +222,7 @@ fn no_path_leaves_the_folder_with_the_pages() {
         .iter()
         .filter(|folder| !["", "blog"].contains(folder))
     {
-        make(&site.site, folder, "New", None).unwrap_err();
+        make(&site.site, folder, "New", true).unwrap_err();
     }
     let mut after = all_in(site.folder.path());
     // A text that couldn't be saved is kept, but only in the app's own folder.
@@ -253,7 +254,7 @@ fn links_are_not_followed() {
     ] {
         nothing_works(&site, file);
     }
-    make(&site.site, "folder", "New", None).unwrap_err();
+    make(&site.site, "folder", "New", true).unwrap_err();
     assert_eq!(all_in(root), before);
 }
 
@@ -276,7 +277,7 @@ fn a_page_from_draft_to_archive() {
         ("content/blog/one.md", POST),
         ("config/config.yml", "alola_plugins: [ScheduledPosts]"),
     ]);
-    let made = make(&site.site, "blog", "Zürich & me", None).unwrap();
+    let made = make(&site.site, "blog", "Zürich & me", true).unwrap();
     let draft = "blog/_zuerich-me.md";
     let draft = match made["file"] == draft {
         true => draft.to_owned(),
@@ -284,7 +285,8 @@ fn a_page_from_draft_to_archive() {
     };
     assert!(draft.starts_with("blog/_z"), "{made}");
     assert_eq!(made["state"], "draft");
-    make(&site.site, "blog", "Zürich & me", None).unwrap_err();
+    let again = make(&site.site, "blog", "Zürich & me", true).unwrap();
+    assert_eq!(again["file"], draft.replace(".md", "-2.md"));
 
     let to = |file: &str, to: &str, date: Option<&str>| {
         let done = change_state(&site.site, file, Some(&site.seen(file)), to, date).unwrap();
@@ -394,9 +396,11 @@ fn what_is_in_the_bin_comes_back() {
     let one = "blog/one.md";
     let binned = throw(&site.site, one, Some(&site.seen(one))).unwrap();
     assert!(!site.has("content/blog/one.md"));
-    let list = thrown(&site.site);
-    assert_eq!(list["bin"][0]["file"], one);
-    assert_eq!(list["bin"][0]["title"], "One");
+    let list = thrown(&site.site).unwrap();
+    assert_eq!(list["files"][0]["file"], one);
+    assert_eq!(list["files"][0]["title"], "One");
+    assert_eq!(list["files"][0]["online"], false);
+    assert_eq!(pages::list(&site.site).unwrap()["in_bin"], 1);
     let id = text_of(&binned["id"]);
 
     // Its folder has gone, and later its name is taken.
@@ -421,7 +425,8 @@ fn files_that_belong_to_the_theme_are_no_drafts() {
         ("content/_meta.md", "---\nLogo: x\n---\n"),
         ("content/blog/_meta.md", "a draft"),
     ]);
-    assert_eq!(site.state("_meta.md"), "part");
+    let all = pages::list(&site.site).unwrap();
+    assert!(!all.to_string().contains("\"_meta.md\""), "{all}");
     assert_eq!(site.state("blog/_meta.md"), "draft");
     let seen = site.seen("_meta.md");
     refused(
@@ -437,14 +442,141 @@ fn fields_change_in_the_text_and_nowhere_else() {
     let site = blog();
     let before = site.all();
     let set = json!({"Title": "New", "Description": "Short", "Date": null});
-    let new = change_fields(&site.site, POST, set.as_object().unwrap()).unwrap();
+    let new = change_fields(&site.site, POST, set.as_object().unwrap(), None).unwrap();
     assert_eq!(new["fields"]["title"], "New");
     assert_eq!(new["fields"]["description"], "Short");
     assert_eq!(new["fields"]["date"], "");
-    assert_eq!(new["others"]["Odd"], json!([1, 2]));
+    assert_eq!(new["headers"]["Odd"], json!([1, 2]));
+    assert_eq!(new["other"], "Odd:   [1,  2] # mine");
     assert!(text_of(&new["text"]).contains("Odd:   [1,  2] # mine\n"));
     assert_eq!(site.all(), before);
     let set = json!({"Title": "New"});
-    let trouble = change_fields(&site.site, "---\na: [\n---\n", set.as_object().unwrap());
+    let trouble = change_fields(
+        &site.site,
+        "---\na: [\n---\n",
+        set.as_object().unwrap(),
+        None,
+    );
     assert_eq!(refused(trouble, 422).more["line"], 2);
+}
+
+#[test]
+fn a_text_that_was_not_chosen_goes_into_the_bin() {
+    let site = blog();
+    let before = site.all();
+    let one = "blog/one.md";
+    let mine = POST.replace("Text", "My own");
+    let kept = keep_in_bin(&site.site, one, &mine).unwrap();
+    assert_eq!(site.all(), before);
+    // Once is enough, and another text is another one.
+    assert_eq!(keep_in_bin(&site.site, one, &mine).unwrap(), kept);
+    assert_ne!(keep_in_bin(&site.site, one, "broken: [").unwrap(), kept);
+    assert_eq!(
+        thrown(&site.site).unwrap()["files"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let back = put_back(&site.site, &text_of(&kept["id"])).unwrap();
+    assert_eq!(back["file"], "blog/one-2.md");
+    assert_eq!(site.text("content/blog/one-2.md"), mine);
+    assert_eq!(site.text("content/blog/one.md"), POST);
+    #[cfg(unix)]
+    {
+        // A server has to be able to read it, unlike what is in the app's folder.
+        use std::os::unix::fs::PermissionsExt;
+        let rights = |name: &str| {
+            let about = site.site.root.join(name).metadata().unwrap();
+            about.permissions().mode() & 0o777
+        };
+        assert_eq!(
+            rights("content/blog/one-2.md"),
+            rights("content/blog/one.md")
+        );
+    }
+    refused(keep_in_bin(&site.site, "../x.md", "x"), 422);
+}
+
+#[test]
+fn a_new_page_has_a_free_name_and_what_its_kind_needs() {
+    let site = fixture(&[
+        ("content/a/index.md", "x"),
+        ("themes/default/post.twig", "{{ content }}"),
+    ]);
+    let new = |folder: &str, title: &str, is_post: bool| {
+        let made = make(&site.site, folder, title, is_post).unwrap();
+        let file = text_of(&made["file"]);
+        assert_eq!(made["seen"], site.seen(&file));
+        (site.text(&format!("content/{file}")), file)
+    };
+    // The folder for posts isn't there yet.
+    let (text, file) = new("blog", "Boats: a list", true);
+    assert_eq!(file, "blog/_boats-a-list.md");
+    assert!(
+        text.starts_with("---\nTitle: \"Boats: a list\"\nDate: 2"),
+        "{text}"
+    );
+    assert!(text.ends_with("\nTemplate: post\n---\n\n"), "{text}");
+    let (text, file) = new("blog", "", true);
+    assert_eq!(file, "blog/_untitled.md");
+    assert!(text.starts_with("---\nDate: 2"), "{text}");
+    assert_eq!(new("blog", "?!", true).1, "blog/_untitled-2.md");
+    let (text, file) = new("", "A", false);
+    // The address /a is taken.
+    assert_eq!((&*file, &*text), ("_a-2.md", "---\nTitle: A\n---\n\n"));
+    assert_eq!(
+        new("", "", false),
+        (String::new(), "_untitled.md".to_owned())
+    );
+    for folder in ["../x", "nope", ".git", "/tmp"] {
+        make(&site.site, folder, "x", false).expect_err(folder);
+    }
+    assert!(!site.has("content/nope"));
+}
+
+#[test]
+fn words_are_found_in_the_texts() {
+    let long = "word ".repeat(40);
+    let text = format!("---\nTitle: Secret\n---\n{long}\nİstanbul GRÜNE\n\n<b>Boote</b> {long}");
+    let site = fixture(&[
+        ("content/one.md", &text),
+        ("content/_two.md", "grüne boote"),
+    ]);
+    let find = |words: &str| {
+        let found = find(&site.site, words).unwrap()["found"].clone();
+        found.as_array().unwrap().clone()
+    };
+    let found = find(" grüne ");
+    assert_eq!(found.len(), 2);
+    let one = found
+        .iter()
+        .find(|found| found["file"] == "one.md")
+        .unwrap();
+    let excerpt = text_of(&one["excerpt"]);
+    assert!(
+        excerpt.contains("İstanbul GRÜNE <b>Boote</b> word"),
+        "{excerpt}"
+    );
+    assert!(excerpt.starts_with('…') && excerpt.ends_with('…'));
+    for words in ["secret", "", "  "] {
+        assert!(find(words).is_empty(), "{words}");
+    }
+}
+
+#[test]
+fn a_list_says_what_is_not_saved() {
+    let site = blog();
+    let one = "blog/one.md";
+    let safety = || {
+        let all = pages::list(&site.site).unwrap();
+        let all = all["pages"].as_array().unwrap().clone();
+        all.into_iter().find(|page| page["file"] == one).unwrap()["safety"].clone()
+    };
+    assert_eq!(safety(), Value::Null);
+    keep_safety(&site.site, one, "half", Some(&site.seen(one))).unwrap();
+    assert!(safety().is_number());
+    // The same text with other line ends is nothing to save.
+    keep_safety(&site.site, one, &POST.replace("\r\n", "\n"), None).unwrap();
+    assert_eq!(safety(), Value::Null);
 }

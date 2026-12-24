@@ -63,38 +63,42 @@ pub struct Site<'a> {
     templates: String,
 }
 
-impl<'a> Site<'a> {
-    pub fn new(root: &'a Path, theme: &'a str, settings: &'a Value, pages: &'a [Page]) -> Site<'a> {
-        let mut templates = String::new();
-        let mut folders = vec![root.join("themes").join(theme)];
-        let mut left = TEMPLATES;
-        while let Some(folder) = folders.pop() {
-            for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-                let (path, Ok(kind)) = (entry.path(), entry.file_type()) else {
-                    continue;
-                };
-                let is_template = path
-                    .extension()
-                    .is_some_and(|ending| ending == "twig" || ending == "html");
-                let is_small = entry.metadata().is_ok_and(|about| about.len() <= LARGEST);
-                if kind.is_dir() {
-                    folders.push(path);
-                } else if kind.is_file() && is_template && is_small && left > 0 {
-                    left -= 1;
-                    let text = fs::read(path).unwrap_or_default();
-                    // Without blanks, so that `| only` is found too.
-                    let text = String::from_utf8_lossy(&text).replace(' ', "");
-                    templates.push_str(&text);
-                    templates.push('\n');
-                }
+/// The templates in the folder of a theme as one text, without its blanks, so that
+/// `| only` is found as `|only`.
+pub fn templates(theme: &Path) -> String {
+    let mut templates = String::new();
+    let mut folders = vec![theme.to_owned()];
+    let mut left = TEMPLATES;
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let (path, Ok(kind)) = (entry.path(), entry.file_type()) else {
+                continue;
+            };
+            let is_template = path
+                .extension()
+                .is_some_and(|ending| ending == "twig" || ending == "html");
+            let is_small = entry.metadata().is_ok_and(|about| about.len() <= LARGEST);
+            if kind.is_dir() {
+                folders.push(path);
+            } else if kind.is_file() && is_template && is_small && left > 0 {
+                left -= 1;
+                let text = fs::read(path).unwrap_or_default();
+                templates.push_str(&String::from_utf8_lossy(&text).replace(' ', ""));
+                templates.push('\n');
             }
         }
+    }
+    templates
+}
+
+impl<'a> Site<'a> {
+    pub fn new(root: &'a Path, theme: &'a str, settings: &'a Value, pages: &'a [Page]) -> Site<'a> {
         Site {
             root,
             theme,
             settings,
             pages,
-            templates,
+            templates: templates(&root.join("themes").join(theme)),
         }
     }
 

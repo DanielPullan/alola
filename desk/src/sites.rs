@@ -5,6 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{fs, io};
 
 use alola::config::Config;
+use alola::content::Page;
 use alola::site::{Instead, Site};
 use alola::{is_odd_here, real_path};
 use serde_json::{Value, json};
@@ -20,9 +21,11 @@ pub struct Open {
     /// Its real place.
     pub root: PathBuf,
     pub state: SiteState,
+    /// The app's own folder for themes that are only tried.
+    pub themes: PathBuf,
     pages: Mutex<()>,
     settings: Mutex<()>,
-    pub publishing: Mutex<Publishing>,
+    pub publishing: Publishing,
 }
 
 impl Open {
@@ -63,14 +66,15 @@ impl Open {
         let id = site_id(name);
         let open = Open {
             state: state.of_site(&id),
+            themes: state.themes()?,
             id,
             pages: Mutex::default(),
             settings: Mutex::default(),
-            publishing: Mutex::default(),
+            publishing: Publishing::default(),
             root: root.clone(),
         };
-        crate::pages::Content::of(&open)?;
-        state.add_recent(name)?;
+        let content = crate::pages::Content::of(&open)?;
+        state.add_recent(&alola::shown_path(&root), &content.config.site_title)?;
         Ok(open)
     }
 
@@ -81,24 +85,61 @@ impl Open {
         let open = Open::at(state, folder)?;
         if !title.trim().is_empty() {
             crate::settings::set_title(&open, title.trim())?;
+            state.add_recent(&alola::shown_path(&open.root), title.trim())?;
         }
         Ok(open)
     }
 
     pub fn to_json(&self) -> Value {
-        let title = Config::load(&self.root).map(|(config, _)| config.site_title);
+        let config = Config::load(&self.root).map(|(config, _)| config).ok();
+        let config = config.as_ref();
         // A site that can't be shown can still be written in.
         let problem = Site::load_with(&self.root, &Instead::default()).err();
         json!({
             "id": self.id,
             "folder": alola::shown_path(&self.root),
-            "title": title.unwrap_or_default(),
+            "title": config.map(|config| &config.site_title),
+            "address": config.and_then(|config| config.raw["base_url"].as_str()),
+            "theme": config.map(|config| &config.theme),
             "problem": problem.map(|e| Trouble::from(e).to_json()),
         })
     }
 }
 
-fn absolute(folder: &str) -> Result<PathBuf, Trouble> {
+/// How many remarks about a site are shown before it is opened.
+const REMARKS: usize = 8;
+
+/// What is in a site, for a look before it is opened.
+fn about(root: &Path) -> Value {
+    let (title, theme) = match Config::load(root) {
+        Ok((config, _)) => (config.site_title, config.theme),
+        Err(_) => Default::default(),
+    };
+    let mut all = json!({
+        "title": title, "theme": theme, "theme_title": crate::themes::title(&theme),
+    });
+    let top = format!("{}/", alola::shown_path(root));
+    let plain = |text: &str| text.replace(&top, "");
+    let remarks: Vec<String> = match Site::load(root) {
+        Ok(site) => {
+            let is_post =
+                |page: &&Page| page.time.is_some() && !page.id.ends_with("index") && !page.hidden;
+            let posts = site.pages.iter().filter(is_post).count();
+            let shown = site.pages.iter().filter(|page| !page.hidden).count();
+            all["posts"] = posts.into();
+            all["pages"] = (shown - posts).into();
+            site.warnings.iter().map(|text| plain(text)).collect()
+        }
+        Err(e) => {
+            let trouble = Trouble::from(e);
+            vec![plain(format!("{} {}", trouble.error, trouble.hint).trim())]
+        }
+    };
+    all["warnings"] = remarks.into_iter().take(REMARKS).collect();
+    all
+}
+
+pub fn absolute(folder: &str) -> Result<PathBuf, Trouble> {
     let path = PathBuf::from(folder);
     match path.is_absolute() && !folder.contains('\0') {
         true => Ok(path),
@@ -159,22 +200,34 @@ pub fn folders(inside: &str) -> Result<Value, Trouble> {
     }
     found.sort();
     let folders = found.into_iter().map(|(_, name, place, is_site)| {
-        json!({ "name": name, "path": place.to_str(), "is_site": is_site })
+        json!({ "name": name, "folder": place.to_str(), "site": is_site == Some(true) })
     });
+    let drives = drives(&path).into_iter();
+    let drives = drives.map(|drive| json!({ "name": drive, "folder": drive, "site": false }));
     Ok(json!({
-        "path": path.to_str(),
+        "folder": path.to_str(),
         "parent": path.parent().and_then(Path::to_str),
-        "is_site": is_site(&path),
-        "folders": folders.collect::<Vec<_>>(),
-        "drives": drives(&path),
+        "site": (is_site(&path) == Some(true)).then(|| about(&path)),
+        "folders": folders.chain(drives).collect::<Vec<_>>(),
     }))
 }
 
-/// On Windows, what there is above `C:\`.
+/// On Windows, what else there is beside `C:\`, as nothing is above it.
 fn drives(path: &Path) -> Vec<String> {
     if !cfg!(windows) || path.parent().is_some() {
         return Vec::new();
     }
     let all = ('A'..='Z').map(|letter| format!("{letter}:\\"));
-    all.filter(|drive| Path::new(drive).is_dir()).collect()
+    all.filter(|drive| Path::new(drive) != path && Path::new(drive).is_dir())
+        .collect()
+}
+
+/// The home folder, and the one that a new blog goes into.
+pub fn usual_folders() -> (Option<String>, Option<String>) {
+    let home = std::env::home_dir().filter(|home| home.is_absolute());
+    let home = home.and_then(|home| real_path(&home).ok());
+    let documents = home.as_ref().map(|home| home.join("Documents"));
+    let new_in = documents.filter(|place| place.is_dir()).or(home.clone());
+    let text = |place: Option<PathBuf>| place?.to_str().map(str::to_owned);
+    (text(home), text(new_in))
 }

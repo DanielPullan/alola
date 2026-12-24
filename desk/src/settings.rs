@@ -1,6 +1,6 @@
 //! The settings of a site, and the files such as `_meta.md` that count for all of it.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -21,8 +21,9 @@ use crate::trouble::{Trouble, odd_request};
 const USUAL_FILE: &str = "config.yml";
 
 /// What the page of the app calls a setting, and its name in the file.
-const PLAIN: [(&str, &str); 3] = [
+const PLAIN: [(&str, &str); 4] = [
     ("title", "site_title"),
+    ("base_url", "base_url"),
     ("date_format", "date_format"),
     ("timezone", "timezone"),
 ];
@@ -261,49 +262,54 @@ fn some(value: &Value) -> Option<&Value> {
     Some(value).filter(|value| !value.is_null())
 }
 
-/// Works out what the wanted changes do to the files. `null` takes a value out. `parts` has
-/// the files such as `_meta.md`, each with `set` and `seen`.
-pub fn plan(site: &Open, content: &Content, set: &Value, parts: &Value) -> Result<Plan, Trouble> {
+/// Works out what the wanted changes do to the files. `null` takes a value out. `header` has
+/// the lines for files such as `_meta.md`.
+pub fn plan(site: &Open, content: &Content, set: &Value) -> Result<Plan, Trouble> {
     let mut files = Files::read(site)?;
-    if !set.is_null() {
-        for (name, value) in map(set, "set")? {
-            plan_one(site, content, &mut files, name, value)?;
-        }
-    }
     let mut changed = Vec::new();
-    if !parts.is_null() {
-        for (file, wanted) in map(parts, "files")? {
-            if !part_files(content).contains_key(file) {
-                let error = format!("The theme has no options in {file}.");
-                return Err(Trouble::new(422, error, "Load the settings again."));
-            }
-            let old = pages::part(content, file)?;
-            let text = old.as_deref().unwrap_or("");
-            let new = match some(&wanted["set"]) {
-                Some(set) => {
-                    let new = pages::with_fields(content.offers(), text, map(set, "set")?);
-                    new.map_err(|stuck| {
-                        let line = stuck.line;
-                        let error = format!(
-                            "{file}, line {line}: this is written in a way that can't be changed safely here."
-                        );
-                        Trouble::new(422, error, "Change it in the text itself.")
-                            .with("file", file.as_str())
-                            .with("line", line)
-                    })?
+    let nothing = Map::new();
+    let set = if set.is_null() {
+        &nothing
+    } else {
+        map(set, "set")?
+    };
+    for (name, value) in set {
+        match &**name {
+            "header" => {
+                for (file, lines) in map(value, "header")? {
+                    let lines = map(lines, "the lines of a file")?;
+                    changed.push(plan_part(content, file, lines)?);
                 }
-                None => text.to_owned(),
-            };
-            changed.push(Part {
-                file: file.clone(),
-                old,
-                new,
-            });
+            }
+            _ => plan_one(site, content, &mut files, name, value)?,
         }
     }
     Ok(Plan {
         files,
         parts: changed,
+    })
+}
+
+fn plan_part(content: &Content, file: &str, set: &Map<String, Value>) -> Result<Part, Trouble> {
+    if !part_files(content).contains(file) {
+        let error = format!("The theme has no options in {file}.");
+        return Err(Trouble::new(422, error, "Load the settings again."));
+    }
+    let old = pages::part(content, file)?;
+    let text = old.as_deref().unwrap_or("");
+    let new = pages::with_fields(content.offers(), text, set).map_err(|stuck| {
+        let line = stuck.line;
+        let error = format!(
+            "{file}, line {line}: this is written in a way that can't be changed safely here."
+        );
+        Trouble::new(422, error, "Change it in the text itself.")
+            .with("file", file)
+            .with("line", line)
+    })?;
+    Ok(Part {
+        file: file.to_owned(),
+        old,
+        new,
     })
 }
 
@@ -314,6 +320,9 @@ fn plan_one(
     name: &str,
     value: &Value,
 ) -> Result<(), Trouble> {
+    if name == "base_url" {
+        crate::publishing::address(value)?;
+    }
     if let Some((_, own)) = PLAIN.iter().find(|(known, _)| *known == name) {
         return files.set(site, &[own], some(value));
     }
@@ -368,48 +377,78 @@ fn config_names(offers: &Offers) -> impl Iterator<Item = &String> {
 }
 
 /// The files in `content/` that hold options of the theme for the whole site.
-fn part_files(content: &Content) -> BTreeMap<String, ()> {
+fn part_files(content: &Content) -> BTreeSet<String> {
     let all = content.offers().options.iter();
     all.filter_map(|offer| match &offer.store {
-        Store::HeaderOf(file) => Some((format!("{file}{}", content.config.content_ext), ())),
+        Store::HeaderOf(file) => Some(format!("{file}{}", content.config.content_ext)),
         _ => None,
     })
     .collect()
+}
+
+/// What the person has seen of all files that can change here.
+fn seen(content: &Content, files: &Files) -> Result<String, Trouble> {
+    let mut all = files.hash();
+    for file in part_files(content) {
+        if let Some(text) = pages::part(content, &file)? {
+            all += &format!("\n{} {file}", hash(text.as_bytes()));
+        }
+    }
+    Ok(hash(all.as_bytes()))
+}
+
+/// Puts a value where its name says, as it stands in the settings.
+fn insert(all: &mut Map<String, Value>, path: &[String], value: Value) {
+    match path {
+        [] => {}
+        [name] => {
+            all.insert(name.clone(), value);
+        }
+        [name, rest @ ..] => {
+            let below = all.entry(name.clone()).or_insert_with(|| json!({}));
+            if let Value::Object(below) = below {
+                insert(below, rest, value);
+            }
+        }
+    }
 }
 
 pub fn get(site: &Open) -> Result<Value, Trouble> {
     let content = Content::of(site)?;
     let files = Files::read(site)?;
     let settings = files.now();
-    let mut parts = Map::new();
-    for file in part_files(&content).into_keys() {
+    let mut header = Map::new();
+    for file in part_files(&content) {
         let text = pages::part(&content, &file)?;
-        let seen = text.as_ref().map(|text| hash(text.as_bytes()));
         let values = pages::part_values(text.as_deref().unwrap_or(""));
-        parts.insert(file, json!({ "seen": seen, "values": values }));
+        header.insert(file, values.into());
     }
-    let config: Map<String, Value> = config_names(content.offers())
-        .map(|name| {
-            let path = path_of(Some(&Value::Object(settings.clone())), name);
-            let mut path = path.iter();
-            let first = path.next().and_then(|name| settings.get(name));
-            let value = path.try_fold(first, |value, name| Some(value?.get(name)));
-            (name.clone(), value.flatten().cloned().unwrap_or_default())
-        })
-        .collect();
-    let theme_config = settings.get("theme_config").cloned().unwrap_or_default();
+    let mut config = Map::new();
+    let whole = Value::Object(settings.clone());
+    for name in config_names(content.offers()) {
+        let path = path_of(Some(&whole), name);
+        let value = path.iter().try_fold(&whole, |value, name| value.get(name));
+        if let Some(value) = value {
+            insert(&mut config, &path, value.clone());
+        }
+    }
+    let mut theme_config = settings.get("theme_config").cloned().unwrap_or_default();
+    if theme_config.is_null() {
+        theme_config = json!({});
+    }
+    let menu = theme_config.get("menu").filter(|menu| menu.is_array());
     Ok(json!({
-        "seen": files.hash(),
+        "seen": seen(&content, &files)?,
         "title": content.config.site_title,
+        "base_url": settings.get("base_url"),
         "date_format": content.config.date_format,
         "timezone": content.config.timezone,
         "theme": content.config.theme,
-        "menu": theme_config.get("menu"),
+        "menu": menu.cloned().unwrap_or_else(|| json!([])),
         "theme_config": theme_config,
         "config": config,
+        "header": header,
         "plugins": plugin_list(site, &content, &files)?,
-        "unknown_plugins": unknown_plugins(&site.root),
-        "files": parts,
     }))
 }
 
@@ -426,22 +465,27 @@ fn plugin_list(site: &Open, content: &Content, files: &Files) -> Result<Vec<Valu
     };
     let file = files.0.iter().find(has_list);
     let file = file.and_then(|file| file.path.file_name());
-    let file = file.map(|name| format!("config/{}", name.to_string_lossy()));
-    let all = plugins(&site.root, config)
+    let setting = file.map_or("the settings".to_owned(), |name| {
+        format!("{PLUGINS_SETTING} in config/{}", name.to_string_lossy())
+    });
+    let known = plugins(&site.root, config)
         .into_iter()
         .map(|(name, because)| {
             json!({
                 "name": name,
                 "on": because.is_some(),
                 "because": because.map(|because| match because {
-                    Because::Folder => "folder",
-                    Because::Setting => "setting",
+                    Because::Folder => format!("the folder plugins/{name}"),
+                    Because::Setting => setting.clone(),
                 }),
-                "file": file.as_ref().filter(|_| because == Some(Because::Setting)),
+                "folder": because == Some(Because::Folder),
                 "needs": needs.lacks(name),
+                "known": true,
             })
         });
-    Ok(all.collect())
+    let unknown = unknown_plugins(&site.root).into_iter();
+    let unknown = unknown.map(|name| json!({ "name": name, "on": false, "known": false }));
+    Ok(known.chain(unknown).collect())
 }
 
 /// Changes the settings, if they are still what the person has seen.
@@ -449,15 +493,9 @@ pub fn put(site: &Open, wanted: &Value) -> Result<Value, Trouble> {
     let _settings = site.changes_settings();
     let _pages = site.changes_pages();
     let content = Content::of(site)?;
-    let plan = plan(site, &content, &wanted["set"], &wanted["files"])?;
-    if !wanted["set"].is_null() && wanted["seen"].as_str() != Some(&plan.files.hash()) {
+    let plan = plan(site, &content, &wanted["set"])?;
+    if wanted["seen"].as_str() != Some(&seen(&content, &plan.files)?) {
         return Err(settings_changed());
-    }
-    for part in &plan.parts {
-        let now = part.old.as_ref().map(|text| hash(text.as_bytes()));
-        if wanted["files"][&part.file]["seen"].as_str() != now.as_deref() {
-            return Err(pages::part_changed(&part.file, part.old.as_deref()));
-        }
     }
     try_out(site, &plan)?;
     write(site, &content, &plan)?;
@@ -534,6 +572,6 @@ fn write_file(site: &Open, file: &File) -> Result<(), Trouble> {
 
 /// For a new blog.
 pub fn set_title(site: &Open, title: &str) -> Result<(), Trouble> {
-    let seen = Files::read(site)?.hash();
+    let seen = get(site)?["seen"].clone();
     put(site, &json!({ "set": { "title": title }, "seen": seen })).map(|_| ())
 }

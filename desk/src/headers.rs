@@ -115,6 +115,88 @@ fn written(text: &str, name: &str) -> Option<String> {
     Some(quoted.unwrap_or(value).to_owned())
 }
 
+fn is_field(name: &str) -> bool {
+    FIELDS
+        .iter()
+        .any(|field| spellings(field, &[]).iter().any(|own| own == name))
+}
+
+/// The lines at the top of a page that belong to one of `Fields`, and the others with their
+/// comments. Each part is as it stands in the text.
+fn sorted(block: &str) -> (String, String) {
+    let (mut own, mut others) = (String::new(), String::new());
+    let mut at = 0;
+    for entry in entries(block, 0..block.len(), 0) {
+        if is_field(&entry.name) {
+            others += &block[at..entry.start];
+            own += &block[entry.start..entry.end];
+            at = entry.end;
+        }
+    }
+    others += &block[at..];
+    (own, others)
+}
+
+/// The lines at the top of a page for which there is no place in `Fields`.
+pub fn others(text: &str) -> String {
+    let others = split(text).0.map_or(String::new(), |block| sorted(block).1);
+    others.trim_end_matches(['\r', '\n']).to_owned()
+}
+
+/// The page with these lines in place of those of `others`. `None` if they can't be read,
+/// or would be more than that.
+pub fn set_others(text: &str, new: &str) -> Option<String> {
+    let eol = line_end(text);
+    let new = new.replace("\r\n", "\n");
+    let new = new.trim_end_matches('\n');
+    if new == others(text).replace("\r\n", "\n") {
+        return Some(text.to_owned());
+    }
+    let mut lines = new.replace('\n', eol);
+    if !lines.trim().is_empty() {
+        lines += eol;
+    } else {
+        lines.clear();
+    }
+    // With a line of its own, the text has a place for them.
+    let mut whole = text.to_owned();
+    if split(text).0.is_none() {
+        whole = set(text, "Title", &[], Some(&"x".into())).ok()?;
+    }
+    let (block, body) = split(&whole);
+    let block = block?;
+    let start = block.as_ptr() as usize - whole.as_ptr() as usize;
+    let own = match split(text).0 {
+        Some(block) => sorted(block).0,
+        None => String::new(),
+    };
+    let between = if own.is_empty() || own.ends_with('\n') || lines.is_empty() {
+        ""
+    } else {
+        eol
+    };
+    let yaml = format!("{own}{between}{lines}");
+    let after = &whole[start + block.len()..];
+    // What was the last line may have been without a line end of its own.
+    let after = match yaml.ends_with('\n') || yaml.is_empty() {
+        true => after
+            .strip_prefix("\r\n")
+            .or(after.strip_prefix('\n'))
+            .unwrap_or(after),
+        false => after,
+    };
+    let done = format!("{}{yaml}{after}", &whole[..start]);
+    let has_field = entries(&lines, 0..lines.len(), 0)
+        .iter()
+        .any(|entry| is_field(&entry.name));
+    let mut wanted = settings(&own)?;
+    wanted.extend(settings(&lines)?);
+    let is_right = !has_field
+        && split(&done).1 == body
+        && settings(split(&done).0.unwrap_or("")) == Some(wanted);
+    is_right.then_some(done)
+}
+
 /// The page with another value for this header. `None` takes it out. A dot in the name goes
 /// into a map. `also` has other names that Pico takes for this one, and the one that is
 /// there stays.

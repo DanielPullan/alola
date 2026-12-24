@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use alola::fetch::system_program;
 use alola_desk::NAME;
 use alola_desk::api::Servers;
+use alola_desk::reveal::start;
 use alola_desk::state::State;
 use alola_desk::trouble::Trouble;
 use clap::Parser;
@@ -121,10 +122,5 @@ fn open_browser(address: &str) -> anyhow::Result<()> {
     };
     let mut command = Command::new(system_program(program)?);
     command.args(first).arg(address);
-    command.stdin(Stdio::null());
-    command.stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = command.spawn()?;
-    // Some end only with the browser.
-    std::thread::spawn(move || child.wait());
-    Ok(())
+    Ok(start(command)?)
 }

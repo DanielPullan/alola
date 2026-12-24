@@ -4,9 +4,6 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
-use alola::export::check;
-use alola::fetch::Curl;
-use alola::themes;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State as Of};
@@ -19,13 +16,12 @@ use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
-use crate::guard::{Guard, Secret, only};
-use crate::pictures::{self, Cleaned};
+use crate::guard::{Guard, Secret, is_call, only};
 use crate::preview::Previews;
 use crate::sites::{self, Open};
 use crate::state::State;
 use crate::trouble::{Trouble, odd_request};
-use crate::{offers, pages, publishing, settings};
+use crate::{embedded, faults, library, pages, pictures, publishing, reveal, settings, themes};
 
 /// Names the site that a call is about, as two windows can have two of them.
 pub const SITE: &str = "x-alola-site";
@@ -37,30 +33,6 @@ const LARGEST: usize = 2 * MB;
 const LARGEST_PICTURE: usize = 50 * MB;
 
 const JSON: &str = "application/json";
-
-/// The page itself. Nothing in it is private.
-const FILES: [(&str, &str, &str); 4] = [
-    (
-        "/",
-        "text/html; charset=utf-8",
-        include_str!("../ui/index.html"),
-    ),
-    (
-        "/app.css",
-        "text/css; charset=utf-8",
-        include_str!("../ui/app.css"),
-    ),
-    (
-        "/app.js",
-        "text/javascript; charset=utf-8",
-        include_str!("../ui/app.js"),
-    ),
-    (
-        "/words.js",
-        "text/javascript; charset=utf-8",
-        include_str!("../ui/words.js"),
-    ),
-];
 
 #[derive(Debug)]
 pub struct App {
@@ -124,14 +96,14 @@ async fn answer(Of(app): Of<Arc<App>>, request: Request) -> Response {
     let path = parts.uri.path();
     let mut response = match app.guard.check(&parts.headers, path) {
         Err(trouble) => failed(&trouble),
-        Ok(()) if path.starts_with("/api") => match called(app.clone(), &parts, body).await {
-            Ok(value) => sent(StatusCode::OK, JSON, value.to_string()),
+        Ok(()) if is_call(path) => match called(app.clone(), &parts, body).await {
+            Ok(Reply::Json(value)) => sent(StatusCode::OK, JSON, value.to_string()),
+            Ok(Reply::Picture(kind, bytes)) => sent(StatusCode::OK, kind, bytes),
             Err(trouble) => failed(&trouble),
         },
-        Ok(()) => match FILES.iter().find(|(name, _, _)| *name == path) {
-            Some((_, kind, text)) if parts.method == Method::GET => {
-                sent(StatusCode::OK, kind, *text)
-            }
+        // Nothing in the page itself is private.
+        Ok(()) => match embedded::page(path) {
+            Some((kind, bytes)) if parts.method == Method::GET => sent(StatusCode::OK, kind, bytes),
             Some(_) => failed(&Trouble::new(405, "This can only be read.", "")),
             None => failed(&Trouble::new(404, "There is nothing here.", "")),
         },
@@ -173,10 +145,15 @@ fn failed(trouble: &Trouble) -> Response {
     sent(status, JSON, trouble.to_json().to_string())
 }
 
-async fn called(app: Arc<App>, parts: &Parts, body: Body) -> Result<Value, Trouble> {
+enum Reply {
+    Json(Value),
+    Picture(&'static str, Vec<u8>),
+}
+
+async fn called(app: Arc<App>, parts: &Parts, body: Body) -> Result<Reply, Trouble> {
     let path = parts.uri.path();
     // Before the picture is read, so that not two of them are in memory.
-    let turn = match path.starts_with("/api/pictures") {
+    let turn = match path.starts_with("/api/pictures") && parts.method == Method::POST {
         true => app.pictures.clone().acquire_owned().await.ok(),
         false => None,
     };
@@ -319,47 +296,85 @@ impl App {
         }
     }
 
-    fn call(&self, call: &Call) -> Result<Value, Trouble> {
-        match (call.method.as_str(), &*call.path) {
-            ("GET", "/api/start") => {
-                let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-                let last = last.clone().and_then(|id| self.find(&id));
-                return Ok(json!({
-                    "name": crate::NAME,
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "recent": self.state.recent(),
-                    "site": last.map(|site| site.to_json()),
-                }));
+    /// The page and the site that it is about.
+    fn start(&self, call: &Call) -> Value {
+        let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = last.clone();
+        // A window that already has one keeps it.
+        let own = call.site.as_deref().and_then(|id| self.find(id));
+        let open = own.or_else(|| self.find(&last?));
+        let (home, new_in) = sites::usual_folders();
+        json!({
+            "name": crate::NAME,
+            "version": env!("CARGO_PKG_VERSION"),
+            "home": home,
+            "new_in": new_in,
+            "mode": self.state.mode(),
+            "recent": self.state.recent(),
+            "open": open.map(|site| site.to_json()),
+            "takes_heic": pictures::takes_heic(),
+        })
+    }
+
+    fn call(&self, call: &Call) -> Result<Reply, Trouble> {
+        let made = match (call.method.as_str(), &*call.path) {
+            ("GET", "/api/start") => self.start(call),
+            ("PUT", "/api/app") => {
+                let mode = call.text("mode")?;
+                if !["", "light", "dark"].contains(&mode) {
+                    return Err(odd_request("mode is light, dark or empty"));
+                }
+                self.state.set_mode(mode)?;
+                json!({})
             }
             ("GET", "/api/folders") => {
-                let inside = call.query.get("in").map_or("", String::as_str);
-                return sites::folders(inside);
+                sites::folders(call.query.get("in").map_or("", String::as_str))?
             }
-            ("POST", "/api/open") => return self.open(call.text("folder")?),
+            ("POST", "/api/open") => json!({ "site": self.open(call.text("folder")?)? }),
             ("POST", "/api/new") => {
                 let title = call.maybe("title")?.unwrap_or("");
-                return self.add(Open::make(&self.state, call.text("folder")?, title)?);
+                let site = Open::make(&self.state, call.text("folder")?, title)?;
+                json!({ "site": self.add(site)? })
             }
-            _ => {}
-        }
+            ("GET", "/api/theme/headers") => themes::headers(),
+            ("GET", "/api/theme/picture") => {
+                let bytes = themes::picture(call.asked("name")?);
+                let none = || Trouble::new(404, "There is no picture of this theme.", "");
+                return Ok(Reply::Picture(
+                    "image/jpeg",
+                    bytes.ok_or_else(none)?.to_vec(),
+                ));
+            }
+            _ => return self.call_site(call),
+        };
+        Ok(Reply::Json(made))
+    }
+
+    fn call_site(&self, call: &Call) -> Result<Reply, Trouble> {
         let site = call.site.as_deref().and_then(|id| self.find(id));
         let site = &site.ok_or_else(|| {
             let error = "This site isn't open any more.";
             Trouble::new(410, error, "Open it again. Text that wasn't saved is kept.")
         })?;
         let seen = call.maybe("seen");
-        match (call.method.as_str(), &*call.path) {
+        let made = match (call.method.as_str(), &*call.path) {
             ("GET", "/api/pages") => pages::list(site),
+            ("GET", "/api/find") => pages::find(site, call.asked("words")?),
             ("GET", "/api/page") => pages::get(site, call.asked("file")?),
             ("PUT", "/api/page") => {
                 pages::save(site, call.text("file")?, call.text("text")?, seen?)
             }
             ("POST", "/api/page/fields") => {
-                pages::change_fields(site, call.text("text")?, call.map("set")?)
+                let other = call.maybe("other")?;
+                pages::change_fields(site, call.text("text")?, call.map("set")?, other)
             }
             ("POST", "/api/page/new") => {
-                let (folder, title) = (call.text("folder")?, call.text("title")?);
-                pages::make(site, folder, title, call.maybe("template")?)
+                let is_post = match call.text("template")? {
+                    "post" => true,
+                    "page" => false,
+                    _ => return Err(odd_request("template is post or page")),
+                };
+                pages::make(site, call.text("folder")?, call.text("title")?, is_post)
             }
             ("POST", "/api/page/state") => {
                 let (file, to) = (call.text("file")?, call.text("to")?);
@@ -369,22 +384,39 @@ impl App {
                 pages::rename(site, call.text("file")?, seen?, call.text("name")?)
             }
             ("POST", "/api/page/bin") => pages::throw(site, call.text("file")?, seen?),
-            ("GET", "/api/bin") => Ok(pages::thrown(site)),
+            ("GET", "/api/bin") => pages::thrown(site),
             ("POST", "/api/bin/back") => pages::put_back(site, call.text("id")?),
+            ("POST", "/api/bin/keep") => {
+                pages::keep_in_bin(site, call.text("file")?, call.text("text")?)
+            }
             ("PUT", "/api/safety") => {
                 pages::keep_safety(site, call.text("file")?, call.text("text")?, seen?)
             }
             ("DELETE", "/api/safety") => pages::drop_safety(site, call.asked("file")?),
             ("PUT", "/api/preview") => self.previews.put(site, &call.body),
-            ("GET", "/api/themes") => theme_list(site),
-            ("POST", "/api/theme") => use_theme(site, call.text("name")?),
-            ("GET", "/api/theme/offers") => theme_offers(site, call.asked("name")?),
+            ("GET", "/api/themes") => themes::list(site),
+            ("POST", "/api/theme") => themes::use_theme(site, call.text("name")?),
+            ("POST", "/api/theme/add") => themes::add(site, call.text("folder")?),
+            ("GET", "/api/theme/offers") => themes::offers(site, call.asked("name")?),
             ("GET", "/api/settings") => settings::get(site),
             ("PUT", "/api/settings") => settings::put(site, &call.body),
-            ("GET", "/api/pictures") => picture_list(site),
-            ("POST", "/api/pictures") => add_picture(site, call),
-            ("POST", "/api/pictures/clean") => clean_pictures(site, &call.texts("files")?),
-            ("GET", "/api/check") => look_over(site),
+            ("GET", "/api/pictures") => library::list(site),
+            ("GET", "/api/pictures/file") => {
+                let (kind, bytes) = library::read(site, call.asked("name")?)?;
+                return Ok(Reply::Picture(kind, bytes));
+            }
+            ("POST", "/api/pictures") => {
+                let keep = call.query.get("keep_size");
+                let keep = keep.is_some_and(|keep| keep == "1" || keep == "true");
+                let instead = call.query.get("instead").map(String::as_str);
+                library::add(site, call.asked("name")?, &call.picture, keep, instead)
+            }
+            ("POST", "/api/pictures/clean") => library::clean(site, &call.texts("files")?),
+            ("GET", "/api/check") => faults::look(site),
+            ("POST", "/api/reveal") => {
+                let place = reveal::place(site, call.text("what")?, call.maybe("file")?)?;
+                reveal::reveal(&place).map(|()| json!({}))
+            }
             ("GET", "/api/publish") => publishing::get(site),
             ("PUT", "/api/publish") => publishing::put(site, &call.body),
             ("POST", "/api/publish/test") => publishing::test(site),
@@ -396,119 +428,11 @@ impl App {
             ("POST", "/api/publish/go") => {
                 publishing::go(site, call.text("id")?, call.text("hand")?)
             }
+            ("POST", "/api/publish/stop") => publishing::stop(site),
             ("GET", "/api/publish/progress") => Ok(publishing::progress(site)),
+            ("GET", "/api/publish/before") => pages::before(site, call.asked("file")?),
             _ => Err(Trouble::new(404, "The app has no such call.", "")),
-        }
-    }
-}
-
-fn theme_list(site: &Open) -> Result<Value, Trouble> {
-    let current = pages::Content::of(site)?.config.theme;
-    let own = themes::folders(&site.root.join("themes"));
-    let known = themes::all();
-    let listed = known.iter().map(|theme| {
-        json!({
-            "name": theme.name,
-            "author": theme.author,
-            "original": theme.original,
-            "licence": theme.licence,
-            "page": theme.page(),
-            "is_made_for_alola": theme.is_made_for_alola,
-            "is_listed": true,
-            "is_there": own.iter().any(|name| name == theme.name),
-            "in_use": theme.name == current,
-        })
-    });
-    let others = own
-        .iter()
-        .filter(|name| !known.iter().any(|theme| theme.name == **name));
-    let others = others.map(|name| {
-        json!({ "name": name, "is_listed": false, "is_there": true, "in_use": *name == current })
-    });
-    let all: Vec<Value> = listed.chain(others).collect();
-    Ok(json!({ "current": current, "themes": all }))
-}
-
-/// Gets the theme if the site doesn't have it, and changes the setting.
-fn use_theme(site: &Open, name: &str) -> Result<Value, Trouble> {
-    let _changes = site.changes_settings();
-    let known = themes::all();
-    let done = themes::set(&site.root, name, &known, &Curl)?;
-    Ok(json!({
-        "name": done.name,
-        "before": done.before,
-        "can_go_back": done.can_go_back,
-        "lacks": done.lacks,
-    }))
-}
-
-fn theme_offers(site: &Open, name: &str) -> Result<Value, Trouble> {
-    let place = site.root.join("themes");
-    let is_there = themes::folders(&place).iter().any(|own| own == name);
-    if !is_there && offers::listed(name).is_none() {
-        let error = format!("There is no theme \"{name}\".");
-        return Err(Trouble::new(404, error, "Load the list again."));
-    }
-    Ok(offers::to_json(&offers::offers(name, &place.join(name))))
-}
-
-fn picture_list(site: &Open) -> Result<Value, Trouble> {
-    let found = pictures::look(&site.root)?.into_iter().map(|picture| {
-        json!({
-            "file": picture.file,
-            "size": picture.size,
-            "dimensions": picture.dimensions,
-            "holds": picture.holds,
-            "too_large": picture.too_large,
-        })
-    });
-    Ok(json!({ "pictures": found.collect::<Vec<_>>() }))
-}
-
-fn cleaned_json(cleaned: &Cleaned) -> Map<String, Value> {
-    let all = [
-        ("before", json!(cleaned.before)),
-        ("after", json!(cleaned.after)),
-        ("size_before", json!(cleaned.size_before)),
-        ("size_after", json!(cleaned.size_after)),
-        ("removed", json!(cleaned.removed)),
-        ("note", json!(cleaned.note)),
-    ];
-    let all = all.into_iter();
-    all.map(|(name, value)| (name.to_owned(), value)).collect()
-}
-
-fn add_picture(site: &Open, call: &Call) -> Result<Value, Trouble> {
-    let name = call.asked("name")?;
-    let keep_size = call
-        .query
-        .get("keep_size")
-        .is_some_and(|keep| keep == "true");
-    let cleaned = pictures::clean(&call.picture, keep_size)?;
-    let placed = pictures::place(&site.root, name, &cleaned.bytes)?;
-    let mut all = cleaned_json(&cleaned);
-    all.insert("file".into(), placed.file.into());
-    all.insert("was_there".into(), placed.was_there.into());
-    Ok(all.into())
-}
-
-/// One that can't be cleaned doesn't stop the others.
-fn clean_pictures(site: &Open, files: &[String]) -> Result<Value, Trouble> {
-    let done = pictures::clean_in_place(&site.root, files, &site.state.originals())?;
-    let done = done.into_iter().map(|done| {
-        let mut all = match done.cleaned {
-            Ok(cleaned) => cleaned_json(&cleaned).into(),
-            Err(trouble) => Trouble::from(trouble).to_json(),
         };
-        all["file"] = done.file.into();
-        all
-    });
-    Ok(json!({ "pictures": done.collect::<Vec<Value>>() }))
-}
-
-fn look_over(site: &Open) -> Result<Value, Trouble> {
-    let checked = check(&site.root)?;
-    let groups = checked.groups().iter();
-    let groups = groups.map(|(name, faults)| json!({ "name": name, "faults": faults }));
-    Ok(json!({ "pages": checked.pages(), "groups": groups.collect::<Vec<_>>() }))
+        made.map(Reply::Json)
+    }
 }

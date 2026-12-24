@@ -115,7 +115,7 @@ impl Desk {
         };
         let root = desk.folder.path().join("site");
         let open = desk.ok("POST", "/api/open", json!({ "folder": root }));
-        desk.site = text_of(&open["id"]);
+        desk.site = text_of(&open["site"]["id"]);
         desk
     }
 
@@ -239,14 +239,22 @@ fn only_the_page_of_the_app_gets_an_answer() {
 #[test]
 fn the_page_holds_nothing_private_and_runs_only_its_own_scripts() {
     let desk = Desk::new(&[]);
-    for path in [
-        "/",
-        "/app.js",
-        "/app.css",
-        "/words.js",
-        "/nope",
-        "/api/start",
-    ] {
+    let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+    let mut paths: Vec<String> = vec!["/".into(), "/nope".into(), "/api/start".into()];
+    for (name, bytes) in all_in(&ui) {
+        let kind = match name.rsplit_once('.').unwrap().1 {
+            "html" => continue,
+            "css" => "text/css; charset=utf-8",
+            _ => "text/javascript; charset=utf-8",
+        };
+        let path = format!("/{name}");
+        let answer = send(&desk.app, "GET", &path, &[("Host", &desk.app)], b"");
+        assert_eq!((answer.status, &answer.body), (200, &bytes), "{name}");
+        assert_eq!(answer.header("Content-Type").unwrap(), kind);
+        paths.push(path);
+    }
+    assert!(paths.len() > 10);
+    for path in &paths {
         let answer = send(&desk.app, "GET", path, &[("Host", &desk.app)], b"");
         let policy = answer.header("Content-Security-Policy").unwrap();
         for part in [
@@ -307,7 +315,7 @@ fn a_page_from_the_first_word_to_the_bin() {
     let made = desk.ok(
         "POST",
         "/api/page/new",
-        json!({"folder": "", "title": "My first"}),
+        json!({"folder": "", "title": "My first", "template": "page"}),
     );
     let file = text_of(&made["file"]);
     let page = desk.ok("GET", &format!("/api/page?file={file}"), Value::Null);
@@ -321,6 +329,17 @@ fn a_page_from_the_first_word_to_the_bin() {
     assert_eq!((again.status, &again.json()["text"]), (409, &json!(text)));
     let state = json!({"file": file, "seen": saved["seen"], "to": "ready"});
     let ready = desk.ok("POST", "/api/page/state", state);
+    let found = desk.ok("GET", "/api/find?words=word", Value::Null);
+    assert_eq!(found["found"][0]["file"], "my-first.md");
+    let other = json!({"file": "my-first.md", "text": "not chosen"});
+    let kept = desk.ok("POST", "/api/bin/keep", other);
+    desk.ok("POST", "/api/bin/back", json!({"id": kept["id"]}));
+    let root = desk.folder.path().join("site/content");
+    assert_eq!(
+        fs::read_to_string(root.join("my-first-2.md")).unwrap(),
+        "not chosen"
+    );
+    fs::remove_file(root.join("my-first-2.md")).unwrap();
     assert_eq!(ready["file"], "my-first.md");
     let name = json!({"file": "my-first.md", "seen": ready["seen"], "name": "Second"});
     let renamed = desk.ok("POST", "/api/page/rename", name);
@@ -328,7 +347,7 @@ fn a_page_from_the_first_word_to_the_bin() {
     let thrown = json!({"file": "second.md", "seen": renamed["seen"]});
     let thrown = desk.ok("POST", "/api/page/bin", thrown);
     assert_eq!(
-        desk.ok("GET", "/api/bin", Value::Null)["bin"][0]["file"],
+        desk.ok("GET", "/api/bin", Value::Null)["files"][0]["file"],
         "second.md"
     );
     desk.ok("POST", "/api/bin/back", json!({"id": thrown["id"]}));
@@ -360,6 +379,7 @@ fn all_other_calls_answer() {
         "/api/folders",
         "/api/themes",
         "/api/theme/offers?name=default",
+        "/api/theme/headers",
         "/api/settings",
         "/api/pictures",
         "/api/check",
@@ -372,9 +392,36 @@ fn all_other_calls_answer() {
     let inside = desk.ok("GET", &format!("/api/folders?in={folder}"), Value::Null);
     let site = &inside["folders"][0];
     assert_eq!(
-        (&site["name"], &site["is_site"]),
+        (&site["name"], &site["site"]),
         (&json!("site"), &json!(true))
     );
+    assert_eq!(inside["site"], Value::Null);
+    let site = text_of(&site["folder"]);
+    let itself = desk.ok("GET", &format!("/api/folders?in={site}"), Value::Null);
+    assert_eq!(
+        (&itself["site"]["pages"], &itself["site"]["posts"]),
+        (&json!(1), &json!(0))
+    );
+    // The colours of the app outlast it.
+    desk.ok("PUT", "/api/app", json!({"mode": "dark"}));
+    let start = desk.ok("GET", "/api/start", Value::Null);
+    assert_eq!(start["mode"], "dark");
+    assert!(start["takes_heic"].is_boolean() && start["home"].is_string());
+    assert_eq!(start["open"]["id"], desk.site);
+    assert_eq!(start["recent"][0]["folder"], start["open"]["folder"]);
+    let themes = desk.ok("GET", "/api/themes", Value::Null)["themes"].clone();
+    let themes = themes.as_array().unwrap();
+    let moonlight = themes
+        .iter()
+        .find(|theme| theme["name"] == "moonlight")
+        .unwrap();
+    assert_eq!(
+        (&moonlight["pico"], &moonlight["here"]),
+        (&json!(false), &json!(false))
+    );
+    let picture = desk.call("GET", moonlight["picture"].as_str().unwrap(), b"");
+    assert_eq!(picture.header("Content-Type").unwrap(), "image/jpeg");
+    assert!(picture.body.starts_with(b"\xff\xd8"));
     for (method, path, body, status) in [
         ("GET", "/api/nope", "", 404),
         ("DELETE", "/api/page?file=index.md", "", 404),
@@ -384,6 +431,23 @@ fn all_other_calls_answer() {
         ("GET", "/api/folders?in=relative", "", 422),
         ("GET", "/api/theme/offers?name=../../x", "", 404),
         ("POST", "/api/theme", r#"{"name": "../x"}"#, 422),
+        ("GET", "/api/theme/picture?name=../x", "", 404),
+        ("PUT", "/api/app", r#"{"mode": "pink"}"#, 400),
+        ("GET", "/api/pictures/file?name=x.txt", "", 404),
+        ("GET", "/api/publish/before?file=index.md", "", 404),
+        (
+            "POST",
+            "/api/bin/keep",
+            r#"{"file": "../x.md", "text": "x"}"#,
+            422,
+        ),
+        (
+            "POST",
+            "/api/reveal",
+            r#"{"what": "page", "file": "../x.md"}"#,
+            422,
+        ),
+        ("POST", "/api/reveal", r#"{"what": "/etc"}"#, 400),
     ] {
         let answer = desk.call(method, path, body.as_bytes());
         assert_eq!(answer.status, status, "{method} {path}: {}", answer.text());
@@ -405,7 +469,8 @@ fn a_new_blog() {
         "POST",
         "/api/new",
         json!({"folder": place, "title": "Mine: \"new\""}),
-    );
+    )["site"]
+        .clone();
     assert_eq!(
         (&made["title"], &made["problem"]),
         (&json!("Mine: \"new\""), &Value::Null)
@@ -472,9 +537,18 @@ fn a_preview_shows_what_is_not_saved_and_writes_nothing() {
     );
     let theme = json!({"file": "index.md", "theme": "second"});
     let shown = desk.ok("PUT", "/api/preview", theme);
-    assert_eq!(desk.look(&text_of(&shown["url"])).text(), "second");
+    let page = desk.look(&text_of(&shown["url"]));
+    // A script of the app is after the page, and has nothing but the app's address.
+    let text = page.text();
+    let script = text.strip_prefix("second").unwrap();
+    assert!(script.starts_with("<script>") && script.contains(&format!("\"http://{}\"", desk.app)));
+    for secret in [&desk.secret, &desk.preview_secret, &desk.site] {
+        assert!(!script.contains(secret.as_str()));
+    }
+    let length = page.header("Content-Length").unwrap();
+    assert_eq!(length, page.body.len().to_string());
     let other = json!({"file": "index.md", "theme": "../x"});
-    assert_eq!(desk.json("PUT", "/api/preview", other).status, 422);
+    assert_eq!(desk.json("PUT", "/api/preview", other).status, 404);
     assert_eq!(all_in(&root), before);
 }
 
@@ -546,10 +620,12 @@ fn pictures_go_in_clean() {
     );
     assert_eq!(answer.status, 200, "{}", answer.text());
     let done = answer.json();
-    assert_eq!(done["file"], "assets/my-house.jpg");
+    assert_eq!(done["name"], "my-house.jpg");
+    assert_eq!(done["removed"], json!(["comment"]));
+    let before = json!({"width": 40, "height": 30, "bytes": picture().len()});
     assert_eq!(
-        (&done["before"], &done["removed"]),
-        (&json!([40, 30]), &json!(["comment"]))
+        (&done["before"], &done["converted"]),
+        (&before, &json!(false))
     );
     let has_it = |bytes: &[u8]| bytes.windows(8).any(|part| part == b"my house");
     assert!(!has_it(
@@ -557,14 +633,47 @@ fn pictures_go_in_clean() {
     ));
 
     fs::write(root.join("assets/old.jpg"), picture()).unwrap();
-    let found = desk.ok("GET", "/api/pictures", Value::Null);
-    assert_eq!(found["pictures"].as_array().unwrap().len(), 1);
-    assert_eq!(found["pictures"][0]["file"], "assets/old.jpg");
-    let files = json!({"files": ["assets/old.jpg", "../state/x.jpg"]});
+    let found = desk.ok("GET", "/api/pictures", Value::Null)["pictures"].clone();
+    let old = |found: &Value| {
+        let mut all = found.as_array().unwrap().iter();
+        all.find(|picture| picture["name"] == "old.jpg")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(found.as_array().unwrap().len(), 2);
+    let one = old(&found);
+    assert_eq!(
+        [
+            &one["width"],
+            &one["height"],
+            &one["place"],
+            &one["details"],
+            &one["not_shown"]
+        ],
+        [
+            &json!(40),
+            &json!(30),
+            &json!(false),
+            &json!(true),
+            &json!(false)
+        ]
+    );
+    let file = desk.call("GET", "/api/pictures/file?name=old.jpg", b"");
+    assert_eq!(file.header("Content-Type").unwrap(), "image/jpeg");
+    assert_eq!(file.body, picture());
+    fs::write(root.join("x.jpg"), picture()).unwrap();
+    for out in ["../x.jpg", "..%5cx.jpg", "%2e%2e/x.jpg", "/x.jpg", ""] {
+        let file = desk.call("GET", &format!("/api/pictures/file?name={out}"), b"");
+        assert_eq!(file.status, 404, "{out}");
+    }
+    let files = json!({"files": ["old.jpg", "../x.jpg"]});
     let cleaned = desk.ok("POST", "/api/pictures/clean", files);
-    assert_eq!(cleaned["pictures"][0]["removed"], json!(["comment"]));
-    assert!(cleaned["pictures"][1]["error"].is_string());
+    assert_eq!(cleaned["cleaned"], json!(["old.jpg"]));
+    assert_eq!(cleaned["failed"][0]["name"], "../x.jpg");
+    assert_eq!(fs::read(root.join("x.jpg")).unwrap(), picture());
     assert!(!has_it(&fs::read(root.join("assets/old.jpg")).unwrap()));
+    let found = desk.ok("GET", "/api/pictures", Value::Null)["pictures"].clone();
+    assert_eq!(old(&found)["details"], false);
     // The original is in the app's own folder.
     let kept = all_in(&desk.folder.path().join("state"));
     let kept: Vec<_> = kept
@@ -573,6 +682,23 @@ fn pictures_go_in_clean() {
         .collect();
     assert_eq!(kept.len(), 1);
     assert_eq!(*kept[0].1, picture());
+    // One can take the place of another, which is kept too.
+    let before = fs::read(root.join("assets/old.jpg")).unwrap();
+    let path = "/api/pictures?name=new.jpg&keep_size=1&instead=";
+    let answer = desk.call("POST", &format!("{path}old.jpg"), &picture());
+    assert_eq!(answer.json()["name"], "old.jpg");
+    let kept = all_in(&desk.folder.path().join("state"));
+    assert!(
+        kept.iter()
+            .any(|(name, bytes)| name.contains("replaced") && *bytes == before)
+    );
+    for (out, status) in [("../x.jpg", 404), ("none.jpg", 404)] {
+        let answer = desk.call("POST", &format!("{path}{out}"), &picture());
+        assert_eq!(answer.status, status, "{out}");
+    }
+    fs::write(root.join("assets/p.png"), "x").unwrap();
+    let answer = desk.call("POST", &format!("{path}p.png"), &picture());
+    assert_eq!(answer.status, 422);
     // What is no picture is refused.
     let answer = desk.call("POST", "/api/pictures?name=x.jpg", b"<script>");
     assert_eq!(answer.status, 422, "{}", answer.text());
@@ -594,13 +720,109 @@ fn publishing_over_the_calls() {
     );
     let done = loop {
         let now = desk.ok("GET", "/api/publish/progress", Value::Null);
-        if now["busy"] == false {
+        if now["state"] != "running" {
             break now;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
     };
-    assert_eq!(done["step"], "done", "{done}");
+    assert_eq!(done["state"], "done", "{done}");
     assert!(target.join("index.html").is_file());
     let page = desk.ok("GET", "/api/page?file=index.md", Value::Null);
     assert_eq!(page["state"], "online");
+    let before = desk.ok("GET", "/api/publish/before?file=index.md", Value::Null);
+    assert_eq!(before["text"], page["text"]);
+}
+
+#[test]
+fn a_theme_from_a_folder_goes_into_the_site() {
+    let desk = Desk::new(&[]);
+    let own = desk.folder.path().join("Mine");
+    write(&own, "index.twig", "mine {{ content }}");
+    write(&own, "css/a.css", "a{}");
+    write(&own, ".git/config", "x");
+    let root = desk.folder.path().join("site");
+    let add =
+        |folder: &std::path::Path| desk.json("POST", "/api/theme/add", json!({"folder": folder}));
+    let added = add(&own);
+    assert_eq!((added.status, &added.json()["name"]), (200, &json!("Mine")));
+    let theme: Vec<String> = all_in(&root.join("themes/Mine")).into_keys().collect();
+    assert_eq!(theme, ["css/a.css", "index.twig"]);
+    // It isn't used by that, and never goes over another one.
+    let settings = desk.ok("GET", "/api/settings", Value::Null);
+    assert_eq!(settings["theme"], "default");
+    assert_eq!(add(&own).status, 409);
+    let before = all_in(&root);
+    let broken = desk.folder.path().join("broken");
+    write(&broken, "index.twig", "{% if %}");
+    write(&desk.folder.path().join("none"), "x.txt", "");
+    write(desk.folder.path(), "index.twig", "above the site");
+    for folder in [
+        &broken,
+        &desk.folder.path().join("none"),
+        desk.folder.path(),
+    ] {
+        assert_eq!(add(folder).status, 422, "{folder:?}");
+    }
+    assert_eq!(all_in(&root), before);
+    assert_eq!(fs::read_dir(root.join("themes")).unwrap().count(), 2);
+}
+
+#[test]
+fn faults_have_a_page_and_a_line() {
+    let one = "---\nTitle: One\nDate: 2026-01-01\n---\n\n\nText\n\n![Fog](%assets_url%/my%20fog.png)\n\n[x](%base_url%/nowhere)";
+    let desk = Desk::new(&[
+        ("content/one.md", one),
+        ("content/_draft.md", "![Fog](%assets_url%/other.png)"),
+    ]);
+    let found = desk.ok("GET", "/api/check", Value::Null)["problems"].clone();
+    let of = |kind: &str| {
+        let all = found.as_array().unwrap().iter();
+        all.filter(|one| one["kind"] == kind)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let picture = &of("picture");
+    assert_eq!(picture.len(), 1, "{found:#}");
+    let picture = &picture[0];
+    assert_eq!(
+        (
+            &picture["file"],
+            &picture["line"],
+            &picture["name"],
+            &picture["grave"]
+        ),
+        (
+            &json!("one.md"),
+            &json!(2),
+            &json!("my fog.png"),
+            &json!(true)
+        )
+    );
+    assert_eq!(of("description")[0]["file"], "one.md");
+    let link = of("other")
+        .into_iter()
+        .find(|one| one["text"].to_string().contains("nowhere"));
+    let link = link.unwrap();
+    assert_eq!(
+        (&link["file"], &link["grave"]),
+        (&json!("one.md"), &json!(true))
+    );
+    assert!(link["hint"].is_string());
+    assert!(!found.to_string().contains("other.png"));
+}
+
+#[test]
+fn a_look_at_another_theme_changes_no_site() {
+    let desk = Desk::new(&[]);
+    // One that was fetched before. The network isn't asked again.
+    let kept = desk.folder.path().join("state/themes/moonlight");
+    write(&kept, "index.twig", "moon {{ content }}");
+    write(&kept, "a.css", "a{}");
+    let root = desk.folder.path().join("site");
+    let before = all_in(&root);
+    let wanted = json!({"file": "index.md", "theme": "moonlight"});
+    let shown = desk.ok("PUT", "/api/preview", wanted);
+    let page = desk.look(&text_of(&shown["url"]));
+    assert!(page.text().starts_with("moon "), "{}", page.text());
+    assert_eq!(all_in(&root), before);
 }

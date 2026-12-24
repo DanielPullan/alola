@@ -6,7 +6,8 @@ use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use alola_desk::publishing::{accept, get, go, plan, progress, put, test};
+use alola_desk::pages;
+use alola_desk::publishing::{accept, get, go, plan, progress, put, stop, test};
 use alola_desk::sites::Open;
 use serde_json::{Value, json};
 use support::{Fixture, all_in, fixture, text_of};
@@ -28,12 +29,22 @@ fn end(site: &Arc<Open>) -> Value {
     let start = Instant::now();
     loop {
         let now = progress(site);
-        if now["busy"] == false {
+        if now["state"] != "running" {
             return now;
         }
         assert!(start.elapsed() < Duration::from_secs(60), "{now}");
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+fn list(site: &Fixture) -> Value {
+    pages::list(&site.site).unwrap()
+}
+
+fn page(site: &Fixture, file: &str) -> Value {
+    let all = list(site)["pages"].as_array().unwrap().clone();
+    let found = all.into_iter().find(|page| page["file"] == file);
+    found.unwrap_or_else(|| panic!("no {file}"))
 }
 
 fn publish(site: &Fixture, hand: &str) -> Value {
@@ -59,17 +70,18 @@ fn what_readers_have_shows() {
         ("content/_meta.md", "---\nLogo: x\n---\n"),
     ]);
     let before = site.all();
-    assert_eq!(get(&site.site).unwrap()["last"], Value::Null);
+    assert_eq!(list(&site)["published_on"], Value::Null);
+    assert_eq!(list(&site)["site_waits"], json!([]));
     let changes = plan(&site.site).unwrap();
-    assert_eq!(changes["nothing"], false);
+    assert_ne!(changes["new"], json!([]));
     // Nothing is online because of a look.
     assert_eq!(site.state("one.md"), "not_online");
     assert!(!own(&site).is_empty());
     go(&site.site, &text_of(&changes["id"]), "stop").unwrap();
     let done = end(&site.site);
-    assert_eq!(done["step"], "done", "{done}");
+    assert_eq!(done["state"], "done", "{done}");
     assert_eq!(done["address"], "https://example.com/");
-    assert!(get(&site.site).unwrap()["last"].is_number());
+    assert!(list(&site)["published_on"].is_number());
     // What was made for it is gone, and the site is as it was.
     assert_eq!(own(&site), [""; 0]);
     assert_eq!(site.all(), before);
@@ -86,7 +98,6 @@ fn what_readers_have_shows() {
     assert_eq!(site.state("one.md"), "changed");
     publish(&site, "stop");
     assert_eq!(site.state("one.md"), "online");
-    assert_eq!(plan(&site.site).unwrap()["nothing"], true);
 }
 
 #[test]
@@ -114,11 +125,11 @@ fn files_changed_by_hand_wait_for_an_answer() {
     assert_eq!(site.state("two.md"), "changed");
     // The same plan goes on with the answer.
     go(&site.site, &id, "keep").unwrap();
-    assert_eq!(end(&site.site)["step"], "done");
+    assert_eq!(end(&site.site)["state"], "done");
     assert_eq!(fs::read_to_string(&one).unwrap(), "by hand");
     assert_eq!(site.state("two.md"), "online");
     assert_eq!(site.state("one.md"), "not_online");
-    assert_eq!(publish(&site, "replace")["step"], "done");
+    assert_eq!(publish(&site, "replace")["state"], "done");
     assert!(fs::read_to_string(&one).unwrap().contains("New"));
     assert_eq!(site.state("one.md"), "online");
 }
@@ -164,7 +175,7 @@ fn what_an_ended_program_left_goes() {
 #[test]
 fn settings_that_cannot_work_are_refused() {
     let site = fixture(&[]);
-    assert_eq!(get(&site.site).unwrap()["settings"], Value::Null);
+    assert_eq!(get(&site.site).unwrap()["way"], Value::Null);
     let target = site.folder.path();
     for wanted in [
         json!({}),
@@ -178,7 +189,7 @@ fn settings_that_cannot_work_are_refused() {
     ] {
         put(&site.site, &wanted).expect_err(&wanted.to_string());
     }
-    assert_eq!(get(&site.site).unwrap()["settings"], Value::Null);
+    assert_eq!(get(&site.site).unwrap()["way"], Value::Null);
     for result in [
         test(&site.site),
         plan(&site.site),
@@ -186,5 +197,212 @@ fn settings_that_cannot_work_are_refused() {
     ] {
         assert_eq!(result.unwrap_err().more["code"], "settings");
     }
-    assert_eq!(progress(&site.site)["busy"], false);
+    assert_eq!(progress(&site.site)["state"], "idle");
+}
+
+#[test]
+fn what_would_change_is_known_page_by_page() {
+    let one = "---\nTitle: One\n---\nText";
+    let soon = "---\nTitle: Soon\nDate: 2999-01-01\n---\n";
+    let site = blog(&[
+        ("content/blog/one.md", one),
+        ("content/blog/two.md", "---\nTitle: Two\n---\n"),
+        ("content/blog/soon.md", soon),
+        ("config/config.yml", "alola_plugins: [ScheduledPosts]\n"),
+    ]);
+    publish(&site, "stop");
+    let two = page(&site, "blog/two.md");
+    assert_eq!(two["address"], "https://example.com/blog/two");
+    assert_eq!(
+        (&two["online"], &two["waits"]),
+        (&json!(true), &json!(false))
+    );
+    let later = page(&site, "blog/soon.md");
+    assert_eq!(
+        (&later["online"], &later["waits"]),
+        (&json!(false), &json!(false))
+    );
+    assert_eq!(later["missed"], false);
+    assert_eq!(
+        (
+            list(&site)["site_waits"].clone(),
+            list(&site)["gone"].clone()
+        ),
+        (json!([]), json!([]))
+    );
+
+    // Another text: the one from before is kept.
+    site.write("content/blog/one.md", &one.replace("Text", "New"));
+    let now = page(&site, "blog/one.md");
+    assert_eq!(
+        (&now["waits"], &now["has_before"]),
+        (&json!(true), &json!(true))
+    );
+    assert_eq!(
+        pages::before(&site.site, "blog/one.md").unwrap()["text"],
+        one
+    );
+    // A draft is still online until the next time, and so is one that is gone.
+    let seen = site.seen("blog/two.md");
+    pages::change_state(&site.site, "blog/two.md", Some(&seen), "draft", None).unwrap();
+    let draft = page(&site, "blog/_two.md");
+    assert_eq!(
+        (&draft["state"], &draft["online"], &draft["waits"]),
+        (&json!("draft"), &json!(true), &json!(true))
+    );
+    let seen = site.seen("blog/one.md");
+    pages::throw(&site.site, "blog/one.md", Some(&seen)).unwrap();
+    assert_eq!(
+        list(&site)["gone"],
+        json!([{"file": "blog/one.md", "title": "One"}])
+    );
+    assert_eq!(
+        pages::thrown(&site.site).unwrap()["files"][0]["online"],
+        true
+    );
+    // The day has come, and nobody has published since.
+    site.write("content/blog/soon.md", &soon.replace("2999", "2020"));
+    assert_eq!(page(&site, "blog/soon.md")["missed"], true);
+    site.write("content/blog/new.md", "---\nDate: 2020-01-01\n---\n");
+    assert_eq!(page(&site, "blog/new.md")["missed"], false);
+
+    publish(&site, "stop");
+    assert_eq!(list(&site)["gone"], json!([]));
+    assert_eq!(page(&site, "blog/_two.md")["online"], false);
+    // Only texts that readers have are kept.
+    let texts = site.site.state.texts();
+    assert_eq!(fs::read_dir(texts).unwrap().count(), 3);
+}
+
+#[test]
+fn what_else_of_the_site_would_change_is_known() {
+    let config = "site_title: A\ntheme_config:\n    footer: x\n    menu: []\n";
+    let site = blog(&[("config/config.yml", config), ("assets/a.png", "a")]);
+    publish(&site, "stop");
+    let waits = || list(&site)["site_waits"].clone();
+    for (file, old, new, what) in [
+        (
+            "config/config.yml",
+            "site_title: A",
+            "site_title: B",
+            "settings",
+        ),
+        ("config/config.yml", "footer: x", "footer: y", "options"),
+        ("config/config.yml", "menu: []", "menu: [a]", "menu"),
+        (
+            "config/config.yml",
+            "site_title: A",
+            "site_title: A\nalola_plugins: [PicoRobots]",
+            "settings",
+        ),
+        ("themes/default/index.twig", "{{", "longer {{", "theme"),
+    ] {
+        let text = site.text(file);
+        site.write(file, &text.replace(old, new));
+        assert_eq!(waits(), json!([what]), "{new}");
+        site.write(file, &text);
+        if what == "theme" {
+            // It has another time now. A look at the changes finds that it is the same.
+            plan(&site.site).unwrap();
+        }
+        assert_eq!(waits(), json!([]), "{new}");
+    }
+    site.write("assets/b.png", "b");
+    assert_eq!(waits(), json!(["pictures"]));
+}
+
+#[test]
+fn a_change_that_shows_nowhere_does_not_wait_for_ever() {
+    let site = blog(&[("content/one.md", "---\nTitle: One\n---\nText")]);
+    publish(&site, "stop");
+    site.write("content/one.md", "---\nTitle: One # why\n---\nText");
+    assert_eq!(site.state("one.md"), "changed");
+    let changes = plan(&site.site).unwrap();
+    assert_eq!(
+        (&changes["changed"], &changes["new"]),
+        (&json!([]), &json!([]))
+    );
+    assert_eq!(site.state("one.md"), "online");
+}
+
+#[test]
+fn a_new_look_does_not_find_the_old_one_in_its_way() {
+    let site = blog(&[]);
+    // The page of the app may have gone away from the first ones.
+    let looks: Vec<_> = (0..4)
+        .map(|_| {
+            let site = site.site.clone();
+            std::thread::spawn(move || plan(&site))
+        })
+        .collect();
+    let ends: Vec<_> = looks.into_iter().map(|look| look.join().unwrap()).collect();
+    assert!(ends.iter().any(Result::is_ok));
+    for end in ends.into_iter().filter_map(Result::err) {
+        assert_eq!(end.more["code"], "busy");
+    }
+    let last = text_of(&plan(&site.site).unwrap()["id"]);
+    go(&site.site, &last, "stop").unwrap();
+    assert_eq!(end(&site.site)["state"], "done");
+}
+
+#[test]
+fn a_stop_says_when_it_is_too_late() {
+    let site = blog(&[]);
+    // Nothing is going on.
+    stop(&site.site).unwrap();
+    let id = text_of(&plan(&site.site).unwrap()["id"]);
+    go(&site.site, &id, "stop").unwrap();
+    // Either nothing changed, or it is said that something did.
+    let answer = stop(&site.site);
+    match end(&site.site)["state"].as_str() {
+        Some("stopped") => assert!(answer.is_ok()),
+        state => {
+            assert_eq!(state, Some("done"));
+            assert_eq!(answer.unwrap_err().more["code"], "too_late");
+        }
+    }
+}
+
+#[test]
+fn only_places_of_the_site_are_shown() {
+    use alola_desk::reveal::place;
+    let site = blog(&[("content/one.md", "x"), ("secret.txt", "x")]);
+    assert_eq!(place(&site.site, "site", None).unwrap(), site.site.root);
+    assert_eq!(
+        place(&site.site, "page", Some("one.md")).unwrap(),
+        site.site.root.join("content/one.md")
+    );
+    assert!(place(&site.site, "out", None).unwrap().ends_with("online"));
+    for (what, file) in [
+        ("page", None),
+        ("page", Some("../secret.txt")),
+        ("page", Some("../config")),
+        ("page", Some("/etc/hosts")),
+        ("page", Some("nope.md")),
+        ("site", Some("one.md")),
+        ("out", Some("x")),
+        ("/etc", None),
+        ("", None),
+    ] {
+        place(&site.site, what, file).expect_err(&format!("{what} {file:?}"));
+    }
+    fs::remove_dir_all(site.folder.path().join("online")).unwrap();
+    place(&site.site, "out", None).unwrap_err();
+}
+
+#[test]
+fn the_page_gets_the_public_key_and_never_the_private_one() {
+    let site = fixture(&[]);
+    let key = site.folder.path().join("id");
+    fs::write(&key, "-----BEGIN OPENSSH PRIVATE KEY-----\nsecret").unwrap();
+    let way = json!({"way": "sftp", "host": "example.com", "folder": "www", "key": key});
+    let now = put(&site.site, &way).unwrap();
+    assert_eq!(
+        (&now["host"], &now["public_key"]),
+        (&json!("example.com"), &Value::Null)
+    );
+    fs::write(site.folder.path().join("id.pub"), "ssh-ed25519 AAAA me\n").unwrap();
+    let now = get(&site.site).unwrap();
+    assert_eq!(now["public_key"], "ssh-ed25519 AAAA me");
+    assert!(!now.to_string().contains("secret"));
 }

@@ -115,13 +115,17 @@ fn plugins_that_are_on_because_of_a_folder() {
             ("plugins/Other.php", "<?php"),
         ]);
         let now = get(&site.site).unwrap();
-        assert_eq!(plugin(&now, name)["because"], "folder", "{name}");
-        assert_eq!(now["unknown_plugins"], json!(["Other"]));
+        assert_eq!(
+            plugin(&now, name)["because"],
+            format!("the folder plugins/{name}")
+        );
+        assert_eq!(plugin(&now, name)["folder"], true);
+        assert_eq!(plugin(&now, "Other")["known"], false);
         let now = change(&site, json!({"plugins": {name: false}})).unwrap();
         assert_eq!(plugin(&now, name)["on"], false, "{name}");
         assert_eq!(site.text(FILE), format!("{config}{name}.enabled: false\n"));
         let now = change(&site, json!({"plugins": {name: true}})).unwrap();
-        assert_eq!(plugin(&now, name)["because"], "folder", "{name}");
+        assert_eq!(plugin(&now, name)["folder"], true, "{name}");
         assert_eq!(site.text(FILE), format!("{config}{name}.enabled: true\n"));
         // The other way to write it.
         let config = format!("{name}: # why\n    # so\n    enabled: yes # x\n    odd: 1\n");
@@ -137,8 +141,8 @@ fn a_plugin_that_both_switch_on_goes_off() {
     let site = fixture(&[(FILE, config), ("plugins/PicoRobots.php", "<?php")]);
     let now = change(&site, json!({"plugins": {"PicoRobots": false}})).unwrap();
     assert_eq!(plugin(&now, "PicoRobots")["on"], false);
-    assert_eq!(plugin(&now, "PicoTags")["because"], "setting");
-    assert_eq!(plugin(&now, "PicoTags")["file"], FILE);
+    let because = "alola_plugins in config/config.yml";
+    assert_eq!(plugin(&now, "PicoTags")["because"], because);
     let now = change(&site, json!({"plugins": {"PicoRobots": true}})).unwrap();
     assert_eq!(plugin(&now, "PicoRobots")["on"], true);
 }
@@ -177,6 +181,10 @@ fn plain_settings_and_those_of_the_theme() {
                "menu": menu, "theme_config": {"footer": null, "header.links": {"a": "b"}}}),
     );
     let now = now.unwrap();
+    assert_eq!(now["base_url"], Value::Null);
+    let now = change(&site, json!({"base_url": "https://example.com/"})).unwrap();
+    assert_eq!(now["base_url"], "https://example.com/");
+    let now = change(&site, json!({"base_url": null})).unwrap();
     assert_eq!((&now["title"], &now["menu"]), (&json!("Mine: all"), &menu));
     assert_eq!(now["theme_config"]["header"]["links"]["a"], "b");
     assert_eq!(now["theme_config"].get("footer"), None);
@@ -195,6 +203,8 @@ fn settings_that_would_break_the_site_are_refused() {
     let before = site.all();
     for set in [
         json!({"timezone": "Mars/Olympus"}),
+        json!({"base_url": "javascript:alert(1)"}),
+        json!({"base_url": "example.com"}),
         json!({"title": ["a"]}),
         json!({"plugins": {"Nope": true}}),
         json!({"plugins": {"PicoRobots": "yes"}}),
@@ -251,39 +261,39 @@ fn themed(name: &str, files: &[(&str, &str)]) -> Fixture {
 fn options_in_a_file_that_counts_for_the_whole_site() {
     let site = themed("3colors", &[]);
     let now = get(&site.site).unwrap();
-    assert_eq!(now["files"]["_meta.md"]["seen"], Value::Null);
-    let put_part = |set: Value, seen: Value| {
-        put(
-            &site.site,
-            &json!({"files": {"_meta.md": {"set": set, "seen": seen}}}),
-        )
+    assert_eq!(now["header"]["_meta.md"], json!({}));
+    let put_part = |set: Value, seen: &Value| {
+        let set = json!({"header": {"_meta.md": set}});
+        put(&site.site, &json!({"set": set, "seen": seen}))
     };
+    let none = put_part(json!({"color1": "red"}), &Value::Null);
+    assert_eq!(none.unwrap_err().status, 409);
     // It is made if it is missing.
-    let now = put_part(json!({"color1": "#aabbcc"}), Value::Null).unwrap();
+    let now = put_part(json!({"color1": "#aabbcc"}), &now["seen"]).unwrap();
     assert_eq!(
         site.text("content/_meta.md"),
         "---\ncolor1: \"#aabbcc\"\n---\n\n"
     );
-    assert_eq!(now["files"]["_meta.md"]["values"]["color1"], "#aabbcc");
-    let seen = now["files"]["_meta.md"]["seen"].clone();
+    assert_eq!(now["header"]["_meta.md"]["color1"], "#aabbcc");
+    let seen = now["seen"].clone();
     site.write(
         "content/_meta.md",
         "---\n# mine\ncolor1: red # x\n---\ntext",
     );
     assert_eq!(
-        put_part(json!({"color1": "blue"}), seen)
+        put_part(json!({"color1": "blue"}), &seen)
             .unwrap_err()
             .status,
         409
     );
-    let seen = get(&site.site).unwrap()["files"]["_meta.md"]["seen"].clone();
-    put_part(json!({"color1": "blue"}), seen).unwrap();
+    let seen = get(&site.site).unwrap()["seen"].clone();
+    put_part(json!({"color1": "blue"}), &seen).unwrap();
     let wanted = "---\n# mine\ncolor1: blue # x\n---\ntext";
     assert_eq!(site.text("content/_meta.md"), wanted);
     // No other file can be reached like this.
     for file in ["index.md", "../config/config.yml", "_other.md"] {
-        let wanted = json!({"files": {file: {"set": {"a": 1}, "seen": null}}});
-        put(&site.site, &wanted).expect_err(file);
+        let trouble = change(&site, json!({"header": {file: {"a": 1}}}));
+        assert_eq!(trouble.unwrap_err().status, 422, "{file}");
     }
 }
 
@@ -305,7 +315,11 @@ fn options_at_the_top_of_the_settings_and_in_theme_config() {
     let (theme, name) = theme_with(|o| o.store == Store::Config && is_nested(&o.field.name));
     let site = themed(&theme, &[]);
     let now = change(&site, json!({"config": {&name: "one"}})).unwrap();
-    assert_eq!(now["config"][&name], "one");
+    let at = |all: &Value| {
+        let mut path = name.split('.');
+        path.try_fold(all.clone(), |all, name| all.get(name).cloned())
+    };
+    assert_eq!(at(&now["config"]), Some(json!("one")));
     let (first, last) = name.split_once('.').unwrap();
     if !last.contains('.') {
         let wanted = format!("theme: {theme}\n{first}:\n    {last}: one\n");
@@ -330,7 +344,7 @@ fn options_of_a_page_under_the_name_that_is_there() {
         let text = format!("---\n{name}: old # x\n---\n");
         for asked in ["ImageAlt", "image_alt"] {
             let set = json!({asked: "new"});
-            let new = change_fields(&site.site, &text, set.as_object().unwrap()).unwrap();
+            let new = change_fields(&site.site, &text, set.as_object().unwrap(), None).unwrap();
             assert_eq!(new["text"], text.replace("old", "new"));
         }
     }
@@ -341,15 +355,8 @@ fn options_in_the_front_page() {
     use alola_desk::offers::Store;
     let (theme, name) = theme_with(|o| o.store == Store::HeaderOf("index".into()));
     let site = themed(&theme, &[]);
-    let seen = get(&site.site).unwrap()["files"]["index.md"]["seen"].clone();
-    assert!(seen.is_string());
-    let wanted = json!({"files": {"index.md": {"set": {&name: "one"}, "seen": seen}}});
-    let now = put(&site.site, &wanted).unwrap();
-    assert!(
-        now["files"]["index.md"]["values"]
-            .to_string()
-            .contains("one")
-    );
+    let now = change(&site, json!({"header": {"index.md": {&name: "one"}}})).unwrap();
+    assert!(now["header"]["index.md"].to_string().contains("one"));
     let text = site.text("content/index.md");
     assert!(
         text.starts_with("---\nTitle: Home\n") && text.ends_with("---\nWelcome"),

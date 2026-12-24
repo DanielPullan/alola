@@ -1,13 +1,13 @@
 //! The pages of a site: reading, saving, naming, and what happens to them.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use alola::config::Config;
-use alola::content::{ContentTree, MetaOptions, Page, PageFile, is_ignored, parse_page};
-use alola::post::{already_there, file_name, make_draft};
+use alola::content::{ContentTree, MetaOptions, Page, PageFile, is_ignored, parse_page, split};
+use alola::post::{already_there, file_name, front_matter, one_line, same_template};
 use alola::site::{Instead, Site};
 use alola::{Because, is_odd_here, is_plain_name, real_path, shown_path};
 use serde_json::{Map, Value, json};
@@ -16,9 +16,9 @@ use crate::files::{self, hash, with_line_ends};
 use crate::headers::{self, Stuck, fields, set};
 use crate::offers::{self, Offers};
 use crate::publish::Sources;
-use crate::publishing;
+use crate::readers::{Readers, public_name};
 use crate::sites::Open;
-use crate::state::{Binned, seconds};
+use crate::state::{Binned, Safety, seconds};
 use crate::trouble::{Trouble, odd_request};
 
 /// As much as Alola reads of a page.
@@ -33,15 +33,17 @@ pub struct Content<'a> {
     pub folder: PathBuf,
     pub config: Config,
     is_scheduling: bool,
-    published: Sources,
+    readers: Readers,
     offers: Offers,
 }
 
 /// How a page stands.
 pub struct Standing {
     pub state: &'static str,
-    /// Whether readers have it: `yes`, `no`, or `changed` if it is another text by now.
-    pub online: &'static str,
+    /// Whether readers have it, maybe with another text.
+    pub online: bool,
+    /// Whether publishing would change something about it.
+    pub waits: bool,
     pub problem: Option<String>,
 }
 
@@ -63,7 +65,7 @@ impl<'a> Content<'a> {
             |(name, on): &(&str, Option<Because>)| *name == SCHEDULED && on.is_some();
         Ok(Content {
             is_scheduling: plugins.iter().any(is_scheduling),
-            published: publishing::published(site),
+            readers: Readers::of(site),
             offers: offers::offers(&config.theme, &site.root.join("themes").join(&config.theme)),
             site,
             folder,
@@ -159,15 +161,6 @@ impl<'a> Content<'a> {
         Ok(folder.join(name))
     }
 
-    /// The folder for a page, as it is on the disk.
-    fn folder(&self, folder: &str) -> Result<PathBuf, Trouble> {
-        if folder.is_empty() {
-            return Ok(self.folder.clone());
-        }
-        let page = self.free(&format!("{folder}/x{}", self.ext()), false)?;
-        Ok(page.parent().unwrap_or(&self.folder).to_owned())
-    }
-
     fn options(&self) -> MetaOptions {
         MetaOptions {
             date_format: self.config.date_format.clone(),
@@ -194,12 +187,11 @@ impl<'a> Content<'a> {
     }
 
     pub fn standing(&self, file: &str, page: &Page) -> Standing {
-        let online = match self.published.get(file) {
-            None => "no",
-            Some(hash) if *hash == files::hash(page.raw_content.as_bytes()) => "yes",
-            Some(_) => "changed",
-        };
-        let is_draft = file.split('/').any(|name| name.starts_with('_'));
+        let now = files::hash(page.raw_content.as_bytes());
+        let had = self.readers.hash(file);
+        let online = had.is_some();
+        let is_changed = had.is_some_and(|had| *had != now);
+        let is_draft = is_draft(file);
         let to_come = match self.is_scheduling && page.error.is_none() {
             true => page.is_to_come(&self.config.timezone),
             false => Ok(false),
@@ -216,16 +208,23 @@ impl<'a> Content<'a> {
             "scheduled"
         } else if page.hidden {
             "archived"
+        } else if is_changed {
+            "changed"
+        } else if online {
+            "online"
         } else {
-            match online {
-                "yes" => "online",
-                "changed" => "changed",
-                _ => "not_online",
-            }
+            "not_online"
+        };
+        let waits = match state {
+            "part" => false,
+            // Publishing would take it away.
+            "draft" | "scheduled" => online,
+            _ => !online || is_changed,
         };
         Standing {
             state,
             online,
+            waits,
             problem,
         }
     }
@@ -254,7 +253,7 @@ impl<'a> Content<'a> {
         let hash = hash(text.as_bytes());
         match seen == Some(&*hash) {
             true => Ok((path, text)),
-            false => Err(changed(file, Some((&text, &hash)))),
+            false => Err(changed(file, &text, modified(&path))),
         }
     }
 
@@ -267,7 +266,7 @@ impl<'a> Content<'a> {
             let now = self.read(file, path)?;
             match now == old {
                 true => Ok(()),
-                false => Err(changed(file, Some((&now, &hash(now.as_bytes()))))),
+                false => Err(changed(file, &now, modified(path))),
             }
         };
         files::replace(path, new.as_bytes(), || {
@@ -285,9 +284,16 @@ impl<'a> Content<'a> {
             "seen": hash(page.raw_content.as_bytes()),
             "state": standing.state,
             "online": standing.online,
+            "waits": standing.waits,
             "problem": standing.problem,
+            "modified": modified(path),
         })
     }
+}
+
+fn modified(path: &Path) -> Option<u64> {
+    let modified = path.metadata().and_then(|about| about.modified());
+    modified.map(seconds).ok()
 }
 
 /// Why a file wasn't replaced.
@@ -321,21 +327,14 @@ fn no_folder(folder: &str) -> Trouble {
     Trouble::new(422, error, "Choose one of the folders in content.")
 }
 
-/// The file isn't what the person has seen. `now` is its text and the hash of that.
-fn changed(file: &str, now: Option<(&str, &str)>) -> Trouble {
-    let (error, hint) = match now {
-        Some(_) => (
-            format!("{file} has changed since you opened it."),
-            "Another program has written to it. Look at both texts and choose.",
-        ),
-        None => (
-            format!("{file} isn't there any more."),
-            "Another program has moved or deleted it. You can save it anew.",
-        ),
-    };
+/// The file isn't what the person has seen, and `now` is its text.
+fn changed(file: &str, now: &str, modified: Option<u64>) -> Trouble {
+    let error = format!("{file} has changed since you opened it.");
+    let hint = "Another program has written to it. Look at both texts and choose.";
     Trouble::new(409, error, hint)
-        .with("text", now.map(|(text, _)| text))
-        .with("seen", now.map(|(_, hash)| hash))
+        .with("text", now)
+        .with("seen", hash(now.as_bytes()))
+        .with("modified", modified)
 }
 
 fn taken(path: &Path) -> Trouble {
@@ -355,6 +354,11 @@ fn cannot_change(line: usize) -> Trouble {
     Trouble::new(422, error, "Change it in the text itself.").with("line", line)
 }
 
+/// Whether its name or that of a folder says so.
+fn is_draft(file: &str) -> bool {
+    file.split('/').any(|name| name.starts_with('_'))
+}
+
 fn folder_of(file: &str) -> &str {
     file.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
@@ -368,30 +372,108 @@ fn in_folder(folder: &str, name: &str) -> String {
 
 pub fn list(site: &Open) -> Result<Value, Trouble> {
     let content = Content::of(site)?;
-    let mut folders: HashSet<String> = HashSet::from([String::new()]);
-    let pages = content.all()?.into_iter().map(|(file, path, page)| {
+    let readers = &content.readers;
+    let mut here = HashSet::new();
+    let mut pages = Vec::new();
+    for (file, path, page) in content.all()? {
         let standing = content.standing(&file, &page);
+        here.insert(public_name(&file));
+        if standing.state == "part" {
+            continue;
+        }
         let fields = fields(&page.raw_content);
-        folders.insert(folder_of(&file).to_owned());
-        let modified = path.metadata().and_then(|about| about.modified());
-        json!({
+        let is_here_only = !standing.online && standing.state == "not_online";
+        pages.push(json!({
             "file": file,
             "folder": folder_of(&file),
             "title": fields.title,
             "date": fields.date,
-            "time": page.time,
             "tags": fields.tags,
             "description": fields.description,
             "state": standing.state,
             "online": standing.online,
+            "waits": standing.waits,
             "problem": standing.problem,
-            "modified": modified.map(seconds).ok(),
-        })
-    });
-    let pages: Vec<Value> = pages.collect();
-    let mut folders: Vec<String> = folders.into_iter().collect();
-    folders.sort();
-    Ok(json!({ "pages": pages, "folders": folders, "scheduling": content.is_scheduling }))
+            "address": readers.address(&file),
+            "safety": content.unsaved(&file, &page.raw_content).map(|safety| safety.time),
+            // Its date is over, and nobody has published since.
+            "missed": is_here_only && readers.waited(&file),
+            "has_before": readers.text(&file).is_some(),
+            "modified": modified(&path),
+        }));
+    }
+    let gone = readers.pages().filter(|(file, _)| !here.contains(*file));
+    let gone = gone.map(|(file, title)| json!({ "file": file, "title": title }));
+    Ok(json!({
+        "pages": pages,
+        "site_waits": readers.site_waits(site, &content),
+        "gone": gone.collect::<Vec<_>>(),
+        "published_on": readers.when,
+        "in_bin": site.state.thrown().len(),
+    }))
+}
+
+impl Content<'_> {
+    /// The safety copy of a page, if it says something else than the file.
+    fn unsaved(&self, file: &str, text: &str) -> Option<Safety> {
+        let plain = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
+        let safety = self.site.state.safety(file)?;
+        (plain(&safety.text) != plain(text)).then_some(safety)
+    }
+}
+
+/// How much of a text is shown around what was found, in letters.
+const BEFORE: usize = 40;
+const AFTER: usize = 80;
+
+/// The pages that have these words in their text.
+pub fn find(site: &Open, words: &str) -> Result<Value, Trouble> {
+    let content = Content::of(site)?;
+    let wanted: Vec<char> = words.trim().to_lowercase().chars().collect();
+    let mut found = Vec::new();
+    if wanted.is_empty() {
+        return Ok(json!({ "found": found }));
+    }
+    for (file, _, page) in content.all()? {
+        if content.is_part(&file) {
+            continue;
+        }
+        let text: Vec<char> = split(&page.raw_content).1.chars().collect();
+        // With the place of each, as some letters are two in small.
+        let small = text.iter().enumerate();
+        let (small, places): (Vec<char>, Vec<usize>) = small
+            .flat_map(|(at, c)| c.to_lowercase().map(move |c| (c, at)))
+            .unzip();
+        let Some(at) = small.windows(wanted.len()).position(|part| part == wanted) else {
+            continue;
+        };
+        let (first, last) = (places[at], places[at + wanted.len() - 1]);
+        let start = first.saturating_sub(BEFORE);
+        let end = (last + 1 + AFTER).min(text.len());
+        let part: String = text[start..end].iter().collect();
+        let part = part.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (before, after) = (
+            if start > 0 { "…" } else { "" },
+            if end < text.len() { "…" } else { "" },
+        );
+        found.push(json!({ "file": file, "excerpt": format!("{before}{part}{after}") }));
+    }
+    Ok(json!({ "found": found }))
+}
+
+/// The text of a page as it was published last.
+pub fn before(site: &Open, file: &str) -> Result<Value, Trouble> {
+    let content = Content::of(site)?;
+    content.check_name(file)?;
+    let text = content
+        .readers
+        .text(file)
+        .and_then(|path| fs::read_to_string(path).ok());
+    let text = text.ok_or_else(|| {
+        let error = "The text that is online isn't kept here.";
+        Trouble::new(404, error, "It will be after the next publishing.")
+    })?;
+    Ok(json!({ "text": text }))
 }
 
 /// The address that the page has or would have. `None` if the site can't be shown.
@@ -422,16 +504,15 @@ pub fn get(site: &Open, file: &str) -> Result<Value, Trouble> {
     let path = content.existing(file)?;
     let text = content.read(file, &path)?;
     let mut all = content.done(file, &path);
-    let plain = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
-    let safety = site.state.safety(file);
-    let safety = safety.filter(|safety| plain(&safety.text) != plain(&text));
+    let safety = content.unsaved(file, &text);
     let more = json!({
         "seen": hash(text.as_bytes()),
-        "address": address(&content, file),
+        "address": content.readers.address(file),
+        "path": address(&content, file),
         "safety": safety.map(|safety| json!({
             "text": safety.text,
             "seen": safety.seen,
-            "time": safety.time,
+            "at": safety.time,
         })),
     });
     merge(&mut all, more);
@@ -457,7 +538,8 @@ fn parts(text: &str) -> Value {
             "description": fields.description,
             "image": fields.image,
         },
-        "others": fields.others,
+        "headers": headers::front_matter(text),
+        "other": headers::others(text),
     })
 }
 
@@ -500,7 +582,6 @@ fn save_now(
             })?;
             Ok(content.done(file, &path))
         }
-        Err(trouble) if trouble.status == 404 => Err(changed(file, None)),
         Err(trouble) => Err(trouble),
     }
 }
@@ -533,37 +614,93 @@ pub fn with_fields(
         })
 }
 
-/// Writes nothing.
+/// Writes nothing. `other` takes the place of the lines that aren't in `fields`.
 pub fn change_fields(
     site: &Open,
     text: &str,
     values: &Map<String, Value>,
+    other: Option<&str>,
 ) -> Result<Value, Trouble> {
     let content = Content::of(site)?;
-    let new = with_fields(&content.offers, text, values);
+    let text = match other {
+        Some(other) => headers::set_others(text, other).ok_or_else(|| {
+            let error = "These lines can't be read.";
+            let hint = "Each needs a name, a colon and a value, as in Colour: blue. The title, \
+                        the date, the tags, the description and the picture have fields of their \
+                        own.";
+            Trouble::new(400, error, hint)
+        })?,
+        None => text.to_owned(),
+    };
+    let new = with_fields(&content.offers, &text, values);
     Ok(parts(&new.map_err(|stuck| cannot_change(stuck.line))?))
 }
 
-/// Makes a draft.
-pub fn make(
-    site: &Open,
-    folder: &str,
-    title: &str,
-    template: Option<&str>,
-) -> Result<Value, Trouble> {
+/// The name of a page without a title.
+const UNTITLED: &str = "untitled";
+
+/// Makes a draft with a name that nothing else has. A post has the date of today, and the
+/// template of the others.
+pub fn make(site: &Open, folder: &str, title: &str, is_post: bool) -> Result<Value, Trouble> {
     let _changes = site.changes_pages();
     let content = Content::of(site)?;
-    content.folder(folder)?;
-    if template.is_some_and(|template| template.contains(char::is_control)) {
-        return Err(odd_request("this can't be a template"));
+    let title = one_line(title);
+    let name = file_name(&title).unwrap_or_else(|| UNTITLED.to_owned());
+    // The usual folder for posts may not be there yet. No other is made.
+    let may_make = is_post && folder == BLOG;
+    content.free(
+        &in_folder(folder, &format!("_{name}{}", content.ext())),
+        may_make,
+    )?;
+    let text = match is_post {
+        true => {
+            let all = Site::load(&site.root).ok();
+            let template = all.as_ref().and_then(|all| {
+                let theme = site.root.join("themes").join(&content.config.theme);
+                let has_posts = all.pages.iter().any(|page| {
+                    !is_draft(&page.id) && page.time.is_some() && folder_of(&page.id) == folder
+                });
+                let usual = || {
+                    let is_there = !has_posts && theme.join(format!("{POST}.twig")).is_file();
+                    is_there.then_some(POST)
+                };
+                same_template(all, Path::new(folder)).or_else(usual)
+            });
+            front_matter(&title, template, &content.config.timezone)
+        }
+        false if title.is_empty() => String::new(),
+        false => format!("---\nTitle: {}\n---\n\n", alola::yaml_text(&title)),
+    };
+    for number in 1..10_000 {
+        let name = match number {
+            1 => name.clone(),
+            number => format!("{name}-{number}"),
+        };
+        // It gets the other name one day.
+        let ready = format!("{name}{}", content.ext());
+        let draft = format!("_{ready}");
+        let path = match content
+            .not_taken(folder, &ready)
+            .and_then(|_| content.not_taken(folder, &draft))
+        {
+            Ok(path) => path,
+            Err(trouble) if trouble.status == 409 => continue,
+            Err(trouble) => return Err(trouble),
+        };
+        match files::place_new(&path, text.as_bytes(), None) {
+            Ok(()) => return Ok(content.done(&in_folder(folder, &draft), &path)),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(Trouble::io("make", &path, &e)),
+        }
     }
-    let place = if folder.is_empty() { "." } else { folder };
-    let made = make_draft(&site.root, Path::new(place), title, template)?;
-    let name = made.file.rsplit('/').next().unwrap_or_default();
-    let file = in_folder(folder, name);
-    let path = content.existing(&file)?;
-    Ok(content.done(&file, &path))
+    Err(taken(&content.folder.join(folder).join(name)))
 }
+
+/// Where posts are in a blog from `alola new`.
+const BLOG: &str = "blog";
+
+/// The template for posts in all of our themes.
+const POST: &str = "post";
 
 /// A date that everybody reads in the same way.
 fn is_clear(date: &str) -> bool {
@@ -706,12 +843,14 @@ pub fn rename(site: &Open, file: &str, seen: Option<&str>, name: &str) -> Result
     Ok(done)
 }
 
-fn binned_json(binned: &Binned) -> Value {
+fn binned_json(content: &Content, binned: &Binned) -> Value {
+    let is_there = content.existing(&binned.file).is_ok();
     json!({
         "id": binned.id,
         "file": binned.file,
         "title": binned.title,
-        "time": binned.time,
+        "when": binned.time,
+        "online": !is_there && content.readers.hash(&binned.file).is_some(),
     })
 }
 
@@ -724,12 +863,25 @@ pub fn throw(site: &Open, file: &str, seen: Option<&str>) -> Result<Value, Troub
     let (path, text) = content.read_seen(file, seen)?;
     let binned = site.state.throw(&path, file, &fields(&text).title)?;
     let _ = site.state.drop_safety(file);
-    Ok(binned_json(&binned))
+    Ok(json!({ "id": binned.id }))
 }
 
-pub fn thrown(site: &Open) -> Value {
+/// Puts a text into the bin that is in no file, such as the one of two versions that the
+/// person didn't choose.
+pub fn keep_in_bin(site: &Open, file: &str, text: &str) -> Result<Value, Trouble> {
+    Content::of(site)?.check_name(file)?;
+    let binned = site.state.keep(file, &fields(text).title, text)?;
+    Ok(json!({ "id": binned.id }))
+}
+
+pub fn thrown(site: &Open) -> Result<Value, Trouble> {
+    let content = Content::of(site)?;
     let all = site.state.thrown();
-    json!({ "bin": all.iter().map(binned_json).collect::<Vec<_>>() })
+    let all = all.iter().map(|binned| binned_json(&content, binned));
+    Ok(json!({
+        "folder": shown_path(site.state.bin()),
+        "files": all.collect::<Vec<_>>(),
+    }))
 }
 
 /// Puts something back where it was, with another name if that is taken by now.
@@ -742,7 +894,11 @@ pub fn put_back(site: &Open, id: &str) -> Result<Value, Trouble> {
     })?;
     let cannot = |e: std::io::Error| Trouble::io("take out of the bin", &from, &e);
     let bytes = fs::read(&from).map_err(cannot)?;
-    let rights = from.metadata().map_err(cannot)?.permissions();
+    // A text that never was a file has only those of the app's own folder.
+    let rights = match binned.is_text {
+        true => None,
+        false => Some(from.metadata().map_err(cannot)?.permissions()),
+    };
     let folder = folder_of(&binned.file);
     let bare = binned.file.strip_suffix(content.ext());
     let bare = bare.ok_or_else(|| not_a_page(&binned.file))?;
@@ -758,7 +914,7 @@ pub fn put_back(site: &Open, id: &str) -> Result<Value, Trouble> {
             Err(trouble) if trouble.status == 409 => continue,
             Err(trouble) => return Err(trouble),
         };
-        match files::place_new(&path, &bytes, Some(rights.clone())) {
+        match files::place_new(&path, &bytes, rights.clone()) {
             Ok(()) => {
                 site.state.forget_thrown(id);
                 return Ok(content.done(&file, &path));
@@ -786,17 +942,38 @@ pub fn drop_safety(site: &Open, file: &str) -> Result<Value, Trouble> {
     Ok(json!({}))
 }
 
-/// The pages that readers get if the site is published now, each with the hash of its file.
+/// What there is to publish.
+pub struct ToPublish {
+    /// The pages that readers get, each with its text.
+    pub pages: BTreeMap<String, String>,
+    /// Those that wait for their date.
+    pub waiting: Vec<String>,
+}
+
 /// To be asked before the site is made for it: a page that changes in between then counts
 /// as changed. `with_scheduled` is for a server that shows those by itself in time.
-pub fn sources(site: &Open, with_scheduled: bool) -> Result<Sources, Trouble> {
-    let content = Content::of(site)?;
-    let all = content.all()?.into_iter().filter(|(file, _, page)| {
-        let state = content.standing(file, page).state;
-        !["draft", "part"].contains(&state) && (with_scheduled || state != "scheduled")
-    });
-    let all = all.map(|(file, _, page)| (file, hash(page.raw_content.as_bytes())));
-    Ok(all.collect())
+pub fn to_publish(content: &Content, with_scheduled: bool) -> Result<ToPublish, Trouble> {
+    let mut all = ToPublish {
+        pages: BTreeMap::new(),
+        waiting: Vec::new(),
+    };
+    for (file, _, page) in content.all()? {
+        match content.standing(&file, &page).state {
+            "draft" | "part" => {}
+            "scheduled" if !with_scheduled => all.waiting.push(file),
+            _ => {
+                all.pages.insert(file, page.raw_content);
+            }
+        }
+    }
+    Ok(all)
+}
+
+/// The same as `List::sources` has them.
+pub fn hashes(pages: &BTreeMap<String, String>) -> Sources {
+    let all = pages.iter();
+    all.map(|(file, text)| (file.clone(), hash(text.as_bytes())))
+        .collect()
 }
 
 /// A file whose front matter counts for the whole site, such as `_meta.md`, or `None` if it
@@ -824,12 +1001,6 @@ pub fn write_part(
             placed.map_err(|e| Trouble::io("save", &path, &e))
         }
     }
-}
-
-/// The error for a file whose text isn't the one that the person has seen.
-pub fn part_changed(file: &str, now: Option<&str>) -> Trouble {
-    let now = now.map(|text| (text, hash(text.as_bytes())));
-    changed(file, now.as_ref().map(|(text, hash)| (*text, &**hash)))
 }
 
 /// What the front matter of such a file says.

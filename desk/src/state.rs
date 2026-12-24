@@ -19,6 +19,9 @@ const RECENT: usize = 12;
 
 const RECENT_FILE: &str = "recent.json";
 
+/// What the person chose for the app itself.
+const APP_FILE: &str = "app.json";
+
 #[derive(Debug, Clone)]
 pub struct State {
     folder: PathBuf,
@@ -78,20 +81,39 @@ impl State {
         Ok(State { folder })
     }
 
-    /// The folders of the last sites, the newest first.
-    pub fn recent(&self) -> Vec<String> {
+    /// The last sites, the newest first, each with its folder and title. The titles are
+    /// from then, as a look into each folder could make the system ask for each.
+    pub fn recent(&self) -> Vec<Value> {
         let all = read_json(&self.folder.join(RECENT_FILE)).unwrap_or_default();
         let all = all.as_array().into_iter().flatten();
-        all.filter_map(|folder| folder.as_str().map(str::to_owned))
+        all.filter(|site| site["folder"].is_string())
+            .cloned()
             .collect()
     }
 
-    pub fn add_recent(&self, folder: &str) -> Result<(), Trouble> {
+    pub fn add_recent(&self, folder: &str, title: &str) -> Result<(), Trouble> {
         let mut all = self.recent();
-        all.retain(|other| other != folder);
-        all.insert(0, folder.to_owned());
+        all.retain(|other| other["folder"] != folder);
+        all.insert(0, json!({ "folder": folder, "title": title }));
         all.truncate(RECENT);
         write_json(&self.folder.join(RECENT_FILE), &json!(all))
+    }
+
+    /// `light`, `dark`, or empty for what the system has.
+    pub fn mode(&self) -> String {
+        let all = read_json(&self.folder.join(APP_FILE)).unwrap_or_default();
+        all["mode"].as_str().unwrap_or_default().to_owned()
+    }
+
+    pub fn set_mode(&self, mode: &str) -> Result<(), Trouble> {
+        write_json(&self.folder.join(APP_FILE), &json!({ "mode": mode }))
+    }
+
+    /// Themes that were only tried, so that they needn't go into a site for it.
+    pub fn themes(&self) -> Result<PathBuf, Trouble> {
+        let folder = self.folder.join("themes");
+        private_folder(&folder).map_err(|e| Trouble::io("write", &folder, &e))?;
+        Ok(folder)
     }
 
     /// What belongs to the site in this folder.
@@ -129,6 +151,8 @@ pub struct Binned {
     pub file: String,
     pub title: String,
     pub time: u64,
+    /// It never was a file, but a text that the person didn't choose.
+    pub is_text: bool,
 }
 
 impl SiteState {
@@ -190,19 +214,31 @@ impl SiteState {
         self.folder.join("publish")
     }
 
-    fn bin(&self) -> PathBuf {
+    /// The texts of the pages that readers have, each named by its hash.
+    pub fn texts(&self) -> PathBuf {
+        self.folder.join("published")
+    }
+
+    /// Where things are until the person takes them back.
+    pub fn bin(&self) -> PathBuf {
         self.folder.join("bin")
     }
 
-    /// Moves a file into the bin.
-    pub fn throw(&self, path: &Path, file: &str, title: &str) -> Result<Binned, Trouble> {
-        let trouble = |e: io::Error| Trouble::io("put into the bin", path, &e);
-        private_folder(&self.bin()).map_err(trouble)?;
+    /// Makes a place in the bin with what is known of it.
+    fn new_in_bin(
+        &self,
+        file: &str,
+        title: &str,
+        is_text: bool,
+    ) -> Result<(Binned, PathBuf), Trouble> {
+        let bin = self.bin();
+        let trouble = |e: io::Error| Trouble::io("use the bin", &bin, &e);
+        private_folder(&bin).map_err(trouble)?;
         let time = now();
         let mut number = 0;
         let (id, folder) = loop {
             let id = format!("{time}-{number}");
-            let folder = self.bin().join(&id);
+            let folder = bin.join(&id);
             match fs::create_dir(&folder) {
                 Ok(()) => break (id, folder),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => number += 1,
@@ -210,20 +246,47 @@ impl SiteState {
             }
         };
         // First where it came from, so that nothing is in there that nobody can place.
-        let about = json!({ "file": file, "title": title, "time": time });
+        let about = json!({ "file": file, "title": title, "time": time, "text": is_text });
         write_json(&folder.join("about.json"), &about)?;
-        if let Err(e) = files::move_away(path, &folder.join("page")) {
-            if path.exists() {
-                let _ = fs::remove_dir_all(&folder);
-            }
-            return Err(trouble(e));
-        }
-        Ok(Binned {
+        let binned = Binned {
             id,
             file: file.to_owned(),
             title: title.to_owned(),
             time,
-        })
+            is_text,
+        };
+        Ok((binned, folder))
+    }
+
+    /// Moves a file into the bin.
+    pub fn throw(&self, path: &Path, file: &str, title: &str) -> Result<Binned, Trouble> {
+        let (binned, folder) = self.new_in_bin(file, title, false)?;
+        if let Err(e) = files::move_away(path, &folder.join("page")) {
+            if path.exists() {
+                let _ = fs::remove_dir_all(&folder);
+            }
+            return Err(Trouble::io("put into the bin", path, &e));
+        }
+        Ok(binned)
+    }
+
+    /// Puts a text into the bin that is in no file. One that is in there already for this
+    /// file isn't put there twice.
+    pub fn keep(&self, file: &str, title: &str, text: &str) -> Result<Binned, Trouble> {
+        let mut same = self.thrown().into_iter().filter(|old| old.file == file);
+        let is_it = |old: &Binned| {
+            fs::read(self.bin().join(&old.id).join("page")).is_ok_and(|old| old == text.as_bytes())
+        };
+        if let Some(old) = same.find(is_it) {
+            return Ok(old);
+        }
+        let (binned, folder) = self.new_in_bin(file, title, true)?;
+        let path = folder.join("page");
+        write_private(&path, text.as_bytes()).map_err(|e| {
+            let _ = fs::remove_dir_all(&folder);
+            Trouble::io("put into the bin", &path, &e)
+        })?;
+        Ok(binned)
     }
 
     fn binned(&self, id: &str) -> Option<Binned> {
@@ -238,6 +301,7 @@ impl SiteState {
             file: about["file"].as_str()?.to_owned(),
             title: about["title"].as_str().unwrap_or("").to_owned(),
             time: about["time"].as_u64().unwrap_or(0),
+            is_text: about["text"] == true,
         })
     }
 

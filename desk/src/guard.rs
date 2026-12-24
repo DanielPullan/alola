@@ -81,12 +81,17 @@ impl Guard {
         if headers.contains_key(ORIGIN) && only(headers, ORIGIN) != Some(&origin) {
             return refused();
         }
-        let is_open = !path.starts_with("/api");
+        let is_open = !is_call(path);
         match is_open || only(headers, HEADER).is_some_and(|given| self.secret.is(given)) {
             true => Ok(()),
             false => refused(),
         }
     }
+}
+
+/// Whether this is one of the calls, which need the secret, and no file of the page.
+pub fn is_call(path: &str) -> bool {
+    path == "/api" || path.starts_with("/api/")
 }
 
 #[cfg(test)]

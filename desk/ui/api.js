@@ -1,5 +1,5 @@
 /* All calls to the program on this computer. The secret comes in the address of the page and leaves it at once. */
-const KEY = 'alola-desk';
+const KEY = 'alola-desk', SITE = 'alola-desk-site';
 {
   const given = location.hash.slice(1);
   if (given && !given.startsWith('/')) {
@@ -18,7 +18,8 @@ export class Trouble extends Error {
 export const watch = { lost() {}, back() {} };
 
 async function ask(method, path, body, more = {}) {
-  const headers = { 'X-Alola-Desk': sessionStorage.getItem(KEY) || '' };
+  const headers = { 'X-Alola-Desk': sessionStorage.getItem(KEY) || '' }, site = sessionStorage.getItem(SITE);
+  if (site) headers['X-Alola-Site'] = site;
   if (body !== undefined && !(body instanceof Blob)) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(body); }
   let r;
   try { r = await fetch('/api/' + path, { method, headers, body, cache: 'no-store', ...more }); }
@@ -28,7 +29,9 @@ async function ask(method, path, body, more = {}) {
   if (!r.ok) throw new Trouble(r.status, await r.json().catch(() => null));
   return r;
 }
-const json = async (...a) => { const r = await ask(...a), t = await r.text(); return t ? JSON.parse(t) : {}; };
+/* Each window says which site it is about, as two of them can have two sites */
+const keepSite = site => { if (site?.id) sessionStorage.setItem(SITE, site.id); };
+const json = async (...a) => { const r = await ask(...a), t = await r.text(), all = t ? JSON.parse(t) : {}; if (['start', 'open', 'new'].includes(a[1])) keepSite(all.site || all.open); return all; };
 const query = o => { const s = new URLSearchParams(Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== null)).toString(); return s ? '?' + s : ''; };
 
 export const get = (path, o) => json('GET', path + query(o));

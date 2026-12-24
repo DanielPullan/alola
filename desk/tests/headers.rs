@@ -309,3 +309,50 @@ fn settings_in_other_forms() {
         assert_eq!(setting(text, path, value), wanted, "{text}");
     }
 }
+
+#[test]
+fn the_other_lines_are_a_text_of_their_own() {
+    use alola_desk::headers::{others, set_others};
+    let page = "---\nLayout: wide # so\nTitle: A\n# mine\nPets:\n    - cat\nTags:\n  - a\n  - b\nMood: ~\n---\n\nBody\n---\n";
+    let lines = "Layout: wide # so\n# mine\nPets:\n    - cat\nMood: ~";
+    assert_eq!(others(page), lines);
+    assert_eq!(set_others(page, lines).unwrap(), page);
+    let new = set_others(page, "Layout: slim\nPets: { cat: 2 }").unwrap();
+    assert_eq!(
+        new,
+        "---\nTitle: A\nTags:\n  - a\n  - b\nLayout: slim\nPets: { cat: 2 }\n---\n\nBody\n---\n"
+    );
+    assert_eq!(others(&set_others(page, "").unwrap()), "");
+    // Line ends stay those of the file.
+    let dos = page.replace('\n', "\r\n");
+    let new = set_others(&dos, "Layout: slim\nX: 1").unwrap();
+    assert!(!new.replace("\r\n", "").contains('\n'), "{new:?}");
+    // Pages with nothing above the text, or with two lines only.
+    for text in ["Body", "---\n---\nBody", "---\nTitle: A\n---"] {
+        let new = set_others(text, "X: 1").unwrap();
+        assert_eq!(others(&new), "X: 1", "{new:?}");
+        assert_eq!(fields(&new).title, fields(text).title);
+        assert_eq!(set_others(&new, "X: 1").unwrap(), new);
+    }
+    // What can't be read, ends the lines, or is a field.
+    for wrong in [
+        "X: [1",
+        "just words",
+        "X: 1\n---\nY: 2",
+        "Title: B",
+        "\tX: 1",
+    ] {
+        assert_eq!(set_others(page, wrong), None, "{wrong}");
+    }
+}
+
+#[test]
+fn a_top_that_cannot_be_read_can_be_put_right() {
+    use alola_desk::headers::{others, set_others};
+    let page = "---\nTitle: A\nX: [1\n---\nBody";
+    assert_eq!(others(page), "X: [1");
+    assert_eq!(
+        set_others(page, "X: [1]").unwrap(),
+        "---\nTitle: A\nX: [1]\n---\nBody"
+    );
+}
