@@ -17,8 +17,8 @@ These are the checks of [CI](.github/workflows/ci.yml), which uses Rust 1.89.0:
     ALOLA_OPTIMISED=true CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
         cargo test --locked --release --workspace
 
-`--release` matters, as some tests measure time. `--workspace` takes in `xtask/`, the tools for working on Alola. Without
-it, cargo only looks at Alola itself. The tests need neither PHP nor Docker.
+`--release` matters, as some tests measure time. `--workspace` takes in `desk/`, the app, and `xtask/`, the tools for working on Alola. Without
+it, cargo only looks at the command `alola`. The tests need neither PHP nor Docker.
 
 The same program runs in the [web page](web/README.md), so CI checks that too. This needs Node 22 or later, Chrome, and
 `rustup target add wasm32-wasip1`:
@@ -31,7 +31,7 @@ The same program runs in the [web page](web/README.md), so CI checks that too. T
     node web/test/browser.mjs --profile /tmp/alola-chrome --shots /tmp/alola-shots
     node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
 
-CI runs Alola's own tests on Windows too, but not those of `xtask/`. What is different there is in `tests/windows.rs`.
+CI runs the tests of Alola and of the app on Windows too, but not those of `xtask/`. What is different there is in `tests/windows.rs`.
 Some tests need links or rights that only Linux and macOS have, so they don't run there. What Alola makes of the names
 of Windows is in `src/windows.rs`. Its tests run on every system. To see whether a change compiles for Windows, from any
 system:
@@ -44,6 +44,26 @@ CI also tries what makes the [releases](#make-a-release):
     python3 scripts/test_release.py
     python3 scripts/test_notices.py
     python3 scripts/release.py check target/release/alola
+
+The [app](docs/guide.md#writing-with-the-app) is in `desk/`, and its page in `desk/ui/`. The page is plain JavaScript and CSS, which
+the program has in itself, so there is nothing to build but the program:
+
+    cargo build --locked --release --workspace
+    cargo test --locked --release -p alola-desk
+    node desk/ui-test/run.mjs
+    node desk/ui-test/real.mjs target/release/alola target/release/alola-desk
+
+Both tests with `node` need Chrome, with its path in `CHROME` if they don't find it. CI doesn't run them, so do that if you change the app. `run.mjs`
+tries the page with answers that are made up, and a part of a name after it runs only those tests. `real.mjs` goes the main way with the real
+programs, from a new blog to publishing. With `SHOTS=FOLDER` in front, both take pictures.
+
+To try the app without touching your own list of sites, give it another folder for its files:
+
+    ALOLA_DESK_STATE=/tmp/alola-desk target/release/alola-desk --no-browser
+
+If the app looks different after your change, take the pictures of it anew:
+
+    node docs/pictures/app.mjs target/release/alola-desk
 
 The folders for `--profile` must be new, never your own profile. On Linux, say where Chrome is: `--chrome FILE` for
 `browser.mjs`, and `--program FILE` for `ways-out.mjs`. If you change the page, run `ways-out.mjs` with
