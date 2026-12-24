@@ -384,6 +384,7 @@ impl Publisher {
                 "Wait until that is over.",
             ));
         }
+        let _lock = Locked(lock);
         let (mut list, _) = List::load(&self.own, &target);
         match &self.way {
             Way::Folder { folder } => plan::go(&self.folder(folder)?, plan, &mut list, hand, step),
@@ -431,6 +432,16 @@ impl Publisher {
                 branch.as_deref().unwrap_or("")
             ),
         }
+    }
+}
+
+/// Ends the lock by itself. A program that another thread is just starting can still have
+/// the file open, so closing it here isn't enough.
+struct Locked(File);
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
     }
 }
 
