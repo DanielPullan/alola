@@ -8,8 +8,7 @@ It is an early version, so keep a copy of your site. The [guide](https://github.
 
 ## On a Mac
 
-It needs macOS 11 or later. `macos-arm64` is for Macs with Apple's chip (M1 and later), and `macos-x86_64` for those with
-Intel's.
+It needs macOS 11 or later, and a Mac with Apple's chip (M1 and later).
 
 1. Drag **Alola Admin** into your folder Applications, and double-click it there.
 2. The first time, macOS warns you that Apple can't check the app for malicious software, as it isn't signed with an Apple

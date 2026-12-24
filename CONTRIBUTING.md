@@ -31,6 +31,8 @@ The same program runs in the [web page](web/README.md), so CI checks that too. T
     node web/test/browser.mjs --profile /tmp/alola-chrome --shots /tmp/alola-shots
     node web/test/ways-out.mjs --browser chrome --profile /tmp/alola-chrome-2
 
+CI tests the same files only once: after a branch has passed, `main` and a tag with the same files don't run the tests again.
+
 CI runs the tests of Alola and of the app on Windows too, but not those of `xtask/`. What is different there is in `tests/windows.rs`.
 Some tests need links or rights that only Linux and macOS have, so they don't run there. What Alola makes of the names
 of Windows is in `src/windows.rs`. Its tests run on every system. To see whether a change compiles for Windows, from any
@@ -43,6 +45,7 @@ CI also tries what makes the [releases](#make-a-release):
 
     python3 scripts/test_release.py
     python3 scripts/test_notices.py
+    python3 scripts/test_already_tested.py
     python3 scripts/release.py check target/release/alola
     python3 scripts/release.py check --app target/release/alola-admin
 
@@ -95,7 +98,7 @@ If a change is about what Pico does, add a case for it, and let real Pico give t
 
 This is for the owner. [The release workflow](.github/workflows/release.yml) builds the programs for Linux, macOS and
 Windows, the app `alola-admin` too, and the web page, tries them, and packs them with their licences and a file of checksums. It never publishes
-anything. For a tag it also runs all of CI, and makes no draft if that fails.
+anything. It makes no draft of files that haven't passed CI.
 
 Before the repository is public, add a tag ruleset for `v*` in its settings, so that only the owner can set or move such
 a tag.

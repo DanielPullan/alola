@@ -38,10 +38,12 @@ jobs:
       - run: python3 scripts/test_release.py
       - run: python3 scripts/test_notices.py
 
-  # All of CI, so that no draft comes from a commit whose tests didn't pass.
+  # All of CI, so that no draft comes from files whose tests didn't pass. If they have passed
+  # already, as they should have on `main`, it says so and doesn't run them again.
   tests:
-    needs: version
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
 
   program:
@@ -56,8 +58,6 @@ jobs:
             system: ubuntu-24.04-arm
           - target: aarch64-apple-darwin
             system: macos-15
-          - target: x86_64-apple-darwin
-            system: macos-15-intel
           - target: x86_64-pc-windows-msvc
             system: windows-latest
           - target: aarch64-pc-windows-msvc
@@ -146,8 +146,11 @@ jobs:
 
   draft:
     needs: [checksums, tests]
-    # Only for a tag that was pushed, never for a run started by hand.
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    # Without the first line, tests that were skipped would skip this too. Only for a tag that was
+    # pushed, never for a run started by hand.
+    if: >-
+      !cancelled() && needs.checksums.result == 'success' && needs.tests.result == 'success'
+      && github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The only job that may write. It runs nothing from the repository.

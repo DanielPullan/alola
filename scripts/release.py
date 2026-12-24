@@ -48,7 +48,6 @@ SYSTEMS = {
     "x86_64-unknown-linux-musl": ("linux-x86_64", "linux", 62),
     "aarch64-unknown-linux-musl": ("linux-arm64", "linux", 183),
     "aarch64-apple-darwin": ("macos-arm64", "macos", 0x0100000C),
-    "x86_64-apple-darwin": ("macos-x86_64", "macos", 0x01000007),
     "x86_64-pc-windows-msvc": ("windows-x86_64", "windows", 0x8664),
     "aarch64-pc-windows-msvc": ("windows-arm64", "windows", 0xAA64),
 }

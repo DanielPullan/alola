@@ -82,7 +82,6 @@ PROGRAMS = {
     "x86_64-unknown-linux-musl": ("linux-x86_64", elf(62)),
     "aarch64-unknown-linux-musl": ("linux-arm64", elf(183)),
     "aarch64-apple-darwin": ("macos-arm64", macho(0x0100000C)),
-    "x86_64-apple-darwin": ("macos-x86_64", macho(0x01000007)),
     "x86_64-pc-windows-msvc": ("windows-x86_64", pe(0x8664)),
     "aarch64-pc-windows-msvc": ("windows-arm64", pe(0xAA64)),
 }
@@ -332,7 +331,7 @@ if path.is_dir() and "--sign" in sys.argv:
 
     def test_a_program_for_another_system_is_refused(self):
         self.pack("aarch64-unknown-linux-musl", elf(62), fails="not made for")
-        self.pack("x86_64-apple-darwin", macho(0x0100000C), fails="not made for")
+        self.pack("aarch64-apple-darwin", macho(0x01000007), fails="not made for")
         self.pack("x86_64-unknown-linux-musl", macho(0x01000007), fails="not made for")
         self.pack("x86_64-unknown-linux-musl", elf(62, interpreter=True), fails="not static")
         windows = "x86_64-pc-windows-msvc"
@@ -388,8 +387,8 @@ if path.is_dir() and "--sign" in sys.argv:
         self.run_it("sums", "--dir", self.out)
         lines = (self.out / "SHA256SUMS").read_text().splitlines()
         archives = sorted(path.name for path in self.out.iterdir() if path.name != "SHA256SUMS")
-        self.assertEqual(len(archives), 13)
-        self.assertEqual(sum(name.endswith(".zip") for name in archives), 6)
+        self.assertEqual(len(archives), 11)
+        self.assertEqual(sum(name.endswith(".zip") for name in archives), 5)
         self.assertEqual(lines, [
             f"{hashlib.sha256((self.out / name).read_bytes()).hexdigest()}  {name}"
             for name in archives
@@ -515,10 +514,10 @@ server.serve_forever()
 class Links(unittest.TestCase):
     def test_the_guides_name_the_archives_of_this_version(self):
         version = re.search(r'^version = "(.+)"$', (ROOT / "Cargo.toml").read_text(), re.M)[1]
-        systems = {"linux-x86_64.tar.gz", "linux-arm64.tar.gz", "macos-x86_64.tar.gz", "macos-arm64.tar.gz",
+        systems = {"linux-x86_64.tar.gz", "linux-arm64.tar.gz", "macos-arm64.tar.gz",
                    "windows-x86_64.zip", "windows-arm64.zip"}
         apps = {f"alola-admin-{version}-{system}" for system in [
-            "linux-x86_64.tar.gz", "linux-arm64.tar.gz", "macos-x86_64.zip", "macos-arm64.zip",
+            "linux-x86_64.tar.gz", "linux-arm64.tar.gz", "macos-arm64.zip",
             "windows-x86_64.zip", "windows-arm64.zip"]}
         named = {}
         for name in ["README.md", "docs/guide.md", "docs/first-blog.md"]:

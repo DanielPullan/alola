@@ -4,14 +4,32 @@ on:
   push:
     branches: [main]
   pull_request:
-  # The release workflow runs these for a tag.
+  # The release workflow runs these too.
   workflow_call:
 
 permissions:
   contents: read
+  actions: read
 
+# The jobs run side by side, and only if the same files haven't passed already.
 jobs:
-  check:
+  once:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.look.outputs.needed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        run: python3 scripts/already_tested.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  code:
+    needs: once
+    if: needs.once.outputs.needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -25,7 +43,23 @@ jobs:
       # All crates, also those for other systems, whose licences are read.
       - run: cargo fetch --locked
       - run: python3 scripts/third_party_licenses.py --check
+      # What the release workflow does with a program and its archives.
+      - run: python3 scripts/test_release.py
+      - run: python3 scripts/test_notices.py
+      - run: python3 scripts/test_already_tested.py
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  tests:
+    needs: once
+    if: needs.once.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: rustup default 1.89.0
       # The tests of time limits are made for optimised code. These checks are
       # only for the tests; released programs are built without them.
       - run: cargo test --locked --release --workspace
@@ -43,23 +77,57 @@ jobs:
       # it, and the main steps in the Chrome that is already on the runner.
       - run: python3 scripts/release.py check --app target/release/alola-admin
       - run: node admin/ui-test/real.mjs target/release/alola target/release/alola-admin
-      # The program for the browser has to make the same files.
+
+  # The program for the browser has to make the same files.
+  web-page:
+    needs: once
+    if: needs.once.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: rustup default 1.89.0
       - run: rustup target add wasm32-wasip1
       - run: web/build-engine.sh
       - run: cargo build --locked --release
-      # What the release workflow does with a program and its archives.
-      - run: python3 scripts/test_release.py
-      - run: python3 scripts/test_notices.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
       - run: python3 scripts/release.py check target/release/alola
       - run: node web/test/compare.mjs
       - run: node --test web/test/*.test.mjs
       # The page itself, in the Chrome that is already on the runner.
       - run: node web/build.mjs
       - run: node web/test/browser.mjs --chrome "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome" --shots "$RUNNER_TEMP/shots"
+
+  web-page-ways-out:
+    needs: once
+    if: needs.once.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: rustup default 1.89.0
+      - run: rustup target add wasm32-wasip1
+      - run: web/build-engine.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node web/build.mjs
       - run: node web/test/ways-out.mjs --browser chrome --program "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome-2"
 
-  # The page of the app, with answers that are made up. It needs nothing built, so it runs beside the rest.
+  # The page of the app, with answers that are made up. It needs nothing built.
   app-page:
+    needs: once
+    if: needs.once.outputs.needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -72,8 +140,16 @@ jobs:
           package-manager-cache: false
       - run: node admin/ui-test/run.mjs
 
-  # What is different there: names, paths, links and line ends.
+  # What is different there: names, paths, links and line ends. Without the tools in `xtask/`,
+  # which are for Linux and macOS.
   windows:
+    needs: once
+    if: needs.once.outputs.needed == 'true'
+    strategy:
+      # One run shows all that is wrong.
+      fail-fast: false
+      matrix:
+        part: [alola, alola-admin, program]
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -85,15 +161,17 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.89.0 --profile minimal
       - run: rustup default 1.89.0
-      # One run shows all that is wrong. Without `--workspace`, as the tools in `xtask/` are for
-      # Linux and macOS.
-      - run: cargo test --locked --release --no-fail-fast -p alola -p alola-admin
+      - if: matrix.part != 'program'
+        run: cargo test --locked --release --no-fail-fast -p ${{ matrix.part }}
         env:
           ALOLA_OPTIMISED: "true"
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
       # Starts the app that the tests have built, and ends it.
-      - run: python scripts/release.py check --app target/release/alola-admin.exe
+      - if: matrix.part == 'alola-admin'
+        run: python scripts/release.py check --app target/release/alola-admin.exe
       # Starts the program, and makes a small site with it.
-      - run: cargo build --locked --release
-      - run: python scripts/release.py check target/release/alola.exe
+      - if: matrix.part == 'program'
+        run: |
+          cargo build --locked --release
+          python scripts/release.py check target/release/alola.exe

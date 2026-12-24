@@ -159,9 +159,9 @@ fn system(os: &str, arch: &str) -> Option<String> {
         "aarch64" => "arm64",
         _ => return None,
     };
-    ["linux", "macos", "windows"]
-        .contains(&os)
-        .then(|| format!("{os}-{arch}"))
+    // Macs only with Apple's chip.
+    let made = matches!(os, "linux" | "windows") || (os, arch) == ("macos", "arm64");
+    made.then(|| format!("{os}-{arch}"))
 }
 
 /// Gets the program into the private folder.
@@ -330,6 +330,7 @@ mod tests {
             system("windows", "x86_64").as_deref(),
             Some("windows-x86_64")
         );
+        assert_eq!(system("macos", "x86_64"), None);
         assert_eq!(system("freebsd", "x86_64"), None);
         assert_eq!(system("linux", "arm"), None);
     }

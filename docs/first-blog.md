@@ -58,10 +58,6 @@ This makes a folder called `alola-try` in your home folder, and puts the program
     cd ~/alola-try
     curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-macos-arm64.tar.gz | tar -xz --strip-components=1
 
-**Mac with an Intel chip:** the same, but with this as the last line:
-
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-macos-x86_64.tar.gz | tar -xz --strip-components=1
-
 **Linux:** the same, but with this as the last line:
 
     curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-linux-x86_64.tar.gz | tar -xz --strip-components=1
