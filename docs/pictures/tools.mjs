@@ -12,7 +12,8 @@ export async function browserIn(home, ...settings) {
   process.env.CHROME = path.join(home, 'chrome');
   const all = [...settings, '--hide-scrollbars'].map(x => `'${x}'`).join(' ');
   fs.writeFileSync(process.env.CHROME, `#!/bin/sh\nexec "${FOUND}" "$@" ${all}\n`, { mode: 0o755 });
-  return (await import('../../desk/ui-test/chrome.mjs')).chrome();
+  /* That file looks for Chrome when it is loaded, so each one is loaded anew */
+  return (await import(`../../desk/ui-test/chrome.mjs?${encodeURIComponent(home)}`)).chrome();
 }
 
 /* Starts a program and waits until it says what is expected */
