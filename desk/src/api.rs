@@ -1,13 +1,15 @@
 //! The server of the app: its page, and the calls that the page makes.
 
 use std::collections::HashMap;
+use std::future::poll_fn;
 use std::net::Ipv4Addr;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use axum::Router;
-use axum::body::{Body, to_bytes};
+use axum::body::{Body, Bytes, HttpBody, to_bytes};
 use axum::extract::{Request, State as Of};
 use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::request::Parts;
@@ -275,19 +277,54 @@ async fn called(app: Arc<App>, parts: &Parts, body: Body) -> Result<Reply, Troub
     })
 }
 
-/// What a call sends, up to `limit` bytes.
-async fn read(headers: &HeaderMap, body: Body, limit: usize) -> Result<Vec<u8>, Trouble> {
-    let too_large = || {
-        let error = format!("This is larger than {} MB.", limit / MB);
-        Trouble::new(413, error, "Make it smaller, or split it.")
-    };
-    let length = only(headers, CONTENT_LENGTH).and_then(|length| length.parse::<usize>().ok());
-    if length.is_some_and(|length| length > limit) {
-        return Err(too_large());
+/// After a refusal for its size, this much of a call is still read and thrown away. If the
+/// app closed at once, the browser would lose the answer while it is sending.
+const MOST_THROWN_AWAY: usize = 1024 * MB;
+/// How long that may take, in all and without anything new.
+const THROWING_AWAY: Duration = Duration::from_secs(30);
+const SILENCE: Duration = Duration::from_secs(1);
+
+/// The next part of what is sent, or nothing at its end. It fails if the sender goes away.
+async fn next_part(body: &mut Body) -> Result<Option<Bytes>, axum::Error> {
+    loop {
+        let part = poll_fn(|context| Pin::new(&mut *body).poll_frame(context)).await;
+        let Some(part) = part.transpose()? else {
+            return Ok(None);
+        };
+        // Something else than data can only come after all of it.
+        if let Ok(data) = part.into_data() {
+            return Ok(Some(data));
+        }
     }
-    // It only fails if there is more, or if nobody waits for the answer any more.
-    let bytes = to_bytes(body, limit).await.map_err(|_| too_large())?;
-    Ok(bytes.to_vec())
+}
+
+/// What a call sends, up to `limit` bytes.
+async fn read(headers: &HeaderMap, mut body: Body, limit: usize) -> Result<Vec<u8>, Trouble> {
+    let length = only(headers, CONTENT_LENGTH).and_then(|length| length.parse::<usize>().ok());
+    let mut is_too_large = length.is_some_and(|length| length > limit);
+    let mut all = Vec::new();
+    while !is_too_large {
+        // A half of something is never used.
+        let part = next_part(&mut body).await;
+        match part.map_err(|_| odd_request("it broke off"))? {
+            Some(part) if all.len() + part.len() > limit => is_too_large = true,
+            Some(part) => all.extend_from_slice(&part),
+            None => return Ok(all),
+        }
+    }
+    drop(all);
+    let throw_away = async {
+        let mut thrown = 0;
+        while let Ok(Ok(Some(part))) = tokio::time::timeout(SILENCE, next_part(&mut body)).await {
+            thrown += part.len();
+            if thrown > MOST_THROWN_AWAY {
+                break;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(THROWING_AWAY, throw_away).await;
+    let error = format!("This is larger than {} MB.", limit / MB);
+    Err(Trouble::new(413, error, "Make it smaller, or split it."))
 }
 
 fn read_query(query: &str) -> HashMap<String, String> {

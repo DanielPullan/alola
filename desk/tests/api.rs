@@ -323,6 +323,59 @@ fn what_is_too_large_is_refused() {
 }
 
 #[test]
+fn half_a_picture_does_not_go_in() {
+    let desk = Desk::new(&[]);
+    let before = all_in(&desk.folder.path().join("site"));
+    let half = &picture()[..200];
+    let head = format!(
+        "POST /api/pictures?name=x.jpg HTTP/1.1\r\nHost: {}\r\nX-Alola-Desk: {}\r\nX-Alola-Site: {}\r\nContent-Length: {}\r\n\r\n",
+        desk.app,
+        desk.secret,
+        desk.site,
+        picture().len()
+    );
+    let mut stream = TcpStream::connect(&desk.app).unwrap();
+    stream.write_all(head.as_bytes()).unwrap();
+    stream.write_all(half).unwrap();
+    stream.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer);
+    assert!(!answer.starts_with(b"HTTP/1.1 200"));
+    assert_eq!(all_in(&desk.folder.path().join("site")), before);
+}
+
+/// If the app closed while the browser still sends, the browser would lose the answer, and
+/// the page would say that the app has ended.
+#[test]
+fn a_refusal_for_size_is_heard_after_all_is_sent() {
+    let desk = Desk::new(&[]);
+    let much = vec![b'x'; 80 * 1024 * 1024];
+    for (method, path) in [("PUT", "/api/page"), ("POST", "/api/pictures?name=x.jpg")] {
+        for is_said in [true, false] {
+            let how = match is_said {
+                true => format!("Content-Length: {}\r\n\r\n", much.len()),
+                false => format!("Transfer-Encoding: chunked\r\n\r\n{:x}\r\n", much.len()),
+            };
+            let head = format!(
+                "{method} {path} HTTP/1.1\r\nHost: {}\r\nX-Alola-Desk: {}\r\nConnection: close\r\n{how}",
+                desk.app, desk.secret
+            );
+            let mut stream = TcpStream::connect(&desk.app).unwrap();
+            stream.write_all(head.as_bytes()).unwrap();
+            let sent = stream.write_all(&much);
+            sent.unwrap_or_else(|e| panic!("{method} {path} {is_said}: {e}"));
+            if !is_said {
+                stream.write_all(b"\r\n0\r\n\r\n").unwrap();
+            }
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).unwrap();
+            assert!(answer.starts_with("HTTP/1.1 413 "), "{answer}");
+            assert!(answer.contains("This is larger than"), "{answer}");
+        }
+    }
+}
+
+#[test]
 fn a_page_from_the_first_word_to_the_bin() {
     let desk = Desk::new(&[]);
     let made = desk.ok(
