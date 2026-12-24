@@ -20,6 +20,7 @@ use axum::http::header::{
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 
 use crate::guard::{Secret, is_host};
@@ -35,6 +36,7 @@ pub struct Previews {
     pub host: String,
     /// The app's own address, which alone may show a preview in itself.
     app: String,
+    script: Script,
     pub secret: Secret,
     /// The last one of each site.
     sites: RwLock<HashMap<String, Router>>,
@@ -44,6 +46,7 @@ impl Previews {
     pub fn new(host: String, app: String, secret: Secret) -> Previews {
         Previews {
             host,
+            script: Script::new(&app),
             app,
             secret,
             sites: RwLock::default(),
@@ -158,6 +161,54 @@ const SCRIPT: &str = r#"<script>(() => {
   });
 })();</script>"#;
 
+/// The script for the app at this address, and the name that a strict policy knows it by.
+#[derive(Debug)]
+struct Script {
+    text: String,
+    hash: String,
+}
+
+impl Script {
+    fn new(app: &str) -> Script {
+        let text = SCRIPT.replace("APP", app);
+        let inner = text.trim_start_matches("<script>");
+        let inner = inner.trim_end_matches("</script>");
+        let hash = format!("'sha256-{}'", base64(&Sha256::digest(inner)));
+        Script { text, hash }
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for three in bytes.chunks(3) {
+        let byte = |at: usize| u32::from(three.get(at).copied().unwrap_or(0));
+        let all = byte(0) << 16 | byte(1) << 8 | byte(2);
+        for at in 0..4 {
+            match at <= three.len() {
+                true => out.push(char::from(LETTERS[(all >> (18 - 6 * at) & 63) as usize])),
+                false => out.push('='),
+            }
+        }
+    }
+    out
+}
+
+/// The rules of the site as they are, but for two: the app may show the page in itself, and
+/// its script may run where the site names those that may.
+fn policy_here(own: &str, app: &str, script: &Script) -> String {
+    let rules = own.split(';').map(str::trim);
+    let rules = rules.filter(|rule| !rule.is_empty() && !rule.starts_with("frame-ancestors"));
+    let mut rules: Vec<String> = rules
+        .map(|rule| match rule.starts_with("script-src ") {
+            true => format!("{rule} {}", script.hash),
+            false => rule.to_owned(),
+        })
+        .collect();
+    rules.push(format!("frame-ancestors {app}"));
+    rules.join("; ")
+}
+
 /// A request whose answer is the whole page, neither packed nor in parts.
 fn as_it_is(mut request: Request) -> Request {
     let headers = request.headers_mut();
@@ -168,7 +219,7 @@ fn as_it_is(mut request: Request) -> Request {
 }
 
 /// Puts the script at the end of a page. Nothing of it is ever in the site.
-async fn with_script(response: Response, app: &str) -> Response {
+async fn with_script(response: Response, script: &Script) -> Response {
     let kind = response.headers().get(CONTENT_TYPE);
     let is_page = kind.is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
     if !is_page || response.headers().contains_key(CONTENT_ENCODING) {
@@ -187,7 +238,7 @@ async fn with_script(response: Response, app: &str) -> Response {
     }
     parts.headers.remove(CONTENT_LENGTH);
     let mut bytes = bytes.to_vec();
-    bytes.extend(SCRIPT.replace("APP", app).into_bytes());
+    bytes.extend_from_slice(script.text.as_bytes());
     Response::from_parts(parts, Body::from(bytes))
 }
 
@@ -210,14 +261,20 @@ async fn answer(State(previews): State<Arc<Previews>>, request: Request) -> Resp
             Some(router) => {
                 let request = as_it_is(request);
                 let page = router.oneshot(request).await;
-                with_script(page.unwrap_or_else(|never| match never {}), &previews.app).await
+                with_script(
+                    page.unwrap_or_else(|never| match never {}),
+                    &previews.script,
+                )
+                .await
             }
             None => plain(StatusCode::FORBIDDEN, "This isn't for you.\n"),
         }
     };
     let headers = response.headers_mut();
-    if let Ok(only_app) = HeaderValue::from_str(&format!("frame-ancestors {}", previews.app)) {
-        headers.insert(CONTENT_SECURITY_POLICY, only_app);
+    let own = headers.get(CONTENT_SECURITY_POLICY);
+    let own = own.and_then(|own| own.to_str().ok()).unwrap_or("");
+    if let Ok(policy) = HeaderValue::from_str(&policy_here(own, &previews.app, &previews.script)) {
+        headers.insert(CONTENT_SECURITY_POLICY, policy);
     }
     for (name, value) in [
         (CACHE_CONTROL, "no-store"),
@@ -229,4 +286,46 @@ async fn answer(State(previews): State<Arc<Previews>>, request: Request) -> Resp
     let own = HeaderValue::from_static("same-origin");
     headers.insert("cross-origin-resource-policy", own);
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_is_as_in_its_standard() {
+        for (bytes, wanted) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(bytes.as_bytes()), wanted);
+        }
+        assert_eq!(base64(&[0xfb, 0xff]), "+/8=");
+    }
+
+    #[test]
+    fn a_policy_changes_only_for_the_app() {
+        let script = Script::new("http://127.0.0.1:1");
+        let hash = &script.hash;
+        for (own, wanted) in [
+            ("", "frame-ancestors http://127.0.0.1:1".to_owned()),
+            (
+                "object-src 'none'; frame-ancestors 'self'",
+                "object-src 'none'; frame-ancestors http://127.0.0.1:1".to_owned(),
+            ),
+            (
+                "script-src 'self' a.example; style-src 'self'; frame-ancestors 'self'",
+                format!(
+                    "script-src 'self' a.example {hash}; style-src 'self'; frame-ancestors http://127.0.0.1:1"
+                ),
+            ),
+        ] {
+            assert_eq!(policy_here(own, "http://127.0.0.1:1", &script), wanted);
+        }
+    }
 }
