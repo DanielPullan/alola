@@ -361,7 +361,9 @@ try {
       check(await tab.run(IS_ASKED), `${where}, ${way}: before the download, the owner is asked to look through the files`);
       if (number === 0) {
         const count = await tab.run(`document.getElementById('result-count').textContent`);
-        check(/ 1 page couldn’t be made\. 1 page asks for a template that isn’t there, .* 1 draft is left out/.test(count), `${where}: drafts, missing templates and faults are told apart`, count);
+        check(/ 1 page couldn’t be made\. 1 draft is left out/.test(count), `${where}: drafts and faults are told apart`, count);
+        const said = await tab.run(`document.getElementById('notes').innerText`);
+        check(/Pages that Pico doesn’t show/.test(said) && /no template “not-yet”.*later\.md/s.test(said), `${where}: a page whose template is missing is named, as everybody can read it`, said);
         if (where === 'served') await tab.shot('result');
       }
       await tab.close();
