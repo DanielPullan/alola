@@ -35,9 +35,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Parsed, Trouble> {
     parsed.width = u16::from_le_bytes([screen[6], screen[7]]).into();
     parsed.height = u16::from_le_bytes([screen[8], screen[9]]).into();
     let mut at = 13 + table(screen[10]);
-    parsed
-        .stripped
-        .extend(bytes.get(..at).ok_or_else(broken)?);
+    parsed.stripped.extend(bytes.get(..at).ok_or_else(broken)?);
     let mut frames = 0;
     loop {
         let start = at;

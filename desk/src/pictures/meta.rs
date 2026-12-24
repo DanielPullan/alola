@@ -75,9 +75,7 @@ pub(super) fn exif(tiff: &[u8], holds: &mut Holds) -> u8 {
             let Some(tag) = short(entry) else { break };
             let held = match tag {
                 0x0112 => {
-                    if is_first
-                        && let Some(value @ 1..=8) = short(entry.saturating_add(8))
-                    {
+                    if is_first && let Some(value @ 1..=8) = short(entry.saturating_add(8)) {
                         turn = value as u8;
                     }
                     continue;
@@ -115,7 +113,12 @@ pub(super) fn xmp(xml: &[u8], holds: &mut Holds) {
             .any(|name| memchr::memmem::find(xml, name.as_bytes()).is_some())
     };
     let before = holds.len();
-    if has(&["GPSLatitude", "GPSLongitude", "photoshop:City", "Iptc4xmpCore:Location"]) {
+    if has(&[
+        "GPSLatitude",
+        "GPSLongitude",
+        "photoshop:City",
+        "Iptc4xmpCore:Location",
+    ]) {
         holds.insert(Private::Place);
     }
     if has(&["tiff:Make", "tiff:Model", "aux:Lens"]) {

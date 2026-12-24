@@ -26,8 +26,9 @@ pub(super) fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
 /// Whether a chunk stays. Notes down what is private in it, and the orientation.
 pub(super) fn keep(name: &[u8], data: &[u8], parsed: &mut Parsed) -> Result<bool, Trouble> {
     let held = match name {
-        b"IHDR" | b"PLTE" | b"IDAT" | b"IEND" | b"tRNS" | b"bKGD" | b"pHYs" | b"sBIT"
-        | b"hIST" => return Ok(true),
+        b"IHDR" | b"PLTE" | b"IDAT" | b"IEND" | b"tRNS" | b"bKGD" | b"pHYs" | b"sBIT" | b"hIST" => {
+            return Ok(true);
+        }
         b"gAMA" | b"cHRM" | b"sRGB" | b"iCCP" | b"cICP" | b"mDCv" | b"cLLi" => return Ok(true),
         b"acTL" => {
             parsed.moves = true;

@@ -11,7 +11,10 @@ pub const COMMENT: &str = "SECRET-COMMENT";
 
 /// Degrees, minutes and seconds, as big-endian fractions.
 pub fn gps_values() -> Vec<u8> {
-    [51u32, 1, 30, 1, 2627, 100].iter().flat_map(|n| n.to_be_bytes()).collect()
+    [51u32, 1, 30, 1, 2627, 100]
+        .iter()
+        .flat_map(|n| n.to_be_bytes())
+        .collect()
 }
 
 /// Nothing of the private details is left anywhere.
@@ -166,7 +169,12 @@ pub fn same_picture(bytes: &[u8], wanted: &RgbImage, turn: u8) {
     let found = image::load_from_memory(bytes).unwrap().to_rgb8();
     assert_eq!(found.dimensions(), wanted.dimensions(), "{turn}");
     let (w, h) = wanted.dimensions();
-    for (x, y) in [(w / 4, h / 4), (3 * w / 4, h / 4), (w / 4, 3 * h / 4), (3 * w / 4, 3 * h / 4)] {
+    for (x, y) in [
+        (w / 4, h / 4),
+        (3 * w / 4, h / 4),
+        (w / 4, 3 * h / 4),
+        (3 * w / 4, 3 * h / 4),
+    ] {
         let (a, b) = (found.get_pixel(x, y).0, wanted.get_pixel(x, y).0);
         assert!(
             a.iter().zip(b).all(|(a, b)| a.abs_diff(b) < 40),
@@ -190,7 +198,10 @@ pub fn jpeg(width: u32, height: u32) -> Vec<u8> {
 }
 
 pub fn jpeg_icc(bytes: &[u8]) -> Option<Vec<u8>> {
-    JpegDecoder::new(Cursor::new(bytes)).unwrap().icc_profile().unwrap()
+    JpegDecoder::new(Cursor::new(bytes))
+        .unwrap()
+        .icc_profile()
+        .unwrap()
 }
 
 /// Enough of a profile for a test: nothing reads more than the colour space.
@@ -261,7 +272,10 @@ pub fn chunk(png: &[u8], wanted: &[u8; 4]) -> Option<Vec<u8>> {
 pub fn apng() -> Vec<u8> {
     let first = png(&quarters(64, 48), None);
     let frame = |number: u32| {
-        let mut data: Vec<u8> = [number, 64, 48, 0, 0].iter().flat_map(|n| n.to_be_bytes()).collect();
+        let mut data: Vec<u8> = [number, 64, 48, 0, 0]
+            .iter()
+            .flat_map(|n| n.to_be_bytes())
+            .collect();
         data.extend([0, 1, 0, 10, 0, 0]);
         data
     };
@@ -271,7 +285,10 @@ pub fn apng() -> Vec<u8> {
     out.extend(png_chunk(b"fcTL", &frame(0)));
     out.extend(png_chunk(b"IDAT", &data));
     out.extend(png_chunk(b"fcTL", &frame(1)));
-    out.extend(png_chunk(b"fdAT", &[&2u32.to_be_bytes()[..], &data].concat()));
+    out.extend(png_chunk(
+        b"fdAT",
+        &[&2u32.to_be_bytes()[..], &data].concat(),
+    ));
     out.extend(png_chunk(b"IEND", &[]));
     out
 }
@@ -299,12 +316,19 @@ pub fn gif_colours(gif: &[u8]) -> usize {
 }
 
 pub fn gif_frames(gif: &[u8]) -> usize {
-    GifDecoder::new(Cursor::new(gif)).unwrap().into_frames().collect_frames().unwrap().len()
+    GifDecoder::new(Cursor::new(gif))
+        .unwrap()
+        .into_frames()
+        .collect_frames()
+        .unwrap()
+        .len()
 }
 
 pub fn webp(picture: &RgbImage) -> Vec<u8> {
     let mut out = Vec::new();
-    picture.write_with_encoder(WebPEncoder::new_lossless(&mut out)).unwrap();
+    picture
+        .write_with_encoder(WebPEncoder::new_lossless(&mut out))
+        .unwrap();
     out
 }
 

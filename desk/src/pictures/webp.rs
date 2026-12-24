@@ -71,7 +71,9 @@ pub(super) fn pixels(name: &[u8], data: &[u8]) -> Option<(u32, u32)> {
             Some(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1))
         }
         b"VP8 " => {
-            let head = data.get(..10).filter(|head| head[3..6] == [0x9D, 1, 0x2A])?;
+            let head = data
+                .get(..10)
+                .filter(|head| head[3..6] == [0x9D, 1, 0x2A])?;
             let side = |at: usize| u32::from(u16::from_le_bytes([head[at], head[at + 1]]) & 0x3FFF);
             Some((side(6), side(8)))
         }

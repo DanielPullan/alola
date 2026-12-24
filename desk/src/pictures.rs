@@ -14,14 +14,16 @@ use image::metadata::Orientation;
 use image::{DynamicImage, Frame, ImageDecoder, Limits};
 
 use meta::{Holds, words};
+pub use site::{Done, Found, Placed, clean_in_place, look, place};
 
 mod gif;
 mod jpeg;
 mod meta;
 mod png;
-mod webp;
+mod site;
 #[cfg(test)]
 mod tests;
+mod webp;
 
 /// The long side of a picture, in pixels, unless the full size is kept.
 pub const LONG_SIDE: u32 = 2000;
@@ -185,7 +187,8 @@ fn kind_of(bytes: &[u8]) -> Result<Kind, Trouble> {
     }
     let start = &bytes[..bytes.len().min(1000)];
     let start = start.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(start);
-    if start.trim_ascii_start().starts_with(b"<") && memchr::memmem::find(start, b"<svg").is_some() {
+    if start.trim_ascii_start().starts_with(b"<") && memchr::memmem::find(start, b"<svg").is_some()
+    {
         return refused(
             "This is an SVG drawing, which can hold scripts.",
             "Save it as PNG in a drawing program. If you trust it, put it in assets/ yourself.",
@@ -237,9 +240,8 @@ fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
     let wants_smaller = !keep_size && long > LONG_SIDE;
     // Width and height as stored.
     let smaller = (wants_smaller).then(|| {
-        let scale = |side: u32| {
-            (u64::from(side) * u64::from(LONG_SIDE)).div_ceil(u64::from(long)) as u32
-        };
+        let scale =
+            |side: u32| (u64::from(side) * u64::from(LONG_SIDE)).div_ceil(u64::from(long)) as u32;
         (scale(width), scale(height))
     });
 

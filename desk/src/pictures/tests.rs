@@ -14,7 +14,15 @@ fn a_jpeg_loses_place_camera_date_and_comment_without_being_encoded_again() {
     let plain = jpeg(64, 48);
     let mut comment = Vec::from(COMMENT);
     comment.push(0);
-    let dirty = with_segments(&plain, &[(0xE1, exif(1)), (0xFE, comment), (0xE1, xmp()), (0xED, iptc())]);
+    let dirty = with_segments(
+        &plain,
+        &[
+            (0xE1, exif(1)),
+            (0xFE, comment),
+            (0xE1, xmp()),
+            (0xED, iptc()),
+        ],
+    );
     let dirty = [dirty, b"SECRET-TRAILER".to_vec()].concat();
     let cleaned = clean(&dirty, false).unwrap();
     assert_eq!(cleaned.kind, Kind::Jpeg);
@@ -23,8 +31,20 @@ fn a_jpeg_loses_place_camera_date_and_comment_without_being_encoded_again() {
     assert_eq!(cleaned.after, (64, 48));
     assert_eq!(cleaned.size_before, dirty.len() as u64);
     assert_eq!(cleaned.size_after, plain.len() as u64);
-    for word in ["place", "camera", "date", "comment", "small copy", "extra data", "other details"] {
-        assert!(cleaned.removed.contains(&word), "{word}: {:?}", cleaned.removed);
+    for word in [
+        "place",
+        "camera",
+        "date",
+        "comment",
+        "small copy",
+        "extra data",
+        "other details",
+    ] {
+        assert!(
+            cleaned.removed.contains(&word),
+            "{word}: {:?}",
+            cleaned.removed
+        );
     }
     no_secrets(&cleaned.bytes);
 }
@@ -68,7 +88,11 @@ fn a_large_jpeg_is_made_smaller_unless_kept() {
     let cleaned = clean(&dirty, false).unwrap();
     assert_eq!(cleaned.before, (1500, 3000));
     assert_eq!(cleaned.after, (1000, 2000));
-    same_picture(&cleaned.bytes, &quarters_after(&quarters(3000, 1500), 6, 1000, 2000), 6);
+    same_picture(
+        &cleaned.bytes,
+        &quarters_after(&quarters(3000, 1500), 6, 1000, 2000),
+        6,
+    );
     let kept = clean(&dirty, true).unwrap();
     assert_eq!(kept.after, (1500, 3000));
     no_secrets(&kept.bytes);
@@ -79,7 +103,9 @@ fn a_picture_that_would_only_grow_keeps_its_pixels() {
     // So poorly saved that a new one would be larger.
     let picture = noise(2100, 300);
     let mut small = Vec::new();
-    picture.write_with_encoder(JpegEncoder::new_with_quality(&mut small, 5)).unwrap();
+    picture
+        .write_with_encoder(JpegEncoder::new_with_quality(&mut small, 5))
+        .unwrap();
     let cleaned = clean(&small, false).unwrap();
     assert_eq!(cleaned.bytes, small);
     assert_eq!(cleaned.after, (2100, 300));
@@ -90,7 +116,8 @@ fn a_picture_that_would_only_grow_keeps_its_pixels() {
 fn other_kinds_are_refused_with_a_hint() {
     let heic = b"\0\0\0\x18ftypheic\0\0\0\0mif1heic".to_vec();
     let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf".to_vec();
-    let svg = b"<?xml version=\"1.0\"?>\n<!-- x --><svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec();
+    let svg =
+        b"<?xml version=\"1.0\"?>\n<!-- x --><svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec();
     for (bytes, word) in [
         (heic, "HEIC"),
         (avif, "AVIF"),
@@ -121,8 +148,14 @@ fn a_png_loses_its_text_and_exif_and_keeps_its_pixels() {
     let dirty = with_chunks(
         &plain,
         &[
-            (b"tEXt", [b"Comment\0".as_slice(), COMMENT.as_bytes()].concat()),
-            (b"iTXt", b"XML:com.adobe.xmp\0\0\0\0\0<x exif:GPSLatitude=\"SECRET-XMP\"/>".to_vec()),
+            (
+                b"tEXt",
+                [b"Comment\0".as_slice(), COMMENT.as_bytes()].concat(),
+            ),
+            (
+                b"iTXt",
+                b"XML:com.adobe.xmp\0\0\0\0\0<x exif:GPSLatitude=\"SECRET-XMP\"/>".to_vec(),
+            ),
             (b"zTXt", b"Author\0\0SECRET-ZIPPED".to_vec()),
             (b"eXIf", tiff(1)),
             (b"tIME", vec![7, 234, 12, 24, 1, 2, 3]),
@@ -134,7 +167,11 @@ fn a_png_loses_its_text_and_exif_and_keeps_its_pixels() {
     assert_eq!(cleaned.kind, Kind::Png);
     assert_eq!(cleaned.bytes, plain);
     for word in ["place", "camera", "date", "text", "extra data"] {
-        assert!(cleaned.removed.contains(&word), "{word}: {:?}", cleaned.removed);
+        assert!(
+            cleaned.removed.contains(&word),
+            "{word}: {:?}",
+            cleaned.removed
+        );
     }
     no_secrets(&cleaned.bytes);
 }
@@ -175,14 +212,26 @@ fn large_still_pictures_of_each_kind_are_made_smaller() {
         webp(&noise(2600, 100)),
     ] {
         let cleaned = clean(&bytes, false).unwrap();
-        assert_eq!(cleaned.after, (2000, 77), "{:?} {:?}", cleaned.kind, cleaned.note);
+        assert_eq!(
+            cleaned.after,
+            (2000, 77),
+            "{:?} {:?}",
+            cleaned.kind,
+            cleaned.note
+        );
     }
 }
 
 #[test]
 fn a_moving_png_keeps_moving() {
     let moving = apng();
-    let dirty = with_chunks(&moving, &[(b"tEXt", [b"Comment\0".as_slice(), COMMENT.as_bytes()].concat())]);
+    let dirty = with_chunks(
+        &moving,
+        &[(
+            b"tEXt",
+            [b"Comment\0".as_slice(), COMMENT.as_bytes()].concat(),
+        )],
+    );
     let cleaned = clean(&dirty, false).unwrap();
     assert_eq!(cleaned.bytes, moving);
     let turned = with_chunks(&moving, &[(b"eXIf", tiff(6))]);
@@ -216,16 +265,31 @@ fn a_moving_gif_keeps_moving_and_loses_its_comments() {
 #[test]
 fn a_webp_loses_exif_and_xmp() {
     let plain = webp(&quarters(64, 48));
-    let dirty = webp_with(&plain, None, &[(b"EXIF", tiff(1)), (b"XMP ", xmp()), (b"JUNK", b"SECRET-JUNK".to_vec())]);
+    let dirty = webp_with(
+        &plain,
+        None,
+        &[
+            (b"EXIF", tiff(1)),
+            (b"XMP ", xmp()),
+            (b"JUNK", b"SECRET-JUNK".to_vec()),
+        ],
+    );
     let dirty = [dirty, b"SECRET-TRAILER".to_vec()].concat();
     let cleaned = clean(&dirty, false).unwrap();
     assert_eq!(cleaned.kind, Kind::Webp);
     for word in ["place", "camera", "date", "extra data"] {
-        assert!(cleaned.removed.contains(&word), "{word}: {:?}", cleaned.removed);
+        assert!(
+            cleaned.removed.contains(&word),
+            "{word}: {:?}",
+            cleaned.removed
+        );
     }
     assert_eq!(riff_chunk(&cleaned.bytes, b"EXIF"), None);
     assert_eq!(riff_chunk(&cleaned.bytes, b"XMP "), None);
-    assert_eq!(riff_chunk(&cleaned.bytes, b"VP8L"), riff_chunk(&plain, b"VP8L"));
+    assert_eq!(
+        riff_chunk(&cleaned.bytes, b"VP8L"),
+        riff_chunk(&plain, b"VP8L")
+    );
     assert_eq!(riff_chunk(&cleaned.bytes, b"VP8X").unwrap()[0], 0);
     same_picture(&cleaned.bytes, &quarters(64, 48), 1);
     no_secrets(&cleaned.bytes);
@@ -235,7 +299,11 @@ fn a_webp_loses_exif_and_xmp() {
 fn a_webp_is_turned_and_keeps_its_profile() {
     let icc = icc_profile(3001);
     let shown = quarters(64, 48);
-    let dirty = webp_with(&webp(&as_stored(&shown, 8)), Some(&icc), &[(b"EXIF", tiff(8))]);
+    let dirty = webp_with(
+        &webp(&as_stored(&shown, 8)),
+        Some(&icc),
+        &[(b"EXIF", tiff(8))],
+    );
     let cleaned = clean(&dirty, false).unwrap();
     assert_eq!(cleaned.after, (64, 48));
     same_picture(&cleaned.bytes, &shown, 8);
@@ -253,7 +321,10 @@ fn a_moving_webp_keeps_moving() {
     no_secrets(&cleaned.bytes);
     let turned = webp_with(&moving, None, &[(b"EXIF", tiff(6))]);
     let cleaned = clean(&turned, false).unwrap();
-    assert_eq!(riff_chunk(&cleaned.bytes, b"EXIF"), Some(only_orientation(6)));
+    assert_eq!(
+        riff_chunk(&cleaned.bytes, b"EXIF"),
+        Some(only_orientation(6))
+    );
     assert_eq!(riff_chunk(&cleaned.bytes, b"VP8X").unwrap()[0] & 0x0A, 0x0A);
     assert_eq!(cleaned.after, (48, 64));
     no_secrets(&cleaned.bytes);
@@ -263,7 +334,10 @@ fn samples() -> Vec<Vec<u8>> {
     let picture = quarters(16, 12);
     vec![
         with_segments(&jpeg(16, 12), &[(0xE1, exif(6))]),
-        with_chunks(&png(&picture, Some(icc_profile(200))), &[(b"eXIf", tiff(6))]),
+        with_chunks(
+            &png(&picture, Some(icc_profile(200))),
+            &[(b"eXIf", tiff(6))],
+        ),
         gif(&picture, 2),
         webp_with(&webp(&picture), None, &[(b"EXIF", tiff(6))]),
         moving_webp(&[]),
@@ -276,7 +350,11 @@ fn a_cut_off_picture_is_trouble() {
     for sample in samples() {
         assert!(clean(&sample, false).is_ok());
         for length in 0..sample.len() {
-            assert!(clean(&sample[..length], false).is_err(), "{length} of {:?}", &sample[..4]);
+            assert!(
+                clean(&sample[..length], false).is_err(),
+                "{length} of {:?}",
+                &sample[..4]
+            );
         }
     }
 }
@@ -298,7 +376,13 @@ fn damaged_and_random_files_never_stop_the_app() {
             let _ = clean(&damaged, false);
         }
     }
-    for start in [&[0xFF, 0xD8, 0xFF][..], b"\x89PNG\r\n\x1a\n", b"GIF89a", b"RIFF\x40\0\0\0WEBP", b""] {
+    for start in [
+        &[0xFF, 0xD8, 0xFF][..],
+        b"\x89PNG\r\n\x1a\n",
+        b"GIF89a",
+        b"RIFF\x40\0\0\0WEBP",
+        b"",
+    ] {
         for _ in 0..200 {
             let mut bytes = start.to_vec();
             bytes.extend((0..random(300)).map(|_| random(256) as u8));
@@ -306,3 +390,5 @@ fn damaged_and_random_files_never_stop_the_app() {
         }
     }
 }
+
+mod site;
