@@ -39,6 +39,8 @@ For a Pico site that you have, name its folder after `--root`.
 | `alola serve` | Shows the site live from its folders. Edits are there after a second or two |
 | `alola convert` | Copies the site without Pico and PHP, so that you can go on writing without them |
 | `alola new` | Makes a small blog that is ready to write in |
+| `alola post` | Makes the file for a new post, with the title and today's date in it |
+| `alola check` | Finds links and pictures that lead nowhere, and other things that visitors would find wrong |
 
 - **Your theme goes on working.** Of 76 public themes, Pico itself can show 67. Alola made the same HTML for all of those, wherever it could be compared.
   [See the themes](docs/themes.md), with pictures and their authors.

@@ -7,6 +7,7 @@ this doesn't explain them. If you don't, start with [Your first blog, step by st
 - [Install](#install)
 - [Moving off PHP](#moving-off-php)
 - [Running a site](#running-a-site)
+- [Checking a site](#checking-a-site)
 - [Publishing plain files](#publishing-plain-files)
 - [Plugins](#plugins)
 - [Settings](#settings)
@@ -21,8 +22,10 @@ Alola is an early version. Compare the pages with your old site before you switc
 | Plain files, from a script | `alola build` |
 | The site shown live from its folders, as Pico does | `alola serve` |
 | The site's sources, without Pico and PHP | `alola convert` |
+| A new post in a site | [`alola post`](#a-new-post) |
+| To know what is wrong in a site | [`alola check`](#checking-a-site) |
 
-None of them changes the site that it reads.
+None of them changes the site that it reads. Only `alola post` adds a file to it.
 
 ## Quick start
 
@@ -258,6 +261,18 @@ The folder has to be new or empty. Open <http://127.0.0.1:8080/> and change the 
 
 It is an ordinary Pico 2.1 site. With Pico, the feed, the sitemap, the tags and the search need the plugins.
 
+### A new post
+
+    alola post "My new post" --root my-blog
+
+This makes `content/blog/my-new-post.md` and says which address the post will have. The file has the title, today's date by the site's
+`timezone`, and the `Template` that the other posts in the folder have, if it is the same for all. It never overwrites a file.
+
+- Posts go into `content/blog/`. If the site has no such folder, they go into the only one that has pages with a date. If there are
+  several, Alola names them and you choose
+- `--in news` puts the post into `content/news/`, and `--in .` into `content/` itself
+- The name of the file is the title in small letters, with `-` between the words. You can change it, and the address changes with it
+
 ### Your first theme
 
 A theme is a folder in `themes/`, which the setting `theme` names. The smallest one is two files, `pico-theme.yml` with `api_version: 3`
@@ -283,6 +298,26 @@ and `index.twig`:
 - a header of your own, such as `Image`, needs a name in `pico-theme.yml` to be `meta.image`: `meta: { Image: image }`
 - `Image: "%assets_url%/a.png"` keeps its placeholder until the template says `{{ meta.image|url }}`
 - with `Tags`, `meta.tags` is a list for the page that is shown, and text for the others, if PicoTags is on
+
+## Checking a site
+
+    alola check --root my-blog
+
+This makes all pages, writes none of them, and says what a visitor would find wrong:
+
+    /about (content/about.md)
+      the link to /blgo leads nowhere: change it, or make the page content/blgo.md
+      the picture /assets/boat.png isn't there: put the file there, or change the address
+
+    2 things to look at in 10 pages.
+
+It finds links and pictures in the site that lead nowhere, pictures without an `alt`, pages without a title, dates that can't be read,
+and pages that can't be shown. What is wrong on several pages is said once, as it is most likely in the theme.
+
+It doesn't try links to other websites. It takes the site as `alola build` does, so it doesn't notice files outside `assets/` that
+[`alola serve` doesn't send](#what-your-web-server-has-to-send).
+
+The exit status is 0 if nothing is wrong, 1 if there is something or the site can't be read, and 2 for a wrong command.
 
 ## Publishing plain files
 

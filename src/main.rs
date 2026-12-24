@@ -46,6 +46,35 @@ enum Command {
         #[arg(value_name = "FOLDER", value_parser = folder)]
         folder: PathBuf,
     },
+    /// Make the file for a new post
+    ///
+    /// It has the title and today's date at its top, and the template that the
+    /// other posts have. Nothing that is there is changed.
+    #[cfg(not(target_os = "wasi"))]
+    Post {
+        /// The title, in quotes
+        #[arg(value_name = "TITLE")]
+        title: String,
+        /// The folder of the site
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
+        root: PathBuf,
+        /// The folder for the post, in the site's content/. Without this, it is
+        /// blog, or else the only one that has pages with a date
+        #[arg(long = "in", value_name = "FOLDER", value_parser = folder)]
+        folder: Option<PathBuf>,
+    },
+    /// Look for what visitors would find wrong
+    ///
+    /// This finds links and pictures that lead nowhere, pictures without a
+    /// description, pages without a title, dates that can't be read, and pages
+    /// that can't be shown. It changes nothing, and doesn't try links to other
+    /// websites. The exit status is 1 if there is something to look at.
+    #[cfg(not(target_os = "wasi"))]
+    Check {
+        /// The folder of the site
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
+        root: PathBuf,
+    },
     /// Write a site as plain files that any web host can send
     ///
     /// The export needs no server of its own: each page is a folder with an
@@ -94,17 +123,20 @@ fn quoted(name: &str) -> String {
     format!("'{}'", name.replace('\'', r"'\''"))
 }
 
-/// For someone who gives the folder without `--root`.
+/// For someone who gives the folder without `--root`, or a title without quotes.
 fn with_hint(mut error: clap::Error) -> clap::Error {
     if error.kind() == ErrorKind::UnknownArgument
         && let Some(ContextValue::String(given)) = error.get(ContextKind::InvalidArg)
         && !given.starts_with('-')
     {
         // As one word for a shell, whatever is in it.
-        let hint = format!(
-            "to serve the site in this folder, use --root {}",
-            quoted(given)
-        );
+        let is_post = std::env::args_os()
+            .nth(1)
+            .is_some_and(|word| word == "post");
+        let hint = match is_post {
+            true => "put quotes around the title: alola post \"My new post\"".to_owned(),
+            false => format!("for the site in this folder, use --root {}", quoted(given)),
+        };
         let hint = ContextValue::StyledStrs(vec![hint.into()]);
         error.insert(ContextKind::Suggested, hint);
     }
@@ -126,13 +158,38 @@ fn main() -> ExitCode {
         Command::New { folder } => new(&folder),
         #[cfg(not(target_os = "wasi"))]
         Command::Convert { root, out } => convert(&root, &out),
+        #[cfg(not(target_os = "wasi"))]
+        Command::Post {
+            title,
+            root,
+            folder,
+        } => post(&root, folder.as_deref(), &title),
+        #[cfg(not(target_os = "wasi"))]
+        Command::Check { root } => return check(&root),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("alola: {e:#}");
-            ExitCode::FAILURE
+        Err(e) => failed(&e),
+    }
+}
+
+fn failed(error: &anyhow::Error) -> ExitCode {
+    eprintln!("alola: {error:#}");
+    ExitCode::FAILURE
+}
+
+/// Its status also says whether something was found, for scripts.
+#[cfg(not(target_os = "wasi"))]
+fn check(root: &Path) -> ExitCode {
+    match alola::export::check(root) {
+        Ok(checked) => {
+            print!("{checked}");
+            match checked.is_clean() {
+                true => ExitCode::SUCCESS,
+                false => ExitCode::FAILURE,
+            }
         }
+        Err(e) => failed(&e),
     }
 }
 
@@ -182,6 +239,17 @@ fn new(folder: &Path) -> anyhow::Result<()> {
          {alola} build --root {name} --out FOLDER --address https://example.com/",
         folder.display()
     );
+    Ok(())
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn post(root: &Path, folder: Option<&Path>, title: &str) -> anyhow::Result<()> {
+    let made = alola::post::make(root, folder, title)?;
+    println!("Made {}", made.file);
+    match made.address {
+        Some(address) => println!("Its address on the site: {address}"),
+        None => println!("Nobody sees it on the site while it is in this folder"),
+    }
     Ok(())
 }
 

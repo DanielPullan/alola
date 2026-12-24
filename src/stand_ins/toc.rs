@@ -214,6 +214,18 @@ fn tags(html: &str) -> Vec<Tag> {
     tags
 }
 
+/// Letters that Unicode takes for ones of their own, and people for these.
+pub(crate) fn plain_letters(c: char) -> Option<&'static str> {
+    Some(match c {
+        'ß' => "ss",
+        'æ' | 'Æ' => "ae",
+        'œ' | 'Œ' => "oe",
+        'ø' | 'Ø' => "o",
+        'ł' | 'Ł' => "l",
+        _ => return None,
+    })
+}
+
 /// The plugin's `slugify`: letters without their accents, and digits.
 fn slug(text: &str) -> String {
     let mut slug = String::new();
@@ -224,13 +236,9 @@ fn slug(text: &str) -> String {
             }
             continue;
         }
-        match c {
-            'ß' => slug += "ss",
-            'æ' | 'Æ' => slug += "ae",
-            'œ' | 'Œ' => slug += "oe",
-            'ø' | 'Ø' => slug.push('o'),
-            'ł' | 'Ł' => slug.push('l'),
-            c => slug.extend(c.nfkd().filter(char::is_ascii_alphanumeric)),
+        match plain_letters(c) {
+            Some(letters) => slug += letters,
+            None => slug.extend(c.nfkd().filter(char::is_ascii_alphanumeric)),
         }
     }
     let slug = slug.trim_end_matches('-').to_ascii_lowercase();

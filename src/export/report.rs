@@ -181,7 +181,7 @@ impl Report {
 }
 
 /// Takes `content/a.md:3: ` off the front of a message.
-fn place_of(message: &str) -> (Option<String>, Option<usize>, String) {
+pub(super) fn place_of(message: &str) -> (Option<String>, Option<usize>, String) {
     let nothing = || (None, None, message.to_owned());
     let Some((place, text)) = message.split_once(": ") else {
         return nothing();

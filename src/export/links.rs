@@ -90,6 +90,9 @@ pub(super) struct Seen {
     pub(super) used: BTreeSet<String>,
     /// Links to what isn't in the export, as decoded addresses.
     pub(super) missing: BTreeSet<String>,
+    /// Pages that a link names after a `?`, and that aren't there. An export shows another
+    /// one in their place.
+    pub(super) names: BTreeSet<String>,
     /// Links to folders for whose address the export has nothing.
     pub(super) folders: BTreeSet<String>,
     /// The files that stand for the folders which are linked.
@@ -463,7 +466,11 @@ impl<'a> Links<'a> {
 
     /// Notes where a link leads, if that is a file which the export lacks.
     fn look(&self, own: &Own, seen: &mut Seen) {
-        if own.path.is_empty() || self.is_known(own) {
+        if own.path.is_empty() {
+            seen.names.extend(self.lost_name(own));
+            return;
+        }
+        if self.is_known(own) {
             return;
         }
         if self.is_folder(own) {
@@ -473,6 +480,40 @@ impl<'a> Links<'a> {
         let (scripts, missing) = (&mut seen.scripts, &mut seen.missing);
         let list = if own.is_script() { scripts } else { missing };
         list.insert(own.decoded());
+    }
+
+    /// The page that the query names in vain, as in `/?no-such-page`.
+    fn lost_name(&self, own: &Own) -> Option<String> {
+        let first = own.query.as_deref()?.split('&').next()?;
+        let name = percent_decode_str(first).decode_utf8_lossy();
+        let name = name.trim_matches('/');
+        let is_name = !matches!(name, "" | "0") && !first.contains('=');
+        let is_there = match self.target(own) {
+            Target::Page(_, is_named) => is_named,
+            Target::Nothing => false,
+            _ => true,
+        };
+        let is_lost = is_name && !is_there && self.site.redirects.get(name).is_none();
+        is_lost.then(|| name.to_owned())
+    }
+
+    /// The page that a link leads to and the part of it that it names, if it names one. The
+    /// page is given by its address, and the one for what isn't there has none.
+    #[cfg(not(target_os = "wasi"))]
+    pub(super) fn part(&self, link: &str, place: &Place) -> Option<(Option<String>, String)> {
+        let link = link.trim();
+        if let Some(part) = link.strip_prefix('#') {
+            return Some((place.id.clone(), part.to_owned()));
+        }
+        let own = self.own(link, place)?;
+        let Target::Page(id, _) = self.target(&own) else {
+            return None;
+        };
+        // That one is a fault of its own.
+        if own.path.is_empty() && self.lost_name(&own).is_some() {
+            return None;
+        }
+        Some((Some(self.site.address_of(&id).to_owned()), own.part?))
     }
 
     /// Looks where the links in a style sheet lead. It is sent as it is.
@@ -596,7 +637,9 @@ impl<'a> Links<'a> {
         let link = link.trim();
         let own = self.own(link, place);
         let Some(own) = own else {
-            if link.starts_with('?') {
+            if let Some(query) = link.strip_prefix('?') {
+                let own = Own::new(&format!("{}?{query}", place.address()));
+                seen.names.extend(self.lost_name(&own));
                 seen.queries.insert(link.to_owned());
             }
             return None;

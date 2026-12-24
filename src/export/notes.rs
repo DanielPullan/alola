@@ -307,13 +307,7 @@ impl AllSeen {
             let folder = link.trim_end_matches('/').to_owned();
             found.entry(folder).or_default().extend(on);
         }
-        // Themes make addresses out of those of `assets/` and of their own.
-        found.retain(|folder, _| {
-            let is_in =
-                |one: &str, other: &str| format!("{one}/").starts_with(&format!("{other}/"));
-            let mut places = site.files.places();
-            !places.any(|(place, _)| is_in(folder, &place) || is_in(&place, folder))
-        });
+        found.retain(|folder, _| !is_of_files(site, folder));
         let count = found.len();
         for (folder, mut on) in found.into_iter().take(NAMED) {
             on.sort_unstable();
@@ -402,8 +396,16 @@ impl AllSeen {
     }
 }
 
+/// Whether the folder is on the way to `assets/` or the theme, or in there. Themes make
+/// addresses out of those.
+pub(super) fn is_of_files(site: &Site, folder: &str) -> bool {
+    let is_in = |one: &str, other: &str| format!("{one}/").starts_with(&format!("{other}/"));
+    let mut places = site.files.places();
+    places.any(|(place, _)| is_in(folder, &place) || is_in(&place, folder))
+}
+
 /// Whether the site's folder has something with this path.
-fn is_there(site: &Site, path: &str) -> bool {
+pub(super) fn is_there(site: &Site, path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
         && path.split('/').all(|name| name != "..")
@@ -411,7 +413,7 @@ fn is_there(site: &Site, path: &str) -> bool {
 }
 
 /// The page that a link leads to in vain, as its name starts with `_`.
-fn draft(site: &Site, link: &str) -> Option<String> {
+pub(super) fn draft(site: &Site, link: &str) -> Option<String> {
     let id = link.trim_matches('/');
     let has_file = |id: &String| site.tree.files.iter().any(|file| file.id == *id);
     [id.to_owned(), format!("{id}/index")]

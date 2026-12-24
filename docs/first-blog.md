@@ -71,34 +71,43 @@ Leave Alola running and **open a second terminal** window or tab. Go to the same
 
     cd ~/alola-try
 
-The easiest way to a new post is to copy one that is there:
+This makes the file for a new post. The quotes around the title matter:
 
-    cp my-blog/content/blog/first-post.md my-blog/content/blog/second-post.md
+    ./alola post "My second post" --root my-blog
 
-Now open the copy. On a Mac and on Linux:
+It says where the file is, and which address the post will have:
 
-    nano my-blog/content/blog/second-post.md
+    Made my-blog/content/blog/my-second-post.md
+    Its address on the site: /blog/my-second-post
+
+Now open the file. On a Mac and on Linux:
+
+    nano my-blog/content/blog/my-second-post.md
 
 On Windows:
 
-    notepad my-blog\content\blog\second-post.md
+    notepad my-blog\content\blog\my-second-post.md
 
-At the top, between the two lines `---`, change the title and the date. Then change the text below them:
+The title and today's date are at the top already, between the two lines `---`. You can add a description and tags there. Then write
+your text below, in place of `Write here.`:
 
     ---
     Title: My second post
-    Description: What it is about
     Date: 2027-01-15
-    Tags: writing
     Template: post
+    Description: What it is about
+    Tags: writing
     ---
 
     Hello! This is **my** post.
 
 Save it. In `nano` that is Ctrl and O, then Enter, and Ctrl and X to leave. Go to your browser, load the page again, and your post is
-there. The file is called `second-post.md`, so its address is <http://127.0.0.1:8080/blog/second-post>.
+there. The file is called `my-second-post.md`, so its address is <http://127.0.0.1:8080/blog/my-second-post>.
 
-The post you copied, *How to write a post*, says what each line at the top is for, and the other one is about pictures and links.
+You can also copy the file of another post in `my-blog/content/blog`, give the copy a new name, and change what is in it.
+
+Of the two posts that were there, *How to write a post* says what each line at the top is for, and the other one is about pictures
+and links.
 
 ## 5. Give it your name
 
@@ -109,6 +118,12 @@ Open `my-blog/config/config.yml` in the same way. The first setting is the name 
 Change it, save, and load the page again. Each setting has a line above it that says what it does.
 
 ## 6. Put it online
+
+First see whether something is wrong, such as a link that leads nowhere:
+
+    ./alola check --root my-blog
+
+It says `Nothing wrong found in 11 pages.`, or names each page with what to do. Then make the files for your web host:
 
     ./alola build --root my-blog --out my-site --address https://example.com/
 
