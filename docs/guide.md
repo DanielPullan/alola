@@ -345,11 +345,15 @@ Pages the site can be made anew each morning, and `alola serve` shows the post b
 The app remembers each file as it left it. If one on the server is different now, somebody else has changed it: you with another program, your
 web host, or the app on another computer. Then it sends nothing and asks:
 
-- **Leave what is there alone:** these files stay, and the rest is sent. It asks again the next time.
+- **Leave what is there alone:** these files stay, and the rest is sent. If your site still has its own version of such a file, it asks
+  again the next time.
 - **Put mine there:** your files take their place. What was changed there is gone.
 - **Stop, and look at it later.**
 
-Files on the server that the app didn't put there and that your site doesn't have are left alone.
+It also asks before it removes a file that was there before the app and was the same as yours, if your site has it no longer. Leave it
+alone once, and the app doesn't ask about it again.
+
+All other files on the server that the app didn't put there and that your site doesn't have are left alone.
 
 ### Where the app keeps its own files
 
