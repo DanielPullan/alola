@@ -16,7 +16,7 @@ mod owner;
 mod php;
 #[cfg(not(target_os = "wasi"))]
 pub mod post;
-mod private_names;
+pub mod private_names;
 mod real_path;
 #[cfg(feature = "server")]
 pub mod server;

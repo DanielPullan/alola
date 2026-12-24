@@ -62,6 +62,7 @@ impl Repository {
         let site = self.case.at(folder);
         let mut publisher = Publisher::new(way, &site, &self.case.at("own")).unwrap();
         publisher.tools.env = env(&self.case.at("home"));
+        publisher.tools.has_local_remotes = true;
         publisher
     }
 
@@ -386,4 +387,219 @@ fn the_messages_of_git_get_an_explanation() {
         without_password("git@github.com:a/b.git"),
         "git@github.com:a/b.git"
     );
+}
+
+#[cfg(unix)]
+fn write_program(place: &Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    write(place, &format!("#!/bin/sh\n{text}\n"));
+    fs::set_permissions(place, PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_remote_on_this_computer_is_refused_before_its_programs_run() {
+    let site = Repository::new();
+    let ran = site.case.at("ran");
+    site.git("site", &["init", "--quiet", "--bare", "assets/.r"]);
+    let hook = site.case.at("site/assets/.r/hooks/pre-receive");
+    write_program(&hook, &format!("touch '{}'", ran.display()));
+    site.write(".gitignore", "assets/\n");
+    let mut publisher = site.publisher();
+    publisher.tools.has_local_remotes = false;
+    let inside = site.case.at("site/assets/.r");
+    let file = format!("file://{}", inside.display());
+    for address in [
+        "./assets/.r",
+        &file,
+        "ext::sh -c x",
+        "http://127.0.0.1:9/x",
+        "git://127.0.0.1:9/x",
+    ] {
+        site.git("site", &["remote", "set-url", "origin", address]);
+        assert_eq!(
+            publisher.test().unwrap_err().code,
+            "remote_kind",
+            "{address}"
+        );
+        assert_eq!(
+            publisher.plan(None).unwrap_err().code,
+            "remote_kind",
+            "{address}"
+        );
+    }
+    assert!(!ran.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_filters_of_a_submodule_never_run() {
+    let site = Repository::new();
+    let ran = site.case.at("ran");
+    site.git("site", &["init", "--quiet", "themes/sub"]);
+    site.write("themes/sub/a.txt", "one");
+    site.write("themes/sub/.gitattributes", "a.txt filter=x\n");
+    for (folder, message) in [("site/themes/sub", "x"), ("site", "y")] {
+        site.git(folder, &["add", "--all"]);
+        site.git(folder, &["commit", "--quiet", "-m", message]);
+    }
+    let filter = site.case.at("site/themes/sub/.git/filter");
+    write_program(&filter, &format!("touch '{}'; cat", ran.display()));
+    site.git(
+        "site/themes/sub",
+        &["config", "filter.x.clean", filter.to_str().unwrap()],
+    );
+    site.write("themes/sub/a.txt", "two");
+    assert_eq!(site.refusal().code, "git_inside");
+    // Also if it is only staged.
+    site.git("site", &["update-ref", "-d", "HEAD"]);
+    assert_eq!(site.refusal().code, "git_inside");
+    assert!(!ran.exists());
+}
+
+#[test]
+fn a_remote_with_two_addresses_is_refused() {
+    let site = Repository::new();
+    for name in ["target", "elsewhere"] {
+        let address = site.case.at(name).display().to_string();
+        site.git(
+            "site",
+            &["config", "--add", "remote.origin.pushurl", &address],
+        );
+    }
+    assert_eq!(site.refusal().code, "git_state");
+}
+
+#[test]
+fn settings_that_lead_elsewhere_are_refused() {
+    let site = Repository::new();
+    for (name, value) in [
+        ("http.sslVerify", "false"),
+        ("http.proxy", "http://127.0.0.1:9"),
+        ("http.https://example.com.sslCAInfo", "x"),
+        ("url.https://evil.example/.insteadOf", "https://github.com/"),
+        ("remote.origin.mirror", "true"),
+        ("core.alternateRefsCommand", "x"),
+    ] {
+        site.git("site", &["config", name, value]);
+        assert_eq!(site.refusal().code, "git_programs", "{name}");
+        site.git("site", &["config", "--unset", name]);
+    }
+    site.git("site", &["config", "http.postBuffer", "1000000"]);
+    site.publisher().plan(None).unwrap();
+}
+
+#[test]
+fn files_that_git_was_told_to_leave_alone_stay_here() {
+    let site = Repository::new();
+    site.write("config/config.yml", "title: x");
+    site.go();
+    for flag in ["--skip-worktree", "--assume-unchanged"] {
+        site.git("site", &["update-index", flag, "config/config.yml"]);
+        site.write("config/config.yml", "key: secret");
+        site.write("content/index.md", flag);
+        let plan = site.publisher().plan(None).unwrap();
+        assert_eq!(plan.changed, ["content/index.md"]);
+        assert!(plan.problems[0].contains("config/config.yml"), "{plan:?}");
+        site.go();
+        assert_eq!(
+            site.git("target", &["show", "main:config/config.yml"]),
+            "title: x"
+        );
+        assert_eq!(site.git("site", &["status", "--porcelain"]), "");
+    }
+}
+
+#[test]
+fn commits_from_before_are_looked_at_too() {
+    let site = Repository::new();
+    site.go();
+    let commit = |message: &str| {
+        site.git("site", &["add", "--all"]);
+        site.git("site", &["commit", "--quiet", "-m", message]);
+    };
+    site.write(".env", "x");
+    site.write(
+        "content/keys.md",
+        "-----BEGIN PRIVATE KEY-----\nis how a key starts",
+    );
+    commit("a post about keys");
+    let plan = site.publisher().plan(None).unwrap();
+    assert_eq!(plan.waiting, 1);
+    assert!(plan.problems[0].contains(".env"), "{plan:?}");
+    for (name, text) in [
+        ("id_ed25519", "x"),
+        (
+            "assets/x.txt",
+            "Attributes\n-----BEGIN RSA PRIVATE KEY-----",
+        ),
+    ] {
+        site.write(name, text);
+        commit("with a key");
+        fs::remove_file(site.case.at("site").join(name)).unwrap();
+        commit("without it");
+        let trouble = site.refusal();
+        assert_eq!(trouble.code, "private");
+        assert!(trouble.text.contains(name), "{trouble}");
+        site.git("site", &["reset", "--quiet", "--hard", "HEAD~2"]);
+    }
+    site.write(".htpasswd", "x");
+    let plan = site.publisher().plan(None).unwrap();
+    assert!(plan.problems[0].contains(".env, .htpasswd"), "{plan:?}");
+}
+
+#[test]
+fn large_files_are_found_in_any_folder() {
+    let site = Repository::new();
+    site.write(
+        "assets/.gitattributes",
+        "*.png filter=lfs diff=lfs merge=lfs -text\n",
+    );
+    assert_eq!(site.refusal().code, "git_lfs");
+}
+
+#[test]
+fn staged_text_is_not_lost() {
+    let site = Repository::new();
+    site.go();
+    site.write("content/index.md", "staged");
+    site.git("site", &["add", "content/index.md"]);
+    site.publisher().plan(None).unwrap();
+    site.write("content/index.md", "newer");
+    let trouble = site.refusal();
+    assert_eq!(trouble.code, "git_state");
+    assert_eq!(site.git("site", &["show", ":content/index.md"]), "staged");
+    site.git("site", &["add", "content/index.md"]);
+    site.go();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_push_that_says_nothing_ends_and_can_be_stopped() {
+    let site = Repository::new();
+    let hook = site.case.at("target/hooks/pre-receive");
+    write_program(&hook, "sleep 100");
+    let mut publisher = site.publisher();
+    let plan = publisher.plan(None).unwrap();
+    publisher.tools.silence = std::time::Duration::from_millis(400);
+    let start = std::time::Instant::now();
+    let trouble = publisher.go(&plan, Hand::Stop, &mut quiet).unwrap_err();
+    assert_eq!(trouble.code, "no_answer");
+
+    let mut publisher = site.publisher();
+    let flag = Arc::new(AtomicBool::new(false));
+    publisher.stop_with(flag.clone());
+    let plan = publisher.plan(None).unwrap();
+    assert_eq!(plan.waiting, 1);
+    let stopper = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    let trouble = publisher.go(&plan, Hand::Stop, &mut quiet).unwrap_err();
+    assert_eq!(trouble.code, STOPPED);
+    assert!(start.elapsed().as_secs() < 60);
+    stopper.join().unwrap();
+    fs::remove_file(hook).unwrap();
+    site.go();
+    assert_eq!(site.there(), ["content/index.md"]);
 }

@@ -40,6 +40,7 @@ dependencies = [
  "alola",
  "anyhow",
  "image",
+ "libc",
  "memchr",
  "serde_json",
  "sha2",
