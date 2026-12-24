@@ -18,6 +18,11 @@ use crate::private_names::{folded, is_never_sent};
 use crate::real_path::{real_path, shown};
 use crate::windows;
 
+/// How many folders deep a file can be, and how long a name on any system, in units
+/// of UTF-16. Looking for an `.htaccess` at each level of a longer address takes time.
+const DEPTH: usize = 64;
+const NAME: usize = 255;
+
 /// Where a request leads.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Target {
@@ -429,6 +434,10 @@ impl StaticFiles {
     /// it must be the way to what was opened.
     pub(crate) fn open(&self, wanted: &Wanted) -> io::Result<Option<StaticFile>> {
         if wanted.names.iter().any(|name| name.contains('\\')) {
+            return Ok(None);
+        }
+        let is_long = |name: &String| name.len() > NAME && name.encode_utf16().count() > NAME;
+        if wanted.names.len() > DEPTH || wanted.names.iter().any(is_long) {
             return Ok(None);
         }
         // Before anything on the disk is asked for such a name.

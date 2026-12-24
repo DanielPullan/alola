@@ -1049,6 +1049,26 @@ async fn an_htaccess_above_a_served_folder_counts() {
     }
 }
 
+/// Looking for an `.htaccess` at each level takes time.
+#[tokio::test]
+async fn a_file_can_only_be_so_deep() {
+    let file = |levels: usize| format!("assets/{}a.png", "a/".repeat(levels - 1));
+    let page = format!("{}page", "b/".repeat(70));
+    let site = folder(&[
+        (&file(64), "x"),
+        (&file(65), "x"),
+        (&format!("content/{page}.md"), "Page"),
+        ("content/404.md", "NONE"),
+    ]);
+    let app = open(site.path());
+    assert_eq!(fetch(&app, &format!("/{}", file(64))).await.status, 200);
+    for url in [file(65), format!("assets/{}", "a".repeat(256))] {
+        let got = fetch(&app, &format!("/{url}")).await;
+        assert_eq!((got.status.as_u16(), &*got.text()), (404, "<p>NONE</p>"));
+    }
+    assert_eq!(fetch(&app, &format!("/{page}")).await.status, 200);
+}
+
 /// `alola build` leaves out the same files.
 #[tokio::test]
 async fn what_the_top_htaccess_closes_is_not_served() {
