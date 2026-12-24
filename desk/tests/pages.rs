@@ -266,7 +266,7 @@ fn a_site_whose_pages_are_elsewhere_is_not_opened() {
     std::fs::create_dir_all(other.join("themes")).unwrap();
     std::os::unix::fs::symlink(site.site.root.join("content"), other.join("content")).unwrap();
     let state = State::at(site.folder.path().join("state")).unwrap();
-    let trouble = Open::open(&state, other.to_str().unwrap()).unwrap_err();
+    let trouble = Open::at(&state, other.to_str().unwrap()).unwrap_err();
     assert!(trouble.error.contains("outside"), "{trouble:?}");
 }
 

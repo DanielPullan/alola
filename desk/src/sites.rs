@@ -38,7 +38,7 @@ impl Open {
     }
 
     /// Opens the site in a folder and remembers it.
-    pub fn open(state: &State, folder: &str) -> Result<Open, Trouble> {
+    pub fn at(state: &State, folder: &str) -> Result<Open, Trouble> {
         let path = absolute(folder)?;
         let cannot = |e: io::Error| Trouble::io("open", &path, &e);
         let root = real_path(&path).map_err(cannot)?;
@@ -78,7 +78,7 @@ impl Open {
     pub fn make(state: &State, folder: &str, title: &str) -> Result<Open, Trouble> {
         let path = absolute(folder)?;
         alola::starter::make(&path)?;
-        let open = Open::open(state, folder)?;
+        let open = Open::at(state, folder)?;
         if !title.trim().is_empty() {
             crate::settings::set_title(&open, title.trim())?;
         }

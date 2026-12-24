@@ -40,7 +40,7 @@ pub fn fixture(files: &[(&str, &str)]) -> Fixture {
         write(&root, name, text);
     }
     let state = State::at(folder.path().join("state")).unwrap();
-    let site = Open::open(&state, root.to_str().unwrap()).unwrap();
+    let site = Open::at(&state, root.to_str().unwrap()).unwrap();
     Fixture {
         folder,
         site: Arc::new(site),

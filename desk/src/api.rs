@@ -291,7 +291,7 @@ impl App {
     }
 
     pub fn open(&self, folder: &str) -> Result<Value, Trouble> {
-        self.add(Open::open(&self.state, folder)?)
+        self.add(Open::at(&self.state, folder)?)
     }
 
     fn add(&self, site: Open) -> Result<Value, Trouble> {

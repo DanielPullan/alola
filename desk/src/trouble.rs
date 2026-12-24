@@ -14,7 +14,7 @@ pub struct Trouble {
     pub error: String,
     pub hint: String,
     /// What else the page of the app has to know, such as the present text of a file.
-    pub more: Map<String, Value>,
+    pub more: Box<Map<String, Value>>,
 }
 
 impl Trouble {
@@ -23,7 +23,7 @@ impl Trouble {
             status,
             error: error.into(),
             hint: hint.into(),
-            more: Map::new(),
+            more: Box::default(),
         }
     }
 
@@ -52,7 +52,7 @@ impl Trouble {
     pub fn to_json(&self) -> Value {
         let mut all = json!({ "error": self.error, "hint": self.hint });
         if let Value::Object(all) = &mut all {
-            all.extend(self.more.clone());
+            all.extend((*self.more).clone());
         }
         all
     }

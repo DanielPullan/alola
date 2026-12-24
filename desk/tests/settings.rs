@@ -66,7 +66,8 @@ fn every_plugin_can_be_switched_on_and_off() {
             false => wanted.push(name),
         }
         let mut now = on(&site);
-        (wanted.sort(), now.sort());
+        wanted.sort();
+        now.sort();
         assert_eq!(now, wanted, "{name}");
         // Only one line is another one.
         let text = site.text(FILE);
