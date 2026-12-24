@@ -71,7 +71,7 @@ export async function tryView(name) {
     await loadSettings(true); S.site.theme = name; await loadThemes(true); go('look');
     toast([plain(w.isYours, { theme: t.title }), plain(w.unused, { theme: themeOf(old).title })].join(' '), { undo: tried(async () => { await post('theme', { name: old }); await loadSettings(true); S.site.theme = old; go('look'); }) });
   }), 'b save');
-  return [h('div.try', h('header.top', back('#/look', own ? x.look : x.stop), h('div', h1(plain(own ? x.own : x.trying, { theme: t.title })), h('p.hint', own ? x.after : x.unchanged)),
+  return [h('div.try', h('header.top', back('#/look', own ? x.look : x.stop), h('div', h1(plain(own ? x.own : x.trying, { theme: t.title })), h('p.hint', own ? x.after : x.unchanged, !own && t.pico && '. ' + x.strange)),
     h('div.acts', h('button.b.small#prevt', { type: 'button', 'aria-label': x.previous, onclick: () => to(-1) }, x.prev1), h('button.b.small#nextt', { type: 'button', 'aria-label': x.next, onclick: () => to(1) }, x.next1)),
     h('div.end', which, phoneButton('hidesmall'), use)),
   h('main#main.paper.see', { class: S.phone ? 'narrow' : '' }, h('p.msg.soft', { role: 'status' }, t.here === false ? x.getting : x.making)))];

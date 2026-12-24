@@ -142,7 +142,7 @@ async function saveNow() {
     return true;
   } catch (e) {
     if (c !== cur) return false;
-    if (e.status === 409) { c.conflict = { text: e.body.text ?? '', seen: e.body.seen, at: clock(e.body.modified) }; await loadSettings(true).catch(() => {}); }
+    if (e.status === 409 && e.body.seen) { c.conflict = { text: e.body.text ?? '', seen: e.body.seen, at: clock(e.body.modified) }; await loadSettings(true).catch(() => {}); }
     else if (e.status === 404) c.lost = true;
     else if (e.status) c.failed = why(e);
     bands(); look(); keepSafe().catch(() => {});
@@ -182,7 +182,7 @@ export async function writeView(file) {
   const tool = (k, f, more) => h('button', { type: 'button', onclick: f, ...more }, W.tools[k]), seg = (k, t) => h('button', { type: 'button', 'data-place': k, 'aria-pressed': S.prev === k, onclick: () => { S.prev = k; setPrev(); } }, t);
   const dots = h('button.icon', { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': plain(W.list.more, { title: titleNow() }), onclick: e => { if (!cur.file) return; more(e.currentTarget, { file: cur.file, id: cur.id, online: cur.online, address: cur.address, title: field('Title') }, { focus: () => focusMode(true), bin: moveToBin }); } }, icon.dots());
   const title = h('textarea.ttl#ttl', { rows: 1, 'aria-label': w.title, placeholder: w.title, value: field('Title'), oninput: e => { const t = e.target; if (/\n/.test(t.value)) t.value = t.value.replace(/\n/g, ' '); setHeader('Title', t.value); fit(); addressHint(); document.title = plain(W.app.in, { page: titleNow(), site: S.site.title }); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); $('#txt').focus(); } } });
-  const text = h('textarea#txt', { 'aria-label': w.text, spellcheck: 'true', placeholder: w.here, value: cur.body, oninput: e => { cur.body = e.target.value; ghost(); touched(); view?.at(lineNow()); }, onkeydown: keys });
+  const text = h('textarea#txt', { 'aria-label': w.text, spellcheck: 'true', placeholder: w.here, value: cur.body, oninput: e => { cur.body = e.target.value; ghost(); touched(); }, onkeydown: keys });
   return [h('div.ed', { 'data-prev': S.prev, class: S.only ? 'only' : '' },
     h('header.top', back('#/writing', w.back), h('div.where#where'), h('div.end',
       h('button.b.small.hideonly.hidesmall', { type: 'button', title: w.focusHelp, onclick: () => focusMode(true) }, w.focus), h('button.b.small#allb', { type: 'button', hidden: !S.only, title: w.leaveHelp, onclick: () => focusMode(false) }, w.leaveFocus),
@@ -214,7 +214,6 @@ export function writeShown(first) {
 }
 const fit = () => { const e = $('#ttl'); if (e && !CSS.supports('field-sizing', 'content')) { e.style.height = 'auto'; e.style.height = e.scrollHeight + 'px'; } };
 export const refit = fit;
-const lineNow = () => { const t = $('#txt'); return t.value.slice(0, t.selectionStart).split('\n').length - 1; };
 function keys(e) {
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && !e.shiftKey && !e.altKey && 'bik'.includes(k)) { e.preventDefault(); ({ b: () => putIn('**', '**', W.tools.boldWords), i: () => putIn('*', '*', W.tools.words), k: linkDialog })[k](); }
@@ -248,8 +247,7 @@ function setPrev() {
   $$('[data-place]').forEach(x => x.setAttribute('aria-pressed', x.dataset.place === S.prev));
   if (S.prev === 'off') { view?.close(); view = null; put($('.see .warns')); $('.msg')?.remove(); }
   else if (!view) {
-    view = previewer($('.see .paper'), { title: W.preview.frame, warns: $('.see .warns'), onEscape: () => b.focus(),
-      onLine(n) { if (S.prev === 'full' || innerWidth < 860) { S.prev = innerWidth < 860 ? 'off' : 'side'; setPrev(); } if (n < 0) return $('#ttl').focus(); const t = $('#txt'), p = t.value.split('\n').slice(0, n + 1).join('\n').length; t.focus(); t.setSelectionRange(p, p); ghost(); caretInView(); } });
+    view = previewer($('.see .paper'), { title: W.preview.frame, warns: $('.see .warns'), onEscape: () => b.focus() });
     clearTimeout(drawT); redraw();
   }
   fit();
@@ -346,7 +344,7 @@ function linkDialog() {
 }
 async function moveToBin() {
   const c = cur; if (!c.file) return;
-  if (dirty()) { try { await keepSafe(); await post('bin/keep', { file: c.file, text: textNow() }); } catch (e) { return trouble(e); } }
+  if (dirty()) { try { await keepSafe(); } catch (e) { return trouble(e); } } // it goes along, and comes back with it
   await toBin({ file: c.file, online: c.online, title: field('Title'), id: c.id }, () => { closeWriting(); go('writing'); });
 }
 
