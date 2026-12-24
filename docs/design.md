@@ -36,6 +36,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/update.rs` | Puts the newest release in the place of the program, for `alola update` |
 | `src/owner.rs` | Says what these two may change when root starts them |
 | `src/fetch.rs` | Gets files from GitHub with the system's `curl`, for these two. Nothing else in Alola uses the network, but for the server |
+| `src/security.rs`, `src/export/strict.rs` | What browsers are told to refuse, and what of a site that stops |
 | `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
 | `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |
@@ -201,6 +202,21 @@ searched for PHP code. They go along, as visitors may get them, and a note names
 **While it runs.** The place of each folder and file is checked when it is read, so a folder that becomes a link in the meantime
 stops the copy. Until everything is there and checked, only the owner can look into the new folders. Then files and folders have
 the rights that they have in the site, and the owner can always write.
+
+## What browsers are told to refuse
+
+The [guide](guide.md#security-headers) says what the two levels do. Why they are as they are:
+
+- **The first level has no switch,** as nothing in the listed themes notices it. It uses `frame-ancestors` and not `X-Frame-Options` too, as one
+  header can't contradict itself.
+- **The strict level is a choice.** Most listed themes would lose something. It only names scripts, styles, fonts and frames. Pictures
+  and connections stay free, as limits there would break much and protect little once foreign scripts are out.
+- **`style="…"` stays allowed.** Markdown makes it for tables, and it can't load a style sheet.
+- **Each kind has its own names,** so that allowing a video doesn't allow scripts from the same place.
+- **An export has the rules in each page,** in front of all else in `<head>`, as rules only count for what follows. A site that doesn't choose
+  strict gets the same files as before, to the last byte.
+- **`alola check --strict` looks at the pages as visitors get them,** and then looks in the templates, the page's own text and the style sheets for the
+  place where each thing stands. What a template puts together from settings has no such place, so only the pages are named.
 
 ## Windows
 
