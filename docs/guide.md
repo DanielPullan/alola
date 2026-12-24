@@ -304,9 +304,8 @@ stays. A theme that is in `themes/` already, such as your own, can be named in t
   visitors run those. Where no licence is stated, ask the author before you use it for more than a look
 - You get the files that we tried with Alola, and each is compared with its SHA-256. Later changes of the author aren't in them.
   Alola runs none of these files itself
-- If the site's front page can't be made with the theme, the settings stay as they are. It also names pages whose
-  `Template` the theme lacks, as these show an error until you take that line out of them. The posts of a blog from `alola new` have
-  `Template: post`, which most of these themes don't know
+- If the site's front page can't be made with the theme, the settings stay as they are. It also names the
+  templates that your pages ask for and the theme lacks. Such pages are shown as ordinary ones, so lists of posts or tags may be missing
 - Many themes want settings of their own, such as links for the menu. The README of the theme says which
 - If `themes/` has a folder with that name and other files in it, nothing is changed. Rename your folder first
 - Only the value of `theme` changes in the settings, and your comments stay. If that line has an unusual form, Alola names it and you change
@@ -352,7 +351,7 @@ This makes all pages, writes none of them, and says what a visitor would find wr
     2 things to look at in 10 pages.
 
 It finds links and pictures in the site that lead nowhere, pictures without an `alt`, pages without a title, dates that can't be read,
-and pages that can't be shown. What is wrong on several pages is said once, as it is most likely in the theme.
+templates that the theme lacks, and pages that can't be shown. What is wrong on several pages is said once, as it is most likely in the theme.
 
 It doesn't try links to other websites. It takes the site as `alola build` does, so it doesn't notice files outside `assets/` that
 [`alola serve` doesn't send](#what-your-web-server-has-to-send).
@@ -851,6 +850,8 @@ It is a port of the Parsedown and Parsedown Extra that Pico 2.1.4 uses, and give
   Use the filter `escape` in the templates.
 - `base_dir` and `theme_dir` are `/site` and `/site/themes/NAME` in an export.
 - PHP files in a theme do nothing.
+- A page whose `Template` the theme doesn't have is shown with the theme's `index.twig`, and a warning names it. Pico shows an error there.
+  A template that is broken, or that includes a file which isn't there, is an error here too.
 
 ### Dates
 
@@ -907,9 +908,14 @@ Every page needs that template. See [Twig](#twig).
 
 ### A page is missing or shows an error
 
+    note: the theme has no template "post.twig", so this page is shown with index.twig, where Pico shows an error: content/c.md
+
+The page has `Template: post`, and the theme has no such file. The page is there, but may lack what that template would add, such as a list
+of posts. Add the template, or take the line out of the page.
+
     skipped: c: content/c.md: the theme has no template "post.twig"
 
-The page has `Template: post`, and the theme has no such file. `alola serve` only says so when somebody asks for the page.
+The same, in a theme that has no `index.twig` either.
 
     skipped: b: content/b.md:3: invalid YAML: this line is indented, but the one it belongs to can't have lines below it
 

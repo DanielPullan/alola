@@ -490,8 +490,9 @@ fn only_pages_that_visitors_can_get_are_made() {
             ("content/both/index.md", "folder"),
             ("content/notes/404.md", "x"),
             ("content/unlisted.md", "---\nHidden: true\n---\nx"),
-            // A template that isn't there hides a page.
+            // A template that fails hides a page.
             ("content/later.md", "---\nTemplate: notyet\n---\nx"),
+            ("themes/default/notyet.twig", "{% include 'no.twig' %}"),
             ("content/bad.md", "---\na: 'b\n---\nx"),
             ("content/assets/a.md", "x"),
             ("assets/a.png", "png"),
@@ -523,6 +524,19 @@ fn only_pages_that_visitors_can_get_are_made() {
     let bad = skipped.iter().find(|page| page.what == "bad").unwrap();
     assert_eq!(bad.file.as_deref(), Some("content/bad.md"));
     assert_eq!(bad.line, Some(2));
+}
+
+#[test]
+fn a_template_that_is_not_there_is_noted_once() {
+    let page = "---\nTemplate: post\n---\nx";
+    let export = Export::of(&[("content/a.md", page), ("content/b.md", page)], None);
+    assert_eq!(export.text("a/index.html"), "<p>x</p>");
+    let notes = export.notes("other");
+    assert_eq!(notes.matches("post.twig").count(), 1, "{notes}");
+    assert!(
+        notes.contains("Pico shows an error: content/a.md, content/b.md"),
+        "{notes}"
+    );
 }
 
 /// The one rule of an export: everything in the site's folder, but for what a
@@ -838,6 +852,7 @@ fn dead_links_to_pages_that_are_not_made_are_noted_first() {
                 "content/later.md",
                 "---\nTitle: Later\nTemplate: no\n---\nx",
             ),
+            ("themes/default/no.twig", "{% include 'none.twig' %}"),
             ("content/list.md", "---\nTemplate: list\n---\n"),
             ("themes/default/list.twig", list),
         ],
@@ -1068,7 +1083,7 @@ fn links_on_the_disk_are_not_followed() {
 #[test]
 fn a_site_without_a_page_gives_nothing() {
     let site = folder(&[
-        ("content/index.md", "---\nTemplate: none\n---\n"),
+        ("content/index.md", "---\nTemplate: [bad]\n---\n"),
         ("assets/a.png", "x"),
     ]);
     let parent = tempfile::tempdir().unwrap();
@@ -1084,7 +1099,7 @@ fn a_site_without_a_page_gives_nothing() {
 #[test]
 fn the_command_writes_a_report() {
     let site = folder(&[
-        ("content/a.md", "---\nTemplate: none\n---\n"),
+        ("content/a.md", "---\nTemplate: [none]\n---\n"),
         ("config/config.yml", "site_title: Island"),
     ]);
     let work = tempfile::tempdir().unwrap();

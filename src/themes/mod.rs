@@ -32,7 +32,7 @@ pub struct Changed<'a> {
     pub theme: Option<&'a Theme>,
     /// Whether `set` can go back to `before`.
     pub can_go_back: bool,
-    /// Pages that need a template which the theme lacks.
+    /// The templates that pages ask for and the theme lacks.
     pub lacks: Vec<String>,
 }
 
@@ -264,6 +264,9 @@ fn difference(folder: &Path, theme: &Theme) -> Option<String> {
 /// Tries the theme in memory. Returns what pages lack with it.
 fn works(root: &Path, name: &str) -> Result<Vec<String>> {
     let site = Site::load_with_theme(root, name)?;
+    if !site.has_index() {
+        bail!("the theme has no index.twig");
+    }
     let front = site.handle(&PageRequest {
         path: "/".into(),
         host: "localhost".into(),
@@ -271,6 +274,6 @@ fn works(root: &Path, name: &str) -> Result<Vec<String>> {
     });
     match front.error {
         Some(error) => bail!("the front page can't be shown: {error}"),
-        None => Ok(site.lacked_templates()),
+        None => Ok(site.lacked_templates().into_keys().collect()),
     }
 }

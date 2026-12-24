@@ -252,8 +252,8 @@ fn pages_that_fail_say_why() {
         &said,
         &[
             "/yaml (content/yaml.md)\n  it can't be shown: line 2: invalid YAML",
-            "/lost (content/lost.md)\n  it can't be shown: ",
-            "nowhere.twig",
+            "themes/default\n  the theme has no template \"nowhere.twig\", so this page is shown with \
+             index.twig, where Pico shows an error: content/lost.md",
             "/loop (content/loop.md)\n  it can't be shown: themes/default/loop.twig:1",
         ],
     );

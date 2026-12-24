@@ -216,17 +216,22 @@ fn a_theme_that_breaks_the_site_is_not_used() {
 }
 
 #[test]
-fn it_says_which_pages_lack_a_template() {
+fn it_says_which_templates_are_missing() {
     let post = ("content/blog/a.md", "---\nTemplate: post\n---\nx");
     let root = site(&[post, ("themes/old/post.twig", "x")]);
     let themes = list(&FILES);
     let changed = done(set(root.path(), "story", &themes, &Files(&FILES)));
-    assert_eq!(changed.lacks.len(), 1);
+    assert_eq!(changed.lacks, ["post.twig"]);
     assert!(
-        changed.lacks[0].contains("blog/a.md"),
-        "{:?}",
-        changed.lacks
+        get(&Site::load(root.path()).unwrap(), "/blog/a")
+            .body
+            .contains("new")
     );
+
+    // One without an index could show nothing else.
+    let root = site(&[("themes/own/post.twig", "x"), ("content/index.md", post.1)]);
+    let error = refused(root.path(), "own", &themes, &Offline);
+    assert!(error.contains("index.twig"), "{error}");
 }
 
 #[test]

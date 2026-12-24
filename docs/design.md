@@ -12,7 +12,9 @@ says which rule it follows, why themes are translated, and how we know that the 
   nobody may notice it.
 - Between the two are warnings, for what may differ. A few cases differ without one. They are bugs or gaps, and the
   [details](details.md) and the [roadmap](roadmap.md) name those we know.
-- A few differences are meant. `corpus/known-differences.json` has them, with the reason for each.
+- A few differences are meant. `corpus/known-differences.json` has those on pages of the sample site, with the reason for each.
+- One more is meant: a page whose template the theme lacks is shown with `index.twig`, and a warning says that Pico shows an error.
+  Few themes have the templates that were made for another one, and a plain page is better than none.
 - Alola never changes the files of a site. `alola theme` is the one exception: it changes the setting `theme`, as it is asked to.
 
 ## The parts

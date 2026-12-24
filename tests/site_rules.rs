@@ -398,10 +398,16 @@ fn a_folder_without_a_site_says_how_to_make_one() {
 #[test]
 fn a_template_that_is_not_there_is_named_at_the_start() {
     let page = "---\nTemplate: blog\n---\n";
-    let site = site(&[("content/a.md", page), ("content/b.md", page)]);
+    let site = site(&[
+        ("content/a.md", page),
+        ("content/b.md", page),
+        ("content/404.md", page),
+    ]);
     let warnings = site.warnings.join("\n");
+    assert_eq!(warnings.matches("blog.twig").count(), 1, "{warnings}");
     assert!(
-        warnings.contains("the theme has no template \"blog.twig\", so these pages show an error: content/a.md, content/b.md"),
+        warnings.contains("the theme has no template \"blog.twig\", so these pages are shown with index.twig, where \
+             Pico shows an error: content/404.md, content/a.md, content/b.md"),
         "{warnings}"
     );
 }

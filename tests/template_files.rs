@@ -208,16 +208,71 @@ fn a_page_template_may_be_html_below_version_2() {
             assert_eq!(got, ["T", wanted], "{version} {template}");
         }
         let [_, post] = pages(version, "sub/post", &[twig, (SUB, "sub")]);
-        let wanted = "no template &quot;sub/post.twig&quot; or &quot;post.html&quot;";
-        assert!(post.contains(wanted), "{post}");
+        assert_eq!(post, "T");
     }
     for version in [2, 3] {
         let [index, _] = pages(version, "post", &[html]);
         assert!(index.contains("the theme has no templates"), "{index}");
         let [_, post] = pages(version, "post", &[twig, (POST, "P")]);
-        assert!(post.contains("no template &quot;post.twig&quot;"), "{post}");
-        assert!(!post.contains("post.html"), "{post}");
+        assert_eq!(post, "T");
     }
+}
+
+/// Pico shows an error. A theme that somebody else has made seldom has the templates
+/// that the pages of a site name.
+#[test]
+fn a_page_whose_template_is_not_there_gets_the_index() {
+    let post = ("content/post.md", "---\nTitle: P\nTemplate: post\n---\nx");
+    let files = [
+        post,
+        ("content/two.md", post.1),
+        ("content/404.md", "---\nTemplate: lost\n---\ngone"),
+        (INDEX, "I{{ content }}{{ meta.template }}"),
+    ];
+    let site = support::site(&files);
+    assert_eq!(get(&site, "/post").body, "I<p>x</p>post");
+    let nowhere = get(&site, "/nowhere");
+    assert_eq!((nowhere.status, &*nowhere.body), (404, "I<p>gone</p>lost"));
+    let count = |name: &str| site.warnings.iter().filter(|w| w.contains(name)).count();
+    assert_eq!((count("post.twig"), count("lost.twig")), (1, 1));
+    assert!(get(&site, "/post").warnings.is_empty());
+
+    // Nothing else is forgiven: a template that is broken, one that includes what
+    // isn't there, and a name that is none.
+    for (path, text, page) in [
+        ("themes/default/post.twig", "{% if %}", post.1),
+        (
+            "themes/default/post.twig",
+            "{% include 'no.twig' %}",
+            post.1,
+        ),
+        (
+            "themes/default/other.twig",
+            "",
+            "---\nTemplate: [post]\n---\n",
+        ),
+        (INDEX, "{% if %}", post.1),
+    ] {
+        let site = support::site(&[(INDEX, "I"), ("content/post.md", page), (path, text)]);
+        assert_eq!(get(&site, "/post").status, 500, "{path}: {text}");
+    }
+
+    // Without an index, it is an error as before.
+    let root = folder(&[post, ("themes/default/other.twig", "")]);
+    std::fs::remove_file(root.path().join(INDEX)).unwrap();
+    let site = Site::load(root.path()).unwrap();
+    let page = get(&site, "/post");
+    assert_eq!(page.status, 500);
+    assert!(
+        page.body.contains("no template &quot;post.twig&quot;"),
+        "{}",
+        page.body
+    );
+    let warnings = site.warnings.join("\n");
+    assert!(
+        warnings.contains("so this page shows an error: content/post.md"),
+        "{warnings}"
+    );
 }
 
 /// The page is only made with the other file if the first isn't there.

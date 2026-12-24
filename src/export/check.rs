@@ -170,6 +170,13 @@ fn look_over(root: &Path, host: &mut &'static str) -> Result<Checked> {
 
     let count = pages.iter().filter(|page| page.file.is_some()).count();
     let mut groups = in_groups(pages);
+    // Without an index, each page says so itself.
+    if site.has_index() {
+        let faults = site.lacked_warnings();
+        if !faults.is_empty() {
+            groups.push((format!("themes/{}", site.cfg.theme), faults));
+        }
+    }
     groups.extend(never_shown(&site, &report, root));
     look_in_files(&links, &plan.files, &mut in_files);
     let mut files: BTreeMap<String, Vec<String>> = BTreeMap::new();

@@ -327,12 +327,10 @@ fn theme(root: &Path, name: &str) -> anyhow::Result<()> {
         );
     }
     if !done.lacks.is_empty() {
-        println!("\nNote: this theme can't show all of your pages:");
-        for lack in &done.lacks {
-            println!("- {lack}");
-        }
         println!(
-            "Without the line `Template` in such a file, the theme shows it as an ordinary page."
+            "\nIt has no {}, which some of your pages ask for. They are shown as ordinary pages, so \
+             lists of posts or tags may be missing.",
+            done.lacks.join(", ")
         );
     }
     if name != before {
