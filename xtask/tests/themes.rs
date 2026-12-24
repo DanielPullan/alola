@@ -382,3 +382,33 @@ fn ctrl_c_stops_git_too() {
     let end = git.read_to_end(&mut Vec::new());
     assert!(end.is_ok(), "git is still there: {end:?}");
 }
+
+#[test]
+fn a_licence_can_be_at_the_top_of_the_repository() {
+    let (repo, cache) = (Repo::new(), tempfile::tempdir().unwrap());
+    let none = repo.write("themes/a/index.twig", "x").commit();
+    let one = repo
+        .write("License.md", "MIT")
+        .write("docs/COPYING", "no")
+        .write("LICENSES.csv", "no")
+        .commit();
+    let two = repo.write("COPYING", "GPL").commit();
+    std::os::unix::fs::symlink("index.twig", repo.dir.path().join("LICENSE")).unwrap();
+    let link = repo.commit();
+    let fetcher = fetcher(cache.path());
+    let licence = |commit: &str| {
+        let theme = Theme {
+            folder: Some("themes/a".into()),
+            ..repo.theme(commit)
+        };
+        let found = fetcher.licences(&theme).unwrap();
+        // The second time it comes from the cache.
+        assert_eq!(fetcher.licences(&theme).unwrap(), found);
+        names(&found)
+    };
+    assert_eq!(licence(&none), [""; 0]);
+    assert_eq!(licence(&one), ["License.md"]);
+    assert_eq!(licence(&two), ["COPYING", "License.md"]);
+    // A link is no file.
+    assert_eq!(licence(&link), ["COPYING", "License.md"]);
+}

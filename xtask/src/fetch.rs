@@ -86,7 +86,58 @@ impl Fetcher {
         })
     }
 
+    /// Gets the folder with the licences at the top of a theme's repository, unless it is
+    /// here already.
+    pub fn licences(&self, theme: &Theme) -> Result<PathBuf> {
+        // A repository can have several themes.
+        let address: String = theme
+            .url
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '+' })
+            .collect();
+        let place = self.cache.join("licences");
+        let place = place.join(format!("{address}-{}", theme.commit));
+        if !place.exists() {
+            fs::create_dir_all(place.parent().unwrap_or(&self.cache))?;
+            let work = WorkFolder::new(self.cache.join(format!("fetching-{}", theme.name)))?;
+            let git = self.commit_of(theme, &work.0)?;
+            let list = git.run(&["ls-tree", "-l", "-z", &theme.commit])?;
+            let list = String::from_utf8(list).context("a file name is not UTF-8")?;
+            let mut entries = Vec::new();
+            for line in list.split_terminator('\0') {
+                let (about, path) = line.split_once('\t').context("git gave an odd line")?;
+                let about: Vec<&str> = about.split_whitespace().collect();
+                if let ["100644" | "100755", _, id, size] = about[..]
+                    && is_licence(path)
+                {
+                    entries.push(Entry {
+                        id: id.into(),
+                        size: size.parse()?,
+                        path: path.into(),
+                    });
+                }
+            }
+            let files = work.0.join("licences");
+            fs::create_dir(&files)?;
+            git.write_files(&entries, &files)?;
+            fs::rename(files, &place)?;
+        }
+        Ok(place)
+    }
+
     fn fetch_into(&self, theme: &Theme, work: &Path) -> Result<()> {
+        let git = self.commit_of(theme, work)?;
+        let (entries, left_out) = self.entries(&git, theme)?;
+        let out = work.join("theme");
+        fs::create_dir(&out)?;
+        fs::write(out.join("left-out.txt"), left_out.join("\n"))?;
+        let files = out.join("files");
+        fs::create_dir(&files)?;
+        git.write_files(&entries, &files)
+    }
+
+    /// Fetches the one commit.
+    fn commit_of(&self, theme: &Theme, work: &Path) -> Result<Git<'_>> {
         let git = Git {
             repo: work.join("repo"),
             work: work.to_owned(),
@@ -105,13 +156,7 @@ impl Fetcher {
             &theme.url,
             &theme.commit,
         ])?;
-        let (entries, left_out) = self.entries(&git, theme)?;
-        let out = work.join("theme");
-        fs::create_dir(&out)?;
-        fs::write(out.join("left-out.txt"), left_out.join("\n"))?;
-        let files = out.join("files");
-        fs::create_dir(&files)?;
-        git.write_files(&entries, &files)
+        Ok(git)
     }
 
     /// What to take from the commit, after checking it against the limits.
@@ -181,6 +226,16 @@ impl Fetcher {
         }
         Ok((entries, left_out))
     }
+}
+
+/// Whether a file has the licence of what is beside it, by its name. The name is plain, as
+/// it is used on other systems too.
+pub fn is_licence(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").to_ascii_lowercase();
+    ["licence", "license", "copying", "unlicense"].contains(&&*stem)
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 /// Neither Pico nor Alola needs them, and this way they are nowhere to be run.

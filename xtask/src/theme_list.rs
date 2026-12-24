@@ -7,7 +7,7 @@ use std::path::Path;
 use alola::fetch::sha256;
 use anyhow::{Context, Result, anyhow, bail};
 
-use crate::fetch::{Fetcher, Limits};
+use crate::fetch::{Fetcher, Limits, is_licence};
 use crate::themes::{Theme, parse_themes};
 
 /// The endings of files that a page can need, and of texts about the theme. All
@@ -55,7 +55,7 @@ pub fn write(root: &Path, cache: &Path) -> Result<()> {
             )
         })?;
         let files = fetcher.fetch(theme)?.dir;
-        add(&mut out, theme, credit, &files)
+        add(&mut out, theme, credit, &files, &fetcher)
             .with_context(|| format!("the theme \"{}\"", theme.name))?;
     }
     fs::write(root.join("src/themes/list.txt"), out)?;
@@ -104,7 +104,13 @@ fn without_tags(html: &str) -> String {
     text.trim().to_owned()
 }
 
-fn add(out: &mut String, theme: &Theme, credit: &Credit, files: &Path) -> Result<()> {
+fn add(
+    out: &mut String,
+    theme: &Theme,
+    credit: &Credit,
+    files: &Path,
+    fetcher: &Fetcher,
+) -> Result<()> {
     let repository = theme.url.strip_prefix("https://github.com/");
     let repository = repository.context("it isn't on GitHub")?;
     writeln!(out, "\ntheme {}", theme.name)?;
@@ -127,16 +133,43 @@ fn add(out: &mut String, theme: &Theme, credit: &Credit, files: &Path) -> Result
     if paths.is_empty() {
         bail!("it has no files");
     }
-    for path in paths {
-        let file = files.join(&path);
-        let size = file.metadata()?.len();
-        writeln!(
-            out,
-            "file {} {size} {path}",
-            sha256(&mut File::open(file)?)?
-        )?;
+    let about = |file: &Path| -> Result<String> {
+        let hash = sha256(&mut File::open(file)?)?;
+        Ok(format!("{hash} {}", file.metadata()?.len()))
+    };
+    for path in &paths {
+        writeln!(out, "file {} {path}", about(&files.join(path))?)?;
+    }
+    if theme.folder.is_some() && !has_licence(&paths) {
+        let folder = fetcher.licences(theme)?;
+        let mut names = Vec::new();
+        look(&folder, "", &mut names)?;
+        names.sort();
+        if let [name, others @ ..] = &names[..] {
+            if !others.is_empty() {
+                println!("{}: of {names:?}, the first is taken", theme.name);
+            }
+            let about = about(&folder.join(name))?;
+            writeln!(out, "top {about} {} {name}", saved_as(name))?;
+            if credit.licence.is_none() {
+                println!("{} has {name}, and docs/themes.md states none", theme.name);
+            }
+        }
     }
     Ok(())
+}
+
+/// Whether the theme's own folder has one. That of a font is another matter.
+fn has_licence(paths: &[String]) -> bool {
+    paths.iter().any(|path| is_licence(path))
+}
+
+/// The name in the theme's folder of a licence from the top of the repository.
+fn saved_as(name: &str) -> String {
+    match name.split_once('.') {
+        Some((_, ending)) => format!("LICENSE.{ending}"),
+        None => "LICENSE".to_owned(),
+    }
 }
 
 fn look(folder: &Path, above: &str, paths: &mut Vec<String>) -> Result<()> {
@@ -167,7 +200,8 @@ fn is_wanted(path: &str) -> bool {
     let stem = name.split('.').next().unwrap_or("");
     let ending = name.rsplit_once('.').map(|(_, ending)| ending);
     // These stay with the work whatever their ending is.
-    ["licence", "license", "copying", "notice", "readme"].contains(&stem)
+    ["notice", "readme"].contains(&stem)
+        || is_licence(name)
         || ending.is_some_and(|ending| WANTED.contains(&ending))
 }
 
@@ -198,6 +232,26 @@ mod tests {
         ];
         assert_eq!(made, wanted);
         assert!(credits("<td >\n<b>x</b>\n</td>").is_err());
+    }
+
+    #[test]
+    fn a_licence_of_the_top_is_called_license() {
+        for (name, wanted) in [
+            ("LICENSE", "LICENSE"),
+            ("License.md", "LICENSE.md"),
+            ("COPYING", "LICENSE"),
+            ("licence.txt", "LICENSE.txt"),
+        ] {
+            assert_eq!(saved_as(name), wanted);
+        }
+        for (paths, has_one) in [
+            (&["a.css", "License.md"][..], true),
+            (&["copying"], true),
+            (&["fonts/LICENSE.txt", "README.md"], false),
+        ] {
+            let paths: Vec<String> = paths.iter().map(|path| (*path).to_owned()).collect();
+            assert_eq!(has_licence(&paths), has_one, "{paths:?}");
+        }
     }
 
     #[test]

@@ -27,6 +27,9 @@ pub struct ThemeFile {
     pub path: &'static str,
     pub size: u64,
     pub sha256: &'static str,
+    /// Its name at the top of the repository, for a licence that isn't in the theme's
+    /// own folder.
+    from_top: Option<&'static str>,
 }
 
 impl Theme {
@@ -40,6 +43,9 @@ impl Theme {
     }
 
     pub(super) fn url(&self, file: &ThemeFile) -> String {
+        if let Some(name) = file.from_top {
+            return format!("{THEMES}{}/{}/{name}", self.repository, self.commit);
+        }
         let folder = self
             .folder
             .map_or(String::new(), |folder| format!("{folder}/"));
@@ -80,6 +86,7 @@ pub fn read(list: &'static str) -> Vec<Theme> {
             "commit" => theme.commit = value,
             "folder" => theme.folder = Some(value),
             "file" => theme.files.extend(file(value)),
+            "top" => theme.files.extend(top(value)),
             _ => {}
         }
     }
@@ -90,7 +97,21 @@ fn file(line: &'static str) -> Option<ThemeFile> {
     let (sha256, rest) = line.split_once(' ')?;
     let (size, path) = rest.split_once(' ')?;
     let size = size.parse().ok()?;
-    Some(ThemeFile { path, size, sha256 })
+    Some(ThemeFile {
+        path,
+        size,
+        sha256,
+        from_top: None,
+    })
+}
+
+/// The same with one more name: that at the top of the repository.
+fn top(line: &'static str) -> Option<ThemeFile> {
+    let (line, name) = line.rsplit_once(' ')?;
+    Some(ThemeFile {
+        from_top: Some(name),
+        ..file(line)?
+    })
 }
 
 #[cfg(test)]
@@ -140,6 +161,7 @@ mod tests {
             for file in &theme.files {
                 let path = file.path;
                 assert!(is_path(path), "{name}: {path}");
+                assert!(file.from_top.is_none_or(is_path), "{name}: {path}");
                 assert!(is_hex(file.sha256, 64), "{name}: {path}");
                 let path = path.to_lowercase();
                 folders.extend(path.match_indices('/').map(|(at, _)| path[..at].to_owned()));
@@ -149,9 +171,27 @@ mod tests {
             let has_index = |ending: &str| taken.contains(&format!("index.{ending}"));
             assert!(has_index("twig") || has_index("html"), "{name}");
         }
-        let lines = LIST.lines().filter(|line| line.starts_with("file "));
+        let lines = LIST.lines();
+        let lines = lines.filter(|line| line.starts_with("file ") || line.starts_with("top "));
         let files: usize = themes.iter().map(|theme| theme.files.len()).sum();
         assert_eq!(lines.count(), files);
+    }
+
+    #[test]
+    fn a_file_can_be_from_the_top_of_the_repository() {
+        let themes = read(
+            "theme a\nrepository b/c\ncommit 12\nfolder d/e\nfile 34 5 x.css\n\
+             top 56 7 LICENSE.md License.md",
+        );
+        let urls = themes[0]
+            .files
+            .iter()
+            .map(|file| (file.path, themes[0].url(file)));
+        let wanted = [
+            ("x.css", format!("{THEMES}b/c/12/d/e/x.css")),
+            ("LICENSE.md", format!("{THEMES}b/c/12/License.md")),
+        ];
+        assert_eq!(urls.collect::<Vec<_>>(), wanted);
     }
 
     #[test]
