@@ -93,7 +93,7 @@ fn any_title_gives_a_good_name_and_header() {
     let tight = "é".repeat(300);
     let wide = "島".repeat(300);
     for (title, name) in [
-        (r#"She said "hi": it's #1"#, "she-said-hi-it-s-1"),
+        (r#"She said "hi": it's #1"#, "she-said-hi-its-1"),
         ("Ends with a colon:", "ends-with-a-colon"),
         (r"C:\new\table", "c-new-table"),
         ("# Not a comment", "not-a-comment"),

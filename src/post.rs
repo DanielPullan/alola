@@ -120,7 +120,8 @@ fn file_name(title: &str) -> Option<String> {
                 true => name.push(c),
                 false => name += &plain,
             }
-        } else if !name.is_empty() && !name.ends_with('-') {
+        } else if !name.is_empty() && !name.ends_with('-') && !"'\u{2019}".contains(c) {
+            // Not for an apostrophe: `it's` is `its`.
             name.push('-');
         }
     }
@@ -277,6 +278,7 @@ mod tests {
     fn names_of_files() {
         for (title, wanted) in [
             ("½ cup, 2² ﬁsh", Some("12-cup-22-fish")),
+            ("It's Dan\u{2019}s 'new' post", Some("its-dans-new-post")),
             ("हिन्दी", Some("हिन्दी")),
             ("が", Some("が")),
             ("\u{301}", None),
