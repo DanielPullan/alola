@@ -69,7 +69,7 @@ jobs:
       - run: rustup default 1.89.0
       # One run shows all that is wrong. Without `--workspace`, as the tools in `xtask/` are for
       # Linux and macOS.
-      - run: cargo test --locked --release --no-fail-fast
+      - run: cargo test --locked --release --no-fail-fast -p alola -p alola-desk
         env:
           ALOLA_OPTIMISED: "true"
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
