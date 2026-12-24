@@ -28,6 +28,8 @@ theme_config:
         - Thank you for reading.
 ```
 
+Dates follow the setting `date_format` of the site. Without it, the theme writes them in its own way.
+
 ## Headers of a page
 
 | Header | What it does |

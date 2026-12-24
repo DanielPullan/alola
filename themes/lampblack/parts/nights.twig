@@ -4,7 +4,7 @@
 {% for post in cards %}
     {% set shadow = shadows.pick(post.id, post.meta.shadow)|trim %}
     <li>
-        <p class="hour">{% if post.time %}<b>{{ post.time|date('Y') }}</b> <time datetime="{{ post.time|date('Y-m-d') }}">{{ post.time|date('j F') }}</time>{% endif %}</p>
+        <p class="hour">{% if post.time %}<b>{{ post.time|date('Y') }}</b> <time datetime="{{ post.time|date('Y-m-d') }}">{{ dated ? post.date_formatted : post.time|date('j F') }}</time>{% endif %}</p>
         <div>
             <h3><a href="{{ post.url }}">{{ post.title ?: post.id }}</a></h3>
             {{ shadows.cast(shadow, post.meta.says) }}

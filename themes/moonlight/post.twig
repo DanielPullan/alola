@@ -3,7 +3,7 @@
 {% block main %}
 {% set minutes = max(1, (content|striptags|split(' ')|length / 220)|round) %}
 <article>
-  <p class="when">{% if meta.time %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('l j F Y') }}</time> · {% endif %}{{ meta.status ?: minutes ~ ' min read' }}</p>
+  <p class="when">{% if meta.time %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ dated ? meta.date_formatted : meta.time|date('l j F Y') }}</time> · {% endif %}{{ meta.status ?: minutes ~ ' min read' }}</p>
   <h1>{{ meta.title }}</h1>
   <div class="text">{{ content }}</div>
   <p class="tags">{% include 'parts/tags.twig' %}</p>

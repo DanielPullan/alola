@@ -5,7 +5,7 @@
   {% set trip = page.time ? sky.round_trip(page.time + 79200)|trim : 0 %}
   {% set lit = sky.lit(trip)|trim %}
   <li><a href="{{ page.url }}">{{ sky.moon(lit, 84, trip > 0.5) }}<span>{{ page.title ?: page.id }}</span></a>
-  {% if page.time %}<time datetime="{{ page.time|date('Y-m-d') }}">{{ page.time|date('j F Y') }}</time><small>{{ (lit * 100)|round }}% of the moon</small>{% endif %}
+  {% if page.time %}<time datetime="{{ page.time|date('Y-m-d') }}">{{ dated ? page.date_formatted : page.time|date('j F Y') }}</time><small>{{ (lit * 100)|round }}% of the moon</small>{% endif %}
   {% if page.meta.status %}<small>{{ page.meta.status }}</small>{% endif %}</li>
 {% endfor %}
 </ol>

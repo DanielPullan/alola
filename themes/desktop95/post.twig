@@ -4,10 +4,10 @@
 {% set home = pages[section ~ '/index'] ?: pages[section] %}
 {% set tags = (meta.tags is iterable ? meta.tags : meta.tags|split(','))|filter(tag => tag|trim) %}
 <article class="win">
-  <h1>{% if meta.date %}<span class="v">{{ meta.time|date('d.m.Y') }}</span> {% endif %}{{ meta.title }}</h1>
+  <h1>{% if meta.date %}<span class="v">{{ dated ? meta.date_formatted : meta.time|date('d.m.Y') }}</span> {% endif %}{{ meta.title }}</h1>
   <table class="props" aria-label="Details">
     <tbody>
-    {% if meta.date %}<tr><th scope="row">Released</th><td><time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j F Y') }}</time></td></tr>{% endif %}
+    {% if meta.date %}<tr><th scope="row">Released</th><td><time datetime="{{ meta.time|date('Y-m-d') }}">{{ dated ? meta.date_formatted : meta.time|date('j F Y') }}</time></td></tr>{% endif %}
     {% if home and home.id != current_page.id %}<tr><th scope="row">Folder</th><td><a href="{{ home.url }}">{{ home.title }}</a></td></tr>{% endif %}
     <tr><th scope="row">Size</th><td>{{ words }} {{ words == 1 ? 'word' : 'words' }}, {{ minutes }} min read</td></tr>
     {% if meta.status %}<tr><th scope="row">Status</th><td>{{ meta.status }}</td></tr>{% endif %}

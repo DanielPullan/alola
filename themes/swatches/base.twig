@@ -1,6 +1,8 @@
 {# The frame of all pages. The other templates fill in the block "main". #}
 {% import 'paints.twig' as paints %}
 {% set here = current_page ? current_page.id : '404' %}
+{# Whether the site says how it writes dates. Without the setting, Pico has this one. #}
+{% set dated = config.date_format != '%D %T' %}
 {% set own = meta.paint ?: (meta.date ? null : config.theme_config.paint|default('Third Biscuit')) %}
 {% set all = pages('blog')|merge(pages('projects'))|filter(p => not p.hidden)|sort_by('time', 'top') %}
 <!DOCTYPE html>

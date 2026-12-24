@@ -1,6 +1,8 @@
 {# One night sky for every page. The other templates fill in the block "main". #}
 {% import 'moon.twig' as sky %}
 {% set here = current_page ? current_page.id : '404' %}
+{# Whether the site says how it writes dates. Without the setting, Pico has this one. #}
+{% set dated = config.date_format != '%D %T' %}
 {# A page without a date has tonight's moon; a page that isn't there has nearly none. #}
 {% set trip = here == '404' ? 0.055 : sky.round_trip(meta.time ? meta.time + 79200 : 'now'|date('U'))|trim %}
 {% set lit = sky.lit(trip)|trim %}
