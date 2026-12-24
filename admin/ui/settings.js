@@ -37,8 +37,8 @@ export async function settingsView() {
     h('section.set', h('h2', w.pictures), h('div', h('p.below', w.picturesHelp), h('a.b.small', { href: '#/pictures' }, W.mypics.title))),
     h('section.set', h('h2', w.where), h('div', h('p.below', wayReady() ? wayLine() : w.notSet), h('a.b.small', { href: '#/where' }, wayReady() ? w.change : w.setUp))),
     h('section.set', h('h2', w.app), h('div', field('s5', w.mode, h('select#s5', { value: S.app.mode || '', onchange: e => { setMode(e.target.value); send('app', { mode: e.target.value }).catch(trouble); } }, w.modes.map(([k, t]) => h('option', { value: k }, t)))),
-      h('p', rich(w.folder, { folder: h('span.mono', shortPath(S.site.folder)) })), h('p.acts.gap-s', button(w.openFolder, () => reveal('site'), 'b small'), h('a.q', { href: '#/start' }, w.openOther))),
-      versionPart(set => send('app', set).then(() => { Object.assign(S.app.update ||= {}, set); }, trouble))),
+      h('p', rich(w.folder, { folder: h('span.mono', shortPath(S.site.folder)) })), h('p.acts.gap-s', button(w.openFolder, () => reveal('site'), 'b small'), h('a.q', { href: '#/start' }, w.openOther)),
+      versionPart(set => send('app', set).then(() => { Object.assign(S.app.update ||= {}, set); }, trouble)))),
   ]);
 }
 

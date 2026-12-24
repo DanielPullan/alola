@@ -49,7 +49,7 @@ export async function fresh() {
 export function versionPart(change) {
   const said = h('span.hint', { role: 'status' }), look = async e => {
     const b = e.currentTarget; b.disabled = true; said.textContent = w.looking; refused = null;
-    try { S.app.update = await post('update/look'); said.textContent = known().newest ? plain(w.out, { version: known().newest }) : w.none; news(); }
+    try { S.app.update = await post('update/look'); said.textContent = known().newest ? plain(w.out, { version: known().newest }) : w.none; news(); $('#upb')?.focus(); }
     catch (x) { said.textContent = why(x); } finally { b.disabled = false; }
   };
   return [h('p.gap', plain(w.version, { version: S.app.version })), h('p.acts', button(w.look, look, 'b small'), said),

@@ -200,8 +200,13 @@ On all three, your browser opens with the app's page.
 - **To end the app,** click your site's name at the top of its page and choose **Quit Alola**. Closing the page alone doesn't end it. You can also
   click its boat in the Dock with the right mouse button and choose "Quit" on a Mac, or close its window on Windows and Linux.
 - **If you start it twice,** the second one only opens the page of the first.
-- **For a new version,** end the app, download it again, and put the new one in the place of the old one. Your sites and the app's settings stay. The
-  app doesn't look for new versions, and `alola update` only updates `alola`.
+- **For a new version,** press "Update" in the line that the app shows when one is out. The app gets it, checks it, and starts again by itself, and the
+  page comes back where you were. What you haven't saved is kept. If the new one doesn't start, you still have the old one.
+
+Once a day, the app asks GitHub which version is the newest. It sends nothing about you or your site, and it gets nothing until you press "Update".
+You can switch that off at the end of the app's settings, and look yourself there. If the app says that it can't update itself, get the new one and
+put it in the place of the old one: your sites and the app's settings stay. On a Mac, that happens if you never dragged it into Applications. macOS may
+ask once more whether the app can look into a folder such as Documents. `alola update` only updates `alola`.
 
 **In a terminal,** you can also build it with [Rust](https://rustup.rs), in a copy of this repository, and start it by its name:
 
@@ -432,8 +437,8 @@ say again where to publish. So save all texts, and take what you need out of the
 answers nothing. Other websites can't use it. It doesn't protect you from other programs that run as your user, or from add-ons in your
 browser. [SECURITY.md](../SECURITY.md#the-app) has the details.
 
-**Does my text go anywhere?** Not before you publish, and then only to the place that you chose. The app has no account, counts nothing and doesn't look
-for updates. It gets a theme from GitHub when you try one. Two things aren't in its hands. A theme can load fonts or scripts from other
+**Does my text go anywhere?** Not before you publish, and then only to the place that you chose. The app has no account and counts nothing. Once a
+day it asks GitHub for the number of the newest version, which you can switch off. It gets a theme from there when you try one. Two things aren't in its hands. A theme can load fonts or scripts from other
 websites, in the preview too. And some browsers can send what you type to a spell checker, if you have turned that on.
 
 **Why is it a program, and not a page on my server?** A page on the server needs a login, and a program behind it that can change the site. Those

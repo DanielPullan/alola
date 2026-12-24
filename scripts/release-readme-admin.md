@@ -55,9 +55,11 @@ Ctrl-C in it.
 
 ## A new version
 
-The app doesn't look for new versions, and `alola update` only updates `alola`. End the app, get the new archive from the
-[releases](https://github.com/DanielPullan/alola/releases), and put the new app in the place of the old one. Your sites and
-the app's settings are elsewhere, so they stay.
+When one is out, the app says so in a line of its page. Press "Update" there, and it puts the new one in its place and starts again. It
+asks GitHub once a day, which you can switch off in its settings. `alola update` only updates `alola`.
+
+You can also do it yourself: end the app, get the new archive from the [releases](https://github.com/DanielPullan/alola/releases), and
+put the new app in the place of the old one. Your sites and the app's settings are elsewhere, so they stay.
 
 ## Licences
 

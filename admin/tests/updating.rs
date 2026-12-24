@@ -306,7 +306,7 @@ fn a_bad_release_changes_nothing() {
     let mut wrong = release(NEW, ID, |_| {});
     wrong.sums = Some(format!("{}  {}\n", "0".repeat(64), archive_name(NEW)));
     let said = old(wrong).refuses();
-    assert!(said.contains("SHA256SUMS") && said.contains("nothing has changed"));
+    assert!(said.contains("SHA256SUMS") && said.contains("Nothing has changed"));
 
     let mut cut = release(NEW, ID, |_| {});
     cut.archive.truncate(60);

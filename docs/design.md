@@ -34,7 +34,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/post.rs` | Makes the file for a new post, for `alola post` |
 | `src/export/check.rs` | Makes all pages without writing them, and says what is wrong in them, for `alola check` |
 | `src/themes/` | The list of themes with the hash of each file, and what `alola theme` does with it |
-| `src/update.rs` | Puts the newest release in the place of the program, for `alola update` |
+| `src/update.rs` | Puts the newest release in the place of the program, for `alola update`. The app updates itself with parts of it |
 | `src/owner.rs` | Says what these two may change when root starts them |
 | `src/fetch.rs` | Gets files from GitHub with the system's `curl`, for these two. Nothing else in the command uses the network, but for the server |
 | `src/security.rs`, `src/export/strict.rs` | What browsers are told to refuse, and what of a site that stops |
@@ -239,6 +239,9 @@ The [guide](guide.md#security-headers) says what the two levels do. Why they are
 - **Publishing makes an export,** compares it with what was sent before, and sends the difference. The list of what was sent also shows if somebody
   changed a file there. For SFTP and Git it starts the programs of the system, so your keys and settings for them work, and the app never
   sees a password.
+- **An update hands over.** The new version is checked beside the old one, and then the two change places. The old program stops answering, leaves
+  its address and secret in a private file, and starts the new one, which goes on at the same address. So the page that is open goes on working. The old
+  program ends only when the new one has shown that it knows the secret. Otherwise it takes its place back and answers again.
 
 | Part | What it does |
 |---|---|
@@ -247,6 +250,7 @@ The [guide](guide.md#security-headers) says what the two levels do. Why they are
 | `admin/src/preview.rs` | The preview, on its own address |
 | `admin/src/pictures.rs`, `admin/src/pictures/` | Take the place and other details out of pictures, and make them smaller |
 | `admin/src/publish/` | SFTP, Git and the folder |
+| `admin/src/updating.rs` | Looks for a newer version, and puts it in the place of this one |
 | `admin/ui/` | The page |
 | `admin/ui-test/` | Its tests in Chrome |
 

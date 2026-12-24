@@ -133,8 +133,16 @@ impl Updates {
         // Before the archive is fetched, as this fails where nothing can be written.
         let private = Private::inside(folder).map_err(|e| not_allowed(&place, &e))?;
         let failed = |e: anyhow::Error| {
-            let error = format!("The new version can't be used, and nothing has changed: {e:#}.");
-            Trouble::new(422, error, "Try it again later, or get it yourself.")
+            let why = Trouble::from(e);
+            let error = format!(
+                "Nothing has changed, as the new version can't be used: {}.",
+                why.error
+            );
+            let hint = match why.hint.is_empty() {
+                true => "You can get it yourself.".to_owned(),
+                false => format!("{}.", why.hint),
+            };
+            Trouble::new(422, error, hint)
         };
         let (ending, part) = match std::env::consts::OS {
             "macos" => ("zip", format!("{NAME}.app")),
@@ -280,14 +288,17 @@ impl Swapped {
         let start = Instant::now();
         while !running::is_there(&message.host, &message.secret) {
             let ended = child.try_wait().ok().flatten();
-            // On a Mac this is only what starts the app.
-            let is_over = ended.is_some_and(|ended| !cfg!(target_os = "macos") || !ended.success());
-            if is_over || start.elapsed() > patience {
+            if ended.is_some() || start.elapsed() > patience {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(failed(String::new()));
             }
             std::thread::sleep(Duration::from_millis(100));
+        }
+        if cfg!(target_os = "macos") {
+            // It only waits for the end of the app.
+            let _ = child.kill();
+            let _ = child.wait();
         }
         // On Linux both have the same terminal, which closes with the first of them.
         Ok((!cfg!(any(windows, target_os = "macos"))).then_some(child))
@@ -306,10 +317,10 @@ impl Swapped {
             command.stdout(Stdio::null()).stderr(Stdio::null());
         }
         if cfg!(target_os = "macos") {
-            // Another one with the same name, that of the old version, still runs. And the
-            // browser stays in front.
+            // Another one with the same name, that of the old version, still runs. The
+            // browser stays in front. And it ends when the app does.
             command = Command::new(system_program("open")?);
-            command.args(["-n", "-g"]).arg(&self.place);
+            command.args(["-n", "-g", "-W"]).arg(&self.place);
         }
         if std::env::args().any(|word| word == QUIET) {
             if cfg!(target_os = "macos") {

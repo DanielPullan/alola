@@ -15,9 +15,17 @@ Marked with **new**: not in the design, or more than it says. All bodies are JSO
 
 ## App and sites
 
-- `GET start` gives `{version, home, new_in, mode, recent: [{folder, title}], open: {folder, title, address, theme} | null}`.
+- `GET start` gives `{version, home, new_in, mode, recent: [{folder, title}], open: {folder, title, address, theme} | null,
+  update}`. `update` is `{looks, newest | null, notes | null, failed: {error, hint} | null}`: whether the program looks once a day, a
+  newer version, the address of its notes, and why the last update didn't start.
   **new:** `new_in` is the folder that a new blog goes into, `home` the start of the list of folders.
 - `PUT app {mode}` **new:** `""`, `light` or `dark`. It has to outlast a restart, as each start has another port.
+- `PUT app {looks}` switches the daily look on or off.
+- `POST update/look` asks GitHub now, and gives `update` as above. `POST update` gets the newest version and checks it, and gives
+  `{version}`, null if there is no newer one. `POST update/go` puts it in its place and gives `{}`. Then nobody answers for a moment, and after
+  that the new version does, at the same address with the same secret. If it doesn't start, the old one answers again and says so in
+  `failed`. While a site is being published, it is refused with 409 and the code `publishing`. None of them takes a version or an address.
+- While the program is about to end or has only just begun, each call gives 503.
 - `GET folders?in=` gives `{folder, parent | null, folders: [{name, folder, site: bool}], site: {title, posts, pages, theme,
   theme_title, warnings: []} | null}`. **new:** `parent`, and `site` with what is in it, shown before opening.
 - `POST open {folder}` and `POST new {folder, title}` give `{site}`, as `open` above. `folder` is the whole path of the new one.

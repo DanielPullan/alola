@@ -272,6 +272,9 @@ if path.is_dir() and "--sign" in sys.argv:
         name = re.search(r'NAME: &str = "(.+)"', (ROOT / "admin/src/lib.rs").read_text(encoding="utf-8"))[1]
         script = (ROOT / "scripts/release.py").read_text(encoding="utf-8")
         self.assertIn(f'\nAPP_NAME = "{name}"\n', script)
+        # The app replaces itself only with one that says it is the same.
+        identifier = re.search(r'MAC_ID: &str = "(.+)"', (ROOT / "admin/src/updating.rs").read_text(encoding="utf-8"))[1]
+        self.assertIn(f'\nAPP_ID = "{identifier}"\n', script)
 
     def test_the_web_page_has_its_settings_files(self):
         self.web()

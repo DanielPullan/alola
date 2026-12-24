@@ -25,6 +25,7 @@ than those they name, or get them from another place.
 
 - It only answers on `127.0.0.1`, so nobody on the network can reach it. No setting changes that.
 - Each start has a new secret of 32 random bytes. Without it, the app answers no question and changes nothing. It uses no cookies.
+  Only after an update does the new version go on with the secret of the old one, which it gets in a file that only you can read and that is gone at once.
 - It refuses requests that come from another website, or for another name than its own address. So a page that you have open in another tab can't use
   the app, also not by giving its own name your computer's address.
 - Its page only runs its own scripts and can't be shown in a frame.
@@ -32,6 +33,10 @@ than those they name, or get them from another place.
   script can't read the editor, save or publish.
 - The app writes only into the site that you opened, its own folder, and the place where you publish. It gets no password and stores no key.
 - Before it sends anything to a new server, it shows the server's fingerprint. It stops if that changes later.
+- It updates itself only when you press "Update". The page can say no more than that: the program itself decides which version, and gets it only from this
+  repository's releases, by HTTPS. It compares the checksum, never takes an older version, and checks the new one before it goes in. On a Mac that
+  includes the seal of the app.
+- Once a day it asks GitHub for the number of the newest version, unless you switch that off. It sends nothing about you or your site.
 - What it sends as finished pages has no hidden files and no private keys, also if they are in the site's folder.
 
 **What it doesn't protect you from:**
@@ -50,5 +55,6 @@ than those they name, or get them from another place.
   show who made it.
 
 These count as security problems of the app: a website, or a script of a theme, that reads or changes something in the app beyond the page in the preview;
-an answer to somebody without the secret; a picture or a site that makes it write outside the places above; a draft or a private file that goes
+an answer to somebody without the secret; a picture or a site that makes it write outside the places above; an
+update that nobody asked for, or from another place; a draft or a private file that goes
 out with finished pages; and a server that is taken for the one you know.
