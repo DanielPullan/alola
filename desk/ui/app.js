@@ -3,7 +3,7 @@ import { $, h, put, rich } from './dom.js';
 import { W } from './words.js';
 import { S, flushSettings, loadSettings, settingsWait } from './state.js';
 import { get, hasSecret, watch } from './api.js';
-import { button, closeDialog, closePop, dlg, h1, loading, page, trouble, why } from './parts.js';
+import { button, closeDialog, closePop, dlg, h1, leaveToast, loading, page, trouble, why } from './parts.js';
 import { onEnter, startView, chooseFolder } from './start.js';
 import { binView, listView } from './list.js';
 import { askLeave, closeWriting, current, dirty, dropPicture, focusMode, keepSafe, lookAgain, onMoved, refit, save, wholeText, writeShown, writeView } from './write.js';
@@ -27,7 +27,7 @@ async function render(keep) {
   if (name !== 'write') closeWriting();
   if (name !== 'publish') leaveRun(); if (!['publish', 'write', 'try', 'where'].includes(name)) S.along.clear();
   if (name !== 'writing') { S.q = S.tag = ''; S.show = 'all'; S.found = null; }
-  closeLook(); closePop(); if (first) route = now;
+  closeLook(); closePop(); if (first) { route = now; leaveToast(); }
   const wait = setTimeout(() => { if (mine === turn && first) put(app, S.site ? loading(here) : null); }, 250);
   let kids;
   try { if (settingsWait()) await flushSettings().catch(trouble); kids = await view(arg); }

@@ -9,7 +9,12 @@ use serde_json::Value;
 /// How a note of Alola's goes in the app. The first part is what tells it from others. In the
 /// second, `{before}` and `{after}` are what the note has around that part. If it is empty,
 /// nobody has to know.
-const NOTES: [(&str, &str); 12] = [
+const NOTES: [(&str, &str); 13] = [
+    // Every site with a feed would have this, and nobody can do anything about it.
+    (
+        "this is no HTML, but web hosts send an index.html as HTML",
+        "",
+    ),
     (
         "a form needs a server that takes what visitors send, unless a script on the page does: ",
         "A form does nothing by itself on finished pages, unless a script or another service takes \
