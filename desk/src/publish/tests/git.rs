@@ -303,7 +303,10 @@ fn a_repository_that_is_not_ready_is_left_alone() {
         "[user]\nname = A\nemail = a@example.com\n",
     );
 
-    site.write("assets/k", "-----BEGIN PRIVATE KEY-----\n");
+    site.write(
+        "assets/k",
+        "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7",
+    );
     assert_eq!(site.refusal().code, "private");
     fs::remove_file(site.case.at("site/assets/k")).unwrap();
 
@@ -530,8 +533,8 @@ fn commits_from_before_are_looked_at_too() {
     for (name, text) in [
         ("id_ed25519", "x"),
         (
-            "assets/x.txt",
-            "Attributes\n-----BEGIN RSA PRIVATE KEY-----",
+            "assets/x.pem",
+            "x\n-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7",
         ),
     ] {
         site.write(name, text);
@@ -542,6 +545,30 @@ fn commits_from_before_are_looked_at_too() {
         assert_eq!(trouble.code, "private");
         assert!(trouble.text.contains(name), "{trouble}");
         site.git("site", &["reset", "--quiet", "--hard", "HEAD~2"]);
+    }
+    let key = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n";
+    // As Google gives them.
+    let service = json!({ "private_key": key }).to_string();
+    site.write("config/service.json", &service);
+    assert_eq!(site.refusal().code, "private");
+    commit("with a key");
+    assert_eq!(site.refusal().code, "private");
+    site.git("site", &["reset", "--quiet", "--hard", "HEAD~1"]);
+    // A library that knows of keys is none, and a script is only named.
+    site.write(
+        "assets/library.min.js",
+        "a='-----BEGIN RSA PRIVATE KEY-----'",
+    );
+    site.write("assets/own.js", &format!("a=`\n{key}`"));
+    for _ in 0..2 {
+        let plan = site.publisher().plan(None).unwrap();
+        let named = plan
+            .problems
+            .iter()
+            .find(|text| text.contains("private key"));
+        assert!(named.unwrap().ends_with(": assets/own.js"), "{plan:?}");
+        commit("scripts");
+        site.write("content/index.md", "more");
     }
     site.write(".htpasswd", "x");
     let plan = site.publisher().plan(None).unwrap();
@@ -602,4 +629,23 @@ fn a_push_that_says_nothing_ends_and_can_be_stopped() {
     fs::remove_file(hook).unwrap();
     site.go();
     assert_eq!(site.there(), ["content/index.md"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_helper_that_lives_on_holds_nothing_up() {
+    let site = Repository::new();
+    let helper = site.case.at("helper");
+    // It keeps the messages open, as a helper for passwords can.
+    write_program(&helper, "sleep 20 >/dev/null &\nexec /bin/cat");
+    let mut publisher = site.publisher();
+    let settings = format!("[filter \"x\"]\nclean = '{}'\n", helper.display());
+    let place = site.case.at("home/gitconfig");
+    let old = fs::read_to_string(&place).unwrap();
+    write(&place, &(old + &settings));
+    site.write(".gitattributes", "*.md filter=x\n");
+    publisher.tools.silence = std::time::Duration::from_secs(60);
+    let start = std::time::Instant::now();
+    publisher.plan(None).unwrap();
+    assert!(start.elapsed().as_secs() < 15, "{:?}", start.elapsed());
 }

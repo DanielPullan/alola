@@ -101,6 +101,18 @@ impl Case {
         is_same
     }
 
+    /// The unfinished file for this one, which has a random part in its name.
+    fn beside(&self, name: &str) -> PathBuf {
+        let start = format!("{name}.alola-new");
+        let there = self.there();
+        let mut names = there.keys().filter(|name| name.starts_with(&start));
+        let found = names
+            .next()
+            .unwrap_or_else(|| panic!("no {start} in {there:?}"));
+        assert_eq!(names.next(), None);
+        self.at("target").join(found)
+    }
+
     fn there(&self) -> BTreeMap<String, String> {
         all(&self.at("target"))
     }
@@ -188,6 +200,7 @@ fn a_change_by_hand_stops_all(case: &Case, publisher: &Publisher) {
         file: file.into(),
         is_removal,
         is_strange,
+        is_adopted: false,
     };
     assert_eq!(
         plan.by_hand,
@@ -259,7 +272,7 @@ fn goes_on_after_a_crash(case: &Case, make: &dyn Fn() -> Publisher) {
         // Nothing with a real name is ever half there.
         for (name, text) in case.there() {
             let known = [&old[..], &new].concat().contains(&(&name, &text));
-            assert!(known || name.ends_with(".alola-new"), "{stop}: {name}");
+            assert!(known || name.contains(".alola-new-"), "{stop}: {name}");
         }
         // The page is made for a third time meanwhile, or not.
         let mut newest = new;
@@ -319,10 +332,9 @@ fn what_is_there_already_and_the_same_is_taken_over() {
         file: "b/c.html".into(),
         is_removal: true,
         is_strange: true,
+        is_adopted: true,
     };
     assert_eq!(plan.by_hand, [asked]);
-    publisher.go(&plan, Hand::Keep, &mut quiet).unwrap();
-    assert_eq!(case.plan(&publisher).by_hand.len(), 1);
     // A new text in its place doesn't make it the app's.
     case.build(&[("b/c.html", "c2")]);
     case.go_with(&publisher, Hand::Replace);
@@ -439,26 +451,198 @@ fn keep_is_true_for_a_file_with_a_new_case_too() {
     assert_eq!(case.there()["About.html"], "by hand");
 }
 
-#[test]
-fn a_folder_with_a_new_case_loses_nothing() {
-    let case = Case::new();
-    let publisher = case.folder();
-    case.build(&[("index.html", "i"), ("Img/a.png", "a")]);
-    case.go(&publisher);
-    let now = [("index.html", "i"), ("img/a.png", "a"), ("img/b.png", "b")];
+/// Such as `Img` to `img`, on a disk that takes both for the same.
+fn a_folder_changes_its_case(case: &Case, publisher: &Publisher) {
+    case.build(&[
+        ("index.html", "i"),
+        ("Img/a.png", "a"),
+        ("Img/Sub/c.png", "c"),
+    ]);
+    case.go(publisher);
+    let now = [
+        ("index.html", "i"),
+        ("img/a.png", "a"),
+        ("img/b.png", "b"),
+        ("img/sub/c.png", "c"),
+    ];
     case.build(&now);
-    if case.is_same("X", "x") {
+    case.go(publisher);
+    assert_eq!(case.there(), texts(&now));
+    assert!(case.plan(publisher).is_empty());
+    case.build(&now[..1]);
+    case.go(publisher);
+    assert_eq!(fs::read_dir(case.at("target")).unwrap().count(), 1);
+
+    // Not if there is something in it that isn't ours.
+    if !case.is_same("X", "x") {
+        return;
+    }
+    for theirs in ["Img/theirs.txt", "Img/theirs/x.txt", "Img/a.png"] {
+        case.build(&[("index.html", "i"), ("Img/a.png", "a")]);
+        case.go(publisher);
+        write(&case.at("target").join(theirs), "theirs");
+        let before = case.there();
+        case.build(&now);
         let trouble = publisher.plan(Some(&case.at("built"))).unwrap_err();
         assert_eq!(trouble.code, "in_the_way");
         assert!(trouble.text.contains("the same as Img"), "{trouble}");
-        assert_eq!(case.there()["Img/a.png"], "a");
-        // What the hint says.
-        fs::rename(case.at("target/Img"), case.at("target/x")).unwrap();
-        fs::rename(case.at("target/x"), case.at("target/img")).unwrap();
+        assert_eq!(case.there(), before);
+        fs::remove_dir_all(case.at("target/Img")).unwrap();
     }
+}
+
+#[test]
+fn a_folder_with_a_new_case_loses_nothing() {
+    let case = Case::new();
+    a_folder_changes_its_case(&case, &case.folder());
+}
+
+#[test]
+fn a_file_that_was_changed_and_has_a_new_case_is_replaced() {
+    let case = Case::new();
+    let publisher = case.folder();
+    case.build(&[("index.html", "i"), ("About.html", "a")]);
     case.go(&publisher);
+    write(&case.at("target/About.html"), "by hand");
+    let now = [("index.html", "i"), ("about.html", "a2")];
+    case.build(&now);
+    case.go_with(&publisher, Hand::Replace);
     assert_eq!(case.there(), texts(&now));
     assert!(case.plan(&publisher).is_empty());
+}
+
+#[test]
+fn folders_that_a_stopped_run_made_go_away_later() {
+    let case = Case::new();
+    let mut publisher = case.folder();
+    let flag = Arc::new(AtomicBool::new(false));
+    publisher.stop_with(flag.clone());
+    let names: Vec<String> = (0..3000).map(|at| format!("d{at}/a.html")).collect();
+    let files: Vec<(&str, &str)> = names.iter().map(|name| (&**name, "x")).collect();
+    case.build(&files);
+    let plan = case.plan(&publisher);
+    let target = case.at("target");
+    let stopper = std::thread::spawn({
+        let flag = flag.clone();
+        move || {
+            while fs::read_dir(&target).unwrap().next().is_none() {}
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    let trouble = publisher.go(&plan, Hand::Stop, &mut quiet).unwrap_err();
+    assert_eq!(trouble.code, STOPPED);
+    stopper.join().unwrap();
+    flag.store(false, std::sync::atomic::Ordering::Relaxed);
+    case.build(&[("index.html", "i")]);
+    case.go(&publisher);
+    assert_eq!(fs::read_dir(case.at("target")).unwrap().count(), 1);
+}
+
+#[test]
+fn two_writers_do_not_swap_in_the_file_of_each_other() {
+    let case = Case::new();
+    let publisher = case.folder();
+    case.build(&[("index.html", "one")]);
+    let plan = case.plan(&publisher);
+    // The other one is on its way too, and has another random part.
+    publisher
+        .go(&plan, Hand::Stop, &mut |now| {
+            if now.step == "sending" && now.done == 1 {
+                write(&case.at("target/index.html.alola-new"), "BAD");
+                write(&case.at("target/index.html.alola-new-01234567"), "BAD");
+            }
+        })
+        .unwrap();
+    assert_eq!(case.there()["index.html"], "one");
+    let plan = case.plan(&publisher);
+    assert!(plan.is_empty(), "{plan:?}");
+    assert_eq!(plan.problems.len(), 1);
+    assert!(plan.problems[0].contains("index.html.alola-new-01234567"));
+    assert_eq!(case.there().len(), 3);
+
+    // One that isn't as long as it was sent.
+    case.build(&[("index.html", "two")]);
+    let plan = case.plan(&publisher);
+    for name in ["index.html.alola-new", "index.html.alola-new-01234567"] {
+        fs::remove_file(case.at("target").join(name)).unwrap();
+    }
+    let result = publisher.go(&plan, Hand::Stop, &mut |now| {
+        if now.step == "sending" && now.done == 1 {
+            write(&case.beside("index.html"), "half");
+        }
+    });
+    assert_eq!(result.unwrap_err().code, OLD_PLAN);
+    assert_eq!(case.there()["index.html"], "one");
+    case.go(&publisher);
+    assert_eq!(case.there(), texts(&[("index.html", "two")]));
+}
+
+#[test]
+fn a_file_from_before_the_app_is_asked_about_once() {
+    let case = Case::new();
+    let publisher = case.folder();
+    write(&case.at("target/robots.txt"), "same");
+    case.build(&[("index.html", "i"), ("robots.txt", "same")]);
+    case.go(&publisher);
+    case.build(&[("index.html", "i")]);
+    let plan = case.plan(&publisher);
+    assert_eq!(plan.to_json()["by_hand"][0]["adopted"], true);
+    let trouble = publisher.go(&plan, Hand::Stop, &mut quiet).unwrap_err();
+    assert!(
+        trouble.text.contains("robots.txt was there before the app"),
+        "{trouble}"
+    );
+    publisher.go(&plan, Hand::Keep, &mut quiet).unwrap();
+    assert!(case.plan(&publisher).is_empty());
+    assert_eq!(case.there()["robots.txt"], "same");
+}
+
+#[test]
+fn a_key_is_told_from_a_text_about_keys() {
+    let case = Case::new();
+    let publisher = case.folder();
+    let base64 = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7";
+    let key = format!("-----BEGIN PRIVATE KEY-----\n{base64}\n");
+    let old = format!("x\n-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n\n{base64}\n");
+    let service = json!({ "type": "service_account", "private_key": key }).to_string();
+    let post = format!("about keys\n{key}");
+    let script = format!("var a = `\n{key}`");
+    case.build(&[
+        ("index.html", "i"),
+        ("key", &key),
+        ("old.pem", &old),
+        ("service.json", &service),
+        ("key.html", &key),
+        ("post.html", &post),
+        ("alola-search.json", &service),
+        (
+            "library.min.js",
+            "var a='-----BEGIN RSA PRIVATE KEY-----'+b",
+        ),
+        ("library.json", "{\"a\": \"-----BEGIN PRIVATE KEY-----\"}"),
+        ("own.js", &script),
+        ("notes.txt", &key),
+    ]);
+    let plan = case.plan(&publisher);
+    let good = [
+        "alola-search.json",
+        "index.html",
+        "library.json",
+        "library.min.js",
+        "notes.txt",
+        "own.js",
+        "post.html",
+    ];
+    assert_eq!(plan.new, good);
+    let problems = plan.problems.join("\n");
+    for name in ["key", "key.html", "old.pem", "service.json"] {
+        assert!(
+            problems.contains(&format!("{name} doesn't go along")),
+            "{problems}"
+        );
+    }
+    assert_eq!(plan.problems.len(), 5);
+    assert!(plan.problems[4].contains("notes.txt, own.js"), "{problems}");
 }
 
 /// Both before the swap and before old files go.
@@ -517,7 +701,7 @@ fn an_unfinished_file_is_read_before_it_counts(case: &Case, publisher: &Publishe
         })
     }));
     assert!(run.is_err());
-    write(&case.at("target/a.html.alola-new"), "BAD");
+    write(&case.beside("a.html"), "BAD");
     let plan = case.plan(publisher);
     let mut first = None;
     let mut step = |now: &Progress| {
@@ -532,22 +716,6 @@ fn an_unfinished_file_is_read_before_it_counts(case: &Case, publisher: &Publishe
 fn an_unfinished_file_in_a_folder_is_read_before_it_counts() {
     let case = Case::new();
     an_unfinished_file_is_read_before_it_counts(&case, &case.folder());
-}
-
-#[test]
-fn a_file_that_was_kept_is_not_in_the_list_as_published() {
-    let case = Case::new();
-    let publisher = case.folder();
-    case.build(&[("index.html", "one")]);
-    case.go(&publisher);
-    let old = publisher.last().files["index.html"].sha256.clone();
-    write(&case.at("target/index.html.alola-new"), "strange");
-    case.build(&[("index.html", "two")]);
-    case.go_with(&publisher, Hand::Keep);
-    assert_eq!(publisher.last().files["index.html"].sha256, old);
-    let plan = case.plan(&publisher);
-    assert_eq!(plan.by_hand.len(), 1);
-    assert_eq!(case.there()["index.html"], "one");
 }
 
 /// Stops at each stage in turn. What has begun to be swapped is finished.
@@ -602,27 +770,11 @@ fn a_run_into_a_folder_stops_when_asked() {
 }
 
 #[test]
-fn a_strange_file_with_the_name_of_an_unfinished_one_stays() {
-    let case = Case::new();
-    let publisher = case.folder();
-    write(&case.at("target/a.html.alola-new"), "theirs");
-    write(&case.at("target/a.html"), "theirs too");
-    case.build(&[("a.html", "a"), ("b.html", "b")]);
-    let plan = case.plan(&publisher);
-    let names: Vec<&str> = plan.by_hand.iter().map(|file| &*file.file).collect();
-    assert_eq!(names, ["a.html", "a.html.alola-new"]);
-    publisher.go(&plan, Hand::Keep, &mut quiet).unwrap();
-    let there = case.there();
-    assert_eq!(there["a.html.alola-new"], "theirs");
-    assert_eq!(there["a.html"], "theirs too");
-    assert_eq!(there["b.html"], "b");
-}
-
-#[test]
 fn what_is_not_for_the_target_stays_here() {
     let case = Case::new();
     let publisher = case.folder();
-    let key = "-----BEGIN OPENSSH PRIVATE KEY-----\nabc";
+    let key =
+        "-----BEGIN OPENSSH PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7";
     case.build(&[
         ("index.html", "i"),
         ("assets/mine", key),
@@ -644,7 +796,7 @@ fn what_is_not_for_the_target_stays_here() {
         (".git/config", "x"),
         (".htaccess", "x"),
     ];
-    let more = [("index.html", &*late), ("server.txt", &late)];
+    let more = [("index.html", &*late), ("server.pem", &late)];
     case.build(&[&hidden[..], &more].concat());
     let plan = case.plan(&publisher);
     assert_eq!(plan.new, [".htaccess", "index.html"]);
@@ -669,7 +821,7 @@ fn nothing_goes_through_a_link_or_over_a_folder() {
     let trouble = publisher.plan(Some(&case.at("built"))).unwrap_err();
     assert_eq!(trouble.code, "in_the_way");
     assert!(all(&case.at("elsewhere")).is_empty());
-    for name in ["blog/a.html/x", "a.html.alola-new/x"] {
+    for name in ["blog/a.html/x", "a.html/x"] {
         write(&case.at("target").join(name), "x");
     }
     for name in ["a.html", "blog"] {
