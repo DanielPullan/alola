@@ -29,7 +29,7 @@ fn a_save_changes_only_what_was_written() {
     assert_eq!(seen, hash(POST.as_bytes()));
     // As a text field gives it back.
     let text = POST.replace("\r\n", "\n").replace("Text", "New text");
-    let saved = save(&site.site, one, &text, Some(&seen)).unwrap();
+    let saved = save(&site.site, one, &text, Some(&seen), None).unwrap();
     let now = site.text("content/blog/one.md");
     assert_eq!(now, POST.replace("Text", "New text"));
     assert_eq!(saved["seen"], hash(now.as_bytes()));
@@ -48,7 +48,7 @@ fn a_mark_at_the_start_stays() {
     let whole = |site: &Fixture| hash(site.text("content/bom.md").as_bytes());
     assert_eq!(seen, whole(&site));
     let new = "---\nTitle: B\n---\nMore";
-    let saved = save(&site.site, "bom.md", new, Some(&seen)).unwrap();
+    let saved = save(&site.site, "bom.md", new, Some(&seen), None).unwrap();
     let wanted = "\u{feff}---\r\nTitle: B\r\n---\r\nMore";
     assert_eq!(site.text("content/bom.md"), wanted);
     assert_eq!(saved["seen"], whole(&site));
@@ -61,10 +61,10 @@ fn a_file_that_has_changed_is_never_overwritten() {
     let seen = site.seen(one);
     site.write("content/blog/one.md", "from elsewhere");
     let before = site.all();
-    let trouble = refused(save(&site.site, one, "mine", Some(&seen)), 409);
+    let trouble = refused(save(&site.site, one, "mine", Some(&seen), None), 409);
     assert_eq!(trouble.more["text"], "from elsewhere");
     assert_eq!(trouble.more["seen"], hash(b"from elsewhere"));
-    refused(save(&site.site, one, "mine", None), 409);
+    refused(save(&site.site, one, "mine", None, None), 409);
     refused(
         change_state(&site.site, one, Some(&seen), "draft", None),
         409,
@@ -77,7 +77,7 @@ fn a_file_that_has_changed_is_never_overwritten() {
     assert_eq!(page["safety"]["text"], "mine");
     // Once the person has seen the other text, it can go.
     let seen = text_of(&trouble.more["seen"]);
-    save(&site.site, one, "mine", Some(&seen)).unwrap();
+    save(&site.site, one, "mine", Some(&seen), None).unwrap();
     assert_eq!(site.text("content/blog/one.md"), "mine");
     let page = pages::get(&site.site, one).unwrap();
     assert_eq!(page["safety"], Value::Null);
@@ -89,12 +89,12 @@ fn a_file_that_has_gone_can_be_saved_anew() {
     let one = "blog/one.md";
     let seen = site.seen(one);
     std::fs::remove_file(site.site.root.join("content/blog/one.md")).unwrap();
-    refused(save(&site.site, one, "mine", Some(&seen)), 404);
+    refused(save(&site.site, one, "mine", Some(&seen), None), 404);
     // It is kept all the same.
     let kept = site.site.state.safety(one).unwrap();
     assert_eq!(kept.text, "mine");
     assert!(!site.has("content/blog/one.md"));
-    save(&site.site, one, "mine", None).unwrap();
+    save(&site.site, one, "mine", None, None).unwrap();
     assert_eq!(site.text("content/blog/one.md"), "mine");
 }
 
@@ -105,7 +105,7 @@ fn a_file_that_is_no_text_stays_as_it_is() {
     std::fs::write(&path, b"caf\xe9").unwrap();
     refused(pages::get(&site.site, "latin.md"), 422);
     let seen = hash(b"caf\xe9");
-    refused(save(&site.site, "latin.md", "x", Some(&seen)), 422);
+    refused(save(&site.site, "latin.md", "x", Some(&seen), None), 422);
     assert_eq!(std::fs::read(&path).unwrap(), b"caf\xe9");
     // It is in the list all the same.
     let all = list(&site.site).unwrap();
@@ -120,7 +120,7 @@ fn unsaved_text_stays_outside_the_site() {
     let one = "blog/one.md";
     let before = site.all();
     let seen = site.seen(one);
-    keep_safety(&site.site, one, "half a sen", Some(&seen)).unwrap();
+    keep_safety(&site.site, one, "half a sen", Some(&seen), None).unwrap();
     let safety = pages::get(&site.site, one).unwrap()["safety"].clone();
     assert_eq!(
         (&safety["text"], &safety["seen"]),
@@ -132,7 +132,7 @@ fn unsaved_text_stays_outside_the_site() {
     assert_eq!(renamed["file"], "blog/another-name.md");
     let page = pages::get(&site.site, "blog/another-name.md").unwrap();
     assert_eq!(page["safety"]["text"], "half a sen");
-    drop_safety(&site.site, "blog/another-name.md").unwrap();
+    drop_safety(&site.site, "blog/another-name.md", None).unwrap();
     let page = pages::get(&site.site, "blog/another-name.md").unwrap();
     assert_eq!(page["safety"], Value::Null);
     // A wrong click doesn't end it for good.
@@ -188,8 +188,8 @@ fn nothing_works(site: &Fixture, file: &str) {
     let seen = Some("0");
     for result in [
         pages::get(&site.site, file),
-        save(&site.site, file, "x", None),
-        save(&site.site, file, "x", seen),
+        save(&site.site, file, "x", None, None),
+        save(&site.site, file, "x", seen, None),
         change_state(&site.site, file, seen, "draft", None),
         rename(&site.site, file, seen, "x"),
         throw(&site.site, file, seen),
@@ -230,7 +230,7 @@ fn no_path_leaves_the_folder_with_the_pages() {
     assert_eq!(after, before);
     // The last one is a name like any other, and only not there.
     for file in &WAYS_OUT[..WAYS_OUT.len() - 1] {
-        keep_safety(&site.site, file, "x", None).unwrap_err();
+        keep_safety(&site.site, file, "x", None, None).unwrap_err();
     }
 }
 
@@ -574,9 +574,170 @@ fn a_list_says_what_is_not_saved() {
         all.into_iter().find(|page| page["file"] == one).unwrap()["safety"].clone()
     };
     assert_eq!(safety(), Value::Null);
-    keep_safety(&site.site, one, "half", Some(&site.seen(one))).unwrap();
+    keep_safety(&site.site, one, "half", Some(&site.seen(one)), None).unwrap();
     assert!(safety().is_number());
     // The same text with other line ends is nothing to save.
-    keep_safety(&site.site, one, &POST.replace("\r\n", "\n"), None).unwrap();
+    keep_safety(&site.site, one, &POST.replace("\r\n", "\n"), None, None).unwrap();
     assert_eq!(safety(), Value::Null);
+}
+
+/// The texts in the bin, the newest first.
+fn in_bin(site: &Fixture) -> Vec<String> {
+    let all = site.site.state.thrown().into_iter();
+    all.map(|old| std::fs::read_to_string(site.site.state.bin().join(old.id).join("page")).unwrap())
+        .collect()
+}
+
+#[test]
+fn two_windows_take_nothing_from_each_other() {
+    let site = blog();
+    let one = "blog/one.md";
+    let (a, b) = (Some("a"), Some("b"));
+    let seen = site.seen(one);
+    let seen = Some(&*seen);
+    let keep = |text: &str, window| keep_safety(&site.site, one, text, seen, window).unwrap();
+    // One window writes over its own.
+    keep("A", a);
+    keep("A long", a);
+    assert!(in_bin(&site).is_empty());
+    keep("B", b);
+    assert_eq!(in_bin(&site), ["A long"]);
+    // It is put away once, and the same text isn't another one.
+    keep("B", a);
+    keep("A long", a);
+    keep("C", b);
+    assert_eq!(in_bin(&site), ["A long"]);
+    // The other one saves.
+    save(&site.site, one, "A, saved", seen, a).unwrap();
+    let mut bin = in_bin(&site);
+    bin.sort();
+    assert_eq!(bin, ["A long", "C"]);
+    assert_eq!(pages::get(&site.site, one).unwrap()["safety"], Value::Null);
+    // Its own older copy goes with a save, and that of another window not.
+    let seen = site.seen(one);
+    keep_safety(&site.site, one, "older", Some(&seen), a).unwrap();
+    save(&site.site, one, "newer", Some(&seen), a).unwrap();
+    keep_safety(&site.site, one, "D", Some(&seen), b).unwrap();
+    drop_safety(&site.site, one, a).unwrap();
+    let bin = in_bin(&site);
+    assert!(bin.contains(&"D".to_owned()) && !bin.contains(&"older".to_owned()));
+}
+
+#[test]
+fn what_is_not_saved_goes_into_the_bin_and_comes_back() {
+    let site = blog();
+    let one = "blog/one.md";
+    let seen = site.seen(one);
+    keep_safety(&site.site, one, "half", Some(&seen), Some("a")).unwrap();
+    let id = text_of(&throw(&site.site, one, Some(&seen)).unwrap()["id"]);
+    let bin = thrown(&site.site).unwrap()["files"].clone();
+    assert_eq!(bin.as_array().unwrap().len(), 1, "{bin}");
+    put_back(&site.site, &id).unwrap();
+    let page = pages::get(&site.site, one).unwrap();
+    assert_eq!(
+        (&page["text"], &page["safety"]["text"]),
+        (&json!(POST), &json!("half"))
+    );
+    assert_eq!(page["safety"]["seen"], seen);
+    assert!(in_bin(&site).is_empty());
+}
+
+#[test]
+fn an_unsaved_text_without_its_file_is_in_the_bin() {
+    let site = blog();
+    let one = "blog/one.md";
+    let text = POST.replace("Text", "Unsaved");
+    keep_safety(&site.site, one, &text, Some(&site.seen(one)), None).unwrap();
+    assert_eq!(pages::list(&site.site).unwrap()["in_bin"], 0);
+    let content = site.site.root.join("content/blog");
+    std::fs::rename(content.join("one.md"), content.join("two.md")).unwrap();
+    assert_eq!(pages::list(&site.site).unwrap()["in_bin"], 1);
+    let lost = thrown(&site.site).unwrap()["files"][0].clone();
+    assert_eq!(
+        (&lost["file"], &lost["title"], &lost["unsaved"]),
+        (&json!(one), &json!("One"), &json!(true))
+    );
+    let id = text_of(&lost["id"]);
+    assert_eq!(put_back(&site.site, &id).unwrap()["file"], one);
+    assert_eq!(site.text("content/blog/one.md"), text);
+    assert_eq!(pages::list(&site.site).unwrap()["in_bin"], 0);
+    refused(put_back(&site.site, &id), 404);
+    refused(put_back(&site.site, "unsaved-../../x"), 404);
+}
+
+#[test]
+fn a_change_of_state_is_whole_or_not_at_all() {
+    // With one letter more, the name is too long for any disk.
+    let one = format!("{}.md", "a".repeat(252));
+    let site = fixture(&[(&format!("content/{one}"), POST)]);
+    let date = Some("2027-01-02");
+    let done = change_state(&site.site, &one, Some(&site.seen(&one)), "draft", date);
+    let trouble = done.unwrap_err();
+    assert!(trouble.error.contains("rename"), "{trouble:?}");
+    assert_eq!(site.text(&format!("content/{one}")), POST);
+}
+
+#[test]
+fn what_a_program_that_ended_left_behind_is_cleared_up() {
+    use alola_desk::sites::Open;
+    let site = blog();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--list")
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let id = child.id();
+    child.wait().unwrap();
+    let own = std::process::id();
+    let gone = |place: &str| format!("{place}/.alola-new-{id}-1");
+    site.write(
+        &gone("content/blog"),
+        "---\nTitle: Rescued\n---\nnowhere else",
+    );
+    site.write(&format!("content/.alola-new-{id}-2"), POST);
+    site.write(&format!("content/.alola-new-{own}-3"), "still at it");
+    site.write(&format!("content/.alola-new-{id}-4.md"), "not ours");
+    site.write(&gone("assets"), "half a picture");
+    site.write(&format!("themes/.alola-new-{id}/x/index.twig"), "x");
+    site.write("config/config.yml", "site_title: A\n");
+    site.write(&gone("config"), "site_title: B\n");
+    site.write(&format!("config/.alola-new-{id}-2"), "site_title: A\n");
+    let state = alola_desk::state::State::at(site.folder.path().join("state")).unwrap();
+    let safety = json!({"file": "blog/one.md", "text": "last words", "seen": null, "time": 1});
+    let unsaved = site.site.state.unsaved();
+    std::fs::create_dir_all(&unsaved).unwrap();
+    std::fs::write(
+        unsaved.join(format!(".alola-new-{id}-1")),
+        safety.to_string(),
+    )
+    .unwrap();
+
+    Open::at(&state, site.site.root.to_str().unwrap()).unwrap();
+    let left: Vec<String> = all_in(&site.site.root)
+        .into_keys()
+        .filter(|name| name.contains(".alola-new-"))
+        .collect();
+    let mut wanted = [
+        format!("content/.alola-new-{own}-3"),
+        format!("content/.alola-new-{id}-4.md"),
+        gone("config"),
+    ];
+    wanted.sort();
+    assert_eq!(left, wanted);
+    assert!(std::fs::read_dir(&unsaved).unwrap().next().is_none());
+    let bin = thrown(&site.site).unwrap()["files"].clone();
+    let mut files: Vec<_> = bin
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| text_of(&one["file"]))
+        .collect();
+    files.sort();
+    assert_eq!(files, ["blog/_unsaved.md", "blog/one.md"]);
+    let mut texts = in_bin(&site);
+    texts.sort();
+    assert_eq!(
+        texts,
+        ["---\nTitle: Rescued\n---\nnowhere else", "last words"]
+    );
 }

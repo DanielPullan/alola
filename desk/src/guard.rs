@@ -2,9 +2,12 @@
 //! computer, and so can a page whose name was made to lead here.
 
 use std::fmt;
+use std::time::{Duration, Instant};
 
 use axum::http::HeaderMap;
 use axum::http::header::{AsHeaderName, HOST, ORIGIN};
+
+use sha2::{Digest, Sha256};
 
 use crate::trouble::Trouble;
 
@@ -35,6 +38,13 @@ impl Secret {
         &self.0
     }
 
+    /// Shows that this is the app with the secret, without saying it: the HMAC-SHA-256 of
+    /// the app's address and a number that the page has just made up.
+    pub fn proof(&self, host: &str, number: &str) -> String {
+        let bytes = hmac(self.0.as_bytes(), format!("{host}\n{number}").as_bytes());
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     /// Takes as long for a wrong one, whichever letter is wrong.
     pub fn is(&self, given: &str) -> bool {
         let (own, given) = (self.0.as_bytes(), given.as_bytes());
@@ -43,6 +53,54 @@ impl Secret {
         }
         let differences = own.iter().zip(given).fold(0, |all, (a, b)| all | (a ^ b));
         std::hint::black_box(differences) == 0
+    }
+}
+
+/// RFC 2104.
+fn hmac(key: &[u8], text: &[u8]) -> [u8; 32] {
+    let mut block = [0; 64];
+    match key.len() > block.len() {
+        true => block[..32].copy_from_slice(&Sha256::digest(key)),
+        false => block[..key.len()].copy_from_slice(key),
+    }
+    let inner = Sha256::new()
+        .chain_update(block.map(|b| b ^ 0x36))
+        .chain_update(text);
+    let outer = Sha256::new()
+        .chain_update(block.map(|b| b ^ 0x5c))
+        .chain_update(inner.finalize());
+    outer.finalize().into()
+}
+
+/// How long the address that the browser gets as it opens can be used.
+const CODE_LASTS: Duration = Duration::from_secs(60);
+
+/// Lets the page in once. The address that a program opens a browser with can be seen by
+/// others on this computer, so the secret mustn't be in it.
+#[derive(Debug)]
+pub struct Code {
+    code: Secret,
+    made: Instant,
+}
+
+impl Code {
+    pub fn new() -> Result<Code, Trouble> {
+        Ok(Code {
+            code: Secret::new()?,
+            made: Instant::now(),
+        })
+    }
+
+    pub fn text(&self) -> &str {
+        self.code.text()
+    }
+
+    pub fn is(&self, given: &str) -> bool {
+        self.is_at(given, Instant::now())
+    }
+
+    fn is_at(&self, given: &str, now: Instant) -> bool {
+        self.code.is(given) && now.saturating_duration_since(self.made) < CODE_LASTS
     }
 }
 
@@ -105,5 +163,33 @@ mod tests {
         assert!(one.is(one.text()) && !one.is(two.text()));
         assert!(!one.is("") && !one.is(&one.text()[1..]) && !one.is(&format!("{}0", one.text())));
         assert!(!format!("{one:?}").contains(one.text()));
+    }
+
+    #[test]
+    fn a_proof_is_that_of_the_rfc_and_holds_for_one_address() {
+        let hex = |bytes: [u8; 32]| bytes.map(|b| format!("{b:02x}")).concat();
+        // RFC 4231, cases 2 and 6.
+        assert_eq!(
+            hex(hmac(b"Jefe", b"what do ya want for nothing?")),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        assert_eq!(
+            hex(hmac(
+                &[0xaa; 131],
+                b"Test Using Larger Than Block-Size Key - Hash Key First"
+            )),
+            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+        );
+        let secret = Secret::new().unwrap();
+        assert_ne!(secret.proof("a:1", "5"), secret.proof("a:2", "5"));
+        assert!(!secret.proof("a:1", "5").contains(secret.text()));
+    }
+
+    #[test]
+    fn a_code_is_over_after_a_minute() {
+        let code = Code::new().unwrap();
+        assert!(code.is(code.text()) && !code.is("x"));
+        let later = |seconds| code.made + Duration::from_secs(seconds);
+        assert!(code.is_at(code.text(), later(59)) && !code.is_at(code.text(), later(60)));
     }
 }

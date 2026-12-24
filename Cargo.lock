@@ -43,6 +43,8 @@ dependencies = [
  "axum",
  "clap",
  "getrandom",
+ "hyper",
+ "hyper-util",
  "image",
  "libc",
  "memchr",

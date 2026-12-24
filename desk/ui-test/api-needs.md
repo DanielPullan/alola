@@ -102,3 +102,11 @@ As in `desk/src/publish`. Beyond that:
   swapping has begun, as the page then says that readers see the site as it was.
 - **wished:** the text of a file changed by hand on the server. The prototype showed both versions side by side. Now only the
   names are shown.
+
+## Who is there
+
+- `GET /proof?n=` gives, as text, the HMAC-SHA-256 with the secret as its key of `127.0.0.1:P`, a new line and `n`. The page asks for
+  it before a call if the last proof is older than half a second, so that no text and no secret go to another program on that port.
+- `POST /code` with the header `X-Alola-Code` gives the secret, once and for a minute. The program opens the browser at `/#once-CODE`.
+- `X-Alola-Window` is a random name for each window. A safety copy of another window goes into the bin before it is written over.
+- `GET bin`: an entry with `unsaved: true` is a safety copy whose file has gone. `POST bin/back` makes the file again.

@@ -228,5 +228,7 @@ async fn answer(State(previews): State<Arc<Previews>>, request: Request) -> Resp
     }
     let own = HeaderValue::from_static("same-origin");
     headers.insert("cross-origin-resource-policy", own);
+    // A process of its own, so that a theme that never stops can't stop the app.
+    headers.insert("origin-agent-cluster", HeaderValue::from_static("?1"));
     response
 }
