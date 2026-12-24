@@ -275,7 +275,7 @@ If you change the address of a page that is online, the old one leads to the new
 
 These are three things, and only the last one shows anything to anybody.
 
-- **Save** writes the text into its file on your computer.
+- **Save** writes the text into its file on your computer. The button says **Saved** until you change something again.
 - **Preview** shows the page as your theme makes it, beside the text, in full width or as on a phone. It has your last words even if
   you haven't saved them. It writes nothing into your site.
 - **Publish** sends what you have saved. What isn't saved doesn't go along.

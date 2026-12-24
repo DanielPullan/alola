@@ -61,6 +61,13 @@ test('writing: a new post makes a file with the first words, and takes its name 
   const n = T.files.size; await p.click('text=New post'); await p.until("document.querySelector('#ttl')"); await wait(1200); assert.equal(T.files.size, n, 'nothing is made before a word is written');
   await p.type('Bo'); await p.click('#detb'); await p.set('#ft', 'boats, wood'); await p.eval("document.querySelector('#ttl').focus()"); await wait(1300); await p.type('ats'); await p.click('#txt'); await p.type('They float.'); await p.key('s', { mod: CMD }); await p.until("location.hash.endsWith('blog/_boats.md') && document.querySelector('#where').textContent.startsWith('Saved')"); assert.equal(T.files.get('blog/_boats.md').text, `---\nTitle: Boats\nDate: ${T.day()}\nTemplate: post\nTags: boats, wood\n---\n\nThey float.`); assert.equal(T.files.size, n + 1);
 });
+test('writing: the button says Saved until something changes again', async (p, T) => {
+  const says = t => p.until(`document.querySelector('#svb').textContent === '${t}'`);
+  await openFog(p); await says('Saved'); await typeAtEnd(p, ' ONE'); await says('Save'); await p.click('#svb'); await says('Saved'); assert.ok(T.files.get(FOG).text.endsWith(' ONE'));
+  await p.set('#ttl', 'Another title'); await says('Save'); await p.key('s', { mod: CMD }); await says('Saved');
+  await p.click('#stb'); await p.click('text=Ready for readers'); await p.key('Escape'); await says('Save'); await p.click('#svb'); await says('Saved');
+  await nav(p, 'writing'); await p.until("document.querySelector('.lead')"); await p.click('text=New post'); await p.until("document.querySelector('#svb')"); await says('Save');
+});
 test('writing: leaving with unsaved text asks, keeps a copy, and offers it', async (p, T) => {
   await openFog(p); await typeAtEnd(p, ' EXTRA'); await p.click('.back'); await p.until("document.querySelector('dialog').open"); await p.click('text=Stay here'); assert.ok((await p.eval(body)).endsWith('EXTRA'));
   await p.click('.back'); await p.click('text=Leave without saving'); await p.until("document.querySelector('.lead')"); assert.ok(T.safety.get(FOG).text.endsWith('EXTRA')); assert.ok((await p.eval(text)).includes('weren’t saved'));

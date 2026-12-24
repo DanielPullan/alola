@@ -108,10 +108,10 @@ export function save() {
   if (!cur) return Promise.resolve(false);
   if (cur.conflict) { compare(); return Promise.resolve(false); }
   if (!dirty()) { say(w.nothing); look(); return Promise.resolve(true); }
-  return saving ||= saveNow().finally(() => { saving = null; const b = $('#svb'); if (b) b.textContent = w.save; });
+  return saving ||= saveNow().finally(() => { saving = null; look(); });
 }
 async function saveNow() {
-  const c = cur, b = $('#svb'); clearTimeout(safeT); if (b) b.textContent = w.saving; let scheduled = false;
+  const c = cur, b = $('#svb'); clearTimeout(safeT); if (b) { b.textContent = w.saving; b.classList.remove('done'); } let scheduled = false;
   try {
     await keeping.catch(() => {});
     if (c.fresh) await make();
@@ -225,6 +225,7 @@ function look() {
   if (!cur || !$('#where')) return;
   const d = dirty(), t = cur.modified, here = cur.conflict ? h('span.bad', w.changedElsewhere) : d ? h('span.bad', w.notSaved) : cur.fresh ? w.fresh : plain(isToday(t) ? w.savedAt : w.savedOn, { when: when(t) });
   put($('#where'), h('div', here), h('div', !cur.online ? published() ? w.notOnline : w.notYet : cur.is === 'archived' && !d ? w.noList : d || !cur.same ? w.older : w.same));
+  const b = $('#svb'), done = !d && !cur.fresh && !cur.conflict && !cur.lost; if (b && !saving) { b.textContent = done ? w.saved : w.save; b.classList.toggle('done', done); }
   const k = kindNow(); put($('#stb'), glyph(k === 'live' && !cur.online ? 'ready' : k), k === 'scheduled' ? longDate(field('Date')) : k === 'live' ? cur.online ? W.state.live : W.state.ready : W.state[k], icon.down());
   put($('#detb'), detailLine()); if ($('#bits1')) $('#bits1').textContent = bitLine(); if ($('#fp')) $('#fp').textContent = 'content/' + cur.file; if ($('#on')) $('#on').textContent = lines(cur.other);
 }
