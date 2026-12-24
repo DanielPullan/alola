@@ -31,6 +31,7 @@ use anyhow::{Context, Result, bail};
 use crate::content::Page;
 use crate::left_out::{self, listed};
 use crate::real_path::{real_path, shown};
+use crate::security;
 use crate::site::Site;
 use crate::stand_ins::images::LEADS_OUT;
 use crate::stand_ins::{MadeFile, SMALLER_PICTURES};
@@ -342,6 +343,7 @@ fn write_all(
             continue;
         };
         let (page, mut linked) = html::write(links, Place::of_file(file), &page.body);
+        let page = with_rules(site, links, page);
         // The pages of the site say so already, if it matters.
         linked.wants_address = false;
         match folder.write(file, &mut page.as_bytes())? {
@@ -530,7 +532,7 @@ fn write_page(
     let is_search = address.is_some_and(|address| site.is_search(address));
     all.add(&page.name, seen, made.reads_query && !is_search);
     let body = search.add(links, address, body);
-    let body = html::in_utf_8(body);
+    let body = html::in_utf_8(with_rules(site, links, body));
     match folder.write(&page.file, &mut body.as_bytes())? {
         Written::Yes => {
             report.pages.push(MadePage {
@@ -553,6 +555,18 @@ fn write_page(
             Ok(None)
         }
     }
+}
+
+/// With the strict setting, each page says itself what browsers are to refuse, as that works
+/// on any host.
+fn with_rules(site: &Site, links: &Links, html: String) -> String {
+    let security = &site.cfg.security;
+    if !security.strict {
+        return html;
+    }
+    let own = [site.own_address.as_deref(), links.address];
+    let own: Vec<&str> = own.into_iter().flatten().collect();
+    html::with_policy(html, &security.policy(&own, security::Place::Page))
 }
 
 /// Checks the address of the new site, and ends it with a `/`.

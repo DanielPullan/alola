@@ -143,6 +143,19 @@ pub(super) fn in_utf_8(mut html: String) -> String {
     html
 }
 
+/// A page with rules for browsers in front of all that is in its `<head>`, as they only count
+/// for what comes after them. A part of a page stays as it is, as in `in_utf_8`.
+pub(super) fn with_policy(mut html: String, policy: &str) -> String {
+    if is_html(&html)
+        && let Some((at, true)) = head_start(&html)
+    {
+        // Nothing in a policy means anything to HTML.
+        let tag = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">");
+        html.insert_str(at, &tag);
+    }
+    html
+}
+
 /// Whether a browser finds out that a page is in UTF-8. If in doubt, it doesn't.
 pub(super) fn says_utf_8(html: &str) -> bool {
     if html.starts_with('\u{feff}') {
