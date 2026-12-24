@@ -8,8 +8,12 @@ const PATHS = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/Mac
 export const wait = ms => new Promise(ok => setTimeout(ok, ms));
 export async function chrome() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'alola-admin-test-')), bin = PATHS.find(p => fs.existsSync(p)); if (!bin) throw new Error('No Chrome found. Set CHROME.');
-  const proc = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion,MacWebContentsOcclusion', '--password-store=basic', '--use-mock-keychain', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: 'ignore' });
-  const file = path.join(profile, 'DevToolsActivePort'); for (let i = 0; i < 100 && !(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('\n')); i++) await wait(100);
+  const proc = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion,MacWebContentsOcclusion', '--password-store=basic', '--use-mock-keychain', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let said = ''; proc.stderr.on('data', d => { said = (said + d).slice(-2000); }); proc.on('error', e => { said += e; });
+  const file = path.join(profile, 'DevToolsActivePort'); const ready = () => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('\n');
+  // The first start on a fresh machine of GitHub takes about ten seconds.
+  for (let i = 0; i < 600 && !ready() && proc.exitCode === null && !proc.signalCode; i++) await wait(100);
+  if (!ready()) { proc.kill(); throw new Error(`Chrome didn't start (${proc.exitCode ?? proc.signalCode ?? 'no answer for a minute'}): ${said}`); }
   const [port, where] = fs.readFileSync(file, 'utf8').split('\n'), ws = new WebSocket(`ws://127.0.0.1:${port}${where}`); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   let n = 0; const open = new Map(), on = new Map();
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { const [ok, no] = open.get(d.id); open.delete(d.id); if (d.error) no(new Error(d.error.message)); else ok(d.result); } else on.get(d.sessionId)?.(d); };
