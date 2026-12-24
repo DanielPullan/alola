@@ -698,7 +698,7 @@ fn the_end_waits_for_a_site_on_its_way() {
     let admin = Admin::new(&pages);
     let out = admin.folder.path().join("out");
     fs::create_dir(&out).unwrap();
-    let way = json!({"way": "folder", "folder": out, "address": "https://example.com/"});
+    let way = json!({"way": "folder", "folder": out});
     admin.ok("PUT", "/api/publish", way);
     let plan = admin.ok("POST", "/api/publish/plan", json!({}));
     let wanted = json!({"id": plan["id"], "hand": "stop"});
@@ -878,7 +878,7 @@ fn publishing_over_the_calls() {
     let admin = Admin::new(&[]);
     let target = admin.folder.path().join("online");
     fs::create_dir(&target).unwrap();
-    let way = json!({"way": "folder", "folder": target, "address": "https://example.com/"});
+    let way = json!({"way": "folder", "folder": target});
     admin.ok("PUT", "/api/publish", way);
     admin.ok("POST", "/api/publish/test", Value::Null);
     let plan = admin.ok("POST", "/api/publish/plan", Value::Null);

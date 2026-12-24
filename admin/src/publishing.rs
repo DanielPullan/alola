@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
+use alola::config::Config;
 use serde_json::{Map, Value, json};
 
 use crate::files::private_folder;
@@ -267,9 +268,16 @@ pub fn get(site: &Open) -> Result<Value, Trouble> {
         all = way.to_json();
         all["public_key"] = json!(public_key(way));
     }
-    all["address"] = settings["address"].clone();
+    all["address"] = json!(address_of(site));
     all["problem"] = json!(problem);
     Ok(all)
+}
+
+/// The address of the finished site. Only the site's own settings have it, so that it can't
+/// be another one here.
+fn address_of(site: &Open) -> Option<String> {
+    let (config, _) = Config::load(&site.root).ok()?;
+    config.base_url
 }
 
 /// An address for the finished site, such as `https://example.com/blog/`.
@@ -301,8 +309,7 @@ pub fn address(value: &Value) -> Result<Option<String>, Trouble> {
 pub fn put(site: &Arc<Open>, wanted: &Value) -> Result<Value, Trouble> {
     let _busy = Busy::new(site, Doing::Looking)?;
     let way = Way::from_json(wanted)?;
-    let mut all = way.to_json();
-    all["address"] = json!(address(&wanted["address"])?);
+    let all = way.to_json();
     // It says what is wrong with a folder.
     if let Way::Folder { folder } = &way
         && !folder.is_absolute()
@@ -359,17 +366,14 @@ pub fn plan(site: &Arc<Open>) -> Result<Value, Trouble> {
     let shows_in_time = settings(site)["what"] == "site";
     let content = Content::of(site)?;
     let pages = to_publish(&content, shows_in_time)?;
-    let address = settings(site)["address"].as_str().map(str::to_owned);
-    let address = address.or_else(|| content.config.base_url.clone());
+    let address = content.config.base_url.clone();
     let mut now = Now::of(site, &content, pages, address.as_deref());
     let mut told = Vec::new();
     let made = match publisher.needs_build() {
         false => None,
         true => {
             let made = Made::new(&site.state.publish())?;
-            let settings = settings(site);
-            let address = settings["address"].as_str();
-            let report = alola::export::build(&site.root, &made.folder, address);
+            let report = alola::export::build(&site.root, &made.folder, address.as_deref());
             if let Some(error) = &report.error {
                 return Err(Trouble::of_alola(error));
             }
@@ -439,7 +443,7 @@ pub fn go(site: &Arc<Open>, id: &str, hand: &str) -> Result<Value, Trouble> {
         ready.plan.sources.retain(|file, _| is_sent(file));
         ready.now.pages.retain(|file, _| is_sent(file));
     }
-    let address = settings(site)["address"].clone();
+    let address = json!(address_of(site));
     {
         let mut now = state(site);
         ready.publisher.stop_with(now.stop.clone());

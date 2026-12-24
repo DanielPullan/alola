@@ -3,7 +3,7 @@ import { $, h, icon, plain, put, rich } from './dom.js';
 import { W } from './words.js';
 import { DATES, S, byDate, dateAs, loadPages, loadSettings, loadThemes, setSetting, shortPath, themeNow, themeOf } from './state.js';
 import { get, post, send } from './api.js';
-import { back, button, cancel, dialog, field, go, h1, page, refreshPub, reveal, say, siteAddress, toast, trouble, why } from './parts.js';
+import { back, button, cancel, dialog, field, go, h1, page, refreshPub, reveal, say, toast, trouble, why } from './parts.js';
 import { chooseFolder } from './start.js';
 import { securityPart } from './security.js';
 
@@ -83,8 +83,8 @@ export async function whereView() {
   const radio = (n, v, t, d, cls = '') => h('label.pick', { class: cls }, h('input', { type: 'radio', name: n, value: v, checked: y[n] === v, onchange: () => { y[n] = v; put(tested); if (n === 'way') draw(); } }), h('span', d ? [h('b', t), h('span.hint', rich(d))] : t));
   const inp = (k, name, help, more) => { const o = kept[y.way]; return field('w-' + k, name, h('input', { type: 'text', id: 'w-' + k, spellcheck: 'false', autocapitalize: 'off', value: String(o[k] ?? ''), oninput: e => { o[k] = e.target.value.trim(); put(tested); }, ...more }), help); };
   const store = async () => {
-    const { way } = y, o = kept[way], or = v => v || null, address = or(siteAddress());
-    S.way = { ...await send('publish', { sftp: { way, address, host: or(o.host), port: Number(o.port) || null, user: or(o.user), folder: or(o.folder), key: or(o.key), what: y.what }, git: { way, address, remote: or(o.remote), branch: or(o.branch), message: or(o.message) }, folder: { way, address, folder: or(o.folder) } }[way]) };
+    const { way } = y, o = kept[way], or = v => v || null;
+    S.way = { ...await send('publish', { sftp: { way, host: or(o.host), port: Number(o.port) || null, user: or(o.user), folder: or(o.folder), key: or(o.key), what: y.what }, git: { way, remote: or(o.remote), branch: or(o.branch), message: or(o.message) }, folder: { way, folder: or(o.folder) } }[way]) };
   };
   const seen = h('p.gap-s', h('a.b', { href: '#/publish' }, x.seeWhat));
   async function test() {

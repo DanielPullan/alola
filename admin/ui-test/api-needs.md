@@ -97,7 +97,7 @@ As in `admin/src/publish`. Beyond that:
 
 - `GET publish` gives the way, or `{way: null}`, with `address`. **new:** `public_key`, the line of the `.pub` file that ssh would
   use, or null. With it the page shows how to give the key to the web host.
-- `PUT publish` gives the way as it was kept. The page sends the site's `base_url` as `address`.
+- `PUT publish` gives the way as it was kept. Its `address` is the site's `base_url`, and can't be set here.
 - `POST publish/test`, `publish/plan`, `publish/accept` and `publish/pages-file` give an answer, or an error with `code`.
 - `POST publish/plan` makes the site too. The page may stop waiting and close the connection. A new call must not find the old
   one in its way.

@@ -8,18 +8,27 @@ use std::time::{Duration, Instant};
 
 use alola_admin::pages;
 use alola_admin::publishing::{accept, get, go, is_publishing, plan, progress, put, stop, test};
+use alola_admin::settings;
 use alola_admin::sites::Open;
 use serde_json::{Value, json};
 use support::{Fixture, all_in, fixture, text_of};
+
+fn has_address(site: &Open, address: &str) {
+    let seen = settings::get(site).unwrap()["seen"].clone();
+    settings::put(
+        site,
+        &json!({ "set": { "base_url": address }, "seen": seen }),
+    )
+    .unwrap();
+}
 
 /// A site that goes to the folder `online`.
 fn blog(files: &[(&str, &str)]) -> Fixture {
     let site = fixture(files);
     let target = site.folder.path().join("online");
     fs::create_dir(&target).unwrap();
-    let wanted = json!({
-        "way": "folder", "folder": target, "address": "https://example.com/",
-    });
+    has_address(&site.site, "https://example.com/");
+    let wanted = json!({ "way": "folder", "folder": target });
     put(&site.site, &wanted).unwrap();
     site
 }
@@ -176,16 +185,11 @@ fn what_an_ended_program_left_goes() {
 fn settings_that_cannot_work_are_refused() {
     let site = fixture(&[]);
     assert_eq!(get(&site.site).unwrap()["way"], Value::Null);
-    let target = site.folder.path();
     for wanted in [
         json!({}),
         json!({ "way": "folder" }),
         json!({ "way": "folder", "folder": "online" }),
         json!({ "way": "sftp", "host": "-oProxyCommand=x", "folder": "x" }),
-        json!({ "way": "folder", "folder": target, "address": "example.com" }),
-        json!({ "way": "folder", "folder": target, "address": "javascript:alert(1)" }),
-        json!({ "way": "folder", "folder": target, "address": "https://" }),
-        json!({ "way": "folder", "folder": target, "address": "https://a b/" }),
     ] {
         put(&site.site, &wanted).expect_err(&wanted.to_string());
     }
@@ -198,6 +202,32 @@ fn settings_that_cannot_work_are_refused() {
         assert_eq!(result.unwrap_err().more["code"], "settings");
     }
     assert_eq!(progress(&site.site)["state"], "idle");
+}
+
+#[test]
+fn another_address_in_the_settings_is_the_one_that_is_published() {
+    let site = blog(&[
+        ("content/one.md", "---\nTitle: One\n---\n"),
+        ("config/config.yml", "alola_plugins: [PicoRobots]\n"),
+    ]);
+    publish(&site, "stop");
+    let online = |file: &str| fs::read_to_string(site.folder.path().join("online").join(file));
+    let map = online("sitemap.xml").unwrap();
+    assert!(map.contains("https://example.com/one"), "{map}");
+    has_address(&site.site, "https://other.example/");
+    assert_eq!(
+        get(&site.site).unwrap()["address"],
+        "https://other.example/"
+    );
+    let done = publish(&site, "stop");
+    assert_eq!(done["address"], "https://other.example/");
+    for file in ["sitemap.xml", "robots.txt"] {
+        let text = online(file).unwrap();
+        assert!(text.contains("https://other.example/"), "{text}");
+        assert!(!text.contains("example.com"), "{text}");
+    }
+    let one = page(&site, "one.md");
+    assert_eq!(one["address"], "https://other.example/one");
 }
 
 #[test]
