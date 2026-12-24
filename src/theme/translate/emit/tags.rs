@@ -12,6 +12,10 @@ use crate::theme::translate::{Fail, Rule, Shown, rule};
 /// call deeper for each.
 const MAX_ELSEIFS: usize = 150;
 
+/// How many filters one tag can have. minijinja goes through them by recursion, and
+/// has no limit of its own for them.
+const MAX_FILTERS: usize = 100;
+
 impl Emitter {
     pub(super) fn print_tag(&mut self, tag: &Tag) -> Result<(), Fail> {
         if self.is_between_blocks() {
@@ -432,9 +436,14 @@ impl Emitter {
         if tag_name == "spaceless" {
             chain.push("spaceless".to_string());
         } else {
-            loop {
+            for count in 1.. {
                 let nothing = Expr::empty(p.at());
                 let filter = p.filter(nothing)?;
+                if count > MAX_FILTERS {
+                    let msg = format!("more than {MAX_FILTERS} filters in one tag");
+                    let hint = "put some of them in a tag of their own";
+                    return Err(Fail::new(filter.at, msg, hint));
+                }
                 let Kind::Filter { name, args, .. } = &filter.kind else {
                     return Err(p.unexpected("a filter"));
                 };

@@ -696,6 +696,10 @@ fn too_much_is_an_error() {
     let nested = |open: &str, close: &str, count| {
         format!("{{{{ {}a{} }}}}", open.repeat(count), close.repeat(count))
     };
+    let chain = |tag: &str, count| {
+        let filters = vec!["upper"; count].join("|");
+        format!("{{% {tag} {filters} %}}x{{% end{tag} %}}")
+    };
     for source in [
         nested("(", ")", deep),
         nested("[", "]", deep),
@@ -714,9 +718,19 @@ fn too_much_is_an_error() {
         "{% if a %}".repeat(deep),
         "{% for a in b %}".repeat(deep) + &"{% endfor %}".repeat(deep),
         "{% if a %}".to_string() + &"{% elseif b %}".repeat(deep) + "{% endif %}",
+        nested("a and ", "", deep),
+        nested("a == b or ", "", deep),
+        nested("a() ~ ", "", deep),
+        nested("", " is defined", deep),
+        nested("", "[0]", deep),
+        chain("apply", deep),
+        chain("filter", deep),
+        chain("apply", 101),
     ] {
         fails(&source);
     }
+    assert_eq!(fails(&format!("\n\n{}", chain("apply", 101))).line, 3);
+    ok(&chain("apply", 100));
     // But long files are fine.
     ok(&"{% if a %}{{ b }}{% endif %}{ \n".repeat(20_000));
 }
