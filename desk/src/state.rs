@@ -112,6 +112,11 @@ impl State {
         write_json(&self.folder.join(APP_FILE), &json!({ "mode": mode }))
     }
 
+    /// Says where the program that is running can be found. See `running`.
+    pub fn running(&self) -> PathBuf {
+        self.folder.join("running.json")
+    }
+
     /// Themes that were only tried, so that they needn't go into a site for it.
     pub fn themes(&self) -> Result<PathBuf, Trouble> {
         let folder = self.folder.join("themes");

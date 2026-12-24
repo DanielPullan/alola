@@ -119,6 +119,10 @@ static const NSUInteger MOST = 64 * 1024;
         [NSApp replyToApplicationShouldTerminate:YES];
         return;
     }
+    // Its page has ended it, or another one was running already and has shown its page.
+    if (_program && _program.terminationReason == NSTaskTerminationReasonExit && _program.terminationStatus == 0) {
+        exit(EXIT_SUCCESS);
+    }
     if (![self.arguments containsObject:@"--no-browser"]) {
         NSAlert *alert = [NSAlert new];
         alert.messageText = [NSString stringWithFormat:@"%@ has stopped", self.name];

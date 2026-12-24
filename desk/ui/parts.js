@@ -82,7 +82,8 @@ export const topBar = here => h('header.top',
   h('nav', { 'aria-label': W.app.main }, ['writing', 'look', 'settings'].map(k => h('a', { href: '#/' + k, 'aria-current': here === k ? 'page' : null }, W.bar[k]))),
   h('div.end#pubb', { 'data-off': here ? null : '1' }, here && pubButton()));
 const sites = b => popup(b, [h('a', { href: '#/writing' }, plain(W.bar.openNow, { title: S.site.title })), h('hr'),
-  h('button', { type: 'button', onclick: async () => (await import('./start.js')).chooseFolder('open') }, W.bar.openOther), h('a', { href: '#/start' }, W.bar.makeNew)]);
+  h('button', { type: 'button', onclick: async () => (await import('./start.js')).chooseFolder('open') }, W.bar.openOther), h('a', { href: '#/start' }, W.bar.makeNew), h('hr'),
+  h('button', { type: 'button', onclick: async () => (await import('./quit.js')).quit() }, W.quit.menu)]);
 export const back = (href, text) => h('a.back', { href }, icon.back(), text);
 export const loading = here => [topBar(here), h('main#main.page', h('div.wrap', h('p.loading', W.app.loading)))];
 export const page = (here, kids, cls = '') => [topBar(here), h('main#main.page', h('div.wrap', { class: cls }, kids))];

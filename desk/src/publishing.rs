@@ -515,6 +515,11 @@ fn is_too_late(site: &Open) -> bool {
     TOO_LATE.iter().any(|step| now.progress["step"] == *step)
 }
 
+/// Whether the site is on its way out just now.
+pub fn is_publishing(site: &Open) -> bool {
+    state(site).doing == Doing::Publishing
+}
+
 /// Asks the run to stop, and answers when it has. Once readers may have got something new
 /// it goes on to its end, and that is said, as the page promises that nothing changed.
 pub fn stop(site: &Open) -> Result<Value, Trouble> {

@@ -15,6 +15,8 @@ export const W = {
     otherText: '**Alola was started again,** and this page belongs to the time before. Copy your text, and go on in the page that it opened.',
     copyText: 'Copy the text', copied: 'Copied', again: 'Try again', notCopied: 'The browser didn’t allow it. Select the text and copy it yourself.',
   },
+  quit: { menu: 'Quit Alola', title: 'Alola has ended', text: 'Your texts are kept. To go on, start Alola again, the same way as before. It opens a new page.', close: 'You can close this tab.',
+    busy: 'Your site is being published', busyText: 'If you quit now, publishing stops, and readers go on seeing the site as it was.', stop: 'Stop publishing and quit', wait: 'Go on publishing' },
   bar: { writing: 'Writing', look: 'Look', settings: 'Settings', sites: 'Your sites', openNow: '{title}, open now', openOther: 'Open another site', makeNew: 'Make a new blog',
     publishing: 'Publishing…', publishSite: 'Publish your site', notYet: 'Not published yet', publish: n => `Publish ${some(n, 'change')}`, allDone: 'Everything is published' },
   start: {

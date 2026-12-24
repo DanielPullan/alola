@@ -18,7 +18,8 @@ Intel's.
    button is there for about an hour after you tried to open the app. macOS asks once more, and for your password.
 
 From then on a double click is enough. Your browser opens with the app's page, and the app's boat is in the Dock. If you have closed the page,
-click the boat to open it again. **To end the app,** click the boat with the right mouse button and choose "Quit".
+click the boat to open it again. **To end the app,** choose "Quit Alola" in the menu at your site's
+name, or click the boat with the right mouse button and choose "Quit".
 
 macOS may ask whether the app can look into a folder, such as Documents. It needs that if your site is there. After an
 update it may ask again.
@@ -33,7 +34,8 @@ update it may ask again.
    choose "More info" and then "Run anyway".
 
 A window with a few lines of text opens, and then your browser with the app's page. Leave that window open while you write: it is the
-app. If you have closed the page, copy the address from the window into your browser. **To end the app,** close the window.
+app. If you have closed the page, copy the address from the window into your browser. **To end the app,** choose
+"Quit Alola" in the menu at your site's name, or close the window.
 
 If Windows says that Smart App Control has blocked the app, there is no way to allow only this one. Don't turn off Smart App Control for
 it.
@@ -49,7 +51,8 @@ To have it in the list of your apps, open a terminal in this folder and enter:
 
 Then start **Alola Desk** from there. Or start it in the terminal with `./alola-desk`. A window with a few lines of text opens, and then
 your browser with the app's page. Leave that window open while you write: it is the app. If you have closed the page, copy the address from the
-window into your browser. **To end the app,** close the window, or press Ctrl-C in it.
+window into your browser. **To end the app,** choose "Quit Alola" in the menu at your site's name, close the window, or press
+Ctrl-C in it.
 
 ## A new version
 

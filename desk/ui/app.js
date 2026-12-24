@@ -22,6 +22,7 @@ const wanted = () => location.hash.slice(2);
 const read = r => { try { return decodeURIComponent(r); } catch { return r; } };
 
 async function render(keep) {
+  if (S.ended) return;
   const now = wanted() || (S.site ? 'writing' : 'start'), [name, ...rest] = now.split('/'), arg = read(rest.join('/')), first = route !== now, mine = ++turn;
   const [view, shown, here] = VIEWS[S.site ? name : 'start'] || VIEWS.writing, had = document.activeElement?.id, y = scrollY;
   if (name !== 'write') closeWriting();
@@ -54,7 +55,7 @@ addEventListener('alola-published', () => { if (!current()) render(); });
 addEventListener('beforeunload', e => { if (dirty() || settingsWait()) e.preventDefault(); });
 addEventListener('resize', () => { sizeMini(); refit(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (current() && dirty()) keepSafe().catch(() => {}); if (settingsWait()) flushSettings().catch(() => {}); } });
-addEventListener('focus', () => { if (!S.app.version) return; if (current()) lookAgain(); else if (S.site) get('start').catch(() => {}); });
+addEventListener('focus', () => { if (!S.app.version || S.ended) return; if (current()) lookAgain(); else if (S.site) get('start').catch(() => {}); });
 
 /* ---------- The program has stopped, or was started again ---------- */
 watch.lost = what => {

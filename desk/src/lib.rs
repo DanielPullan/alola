@@ -19,6 +19,7 @@ pub mod publishing;
 pub mod readers;
 pub mod remarks;
 pub mod reveal;
+pub mod running;
 pub mod security;
 pub mod serve;
 pub mod settings;

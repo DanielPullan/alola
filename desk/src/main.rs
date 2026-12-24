@@ -6,6 +6,7 @@ use alola::fetch::system_program;
 use alola_desk::NAME;
 use alola_desk::api::Servers;
 use alola_desk::reveal::start;
+use alola_desk::running::{self, Running};
 use alola_desk::state::State;
 use alola_desk::trouble::Trouble;
 use clap::Parser;
@@ -47,18 +48,34 @@ fn main() -> ExitCode {
 }
 
 async fn run(cli: &Cli) -> Result<(), Trouble> {
-    let servers = Servers::new(State::usual()?).await?;
+    let state = State::usual()?;
+    let folder = cli.folder.as_deref().map(whole).transpose()?;
+    if let Some(address) = running::ask(&state, folder.as_deref())? {
+        println!(
+            "{NAME} is running already. Its page works once, for a minute:\n\n    {address}\n"
+        );
+        if !cli.no_browser
+            && let Err(e) = open_browser(&address)
+        {
+            println!("The browser didn't open ({e:#}). Copy the address into it.");
+        }
+        return Ok(());
+    }
+    let servers = Servers::new(state.clone()).await?;
     let app = servers.app.clone();
-    if let Some(folder) = &cli.folder {
-        app.open(&whole(folder)?)?;
+    if let Some(folder) = &folder {
+        app.open(folder)?;
     } else {
         // The page begins where the person was, or shows how to choose a site.
         app.open_last();
     }
+    // Without the file, a second start only gets a page of its own.
+    let here = Running::say(&state, &app.guard.host, &app.again).ok();
     let address = app.address();
     println!(
         "{NAME} is running. Its page is only for you:\n\n    {address}\n\n\
-         Leave this window open while you write. Ctrl-C ends the app."
+         Leave this window open while you write. Ctrl-C ends the app,\n\
+         and so does \"Quit Alola\" in its page."
     );
     if !cli.no_browser
         && let Err(e) = open_browser(&app.address_once()?)
@@ -70,7 +87,9 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
             Trouble::new(500, format!("The app's server has stopped: {e}"), "Start it again.")
         })?,
         () = told_to_stop() => {}
+        () = app.told_to_quit() => {}
     }
+    drop(here);
     let finish = tokio::task::spawn_blocking(move || app.finish());
     let _ = tokio::time::timeout(GRACE, finish).await;
     Ok(())

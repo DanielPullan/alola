@@ -619,6 +619,47 @@ fn the_app_says_what_the_strict_setting_would_stop() {
     assert_eq!(all_in(&root), before);
 }
 
+/// It is refused as long as a site is on its way out, unless that can be stopped.
+#[test]
+fn the_end_waits_for_a_site_on_its_way() {
+    let pages: Vec<(String, String)> = (0..400)
+        .map(|at| {
+            (
+                format!("content/p{at}.md"),
+                format!("---\nTitle: {at}\n---\n{at}"),
+            )
+        })
+        .collect();
+    let pages: Vec<(&str, &str)> = pages
+        .iter()
+        .map(|(name, text)| (&**name, &**text))
+        .collect();
+    let desk = Desk::new(&pages);
+    let out = desk.folder.path().join("out");
+    fs::create_dir(&out).unwrap();
+    let way = json!({"way": "folder", "folder": out, "address": "https://example.com/"});
+    desk.ok("PUT", "/api/publish", way);
+    let plan = desk.ok("POST", "/api/publish/plan", json!({}));
+    let wanted = json!({"id": plan["id"], "hand": "stop"});
+    desk.ok("POST", "/api/publish/go", wanted);
+    let state = || desk.ok("GET", "/api/publish/progress", Value::Null)["state"].clone();
+    let answer = desk.json("POST", "/api/quit", json!({}));
+    assert_eq!(answer.status, 409, "{}", answer.text());
+    assert_eq!(answer.json()["code"], "publishing");
+    // Nothing else is refused by that.
+    assert!(["running", "done"].contains(&state().as_str().unwrap()));
+    let answer = desk.json("POST", "/api/quit", json!({"stop": true}));
+    match answer.status {
+        200 => {
+            assert!(fs::read_dir(&out).unwrap().next().is_none());
+            assert_eq!(desk.json("GET", "/api/start", Value::Null).status, 503);
+        }
+        status => {
+            assert_eq!((status, &answer.json()["code"]), (409, &json!("too_late")));
+        }
+    }
+}
+
 #[test]
 fn a_preview_is_only_for_the_app() {
     let desk = Desk::new(&[("config/config.yml", "site_title: Private\n")]);

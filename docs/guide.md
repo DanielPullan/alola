@@ -197,7 +197,9 @@ On all three, your browser opens with the app's page.
 
 - **If you closed the page,** click the boat in the Dock on a Mac. On Windows and Linux, copy the address from the window into your browser. It is a
   new one after each start, so a bookmark doesn't work. Don't pass it on: whoever can use your computer and has it can use the app.
-- **To end the app,** click its boat in the Dock with the right mouse button and choose "Quit" on a Mac, or close its window on Windows and Linux. Closing the page alone doesn't end it.
+- **To end the app,** click your site's name at the top of its page and choose **Quit Alola**. Closing the page alone doesn't end it. You can also
+  click its boat in the Dock with the right mouse button and choose "Quit" on a Mac, or close its window on Windows and Linux.
+- **If you start it twice,** the second one only opens the page of the first.
 - **For a new version,** end the app, download it again, and put the new one in the place of the old one. Your sites and the app's settings stay. The
   app doesn't look for new versions, and `alola update` only updates `alola`.
 
@@ -212,7 +214,8 @@ It then says something like this:
 
         http://127.0.0.1:60491/#4f0c…
 
-    Leave this window open while you write. Ctrl-C ends the app.
+    Leave this window open while you write. Ctrl-C ends the app,
+    and so does "Quit Alola" in its page.
 
 `--folder DIR` opens the site in that folder. `--no-browser` only prints the address.
 

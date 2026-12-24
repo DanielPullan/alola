@@ -265,6 +265,13 @@ test('without the secret, or with an old one, the page says so', async (p, T) =>
   await p.eval('sessionStorage.clear()'); await p.goto(T.origin + '/?x'); await p.until(`${h1} === 'Open Alola from your computer'`); await p.goto(T.origin + '/?y#wrong'); await p.until(`${h1} === 'Open Alola from your computer'`); p.errors.length = 0;
 });
 
+test('ending the program: from the menu, and while a site is being published', async (p, T) => {
+  const menu = async () => { await p.click('.site'); await p.click('text=Quit Alola'); };
+  T.step = 600; await nav(p, 'publish'); await p.click('text=Publish anyway'); await p.until(`${h1} === 'Publishing'`); await nav(p, 'writing'); await menu(); await p.until("document.querySelector('dialog').textContent.includes('is being published')"); await p.click('text=Go on publishing'); assert.equal(T.run.state, 'running'); assert.ok(!T.ended);
+  T.run.step = 'swapping'; await menu(); await p.click('text=Stop publishing and quit'); await p.until("document.querySelector('#toast').textContent.includes('too late to stop')"); assert.ok(!T.ended);
+  T.run.step = 'sending'; await menu(); await p.click('text=Stop publishing and quit'); await p.until(`${h1} === 'Alola has ended'`); assert.ok(T.ended); assert.equal(T.run.state, 'stopped');
+  await wait(700); await p.eval("void (dispatchEvent(new Event('focus')), location.hash = '#/settings')"); await wait(300); assert.equal(await p.eval(h1), 'Alola has ended'); assert.equal(await p.eval("document.querySelector('#stopped').textContent"), '');
+});
 test('the code in the address works once', async (p, T) => {
   T.code = 'abc'; await p.eval('sessionStorage.clear()'); await p.goto(T.origin + '/?a#once-abc'); await p.until(`${text}.includes('Carry on writing')`); assert.ok(!(await p.eval('location.href')).includes('once')); assert.equal(T.code, '');
   await p.eval('sessionStorage.clear()'); await p.goto(T.origin + '/?b#once-abc'); await p.until(`${h1} === 'Open Alola from your computer'`); p.errors.length = 0;

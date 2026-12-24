@@ -90,6 +90,7 @@ export async function start({ site: given, latency = 0 } = {}) {
   const server = () => { if (T.way.way === 'sftp' && T.known !== T.shown) throw new Bad(422, T.known ? 'The server isn’t the one that you accepted: its key is another one.' : 'The app doesn’t know the server yet.', '', { code: T.known ? 'changed_server' : 'new_server', fingerprint: T.shown }); };
   const api = {
     'GET start': () => ({ version: '0.4.0', home: '/Users/me', new_in: '/Users/me/Documents', mode: T.mode, recent: T.recent, open: T.open ? site() : null }),
+    'POST quit': b => { if (T.run?.state === 'running') { if (!b.stop) throw new Bad(409, 'A site is being published just now.', 'Wait until it is out, or stop it first.', { code: 'publishing' }); if (T.run.step === 'swapping') throw new Bad(409, 'It is too late to stop.', 'The new files are on their way to your readers.', { code: 'too_late' }); api['POST publish/stop'](); } T.ended = true; setTimeout(T.close, 50); return {}; },
     'PUT app': b => { T.mode = b.mode; return {}; },
     'GET folders': (b, q) => { const f = q.get('in') || '/Users/me'; if (!dir[f]) throw new Bad(404, 'This folder isn’t there.', 'Choose another one.'); return { folder: f, parent: f === '/Users/me' ? null : f.slice(0, f.lastIndexOf('/')), site: f.endsWith('the-slipway') ? { title: T.settings.title, theme: 'silt', theme_title: 'Silt', posts: 11, pages: 9, warnings: [] } : null, folders: dir[f].map(name => ({ name, folder: f + '/' + name, site: name === 'the-slipway' })) }; },
     'POST open': () => { T.open = true; return { site: site() }; },

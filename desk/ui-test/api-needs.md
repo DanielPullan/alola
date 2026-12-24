@@ -21,6 +21,8 @@ Marked with **new**: not in the design, or more than it says. All bodies are JSO
 - `GET folders?in=` gives `{folder, parent | null, folders: [{name, folder, site: bool}], site: {title, posts, pages, theme,
   theme_title, warnings: []} | null}`. **new:** `parent`, and `site` with what is in it, shown before opening.
 - `POST open {folder}` and `POST new {folder, title}` give `{site}`, as `open` above. `folder` is the whole path of the new one.
+- `POST quit {stop?}` gives `{}`, and the program ends. While a site is being published it is refused with 409 and the code `publishing`.
+  With `stop: true` that is stopped first, or refused with `too_late`.
 - `POST reveal {what: "site" | "out" | "page", file?}` **new:** shows it in Finder, Explorer or the like.
 
 ## Pages

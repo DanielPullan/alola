@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -14,7 +16,7 @@ use axum::response::Response;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
+use tokio::sync::{Notify, Semaphore};
 
 use crate::guard::{Code, Guard, Secret, is_call, only};
 use crate::preview::Previews;
@@ -23,7 +25,8 @@ use crate::sites::{self, Open};
 use crate::state::State;
 use crate::trouble::{Trouble, odd_request};
 use crate::{
-    embedded, faults, library, pages, pictures, publishing, reveal, security, settings, themes,
+    embedded, faults, library, pages, pictures, publishing, reveal, running, security, settings,
+    themes,
 };
 
 /// Names the site that a call is about, as two windows can have two of them.
@@ -54,6 +57,12 @@ pub struct App {
     last: Mutex<Option<String>>,
     /// For the browser that the program opens.
     code: Mutex<Option<Code>>,
+    /// For a second start of the program. See `running`.
+    pub again: Secret,
+    /// Told when the page has ended the program.
+    quit: Notify,
+    /// Nothing new begins any more.
+    is_ending: AtomicBool,
     /// Pictures take much memory, so only one call at a time has any.
     pictures: Arc<Semaphore>,
 }
@@ -87,6 +96,9 @@ impl Servers {
             sites: RwLock::default(),
             last: Mutex::default(),
             code: Mutex::default(),
+            again: Secret::new()?,
+            quit: Notify::new(),
+            is_ending: AtomicBool::new(false),
             pictures: Arc::new(Semaphore::new(1)),
         });
         Ok(Servers { app, listeners })
@@ -128,6 +140,12 @@ async fn answer(Of(app): Of<Arc<App>>, request: Request) -> Response {
                 Ok(secret) => sent(StatusCode::OK, "text/plain", secret),
                 Err(trouble) => failed(&trouble),
             }
+        }
+        Ok(()) if path == "/again" && parts.method == Method::POST => {
+            let given = only(&parts.headers, running::HEADER)
+                .unwrap_or("")
+                .to_owned();
+            come_again(app.clone(), parts.uri.query().unwrap_or(""), given, body).await
         }
         // Nothing in the page itself is private.
         Ok(()) => match embedded::page(path) {
@@ -180,6 +198,40 @@ enum Reply {
     Picture(&'static str, Vec<u8>),
 }
 
+/// An address for a second start, which has to show that it knows the key. The answer
+/// shows the same of this program.
+async fn come_again(app: Arc<App>, query: &str, given: String, body: Body) -> Response {
+    let number = read_query(query).remove("n").unwrap_or_default();
+    let is_ending = app.is_ending.load(Ordering::SeqCst);
+    if is_ending || !running::is_shown(&app.again, &app.guard.host, &number, &given) {
+        let error = "This request doesn't come from the app.";
+        return failed(&Trouble::new(403, error, ""));
+    }
+    let proof = running::sign(&app.again, &app.guard.host, &number);
+    let folder = to_bytes(body, 64 * 1024).await.unwrap_or_default();
+    let work = move || match std::str::from_utf8(&folder) {
+        Ok("") => app.address_once(),
+        Ok(folder) => app.open(folder).and_then(|_| app.address_once()),
+        Err(_) => Err(odd_request("the folder isn't text")),
+    };
+    let mut response = match tokio::task::spawn_blocking(work).await {
+        Ok(Ok(address)) => sent(StatusCode::OK, "text/plain", address),
+        Ok(Err(trouble)) => failed(&trouble),
+        Err(_) => failed(&Trouble::new(
+            500,
+            "Something went wrong in the app itself.",
+            "",
+        )),
+    };
+    if let Ok(proof) = HeaderValue::from_str(&proof) {
+        response.headers_mut().insert(running::HEADER, proof);
+    }
+    response
+}
+
+/// How long the page has to hear that the program ends.
+const LAST_WORDS: Duration = Duration::from_millis(300);
+
 async fn called(app: Arc<App>, parts: &Parts, body: Body) -> Result<Reply, Trouble> {
     let path = parts.uri.path();
     // Before the picture is read, so that not two of them are in memory.
@@ -203,11 +255,19 @@ async fn called(app: Arc<App>, parts: &Parts, body: Body) -> Result<Reply, Troub
         picture: if is_picture { bytes } else { Vec::new() },
         body: json,
     };
+    let ends = parts.method == Method::POST && path == "/api/quit";
+    let its = app.clone();
     let work = move || {
         let _turn = turn;
-        app.call(&call)
+        its.call(&call)
     };
     let done = tokio::task::spawn_blocking(work).await;
+    if ends && matches!(done, Ok(Ok(_))) {
+        tokio::spawn(async move {
+            tokio::time::sleep(LAST_WORDS).await;
+            app.quit.notify_one();
+        });
+    }
     done.unwrap_or_else(|_| {
         let error = "Something went wrong in the app itself.";
         let hint = "Your text is still here. Try it again.";
@@ -339,6 +399,35 @@ impl App {
         sites.get(id).cloned()
     }
 
+    /// The page has asked for the end. A site that is on its way out is stopped only if
+    /// that is wanted, and only as long as readers have nothing new.
+    fn end(&self, stop: bool) -> Result<Value, Trouble> {
+        self.is_ending.store(true, Ordering::SeqCst);
+        let sites = self.sites.read().unwrap_or_else(PoisonError::into_inner);
+        let sites: Vec<Arc<Open>> = sites.values().cloned().collect();
+        let ready =
+            sites
+                .iter()
+                .try_for_each(|site| match (publishing::is_publishing(site), stop) {
+                    (false, _) => Ok(()),
+                    (true, true) => publishing::stop(site).map(|_| ()),
+                    (true, false) => {
+                        let error = "A site is being published just now.";
+                        let hint = "Wait until it is out, or stop it first.";
+                        Err(Trouble::new(409, error, hint).with("code", "publishing"))
+                    }
+                });
+        if ready.is_err() {
+            self.is_ending.store(false, Ordering::SeqCst);
+        }
+        ready.map(|()| json!({}))
+    }
+
+    /// Answers once the page has ended the program.
+    pub async fn told_to_quit(&self) {
+        self.quit.notified().await;
+    }
+
     /// Waits for what is being written. Nothing can be written afterwards, so the program
     /// has to end.
     pub fn finish(&self) {
@@ -379,6 +468,10 @@ impl App {
 
     fn call(&self, call: &Call) -> Result<Reply, Trouble> {
         let made = match (call.method.as_str(), &*call.path) {
+            ("POST", "/api/quit") => self.end(call.is("stop")?)?,
+            _ if self.is_ending.load(Ordering::SeqCst) => {
+                return Err(Trouble::new(503, "Alola is ending.", "Start it again."));
+            }
             ("GET", "/api/start") => self.start(call),
             ("PUT", "/api/app") => {
                 let mode = call.text("mode")?;

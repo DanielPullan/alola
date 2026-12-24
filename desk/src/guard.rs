@@ -34,6 +34,12 @@ impl Secret {
         Ok(Secret(bytes.iter().map(|b| format!("{b:02x}")).collect()))
     }
 
+    /// One that is there already, if it looks like one.
+    pub fn known(text: &str) -> Option<Secret> {
+        let is_one = text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit());
+        is_one.then(|| Secret(text.to_owned()))
+    }
+
     pub fn text(&self) -> &str {
         &self.0
     }

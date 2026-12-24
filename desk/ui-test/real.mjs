@@ -18,7 +18,7 @@ const env = { ...process.env, HOME: home, USERPROFILE: home, ALOLA_DESK_STATE: p
 async function start() {
   const proc = spawn(desk, ['--no-browser'], { env, stdio: ['ignore', 'pipe', 'inherit'] }); let said = '';
   proc.stdout.on('data', d => { said += d; }); for (let i = 0; !/#\w{64}/.test(said); i++) { assert.ok(i < 200, 'the program doesn’t start'); await wait(50); }
-  return { url: said.match(/http:\S+/)[0], stop: () => new Promise(ok => { proc.once('exit', ok); proc.kill(); }) };
+  return { url: said.match(/http:\S+/)[0], ended: () => new Promise(ok => { proc.once('exit', ok); }), stop: () => proc.exitCode === null ? new Promise(ok => { proc.once('exit', ok); proc.kill(); }) : null };
 }
 const text = "document.querySelector('#app').innerText", where = "document.querySelector('#where')?.textContent";
 let app, browser, n = 0;
@@ -82,4 +82,5 @@ try {
   await p.click('text=Take out'); for (let i = 0; conf().includes('www.video.example'); i++) { assert.ok(i < 100, 'the name stays'); await wait(50); } await p.click('#strict'); for (let i = 0; /strict: true/.test(conf()); i++) { assert.ok(i < 100, 'it stays on'); await wait(50); } await step(p, 'and goes off again');
   await p.eval("void (location.hash = '#/look')"); await p.until("document.querySelector('#offers .offer')"); const offers = await p.eval("document.querySelector('#offers').textContent"); assert.ok(offers.includes('Footer') && offers.includes('The file has a list here.')); assert.ok(!offers.includes('Browser tab icon')); await p.until("document.querySelector('iframe') && !document.querySelector('iframe.next')"); await wait(1500); await step(p, 'a theme of its own offers what it reads');
   await p.eval("void (location.hash = '#/write/blog/first-post.md')"); await p.click('#bitb'); await p.until("document.querySelector('.offers .offer')"); const own = await p.eval("document.querySelector('.offers').textContent"); assert.ok(own.includes('Height of the water') && !own.includes('A line about the wind')); assert.ok((await p.eval(where)).includes('Not published with Alola yet')); await step(p, 'and so for a post');
+  const over = app.ended(); await p.eval("void (location.hash = '#/writing')"); await p.click('.site'); await p.click('text=Quit Alola'); await p.until("document.querySelector('h1')?.textContent === 'Alola has ended'"); assert.equal(await over, 0); await step(p, 'the page ends the program');
 } finally { await browser?.close(); await app?.stop(); fs.rmSync(home, { recursive: true, force: true }); }

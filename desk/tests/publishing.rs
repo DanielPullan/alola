@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use alola_desk::pages;
-use alola_desk::publishing::{accept, get, go, plan, progress, put, stop, test};
+use alola_desk::publishing::{accept, get, go, is_publishing, plan, progress, put, stop, test};
 use alola_desk::sites::Open;
 use serde_json::{Value, json};
 use support::{Fixture, all_in, fixture, text_of};
@@ -366,6 +366,22 @@ fn a_stop_says_when_it_is_too_late() {
             assert_eq!(state, Some("done"));
             assert_eq!(answer.unwrap_err().more["code"], "too_late");
         }
+    }
+}
+
+#[test]
+fn it_is_known_while_a_site_is_being_published() {
+    let site = blog(&[]);
+    assert!(!is_publishing(&site.site));
+    let id = text_of(&plan(&site.site).unwrap()["id"]);
+    assert!(!is_publishing(&site.site));
+    go(&site.site, &id, "stop").unwrap();
+    // It can only be over already if it has ended.
+    assert!(is_publishing(&site.site) || progress(&site.site)["state"] == "done");
+    end(&site.site);
+    let start = Instant::now();
+    while is_publishing(&site.site) {
+        assert!(start.elapsed() < Duration::from_secs(10));
     }
 }
 
