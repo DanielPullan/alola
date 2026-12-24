@@ -1,0 +1,9 @@
+{# The menu of the settings. Without one, the usual pages that are there. #}
+{% set links = theme.menu ?: [] %}
+{% if theme.menu is not defined or theme.menu is null %}
+  {% for id in ['blog', 'projects', 'tags', 'about', 'search'] %}
+    {% set page = pages[id ~ '/index'] ?: pages[id] %}
+    {% if page %}{% set links = links|merge([{ page: id, name: page.title }]) %}{% endif %}
+  {% endfor %}
+{% endif %}
+{% if links %}<nav aria-label="Main"><ul>{% include 'parts/links.twig' %}</ul></nav>{% endif %}

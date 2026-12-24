@@ -315,6 +315,19 @@ fn unite(map: &mut Map<String, Value>, more: Value) -> Result<(), String> {
 /// What PHP's `trim` takes away.
 const BLANKS: [char; 6] = [' ', '\t', '\n', '\r', '\0', '\u{b}'];
 
+/// A text as a value in YAML, in quotes if it needs them.
+pub(crate) fn text(text: &str) -> String {
+    let is_plain = text.starts_with(char::is_alphanumeric)
+        && !text.contains([':', '#', '"', '\\'])
+        // This finds what would be a number, a date or the like.
+        && parse(&format!("a: {text}"), usize::MAX, &mut Count::default())
+            .is_ok_and(|loaded| loaded.value["a"] == text);
+    match is_plain {
+        true => text.to_owned(),
+        false => format!("\"{}\"", text.replace('\\', r"\\").replace('"', "\\\"")),
+    }
+}
+
 /// Makes whole numbers of the floats that are whole. PHP writes 1000.0 as `1000`,
 /// so a theme sees no difference.
 pub(crate) fn join_floats(value: &mut Value) {

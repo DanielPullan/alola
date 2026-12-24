@@ -12,8 +12,10 @@ says which rule it follows, why themes are translated, and how we know that the 
   nobody may notice it.
 - Between the two are warnings, for what may differ. A few cases differ without one. They are bugs or gaps, and the
   [details](details.md) and the [roadmap](roadmap.md) name those we know.
-- A few differences are meant. `corpus/known-differences.json` has them, with the reason for each.
-- Alola never changes the files of a site.
+- A few differences are meant. `corpus/known-differences.json` has those on pages of the sample site, with the reason for each.
+- One more is meant: a page whose template the theme lacks is shown with `index.twig`, and a warning says that Pico shows an error.
+  Few themes have the templates that were made for another one, and a plain page is better than none.
+- Alola never changes the files of a site. `alola theme` is the one exception: it changes the setting `theme`, as it is asked to.
 
 ## The parts
 
@@ -28,6 +30,12 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/export/convert.rs` | Copies a site without Pico and PHP, and compares the pages of both |
 | `src/stand_ins.rs`, `src/stand_ins/`, `src/export/made_files.rs`, `src/export/search.rs` | Do the work of fourteen plugins, such as the sitemap, pagination and tags, and have the five things that only Alola has |
 | `src/starter.rs`, `starter/` | The blog that `alola new` makes |
+| `src/post.rs` | Makes the file for a new post, for `alola post` |
+| `src/export/check.rs` | Makes all pages without writing them, and says what is wrong in them, for `alola check` |
+| `src/themes/` | The list of themes with the hash of each file, and what `alola theme` does with it |
+| `src/update.rs` | Puts the newest release in the place of the program, for `alola update` |
+| `src/owner.rs` | Says what these two may change when root starts them |
+| `src/fetch.rs` | Gets files from GitHub with the system's `curl`, for these two. Nothing else in Alola uses the network, but for the server |
 | `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
 | `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |

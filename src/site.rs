@@ -197,7 +197,13 @@ struct Shown<'a> {
 impl Site {
     /// Reads the site in the folder `root`.
     pub fn load(root: &Path) -> Result<Site> {
-        Site::build(root, None, None, Timestamp::now())
+        Site::build(root, None, None, None, Timestamp::now())
+    }
+
+    /// The same as if its settings named this theme.
+    #[cfg(not(target_os = "wasi"))]
+    pub(crate) fn load_with_theme(root: &Path, theme: &str) -> Result<Site> {
+        Site::build(root, Some(theme), None, None, Timestamp::now())
     }
 
     /// Reads the site for an export. `address` takes the place of its
@@ -208,7 +214,7 @@ impl Site {
 
     /// The same as if it were read at the time `now`, as dates can depend on it.
     pub(crate) fn load_at(root: &Path, address: &str, now: Timestamp) -> Result<Site> {
-        Site::build(root, None, Some(address), now)
+        Site::build(root, None, None, Some(address), now)
     }
 
     /// Whether the templates only escape text as a plugin is there: see
@@ -221,10 +227,10 @@ impl Site {
     /// Reads the site again. If the theme got worse, the new site keeps the
     /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        let mut new = Site::build(&self.root, None, None, Timestamp::now())?;
+        let mut new = Site::build(&self.root, None, None, None, Timestamp::now())?;
         match theme_choice::choose(&new, self) {
             Some(kept) => {
-                let mut site = Site::build(&self.root, Some(&kept), None, Timestamp::now())?;
+                let mut site = Site::build(&self.root, None, Some(&kept), None, Timestamp::now())?;
                 // The change to wait for is one to the theme on the disk.
                 site.theme_files = new.theme_files;
                 Ok(site)
@@ -292,12 +298,17 @@ impl Site {
 
     fn build(
         root: &Path,
+        theme: Option<&str>,
         kept: Option<&Kept>,
         export: Option<&str>,
         now: Timestamp,
     ) -> Result<Site> {
         check_folder(root)?;
         let (mut cfg, mut warnings) = Config::load(root)?;
+        if let Some(theme) = theme {
+            cfg.theme = theme.to_owned();
+            cfg.raw["theme"] = theme.into();
+        }
         let mut own_address = None;
         if let Some(address) = export {
             own_address = cfg.set_for_export(address);
@@ -489,8 +500,9 @@ impl Site {
         if site.stand_ins.has(REDIRECTS) {
             site.read_redirects();
         }
-        if export.is_none() {
-            site.warnings.extend(site.lacked_templates());
+        // Without an index, an export names each such page as it is made.
+        if export.is_none() || site.has_index() {
+            site.warnings.extend(site.lacked_warnings());
         }
         if site.stand_ins.has(ROBOTS) && !site.has_own(MadeFile::Robots) {
             let warning = made_files::closed_unasked(&site.cfg.raw);
@@ -968,29 +980,46 @@ impl Site {
         files.find(|file| self.theme.has(file))
     }
 
-    /// The templates that pages ask for and the theme lacks. An export names each such
-    /// page as it is made.
-    fn lacked_templates(&self) -> Vec<String> {
+    pub(crate) fn has_index(&self) -> bool {
+        self.template_file(INDEX).is_some()
+    }
+
+    /// The templates that pages ask for by name and the theme lacks, with the files of
+    /// these pages. Without an index, that is one of them.
+    pub(crate) fn lacked_templates(&self) -> BTreeMap<String, Vec<String>> {
         let mut lacked: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for page in self.pages.iter().filter(|page| page.error.is_none()) {
+        let pages = self.pages.iter().chain(&self.error_pages);
+        for page in pages.filter(|page| page.error.is_none()) {
             let name = match Site::template_of(page) {
                 Some(Some(name)) => name,
                 Some(None) => continue,
                 None => INDEX.into(),
             };
             if self.template_file(&name).is_none() {
-                let names = no_template(&self.template_files(&name));
                 let file = self.data.file_name(&page.id);
-                lacked.entry(names).or_default().push(file);
+                lacked.entry(name).or_default().push(file);
             }
         }
-        let say = |(names, files): (String, Vec<String>)| {
-            format!(
-                "{names}, so these pages show an error: {}",
-                left_out::listed(&files)
-            )
+        lacked
+    }
+
+    /// What to say about these, a line for each.
+    pub(crate) fn lacked_warnings(&self) -> Vec<String> {
+        let index = self.template_file(INDEX);
+        let say = |(name, mut files): (String, Vec<String>)| {
+            files.sort();
+            let (these, are, show) = match files.len() {
+                1 => ("this page", "is", "shows"),
+                _ => ("these pages", "are", "show"),
+            };
+            let what = match &index {
+                Some(index) => format!("{are} shown with {index}, where Pico shows an error"),
+                None => format!("{show} an error"),
+            };
+            let names = no_template(&self.template_files(&name));
+            format!("{names}, so {these} {what}: {}", left_out::listed(&files))
         };
-        lacked.into_iter().map(say).collect()
+        self.lacked_templates().into_iter().map(say).collect()
     }
 
     /// The page with this id, also if it is an error page. Without an id, the
@@ -1054,7 +1083,10 @@ impl Site {
             }
             None => INDEX.into(),
         };
-        let Some(template) = self.template_file(&template) else {
+        // Pico shows an error if the first isn't there. But a page is better than none, as
+        // few themes have the templates that were made for another one.
+        let found = self.template_file(&template);
+        let Some(template) = found.or_else(|| self.template_file(INDEX)) else {
             bail!("{file}: {}", no_template(&self.template_files(&template)));
         };
         let context = self.variables(shown, request)?;

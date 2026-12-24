@@ -1,0 +1,13 @@
+{# The neighbours of a page: `cards` is its folder, oldest first. #}
+{% set newer = null %}{% set older = null %}{% set passed = false %}
+{% for page in cards %}
+  {% if page.id == current_page.id %}{% set passed = true %}
+  {% elseif not passed %}{% set older = page %}
+  {% elseif newer is null %}{% set newer = page %}{% endif %}
+{% endfor %}
+{% if passed and (older or newer) %}
+<nav class="pager" aria-label="Older and newer">
+  {% if older %}<a class="older" href="{{ older.url }}" rel="prev"><span>Older</span> {{ older.title }}</a>{% endif %}
+  {% if newer %}<a class="newer" href="{{ newer.url }}" rel="next"><span>Newer</span> {{ newer.title }}</a>{% endif %}
+</nav>
+{% endif %}

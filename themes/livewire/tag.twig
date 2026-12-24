@@ -1,0 +1,7 @@
+{# The pages with the tag that this one has in its header `Filter`. Without one, all tags. #}
+{% extends 'list.twig' %}
+{% block head %}{% if meta.filter %}{% set found = pages|apply_tag_filter|filter(page => not page.hidden) %}<p>{{ found|length }} on this circuit. <a href="{{ 'tags'|link }}">All tags</a></p>{% endif %}{% endblock %}
+{% block list %}
+{% if meta.filter %}{% include 'parts/cards.twig' with { cards: pages|apply_tag_filter|filter(page => not page.hidden)|sort_by('time')|reverse } %}
+{% else %}{% include 'parts/cloud.twig' %}{% endif %}
+{% endblock %}

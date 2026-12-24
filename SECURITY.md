@@ -13,4 +13,5 @@ many visitors, so it always needs a web server in front that has both. The
 page that visitors see.
 
 These count as security problems: a request that gets a file which isn't meant to be sent, a page or template that reads
-files outside of its site, and one that stops the whole server.
+files outside of its site, and one that stops the whole server. So does a way to make `alola theme` or `alola update` write other files
+than those they name, or get them from another place.

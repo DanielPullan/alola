@@ -1,0 +1,13 @@
+{# All projects. One with `Status: Retired` in its header goes in the window with the stripes. #}
+{% extends 'list.twig' %}
+{% block list %}{% include 'parts/cards.twig' with { cards: projects|filter(page => page.meta.status|lower != 'retired')|reverse, label: meta.title } %}{% endblock %}
+{% block main %}
+{{ parent() }}
+{% set retired = projects|filter(page => page.meta.status|lower == 'retired')|reverse %}
+{% if retired %}
+<section class="win works">
+  <h2>Retired projects</h2>
+  <div class="in">{% if meta.retired %}<p>{{ meta.retired }}</p>{% endif %}{% include 'parts/cards.twig' with { cards: retired, label: 'Retired projects' } %}</div>
+</section>
+{% endif %}
+{% endblock %}

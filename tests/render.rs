@@ -179,12 +179,14 @@ fn templates_by_name() {
         ("/up2", "in/../../secret.twig"),
         ("/abs", "/etc/passwd.twig"),
         ("/back", "..\\other\\index.twig"),
-        ("/none", "&lt;b&gt;.twig"),
+        ("/none", "<b>.twig"),
     ] {
+        // It is as if the page named none.
         let page = get(&site, url);
-        let wanted = format!("content{url}.md: the theme has no template &quot;{name}&quot;");
-        assert_eq!(page.status, 500, "{url}");
-        assert!(page.body.contains(&wanted), "{url}: {}", page.body);
+        assert_eq!((page.status, &*page.body), (200, ""), "{url}");
+        let wanted = format!("the theme has no template \"{name}\"");
+        let warnings = site.warnings.join("\n");
+        assert!(warnings.contains(&wanted), "{url}: {warnings}");
     }
     assert!(
         get(&site, "/list")

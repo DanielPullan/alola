@@ -1,0 +1,28 @@
+{# The frame of all pages. The other templates fill in the block "main". #}
+{% set theme = config.theme_config %}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set section = lost ? '' : current_page.id|split('/')|first %}
+{% set words = content|striptags|replace({"\n": ' '})|split(' ')|filter(word => word|trim)|length %}
+{% set minutes = max(1, (words / 213)|round(0, 'ceil')) %}
+{% set posts = pages('blog')|filter(page => page.date and not page.hidden)|sort_by('time') %}
+{% set projects = pages('projects')|filter(page => page.date and not page.hidden)|sort_by('time') %}
+<!DOCTYPE html>
+<html lang="{{ theme.language ?: 'en' }}">
+<head>
+{% include 'parts/head.twig' %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="name" href="{{ 'index'|link }}"><svg viewBox="0 0 20 30" aria-hidden="true"><path d="M12 1 2 17h6L5 29l13-17h-7l4-11z"/></svg><span>{{ site_title }}</span></a>
+  {% include 'parts/menu.twig' %}
+</header>
+<main id="main" tabindex="-1">
+{% block main %}{% endblock %}
+</main>
+<footer class="foot">
+  {% if theme.footer is iterable %}<p class="big">© {{ 'now'|date('Y') }} {{ theme.author ?: site_title }}</p><ul>{% include 'parts/links.twig' with { links: theme.footer } %}</ul>
+  {% else %}<p class="big">{{ theme.footer ?: '© ' ~ 'now'|date('Y') ~ ' ' ~ (theme.author ?: site_title) }}</p><ul><li><a href="{{ 'feed'|link }}">Feed</a></li></ul>{% endif %}
+</footer>
+</body>
+</html>

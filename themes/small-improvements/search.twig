@@ -1,0 +1,14 @@
+{# The page of the search, with the words that the visitor typed in `search_terms`. #}
+{% extends 'base.twig' %}
+{% block main %}
+{% include 'parts/heading.twig' %}
+<form class="search" action="{{ 'search'|link }}" role="search">
+<label for="q">Words to look for</label>
+<input type="search" id="q" name="q" value="{{ search_terms }}"> <button>Search</button>
+</form>
+{% if search_terms %}
+{% set found = pages|apply_search|filter(page => not page.hidden) %}
+<h2>{{ found|length ?: 'Nothing' }} found for “{{ search_terms }}”</h2>
+{% if found %}{% include 'parts/days.twig' with {cards: found} %}{% endif %}
+{% endif %}
+{% endblock %}

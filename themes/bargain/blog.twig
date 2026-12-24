@@ -1,0 +1,6 @@
+{# All posts, the newest first. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% include 'parts/cards.twig' with { cards: posts|reverse } %}
+{% include 'parts/chart.twig' with { cards: posts, title: 'Words in each post' } %}
+{% endblock %}

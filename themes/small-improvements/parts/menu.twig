@@ -1,0 +1,8 @@
+{# The menu. It marks the page that is shown, or the part of the site it is in. #}
+{% if theme.menu %}
+<nav aria-label="Menu">
+{% for item in theme.menu if item.page or item.url %}
+<a href="{{ item.page ? item.page|link : item.url }}"{% if item.page and own == item.page %} aria-current="page"{% elseif item.page and own starts with item.page ~ '/' %} aria-current="true"{% endif %}>{{ item.name|default(item.page ?: item.url) }}</a>
+{% endfor %}
+</nav>
+{% endif %}

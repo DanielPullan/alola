@@ -1,0 +1,43 @@
+{# One post, or one project. The newest page of all does not fit on the grid. #}
+{% extends 'base.twig' %}
+{% set tags = meta.tags ? (meta.tags is iterable ? meta.tags : meta.tags|split(',')) : [] %}
+{% set minutes = max(1, (content|striptags|length / 1200)|round(0, 'ceil')) %}
+{% set older = null %}{% set newer = null %}{% set number = 0 %}
+{% for page in pages('blog')|merge(pages('projects'))|filter(page => page.date and not page.hidden)|sort_by('time') %}
+{% if page.id == current_page.id %}{% set number = loop.index %}{% elseif not number %}{% set older = page %}{% elseif newer is null %}{% set newer = page %}{% endif %}
+{% endfor %}
+{% block frame %}
+{% if furious %}
+<div class="wreck"><a href="{{ 'index'|link }}">{{ site_title }}</a>{% include 'parts/menu.twig' %}</div>
+<main id="main">
+{% set day %}{% include 'parts/day.twig' with {time: meta.time} %}{% endset %}
+<p class="day"><span>Day</span> <span class="d{{ min(day|trim|length, 5) }}">{{ day|trim }}</span></p>
+<svg class="sea" viewBox="0 0 1200 260" preserveAspectRatio="none" aria-hidden="true"><path class="b" d="M0 260V130l90-90 40 80 130-120 60 130 150-90 50 100 170-150 70 140 130-80 60 90 140-120 110 140v100z"/><path class="f" d="M0 260V190l120-80 60 80 150-110 40 100 190-80 70 80 160-120 60 120 170-70 60 60 120-60v150z"/></svg>
+{% if '<h1' not in content %}<h1{% if name|length > 40 %} class="long"{% endif %}>{{ name }}</h1>{% endif %}
+<p class="facts"><time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.date_formatted }}</time> · {{ minutes }} min read{% for tag in tags %} · {% include 'parts/tag-link.twig' %}{% endfor %}</p>
+<div class="words">{{ content }}</div>
+</main>
+<footer>
+{% if older %}<p class="out"><span>Before this</span><a href="{{ older.url }}">{{ older.title }}</a></p>{% endif %}
+{% include 'parts/foot.twig' %}
+</footer>
+{% else %}
+{{ parent() }}
+{% endif %}
+{% endblock %}
+{% block main %}
+{% if number %}<p class="stamp"><b>Day {% include 'parts/day.twig' with {time: meta.time} %}</b> <time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.date_formatted }}</time></p>{% endif %}
+{% include 'parts/heading.twig' %}
+<dl class="result">
+{% if number %}<div><dt>Improvement</dt><dd>{{ number }} of {{ all|length }}</dd></div>{% endif %}
+<div><dt>Reading time</dt><dd>{{ minutes }} min</dd></div>
+{% if meta.status %}<div><dt>Status</dt><dd>{{ meta.status }}</dd></div>{% endif %}
+{% if tags %}<div><dt>Tags</dt><dd>{% for tag in tags %}{% include 'parts/tag-link.twig' %} {% endfor %}</dd></div>{% endif %}
+</dl>
+{% if number and (older or newer) %}
+<nav class="turns" aria-label="Before and after">
+{% if older %}<a href="{{ older.url }}" rel="prev"><span>Older</span> {{ older.title }}</a>{% endif %}
+{% if newer %}<a class="later" href="{{ newer.url }}" rel="next"><span>Newer</span> {{ newer.title }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

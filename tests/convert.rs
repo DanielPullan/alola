@@ -607,7 +607,8 @@ fn a_page_that_only_the_site_can_make_is_an_error_also_if_it_is_random() {
 #[test]
 fn pages_that_fail_in_both_are_named_with_their_reason() {
     let site = folder(&[
-        ("content/a.md", "---\nTemplate: none\n---\n"),
+        ("content/a.md", "---\nTemplate: other\n---\n"),
+        ("themes/default/other.twig", "{% include 'none.twig' %}"),
         ("content/b.md", "---\nTemplate: bad\n---\n"),
         ("content/c.md", "---\nTemplate: bad\n---\n"),
         ("themes/default/bad.twig", "{{ nofunc() }}"),
@@ -929,7 +930,7 @@ fn a_whole_path_in_braces_is_refused() {
 }
 
 #[test]
-fn pages_without_their_template_are_named_together_after_private_files() {
+fn pages_with_the_same_fault_are_named_together_after_private_files() {
     let names: Vec<String> = (1..=8).map(|n| format!("content/p{n}.md")).collect();
     let mut files: Vec<(&str, &str)> = names
         .iter()
@@ -937,6 +938,8 @@ fn pages_without_their_template_are_named_together_after_private_files() {
         .collect();
     files.extend([
         ("content/one.md", "---\nTemplate: other\n---\n"),
+        ("themes/default/noBlog.twig", "{% include 'no.twig' %}"),
+        ("themes/default/other.twig", "{% include 'none.twig' %}"),
         ("form.html", "<?php"),
         ("site.key", "x"),
     ]);
@@ -948,10 +951,10 @@ fn pages_without_their_template_are_named_together_after_private_files() {
         "{notes:?}"
     );
     // A long list has a line for each name.
-    let wanted = "the theme has no template \"noBlog.twig\", so these 8 pages can't be made, \
+    let wanted = "themes/default/noBlog.twig:1: the theme has no template \"no.twig\", so these 8 pages can't be made, \
                   neither from the site nor from the copy:\n    content/p1.md\n    content/p2.md\n";
     assert!(notes[2].starts_with(wanted), "{notes:?}");
-    let wanted = "the theme has no template \"other.twig\", so this page can't be made, neither \
+    let wanted = "themes/default/other.twig:1: the theme has no template \"none.twig\", so this page can't be made, neither \
                   from the site nor from the copy: content/one.md";
     assert_eq!(notes[3], wanted);
 }

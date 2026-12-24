@@ -1,0 +1,10 @@
+{# `Template: page`, for a long page such as a CV: the same paper, no shouting. #}
+{% extends 'layout.twig' %}
+{% block strip %}{% endblock %}
+{% block main %}
+<article class="sheet calm">
+  {% if '<h1' not in content %}<h1>{{ meta.title }}</h1>{% endif %}
+  <div class="text">{{ content }}</div>
+</article>
+{% endblock %}
+{% block small %}{% endblock %}

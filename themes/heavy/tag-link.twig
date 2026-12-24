@@ -1,0 +1,2 @@
+{% set page = 'tags/' ~ tag|trim|lower|replace({' ': '-'}) %}
+<a{% if pages[page] is defined %} href="{{ page|link }}"{% endif %}>#{{ tag|trim }}{% if count %} <span class="tag-count">{{ count }}</span>{% endif %}</a>

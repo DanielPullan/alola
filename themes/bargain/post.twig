@@ -1,0 +1,25 @@
+{# One post or project, with its receipt. #}
+{% extends 'layout.twig' %}
+{% block main %}
+{% set home = pages[section ~ '/index'] ?: pages[section] %}
+{% set tags = (meta.tags is iterable ? meta.tags : meta.tags|split(','))|filter(tag => tag|trim) %}
+<article class="sheet post">
+  <p class="kicker">{% if home and home.id != current_page.id %}<a href="{{ home.url }}">← {{ home.title }}</a>{% endif %} {% if meta.date %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j F Y') }}</time>{% endif %}</p>
+  <h1>{{ meta.title }}</h1>
+  <aside class="receipt" aria-label="Receipt">
+    <p class="shop">{{ site_title }}</p>
+    <table>
+      {% if meta.date %}<tr><th scope="row">Date</th><td>{{ meta.time|date('d/m/Y') }}</td></tr>{% endif %}
+      <tr><th scope="row">Words</th><td>{{ words }}</td></tr>
+      <tr><th scope="row">Minutes</th><td>{{ minutes }}</td></tr>
+      {% for tag in tags %}<tr><th scope="row">1 × {{ tag|trim }}</th><td>{{ price }}</td></tr>{% endfor %}
+      <tr class="sum"><th scope="row">Total</th><td>{{ price }}</td></tr>
+      {% if meta.status %}<tr><th scope="row">Status</th><td>{{ meta.status }}</td></tr>{% endif %}
+    </table>
+    <svg viewBox="0 0 120 26" aria-hidden="true">{% set x = 0 %}{% for digit in (meta.date ? meta.time|date('YmdYmd') : '1994123119941231')|split('') %}<path d="M{{ x + 2 }} 0V26" stroke="#1a1208" stroke-width="{{ 1 + digit / 3 }}"/>{% set x = x + 7.4 %}{% endfor %}</svg>
+  </aside>
+  <div class="text">{{ content }}</div>
+  {% if tags %}<ul class="tags" aria-label="Tags">{% for tag in tags %}<li>{% include 'parts/tag.twig' with { tag: tag|trim, count: 0 } %}</li>{% endfor %}</ul>{% endif %}
+</article>
+{% include 'parts/pager.twig' with { cards: section == 'projects' ? projects : posts } %}
+{% endblock %}

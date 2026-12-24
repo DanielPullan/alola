@@ -6,6 +6,8 @@
 
 mod address;
 #[cfg(not(target_os = "wasi"))]
+mod check;
+#[cfg(not(target_os = "wasi"))]
 mod convert;
 mod folder;
 pub(crate) mod html;
@@ -19,7 +21,7 @@ mod plan;
 mod report;
 mod search;
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -34,6 +36,8 @@ use crate::stand_ins::images::LEADS_OUT;
 use crate::stand_ins::{MadeFile, SMALLER_PICTURES};
 use crate::static_files::{Wanted, is_html, open_own, read_file};
 use crate::theme::request::PRINTS_ARRAY;
+#[cfg(not(target_os = "wasi"))]
+pub use check::{Checked, check};
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, UNFIT, Written};
@@ -133,14 +137,15 @@ fn build_into(
     folder::check(root, out)?;
     note_warnings(&site, report);
 
-    let mut names = Names::default();
-    let found = own_files::find(&site).context("cannot read the site's files")?;
-    let planned = plan::pages(&site, &found.files, &mut names, report);
-    let search = SearchPages::plan(&site, &planned, &mut names, report);
-    let made = made_files::plan(&site, address.as_deref(), &mut names, report);
-    let files = plan::files(&site, found, &mut names, report)?;
-    let redirects = plan::redirects(&site, address.as_deref(), &mut names, report);
-    let known = files.keys().chain(redirects.keys()).cloned().collect();
+    let Plan {
+        planned,
+        search,
+        made,
+        files,
+        redirects,
+        known,
+        names,
+    } = Plan::of(&site, address.as_deref(), report)?;
     let mut links = Links::new(&site, &known, host, address.as_deref(), made);
     if site.stand_ins.has(SMALLER_PICTURES) {
         let settings = &site.cfg.raw[SMALLER_PICTURES];
@@ -153,6 +158,41 @@ fn build_into(
         folder.undo();
     }
     result
+}
+
+/// What an export is going to have.
+struct Plan {
+    planned: Vec<PlannedPage>,
+    search: SearchPages,
+    made: Vec<MadeFile>,
+    files: Files,
+    /// The old addresses, by the files for them.
+    redirects: BTreeMap<String, String>,
+    /// What links can lead to besides pages and what Alola makes.
+    known: HashSet<String>,
+    names: Names,
+}
+
+impl Plan {
+    fn of(site: &Site, address: Option<&str>, report: &mut Report) -> Result<Plan> {
+        let mut names = Names::default();
+        let found = own_files::find(site).context("cannot read the site's files")?;
+        let planned = plan::pages(site, &found.files, &mut names, report);
+        let search = SearchPages::plan(site, &planned, &mut names, report);
+        let made = made_files::plan(site, address, &mut names, report);
+        let files = plan::files(site, found, &mut names, report)?;
+        let redirects = plan::redirects(site, address, &mut names, report);
+        let known = files.keys().chain(redirects.keys()).cloned().collect();
+        Ok(Plan {
+            planned,
+            search,
+            made,
+            files,
+            redirects,
+            known,
+            names,
+        })
+    }
 }
 
 /// Loads the site with a made-up host that none of its own texts has a piece

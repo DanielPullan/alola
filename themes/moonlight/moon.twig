@@ -1,0 +1,32 @@
+{#
+  How far the moon has gone round, for a time in seconds: 0 and 1 are a new moon, 0.5 is a full one.
+  The mean moon, and then the six largest things that pull at it (Meeus, Astronomical Algorithms, chapter 48).
+  Twig has no sine, so this has Bhaskara's, which is right to a five hundredth.
+#}
+{% macro round_trip(time) %}
+{% set day = (time - 946728000) / 86400 %}
+{% set d = 297.8502 + 12.19074912 * day %}
+{% set moon = 134.9634 + 13.06499295 * day %}
+{% set sun = 357.5291 + 0.98560028 * day %}
+{% set at = d %}
+{% for pull in [[6.289, moon], [-2.1, sun], [1.274, 2 * d - moon], [0.658, 2 * d], [0.214, 2 * moon], [0.11, d]] %}
+{% set turn = pull[1] / 360 %}
+{% set u = 2 * (turn - turn|round(0, 'floor')) %}
+{% set v = u < 1 ? u : u - 1 %}
+{% set sine = 16 * v * (1 - v) / (5 - 4 * v * (1 - v)) %}
+{% set at = at + pull[0] * (u < 1 ? sine : 0 - sine) %}
+{% endfor %}
+{{ (at / 360 - (at / 360)|round(0, 'floor'))|round(4) }}
+{% endmacro %}
+
+{# How much of it is lit then, from 0 to 1. #}
+{% macro lit(trip) %}
+{% set sine = 16 * trip * (1 - trip) / (5 - 4 * trip * (1 - trip)) %}
+{{ (sine * sine)|round(3) }}
+{% endmacro %}
+
+{# The moon as it was. The lit part is half a circle and half an ellipse; when it wanes, it is lit from the other side. #}
+{% macro moon(lit, size, waning) %}
+{% set wide = (50 * (1 - 2 * lit))|abs %}
+<svg class="moon" viewBox="-54 -54 108 108" width="{{ size }}" height="{{ size }}" aria-hidden="true"><circle class="dark" r="50"/><path class="lit{{ waning ? ' waning' : '' }}" d="M0-50A50 50 0 0 1 0 50A{{ wide|round(1) }} 50 0 0 {{ lit < 0.5 ? 0 : 1 }} 0-50Z"/></svg>
+{% endmacro %}

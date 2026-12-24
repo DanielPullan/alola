@@ -1,0 +1,25 @@
+{# One post, or one project. #}
+{% extends "base.twig" %}
+{% import 'shadows.twig' as shadows %}
+{% block page %}post{% endblock %}
+{% block main %}
+{% set minutes = max(1, (content|striptags|split(' ')|length / 220)|round) %}
+{% set tags = (meta.tags is iterable ? meta.tags : meta.tags|default('')|split(','))|filter(t => t|trim) %}
+{% set shadow = shadows.pick(current_page.id, meta.shadow)|trim %}
+<article class="night">
+    <header class="stand"><div><h1{% if meta.title|length > 50 %} class="long"{% endif %}>{{ meta.title }}</h1>{{ shadows.cast(shadow, meta.says) }}</div>{{ shadows.wall(shadow, theme_url) }}</header>
+    <aside>
+        {% if meta.time %}<p class="hour"><b>{{ meta.time|date('Y') }}</b></p>{% endif %}
+
+        <dl>
+            {% if meta.time %}<div><dt>Night of</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j F Y') }}</time></dd></div>{% endif %}
+
+            <div><dt>{{ meta.status ? 'Now' : 'Takes' }}</dt><dd>{{ meta.status ?: minutes ~ ' min to read' }}</dd></div>
+            {% if tags|length %}<div><dt>Kept in</dt><dd class="tags">{% include 'parts/tags.twig' %}</dd></div>{% endif %}
+
+        </dl>
+    </aside>
+    <div class="text">{{ content }}</div>
+</article>
+{% include 'parts/turns.twig' %}
+{% endblock %}

@@ -151,7 +151,8 @@ Alola's has to be about that front matter. If it is about the theme, or if no
 other page works either, it is `alola_error`. If only one side fails, that is
 `alola_error` or `pico_error`. Some themes show that message on other pages. It is
 not compared there either, but both sides have to show one. On all other pages it is always `pico_error` if
-Pico fails, also if Alola does too.
+Pico fails, also if Alola does too. So it is if the theme lacks the template of a page, where Alola
+shows `index.twig`.
 
 `report.json` has every difference with its place and its kind:
 

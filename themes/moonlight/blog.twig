@@ -1,0 +1,7 @@
+{# All posts, the newest first. #}
+{% extends 'layout.twig' %}
+{% block main %}
+  <div class="text">{% include 'parts/content.twig' %}</div>
+  <p class="note">Each moon is the real one, as it was that night.</p>
+  {% include 'nights.twig' with {cards: pages('blog')|filter(p => not p.hidden)|sort_by('time', 'top')|reverse} %}
+{% endblock %}

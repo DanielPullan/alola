@@ -143,3 +143,17 @@ pub fn check(rows: &[(&str, &str)]) {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// All files of the site, to see that nothing else has changed.
+pub fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut all = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        match path.is_dir() {
+            true => all.extend(files(&path)),
+            false => all.push((shown(&path), fs::read(&path).unwrap())),
+        }
+    }
+    all.sort();
+    all
+}

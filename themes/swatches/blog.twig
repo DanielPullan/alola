@@ -1,0 +1,7 @@
+{# All posts, the newest first. #}
+{% extends "base.twig" %}
+{% block page %}log{% endblock %}
+{% block main %}
+<div class="loghead text">{% include 'parts/content.twig' %}<p>The longer the brush stroke, the longer the read.</p></div>
+{% include 'parts/bars.twig' with {cards: pages('blog')|filter(p => not p.hidden)|sort_by('time', 'top')|reverse} %}
+{% endblock %}

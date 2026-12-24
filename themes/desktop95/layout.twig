@@ -1,0 +1,62 @@
+{# The frame of all pages. The other templates fill in the block "main". #}
+{% set theme = config.theme_config %}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set section = lost ? '' : current_page.id|split('/')|first %}
+{% set words = content|striptags|replace({"\n": ' '})|split(' ')|filter(word => word|trim)|length %}
+{% set minutes = (words / 213)|round(0, 'ceil') %}
+{% set posts = pages('blog')|filter(page => page.date and not page.hidden)|sort_by('time') %}
+{% set projects = pages('projects')|filter(page => page.date and not page.hidden)|sort_by('time') %}
+<!DOCTYPE html>
+<html lang="{{ theme.language ?: 'en' }}">
+<head>
+{% include 'parts/head.twig' %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page">
+<header>
+  {% include 'parts/pixels.twig' with { draw: 'title' } %}
+  {% if theme.release or posts or projects %}
+  <p>{% if theme.release %}<span>Release {{ theme.release }}</span>{% endif %}
+  {% if posts %}<span>{{ posts|length }} {{ posts|length == 1 ? 'post' : 'posts' }}</span>{% endif %}
+  {% if projects %}<span>{{ projects|length }} {{ projects|length == 1 ? 'project' : 'projects' }}</span>{% endif %}</p>
+  {% endif %}
+</header>
+<div class="stripes"></div>
+<div class="cols">
+  <nav class="menu" aria-label="Main">
+    <h2>Menu</h2>
+    <ul>{% include 'parts/menu.twig' %}</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    {% block main %}{% endblock %}
+  </main>
+  {% block side %}
+  <div class="side">
+    {% if words %}
+    <section class="box">
+      <h2>Page scan</h2>
+      <p class="meter" aria-hidden="true">{% for n in 1..10 %}<i{% if n <= minutes %} class="on"{% endif %}></i>{% endfor %}</p>
+      <p>This page: <b>{{ minutes }}</b> min read.</p>
+    </section>
+    <section class="box">
+      <h2>Words</h2>
+      {% include 'parts/pixels.twig' with { draw: 'counter' } %}
+    </section>
+    {% endif %}
+    {% include 'parts/pixels.twig' with { draw: 'badges' } %}
+  </div>
+  {% endblock %}
+</div>
+<footer>
+  {% if theme.footer is iterable %}
+  <p>© {{ 'now'|date('Y') }} {{ theme.author ?: site_title }}</p>
+  <ul>{% include 'parts/links.twig' with { links: theme.footer } %}</ul>
+  {% else %}
+  <p>{{ theme.footer ?: '© ' ~ 'now'|date('Y') ~ ' ' ~ (theme.author ?: site_title) }}</p>
+  <ul><li><a href="{{ 'feed'|link }}">Feed</a></li></ul>
+  {% endif %}
+</footer>
+</div>
+</body>
+</html>

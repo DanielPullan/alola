@@ -161,3 +161,36 @@ fn no_text_takes_long() {
         assert!(took.as_secs() < 3, "{took:?}: {:?}", &text[..20]);
     }
 }
+
+#[test]
+fn values_come_back_as_they_were() {
+    for given in [
+        "a",
+        "a: b",
+        "a #b",
+        "a#b",
+        "\"",
+        "\\n",
+        "~",
+        "null",
+        "1e3",
+        "0x1f",
+        "on",
+        "é",
+        "it's",
+        "'a'",
+        "a, b",
+        "a: ",
+        "2026-01-01",
+        "- a",
+        "%a%",
+        "=",
+        "a:b",
+        ".5",
+        "1_000",
+    ] {
+        let line = format!("Title: {}", super::text(given));
+        let loaded = super::parse(&line, usize::MAX, &mut Count::default());
+        assert_eq!(loaded.unwrap().value["Title"], given, "{line}");
+    }
+}

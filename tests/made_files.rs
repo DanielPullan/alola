@@ -114,7 +114,7 @@ const PAGES: &[(&str, &str)] = &[
     ("content/bad.md", "---\nDate: 2020-01-02\na: [\n---\nx"),
     (
         "content/lost.md",
-        "---\nDate: 2020-01-02\nTemplate: none\n---\nx",
+        "---\nDate: 2020-01-02\nTemplate: [none]\n---\nx",
     ),
     (
         "content/fails.md",

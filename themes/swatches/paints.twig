@@ -1,0 +1,33 @@
+{#
+  The paint card. mix(page, meta, wanted) says one thing about the paint of a page:
+    'style' its colour, for a style attribute; 'name'; 'dark' if the page itself is dark too;
+    'coat' how the paint got onto the page, from 0 to 4; 'finish' what it says on the tin.
+  A page can name a paint or a colour in its header `Paint`. If not, the letters of its address pick one, so it keeps it.
+#}
+{% macro mix(id, chosen, own_name, wanted) %}
+{% set card = [
+  ['Third Biscuit', '#dda877'], ['Lido in April', '#7fcbe0'], ['Forgotten Crumpet', '#f2955c'], ['Custard Skin', '#f7d14c'],
+  ['Borrowed Cardigan', '#cdb2e2'], ['Power Cut', '#434a72'], ['Next Door’s Hedge', '#a5cc78'], ['Bathroom, 1974', '#b9bd62'],
+  ['Sunburnt Ankles', '#f7a79f'], ['Second-Best Scissors', '#e8694a'], ['Landlord', '#e6d8ba'], ['Bank Holiday Sky', '#aebac6'],
+  ['Swimming Certificate', '#3fa7a0'], ['Beetroot Incident', '#a83a62'], ['Municipal Bench', '#4f7f5c'], ['Warm Side of the Pillow', '#f6cdb8'],
+  ['Lost Glove', '#d6577a'], ['Paddling Pool', '#4f9ede'], ['Tea, Forgotten', '#a5714a'], ['Mint, After Dinner', '#a8dfc4'],
+  ['Traffic Cone, Retired', '#f58a3c'], ['Sherbet Regret', '#efe27a'], ['Aunt’s Good Curtains', '#7d6bb8'], ['Chalk, Mostly', '#d5d3cb']
+] %}
+{% set order = {'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'f': 6, 'g': 7, 'h': 8, 'i': 9, 'j': 10, 'k': 11, 'l': 12, 'm': 13, 'n': 14, 'o': 15, 'p': 16, 'q': 17, 'r': 18, 's': 19, 't': 20, 'u': 21, 'v': 22, 'w': 23, 'x': 24, 'y': 25, 'z': 26, '-': 27, '/': 28, '0': 29, '1': 30, '2': 31, '3': 32, '4': 33, '5': 34, '6': 35, '7': 36, '8': 37, '9': 38} %}
+{% set sum = 321 %}
+{% for letter in id|lower|split('') %}{% set sum = (sum * 37 + (order[letter]|default(39))) % 99991 %}{% endfor %}
+{% set paint = card[sum % 24] %}
+{% if chosen %}
+{% set paint = chosen|first == '#' ? ['Mixed to order', chosen] : card|filter(c => c[0]|lower|replace({'’': "'"}) == chosen|trim|lower|replace({'’': "'"}))|first|default(paint) %}
+{% endif %}
+{% if wanted == 'style' %}--c:{{ paint[1] }}
+{% elseif wanted == 'name' %}{{ own_name ?: paint[0] }}
+{% elseif wanted == 'dark' %}{{ paint[0] == 'Power Cut' ? 'dark' : '' }}
+{% elseif wanted == 'coat' %}{{ (sum / 24)|round(0, 'floor') % 5 }}
+{% else %}{{ ['Gloss', 'Matt', 'Eggshell', 'Satin', 'Still wet'][(sum / 7)|round(0, 'floor') % 5] }}
+{% endif %}
+{% endmacro %}
+
+{# The three that a list needs. #}
+{% macro style(page) %}{{ _self.mix(page.id, page.meta.paint, null, 'style')|trim|raw }}{% endmacro %}
+{% macro name(page) %}{{ _self.mix(page.id, page.meta.paint, page.meta.paint_name, 'name')|trim|raw }}{% endmacro %}

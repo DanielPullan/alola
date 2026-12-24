@@ -1,0 +1,2 @@
+{# The picture of a page, or the first letter of its title. #}
+{% if page.meta.image %}<img class="pic" src="{{ page.meta.image|url }}" alt="">{% else %}<span class="pic letter" aria-hidden="true">{{ (page.title ?: page.id)|trim|first|upper }}</span>{% endif %}

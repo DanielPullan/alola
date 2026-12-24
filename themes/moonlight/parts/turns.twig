@@ -1,0 +1,9 @@
+{# The page before this one in its folder, and the one after it. #}
+{% set folder = current_page.id|split('/')|first %}{% set older = null %}{% set newer = null %}{% set seen = false %}
+{% for post in pages(folder)|sort_by('time', 'top') if not post.hidden %}{% if post.id == current_page.id %}{% set seen = true %}{% elseif not seen %}{% set older = post %}{% elseif newer is null %}{% set newer = post %}{% endif %}{% endfor %}
+{% if older or newer %}
+<nav class="turns" aria-label="Older and newer">
+{% if older %}<a href="{{ older.url }}"><span>Older</span> {{ older.title }}</a>{% endif %}
+{% if newer %}<a class="later" href="{{ newer.url }}"><span>Newer</span> {{ newer.title }}</a>{% endif %}
+</nav>
+{% endif %}

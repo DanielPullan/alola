@@ -1,0 +1,43 @@
+{# The frame of all pages. The other templates fill in the block "main". #}
+{% set theme = config.theme_config %}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set section = lost ? '' : current_page.id|split('/')|first %}
+{% set price = theme.price ?: '£0.00' %}
+{% set words = content|striptags|replace({"\n": ' '})|split(' ')|filter(word => word|trim)|length %}
+{% set minutes = max(1, (words / 213)|round(0, 'ceil')) %}
+{% set posts = pages('blog')|filter(page => page.date and not page.hidden)|sort_by('time') %}
+{% set projects = pages('projects')|filter(page => page.date and not page.hidden)|sort_by('time') %}
+{% set most = 1 %}{% for word in site_title|split(' ') %}{% set most = max(most, word|split('')|length) %}{% endfor %}
+{% set letters = site_title|split('')|length %}
+<!DOCTYPE html>
+<html lang="{{ theme.language ?: 'en' }}">
+<head>
+{% include 'parts/head.twig' %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{% block strip %}<p class="strip">Today’s price for every page: <b>{{ price }}</b></p>{% endblock %}
+<header>
+  <a class="name{{ letters > 32 ? ' longest' : (letters > 16 ? ' long') }}" style="--most:{{ min(most, 18) }}" href="{{ 'index'|link }}">{% for part in site_title|split(' ') %}<span>{{ part }}</span> {% endfor %}</a>
+</header>
+{% include 'parts/menu.twig' %}
+<main id="main" tabindex="-1">
+{% block main %}{% endblock %}
+</main>
+<footer>
+  {% block small %}
+  {% set lines = theme.small_print is iterable ? theme.small_print : ['Everything here is free of charge.', 'No coupon needed.', 'Offers have no closing date.', 'No refunds of time spent.', 'Thank you for reading.'] %}
+  {% if lines %}
+  <section class="small" aria-label="Small print">
+    {% for line in lines %}<p style="--size:{{ loop.length == 1 ? 1 : loop.index0 / (loop.length - 1) }}">{{ line }}</p>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% endblock %}
+  <div class="legal">
+  {% if theme.footer is iterable %}<p>© {{ 'now'|date('Y') }} {{ theme.author ?: site_title }}</p><ul>{% include 'parts/links.twig' with { links: theme.footer } %}</ul>
+  {% else %}<p>{{ theme.footer ?: '© ' ~ 'now'|date('Y') ~ ' ' ~ (theme.author ?: site_title) }}</p><ul><li><a href="{{ 'feed'|link }}">Feed</a></li></ul>{% endif %}
+  </div>
+</footer>
+</body>
+</html>

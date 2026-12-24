@@ -1,0 +1,18 @@
+# The themes made for Alola. `alola theme` offers them first, as they work with any
+# blog without settings. They aren't compared with Pico. The lines are like those of
+# themes.txt:
+#
+#   NAME  URL  COMMIT  [FOLDER]
+#
+# Each also needs its place in docs/themes.md, with its author and licence. Then
+# `cargo xtask theme-list` writes the list anew.
+
+bargain             https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/bargain
+desktop95           https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/desktop95
+headache            https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/headache
+heavy               https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/heavy
+lampblack           https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/lampblack
+livewire            https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/livewire
+moonlight           https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/moonlight
+small-improvements  https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/small-improvements
+swatches            https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/swatches

@@ -1,0 +1,6 @@
+{# The menu of config.yml. Each item has a name, and a page or a url. #}
+{% set here = current_page ? current_page.id : '404' %}
+{% set folder = here|split('/')|first %}
+{% for item in config.theme_config.menu|default([]) %}
+<li><a href="{{ item.page ? item.page|link : item.url }}"{% if item.page and item.page in [here, folder, folder ~ '/index'] %} aria-current="page"{% endif %}>{{ item.name|default(item.page)|default(item.url) }}</a></li>
+{% endfor %}

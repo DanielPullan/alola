@@ -206,7 +206,7 @@ fn no_way_to_write_the_folder_is_in_a_page_or_a_report() {
         ("config/config.yml", "odd: 1\ncontent_dir: content"),
         ("content/yaml.md", "---\nx: [\n---\n"),
         ("content/bad.md", "---\nTemplate: bad\n---\n"),
-        ("content/none.md", "---\nTemplate: none\n---\n"),
+        ("content/none.md", "---\nTemplate: [none]\n---\n"),
         ("content/sub/deep.md", &">".repeat(2000)),
         ("content/fine.md", "[a](/nowhere) ![b](assets/none.png)"),
         ("plugins/Own.php", "<?php"),
@@ -225,7 +225,7 @@ fn no_way_to_write_the_folder_is_in_a_page_or_a_report() {
             ("/latin", "content/latin.md:2"),
             ("/sub/deep", "content/sub/deep.md:1"),
             ("/bad", "themes/default/bad.twig:2"),
-            ("/none", "none.twig"),
+            ("/none", "content/none.md"),
         ] {
             let page = get(&site, url);
             let error = page.error.unwrap_or_default();

@@ -1,0 +1,214 @@
+{# Everything in pixel letters: the title in the banner, the counter and the badges, as `draw` says.
+   A letter has its width and its shape, 7 high. Accents are above that, and a cedilla is below. #}
+{% set font = {
+'A': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'B': [5, 'M0 0h4v1h-4zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4z'],
+'C': [5, 'M1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM1 6h4v1h-4z'],
+'D': [5, 'M0 0h4v1h-4zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4z'],
+'E': [5, 'M0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'F': [5, 'M0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1z'],
+'G': [5, 'M1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM3 3h2v1h-2zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h4v1h-4z'],
+'H': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'I': [3, 'M0 0h3v1h-3zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h3v1h-3z'],
+'J': [5, 'M2 0h3v1h-3zM3 1h1v1h-1zM3 2h1v1h-1zM3 3h1v1h-1zM3 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM1 6h2v1h-2z'],
+'K': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM0 3h2v1h-2zM0 4h1v1h-1zM2 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'L': [5, 'M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'M': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h2v1h-2zM3 1h2v1h-2zM0 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'N': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h2v1h-2zM4 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM3 3h2v1h-2zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'O': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'P': [5, 'M0 0h4v1h-4zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1z'],
+'Q': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM1 6h2v1h-2zM4 6h1v1h-1z'],
+'R': [5, 'M0 0h4v1h-4zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM2 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'S': [5, 'M1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM1 3h3v1h-3zM4 4h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4z'],
+'T': [5, 'M0 0h5v1h-5zM2 1h1v1h-1zM2 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM2 6h1v1h-1z'],
+'U': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'V': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM1 5h1v1h-1zM3 5h1v1h-1zM2 6h1v1h-1z'],
+'W': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM4 4h1v1h-1zM0 5h2v1h-2zM3 5h2v1h-2zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'X': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM1 4h1v1h-1zM3 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Y': [5, 'M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM2 6h1v1h-1z'],
+'Z': [5, 'M0 0h5v1h-5zM4 1h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM1 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'0': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM3 2h2v1h-2zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM0 4h2v1h-2zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'1': [3, 'M1 0h1v1h-1zM0 1h2v1h-2zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h3v1h-3z'],
+'2': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM4 2h1v1h-1zM2 3h2v1h-2zM1 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'3': [5, 'M0 0h4v1h-4zM4 1h1v1h-1zM4 2h1v1h-1zM1 3h3v1h-3zM4 4h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4z'],
+'4': [5, 'M0 0h1v1h-1zM3 0h1v1h-1zM0 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM0 3h5v1h-5zM3 4h1v1h-1zM3 5h1v1h-1zM3 6h1v1h-1z'],
+'5': [5, 'M0 0h5v1h-5zM0 1h1v1h-1zM0 2h4v1h-4zM4 3h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'6': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM0 2h4v1h-4zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'7': [5, 'M0 0h5v1h-5zM4 1h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM1 5h1v1h-1zM1 6h1v1h-1z'],
+'8': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM1 3h3v1h-3zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'9': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM1 3h4v1h-4zM4 4h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'.': [1, 'M0 6h1v1h-1z'],
+',': [2, 'M1 5h1v1h-1zM1 6h1v1h-1zM0 7h1v1h-1z'],
+':': [1, 'M0 2h1v1h-1zM0 5h1v1h-1z'],
+';': [2, 'M1 2h1v1h-1zM1 5h1v1h-1zM0 6h1v1h-1z'],
+'!': [1, 'M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 6h1v1h-1z'],
+'?': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM4 2h1v1h-1zM2 3h2v1h-2zM2 4h1v1h-1zM2 6h1v1h-1z'],
+"'": [1, 'M0 0h1v1h-1zM0 1h1v1h-1z'],
+'"': [3, 'M0 0h1v1h-1zM2 0h1v1h-1zM0 1h1v1h-1zM2 1h1v1h-1z'],
+'-': [3, 'M0 3h3v1h-3z'],
+'–': [4, 'M0 3h4v1h-4z'],
+'—': [6, 'M0 3h6v1h-6z'],
+'_': [5, 'M0 6h5v1h-5z'],
+'+': [5, 'M2 1h1v1h-1zM2 2h1v1h-1zM0 3h5v1h-5zM2 4h1v1h-1zM2 5h1v1h-1z'],
+'=': [4, 'M0 2h4v1h-4zM0 4h4v1h-4z'],
+'/': [5, 'M4 0h1v1h-1zM4 1h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM1 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1z'],
+'\\': [5, 'M0 0h1v1h-1zM0 1h1v1h-1zM1 2h1v1h-1zM2 3h1v1h-1zM3 4h1v1h-1zM4 5h1v1h-1zM4 6h1v1h-1z'],
+'&': [5, 'M1 0h2v1h-2zM0 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM1 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM1 6h2v1h-2zM4 6h1v1h-1z'],
+'(': [2, 'M1 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM1 6h1v1h-1z'],
+')': [2, 'M0 0h1v1h-1zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h1v1h-1z'],
+'[': [2, 'M0 0h2v1h-2zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h2v1h-2z'],
+']': [2, 'M0 0h2v1h-2zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h2v1h-2z'],
+'#': [5, 'M1 0h1v1h-1zM3 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM0 2h5v1h-5zM1 3h1v1h-1zM3 3h1v1h-1zM0 4h5v1h-5zM1 5h1v1h-1zM3 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1z'],
+'%': [5, 'M0 0h2v1h-2zM4 0h1v1h-1zM0 1h2v1h-2zM4 1h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM1 4h1v1h-1zM0 5h1v1h-1zM3 5h2v1h-2zM0 6h1v1h-1zM3 6h2v1h-2z'],
+'@': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM0 5h1v1h-1zM1 6h4v1h-4z'],
+'*': [5, 'M0 1h1v1h-1zM2 1h1v1h-1zM4 1h1v1h-1zM1 2h3v1h-3zM0 3h5v1h-5zM1 4h3v1h-3zM0 5h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1z'],
+'<': [4, 'M3 0h1v1h-1zM2 1h1v1h-1zM1 2h1v1h-1zM0 3h1v1h-1zM1 4h1v1h-1zM2 5h1v1h-1zM3 6h1v1h-1z'],
+'>': [4, 'M0 0h1v1h-1zM1 1h1v1h-1zM2 2h1v1h-1zM3 3h1v1h-1zM2 4h1v1h-1zM1 5h1v1h-1zM0 6h1v1h-1z'],
+'|': [1, 'M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1z'],
+'~': [5, 'M1 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1z'],
+'$': [5, 'M2 0h1v1h-1zM1 1h4v1h-4zM0 2h1v1h-1zM2 2h1v1h-1zM1 3h3v1h-3zM2 4h1v1h-1zM4 4h1v1h-1zM0 5h4v1h-4zM2 6h1v1h-1z'],
+'£': [5, 'M2 0h2v1h-2zM1 1h1v1h-1zM4 1h1v1h-1zM1 2h1v1h-1zM0 3h4v1h-4zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h5v1h-5z'],
+'€': [5, 'M2 0h3v1h-3zM1 1h1v1h-1zM0 2h4v1h-4zM1 3h1v1h-1zM0 4h4v1h-4zM1 5h1v1h-1zM2 6h3v1h-3z'],
+'°': [3, 'M1 0h1v1h-1zM0 1h1v1h-1zM2 1h1v1h-1zM1 2h1v1h-1z'],
+'·': [1, 'M0 3h1v1h-1z'],
+'•': [2, 'M0 3h2v1h-2zM0 4h2v1h-2z'],
+'…': [5, 'M0 6h1v1h-1zM2 6h1v1h-1zM4 6h1v1h-1z'],
+'©': [7, 'M1 0h5v1h-5zM0 1h1v1h-1zM6 1h1v1h-1zM0 2h1v1h-1zM3 2h2v1h-2zM6 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM6 3h1v1h-1zM0 4h1v1h-1zM3 4h2v1h-2zM6 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM1 6h5v1h-5z'],
+'Æ': [5, 'M1 0h4v1h-4zM0 1h1v1h-1zM2 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM2 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM0 6h1v1h-1zM2 6h3v1h-3z'],
+'Œ': [5, 'M1 0h4v1h-4zM0 1h1v1h-1zM2 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM0 4h1v1h-1zM2 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM1 6h4v1h-4z'],
+'Ø': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM3 2h2v1h-2zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM0 4h2v1h-2zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ð': [5, 'M1 0h3v1h-3zM1 1h1v1h-1zM4 1h1v1h-1zM1 2h1v1h-1zM4 2h1v1h-1zM0 3h3v1h-3zM4 3h1v1h-1zM1 4h1v1h-1zM4 4h1v1h-1zM1 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Þ': [5, 'M0 0h1v1h-1zM0 1h4v1h-4zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h4v1h-4zM0 5h1v1h-1zM0 6h1v1h-1z'],
+'Ł': [5, 'M1 0h1v1h-1zM1 1h1v1h-1zM1 2h2v1h-2zM0 3h2v1h-2zM1 4h1v1h-1zM1 5h1v1h-1zM1 6h4v1h-4z'],
+'¿': [5, 'M2 0h1v1h-1zM2 2h1v1h-1zM1 3h2v1h-2zM0 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'¡': [1, 'M0 0h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1z'],
+'«': [5, 'M1 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM3 3h1v1h-1zM1 4h1v1h-1zM4 4h1v1h-1z'],
+'»': [5, 'M0 2h1v1h-1zM3 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1z'],
+'À': [5, 'M1 -3h1v1h-1zM2 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Á': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Â': [5, 'M2 -3h1v1h-1zM1 -2h1v1h-1zM3 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ã': [5, 'M1 -3h1v1h-1zM4 -3h1v1h-1zM0 -2h1v1h-1zM2 -2h2v1h-2zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ä': [5, 'M1 -2h1v1h-1zM3 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Å': [5, 'M1 -3h3v1h-3zM1 -2h1v1h-1zM3 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ā': [5, 'M1 -2h3v1h-3zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ă': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ą': [5, 'M1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1zM3 7h1v1h-1zM4 8h1v1h-1z'],
+'Ç': [5, 'M1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM1 6h4v1h-4zM2 7h1v1h-1zM1 8h1v1h-1z'],
+'Ć': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM1 6h4v1h-4z'],
+'Č': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM1 6h4v1h-4z'],
+'Ď': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h4v1h-4zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4z'],
+'È': [5, 'M1 -3h1v1h-1zM2 -2h1v1h-1zM0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'É': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'Ê': [5, 'M2 -3h1v1h-1zM1 -2h1v1h-1zM3 -2h1v1h-1zM0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'Ë': [5, 'M1 -2h1v1h-1zM3 -2h1v1h-1zM0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'Ē': [5, 'M1 -2h3v1h-3zM0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'Ė': [5, 'M2 -2h1v1h-1zM0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'Ę': [5, 'M0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5zM3 7h1v1h-1zM4 8h1v1h-1z'],
+'Ě': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h5v1h-5zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'Ğ': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM3 3h2v1h-2zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h4v1h-4z'],
+'Ì': [3, 'M0 -3h1v1h-1zM1 -2h1v1h-1zM0 0h3v1h-3zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h3v1h-3z'],
+'Í': [3, 'M2 -3h1v1h-1zM1 -2h1v1h-1zM0 0h3v1h-3zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h3v1h-3z'],
+'Î': [3, 'M1 -3h1v1h-1zM0 -2h1v1h-1zM2 -2h1v1h-1zM0 0h3v1h-3zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h3v1h-3z'],
+'Ï': [3, 'M0 -2h1v1h-1zM2 -2h1v1h-1zM0 0h3v1h-3zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h3v1h-3z'],
+'Ī': [3, 'M0 -2h3v1h-3zM0 0h3v1h-3zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h3v1h-3z'],
+'İ': [3, 'M1 -2h1v1h-1zM0 0h3v1h-3zM1 1h1v1h-1zM1 2h1v1h-1zM1 3h1v1h-1zM1 4h1v1h-1zM1 5h1v1h-1zM0 6h3v1h-3z'],
+'Ñ': [5, 'M1 -3h1v1h-1zM4 -3h1v1h-1zM0 -2h1v1h-1zM2 -2h2v1h-2zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h2v1h-2zM4 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM3 3h2v1h-2zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ń': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h2v1h-2zM4 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM3 3h2v1h-2zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ň': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h2v1h-2zM4 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM3 3h2v1h-2zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ò': [5, 'M1 -3h1v1h-1zM2 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ó': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ô': [5, 'M2 -3h1v1h-1zM1 -2h1v1h-1zM3 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Õ': [5, 'M1 -3h1v1h-1zM4 -3h1v1h-1zM0 -2h1v1h-1zM2 -2h2v1h-2zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ö': [5, 'M1 -2h1v1h-1zM3 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ō': [5, 'M1 -2h3v1h-3zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ő': [5, 'M2 -3h1v1h-1zM4 -3h1v1h-1zM1 -2h1v1h-1zM3 -2h1v1h-1zM1 0h3v1h-3zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ŕ': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h4v1h-4zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM2 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ř': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h4v1h-4zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h4v1h-4zM0 4h1v1h-1zM2 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z'],
+'Ś': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM1 3h3v1h-3zM4 4h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4z'],
+'Ş': [5, 'M1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM1 3h3v1h-3zM4 4h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4zM2 7h1v1h-1zM1 8h1v1h-1z'],
+'Š': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM1 3h3v1h-3zM4 4h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4z'],
+'Ș': [5, 'M1 0h4v1h-4zM0 1h1v1h-1zM0 2h1v1h-1zM1 3h3v1h-3zM4 4h1v1h-1zM4 5h1v1h-1zM0 6h4v1h-4zM2 7h1v1h-1zM1 8h1v1h-1z'],
+'Ť': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h5v1h-5zM2 1h1v1h-1zM2 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM2 6h1v1h-1z'],
+'Ț': [5, 'M0 0h5v1h-5zM2 1h1v1h-1zM2 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM2 6h1v1h-1zM2 7h1v1h-1zM1 8h1v1h-1z'],
+'Ù': [5, 'M1 -3h1v1h-1zM2 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ú': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Û': [5, 'M2 -3h1v1h-1zM1 -2h1v1h-1zM3 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ü': [5, 'M1 -2h1v1h-1zM3 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ū': [5, 'M1 -2h3v1h-3zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ů': [5, 'M1 -3h3v1h-3zM1 -2h1v1h-1zM3 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ű': [5, 'M2 -3h1v1h-1zM4 -3h1v1h-1zM1 -2h1v1h-1zM3 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM1 6h3v1h-3z'],
+'Ý': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM2 6h1v1h-1z'],
+'Ÿ': [5, 'M1 -2h1v1h-1zM3 -2h1v1h-1zM0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 5h1v1h-1zM2 6h1v1h-1z'],
+'Ź': [5, 'M3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h5v1h-5zM4 1h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM1 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'Ż': [5, 'M2 -2h1v1h-1zM0 0h5v1h-5zM4 1h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM1 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z'],
+'Ž': [5, 'M1 -3h1v1h-1zM3 -3h1v1h-1zM2 -2h1v1h-1zM0 0h5v1h-5zM4 1h1v1h-1zM3 2h1v1h-1zM2 3h1v1h-1zM1 4h1v1h-1zM0 5h1v1h-1zM0 6h5v1h-5z']
+} %}
+{% set same = { '’': "'", '‘': "'", '“': '"', '”': '"', '‑': '-' } %}
+{% if draw == 'title' %}
+{% set known = true %}{% set all = 0 %}{% set most = 0 %}{% set parts = [] %}{% set top = 0 %}{% set bottom = 7.5 %}
+{% for word in site_title|upper|replace(same)|split(' ') if word|trim %}
+  {# A very long word can break. #}
+  {% for part in word|split('', 16) %}
+    {% set width = 0 %}
+    {% for letter in part|split('') %}
+      {% if font[letter] is defined %}{% set width = width + font[letter][0] + 1 %}
+        {% if ' -3h' in font[letter][1] or ' -2h' in font[letter][1] %}{% set top = -3 %}{% endif %}
+        {% if ' 8h' in font[letter][1] %}{% set bottom = 9.5 %}{% endif %}
+      {% else %}{% set known = false %}{% endif %}
+    {% endfor %}
+    {% set parts = parts|merge([{ text: part, width: width - 0.5, more: not loop.last }]) %}
+    {% set most = max(most, width) %}
+    {% set all = all + width + 4 %}
+  {% endfor %}
+{% endfor %}
+{% if known and parts %}
+<a class="word{{ all > 220 ? ' longest' : (all > 108 ? ' long') }}" href="{{ 'index'|link }}" style="--most:{{ most }}"><span class="sr">{{ site_title }}</span>
+{% for part in parts %}{% set x = 0 %}
+<svg{% if part.more %} class="more"{% endif %} style="--w:{{ part.width }};--h:{{ bottom - top }}" viewBox="0 {{ top }} {{ part.width }} {{ bottom - top }}" aria-hidden="true"><defs><linearGradient id="pink{{ loop.index }}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="6"><stop offset=".5" stop-color="#ff9dba"/><stop offset=".5" stop-color="#e8638c"/></linearGradient><g id="word{{ loop.index }}">{% for letter in part.text|split('') %}<path transform="translate({{ x }})" d="{{ font[letter][1] }}"/>{% set x = x + font[letter][0] + 1 %}{% endfor %}</g></defs><use href="#word{{ loop.index }}" x=".5" y=".5" fill="#1b1030"/><use href="#word{{ loop.index }}" fill="url(#pink{{ loop.index }})"/></svg>
+{% endfor %}</a>
+{% else %}
+<a class="word plain" href="{{ 'index'|link }}">{{ site_title }}</a>
+{% endif %}
+{% elseif draw == 'counter' %}
+<p class="counter"><svg viewBox="0 0 54 13" width="162" height="39" role="img" aria-label="{{ words }} {{ words == 1 ? 'word' : 'words' }}">{% for digit in ('000000' ~ words)|slice(-6)|split('') %}<path transform="translate({{ loop.index0 * 9 + (9 - font[digit][0]) / 2 }} 3)" d="{{ font[digit][1] }}"/>{% endfor %}</svg></p>
+{% else %}
+{% set badges = theme.badges is iterable ? theme.badges : ['Best viewed in 1994', 'Made of 100% code', 'Blink-free zone'] %}
+{% if badges %}
+<ul class="badges">
+{% for badge in badges %}
+  {% set text = badge.text is defined ? badge.text : badge %}
+  {% set known = true %}{% set parts = [] %}{% set lines = null %}
+  {% for word in (text ~ '')|upper|replace(same)|split(' ') if word|trim %}
+    {% set width = -1 %}
+    {% for letter in word|split('') %}{% if font[letter] is defined %}{% set width = width + font[letter][0] + 1 %}{% else %}{% set known = false %}{% endif %}{% endfor %}
+    {% set parts = parts|merge([{ text: word, width: width }]) %}
+  {% endfor %}
+  {# The narrowest two lines that hold the words, or else three. #}
+  {% if known %}
+  {% for limit in range(20, 80, 3) %}
+    {% if lines is null %}
+      {% set rows = [] %}{% set row = '' %}{% set long = 0 %}{% set fits = true %}
+      {% for part in parts %}
+        {% if part.width > limit %}{% set fits = false %}{% endif %}
+        {% if row and long + 6 + part.width > limit %}{% set rows = rows|merge([{ text: row, width: long }]) %}{% set row = part.text %}{% set long = part.width %}
+        {% elseif row %}{% set row = row ~ ' ' ~ part.text %}{% set long = long + 6 + part.width %}
+        {% else %}{% set row = part.text %}{% set long = part.width %}{% endif %}
+      {% endfor %}
+      {% set rows = rows|merge([{ text: row, width: long }]) %}
+      {% if fits and rows|length <= (limit == 80 ? 3 : 2) %}{% set lines = rows %}{% endif %}
+    {% endif %}
+  {% endfor %}
+  {% endif %}
+  {% set look = 'badge look' ~ (loop.index0 % 5 + 1) %}
+  <li>{% if badge.url %}<a href="{{ badge.url|url }}">{% endif %}
+  {% if lines %}<svg class="{{ look }}" viewBox="0 0 88 31" width="132" height="46.5" role="img" aria-label="{{ text }}"><path class="back" d="M0 0h88v31H0z"/><path fill="#777" d="M1 30h87V1h-1v29H1z"/><path fill="#fff" d="M0 0h88v1H1v30H0z"/>
+    {% set count = lines|length %}
+    {% for line in lines %}{% set x = ((88 - line.width) / 2)|round(0, 'floor') %}
+    <g class="line{{ loop.index }}" transform="translate(0 {{ count == 1 ? 12 : (count == 2 ? loop.index0 * 13 + 5 : loop.index0 * 9 + 3) }})">{% for letter in line.text|split('') %}{% if letter == ' ' %}{% set x = x + 5 %}{% else %}<path transform="translate({{ x }})" d="{{ font[letter][1] }}"/>{% set x = x + font[letter][0] + 1 %}{% endif %}{% endfor %}</g>
+    {% endfor %}</svg>
+  {% else %}<span class="{{ look }}">{{ text }}</span>{% endif %}
+  {% if badge.url %}</a>{% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endif %}

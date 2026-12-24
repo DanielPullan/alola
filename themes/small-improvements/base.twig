@@ -1,0 +1,33 @@
+{# The tidy frame of every page. `all` holds everything with a date, the oldest first: the days, the chart and the boxes count from it. #}
+{% set theme = config.theme_config %}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set is_front = not lost and current_page.id == 'index' %}
+{% set own = lost ? '' : current_page.id|replace({'/index': ''}) %}
+{% set name = meta.title|default(lost ? 'Not found' : '') %}
+{% set all = pages('blog')|merge(pages('projects'))|filter(page => page.date and not page.hidden)|sort_by('time') %}
+{% set first = all|first %}
+{% set newest = all|last %}
+{% set furious = not lost and newest and current_page.id == newest.id and not theme.calm %}
+<!DOCTYPE html>
+<html lang="{{ theme.language|default('en') }}">
+<head>
+{% include 'parts/head.twig' %}
+<link rel="stylesheet" href="{{ theme_url }}/css/{{ furious ? 'furious' : 'tidy' }}.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+{% block frame %}
+<header class="top">
+<p class="name"><a href="{{ 'index'|link }}">{{ site_title }}</a></p>
+{% set motto = theme.motto is defined ? theme.motto : 'Small improvements' %}
+{% if motto %}<p class="motto">{{ motto }}</p>{% endif %}
+{% include 'parts/menu.twig' %}
+{% if not theme.calm %}<svg class="crack" viewBox="0 0 120 190" aria-hidden="true"><path d="M120 0 96 28l9 14-31 22 12 17-34 21 7 19-29 14 5 22-19 33M74 64 52 58M59 121l19 9 8 21M52 102 34 98"/></svg>{% endif %}
+</header>
+<main id="main"><article class="page">{% block main %}{% endblock %}</article></main>
+<footer class="foot">
+{% include 'parts/foot.twig' %}
+</footer>
+{% endblock %}
+</body>
+</html>

@@ -233,7 +233,11 @@ fn newly_missing(new: &Site, running: &Site, pages: &PageTemplates) -> Vec<Strin
             ));
         }
     }
-    for (name, pages) in pages.iter().filter(|(name, _)| is_gone(name)) {
+    // Another theme needn't have them, as its index does. In the same one, it is most likely
+    // that somebody is still copying.
+    let is_other = new.cfg.theme != running.cfg.theme && new.has_index();
+    let gone = pages.iter().filter(|(name, _)| !is_other && is_gone(name));
+    for (name, pages) in gone {
         // One which changed is up to its author.
         if let Some(page) = pages.iter().find(|page| is_in(page, running)) {
             missing.push(format!("{}: {}", new.file_name(page), no_template(&[name])));

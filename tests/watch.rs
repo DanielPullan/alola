@@ -672,6 +672,22 @@ fn a_missing_template_of_a_page_keeps_the_theme_unless_the_page_changed() {
     assert!(!first.reload().unwrap().keeps_theme());
 }
 
+/// As after `alola theme` while the server runs.
+#[test]
+fn another_theme_without_the_template_of_a_page_is_taken() {
+    let root = folder(&[
+        ("themes/default/post.twig", "post"),
+        ("themes/other/index.twig", "other"),
+        ("content/a.md", "---\nTemplate: post\n---\n"),
+    ]);
+    let site = Site::load(root.path()).unwrap();
+    assert_eq!(get(&site, "/a").body, "post");
+    write(root.path(), "config/config.yml", "theme: other");
+    let site = site.reload().unwrap();
+    assert!(!site.keeps_theme());
+    assert_eq!(get(&site, "/a").body, "other");
+}
+
 #[test]
 fn a_theme_which_never_worked_only_stays_if_the_new_one_is_worse() {
     let broken = "{{ a matches 'x' }}";

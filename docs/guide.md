@@ -7,6 +7,7 @@ this doesn't explain them. If you don't, start with [Your first blog, step by st
 - [Install](#install)
 - [Moving off PHP](#moving-off-php)
 - [Running a site](#running-a-site)
+- [Checking a site](#checking-a-site)
 - [Publishing plain files](#publishing-plain-files)
 - [Plugins](#plugins)
 - [Settings](#settings)
@@ -21,8 +22,12 @@ Alola is an early version. Compare the pages with your old site before you switc
 | Plain files, from a script | `alola build` |
 | The site shown live from its folders, as Pico does | `alola serve` |
 | The site's sources, without Pico and PHP | `alola convert` |
+| A new post in a site | [`alola post`](#a-new-post) |
+| To know what is wrong in a site | [`alola check`](#checking-a-site) |
+| Another theme for a site | [`alola theme`](#another-theme) |
+| The newest version of Alola | [`alola update`](#updating) |
 
-None of them changes the site that it reads.
+Only two of them change a site: `alola post` adds a file, and `alola theme` adds a theme and changes the setting `theme`.
 
 ## Quick start
 
@@ -103,6 +108,22 @@ There is a `.zip` for Windows on ordinary PCs (`windows-x86_64`) and one for PCs
 - Windows can't have files such as `a:b` or `con.html`. A note names each page or file that is left out for that reason.
 
 For a public site, take Linux if you can. It is what we test most.
+
+### Updating
+
+    alola update --check
+    alola update
+
+The first only says whether there is a newer version. The second gets it and puts it in the place of the program that you started.
+If a folder such as `/usr/local/bin` isn't yours to change, it says so and names the command with `sudo`. If `alola serve` runs, stop it
+and start it again afterwards.
+
+- Alola never looks for a new version by itself. It only asks GitHub when you type this
+- It uses the `curl` and `tar` of your system, which Windows 10, macOS and nearly every Linux have. A proxy in `https_proxy` works
+- It compares the archive with the `SHA256SUMS` of the release, and starts the new program once to see that it works here. If anything is
+  wrong, the old one stays. The checksum shows that the file arrived whole. It doesn't show who made it
+- If Cargo, Homebrew or a package manager has installed Alola, it changes nothing and says what to use
+- On Windows, the old program stays as `alola.old.exe` until the next update. You can delete it once it no longer runs
 
 ## Moving off PHP
 
@@ -273,6 +294,42 @@ The folder has to be new or empty. Open <http://127.0.0.1:8080/> and change the 
 
 It is an ordinary Pico 2.1 site. With Pico, the feed, the sitemap, the tags and the search need the plugins.
 
+### A new post
+
+    alola post "My new post" --root my-blog
+
+This makes `content/blog/my-new-post.md` and says which address the post will have. The file has the title, today's date by the site's
+`timezone`, and the `Template` that the other posts in the folder have, if it is the same for all. It never overwrites a file.
+
+- Posts go into `content/blog/`. If the site has no such folder, they go into the only one that has pages with a date. If there are
+  several, Alola names them and you choose
+- `--in news` puts the post into `content/news/`, and `--in .` into `content/` itself
+- The name of the file is the title in small letters, with `-` between the words. You can change it, and the address changes with it
+
+### Another theme
+
+    alola theme
+    alola theme moonlight --root my-blog
+
+The first lists the [themes that work](themes.md), with their authors and licences, and says which one the site has. First come nine that
+are made for Alola: they work with any blog, and need no settings. The others are made for Pico, by other people. The second command gets a
+theme from its place on GitHub, puts it into `themes/`, and changes the setting `theme`. It also says how to go back, as the old theme stays.
+A theme that is in `themes/` already, such as your own, can be named in the same way, and then nothing is fetched.
+
+- **The Pico themes are other people's work, and we haven't reviewed them.** A theme can put scripts into your pages, also from other
+  websites, and visitors run those. Where no licence is stated, ask the author before you use it for more than a look
+- You get the files that we tried with Alola, and each is compared with its SHA-256. Later changes of the author aren't in them.
+  Alola runs none of these files itself
+- If the site's front page can't be made with the theme, the settings stay as they are. It also names the
+  templates that your pages ask for and the theme lacks. Such pages are shown as ordinary ones, so lists of posts or tags may be missing
+- Many Pico themes want settings of their own, such as links for the menu. The README of the theme says which
+- If `themes/` has a folder with that name and other files in it, nothing is changed. Rename your folder first
+- Only the value of `theme` changes in the settings, and your comments stay. If that line has an unusual form, Alola names it and you change
+  it by hand
+- It needs `curl`, which Windows 10, macOS and nearly every Linux have
+- Don't use `sudo` for a site that isn't root's: Alola refuses that, as others could then make root change any file. As the owner of the
+  site, it is `sudo -u OWNER alola theme NAME`
+
 ### Your first theme
 
 A theme is a folder in `themes/`, which the setting `theme` names. The smallest one is two files, `pico-theme.yml` with `api_version: 3`
@@ -298,6 +355,26 @@ and `index.twig`:
 - a header of your own, such as `Image`, needs a name in `pico-theme.yml` to be `meta.image`: `meta: { Image: image }`
 - `Image: "%assets_url%/a.png"` keeps its placeholder until the template says `{{ meta.image|url }}`
 - with `Tags`, `meta.tags` is a list for the page that is shown, and text for the others, if PicoTags is on
+
+## Checking a site
+
+    alola check --root my-blog
+
+This makes all pages, writes none of them, and says what a visitor would find wrong:
+
+    /about (content/about.md)
+      the link to /blgo leads nowhere: change it, or make the page content/blgo.md
+      the picture /assets/boat.png isn't there: put the file there, or change the address
+
+    2 things to look at in 10 pages.
+
+It finds links and pictures in the site that lead nowhere, pictures without an `alt`, pages without a title, dates that can't be read,
+templates that the theme lacks, and pages that can't be shown. What is wrong on several pages is said once, as it is most likely in the theme.
+
+It doesn't try links to other websites. It takes the site as `alola build` does, so it doesn't notice files outside `assets/` that
+[`alola serve` doesn't send](#what-your-web-server-has-to-send).
+
+The exit status is 0 if nothing is wrong, 1 if there is something or the site can't be read, and 2 for a wrong command.
 
 ## Publishing plain files
 
@@ -798,6 +875,8 @@ It is a port of the Parsedown and Parsedown Extra that Pico 2.1.4 uses, and give
   Use the filter `escape` in the templates.
 - `base_dir` and `theme_dir` are `/site` and `/site/themes/NAME` in an export.
 - PHP files in a theme do nothing.
+- A page whose `Template` the theme doesn't have is shown with the theme's `index.twig`, and a warning names it. Pico shows an error there.
+  A template that is broken, or that includes a file which isn't there, is an error here too.
 
 ### Dates
 
@@ -856,9 +935,14 @@ Every page needs that template. See [Twig](#twig).
 
 ### A page is missing or shows an error
 
+    note: the theme has no template "post.twig", so this page is shown with index.twig, where Pico shows an error: content/c.md
+
+The page has `Template: post`, and the theme has no such file. The page is there, but may lack what that template would add, such as a list
+of posts. Add the template, or take the line out of the page.
+
     skipped: c: content/c.md: the theme has no template "post.twig"
 
-The page has `Template: post`, and the theme has no such file. `alola serve` only says so when somebody asks for the page.
+The same, in a theme that has no `index.twig` either.
 
     skipped: b: content/b.md:3: invalid YAML: this line is indented, but the one it belongs to can't have lines below it
 

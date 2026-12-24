@@ -1,0 +1,21 @@
+{# Pages as signs on a wire. #}
+{% import 'parts/sign.twig' as signs %}
+{% if cards %}
+<ol class="wire">
+{% for post in cards %}
+  {% set size = post.id|content|striptags|replace({"\n": ' '})|split(' ')|filter(word => word|trim)|length %}
+  {% set kind = signs.kind(post)|trim %}
+  <li>
+    {% if post.date %}<time datetime="{{ post.time|date('Y-m-d') }}"><b>{{ post.time|date('j') }}</b> {{ post.time|date('M Y') }}</time>{% else %}<span></span>{% endif %}
+    {{ signs.sign(kind, signs.symbol(post)|trim) }}
+    <div>
+      <p class="kind">{{ signs.label(kind) }}</p>
+      <h2><a href="{{ post.url }}">{{ post.title ?: post.id }}</a></h2>
+      {% if post.description %}<p>{{ post.description }}</p>{% endif %}
+      {{ signs.zaps(max(1, (size / 213)|round(0, 'ceil'))) }}
+    </div>
+  </li>
+{% endfor %}
+</ol>
+<div class="socket" aria-hidden="true"><svg viewBox="0 0 80 80"><rect x="4" y="4" width="72" height="72" rx="10" fill="#fff" stroke="#141414" stroke-width="6"/><path d="M35 18h10v16H35zM20 48h14v8H20zM46 48h14v8H46z" fill="#141414"/></svg></div>
+{% endif %}

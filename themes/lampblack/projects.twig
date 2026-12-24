@@ -1,0 +1,10 @@
+{# All projects, the newest first. Those with `Status: Retired` have a list of their own. #}
+{% extends "base.twig" %}
+{% block main %}
+{% set all = pages('projects')|filter(p => not p.hidden)|sort_by('time', 'top')|reverse %}
+{% set old = all|filter(p => p.meta.status|default('')|lower == 'retired') %}
+<div class="page">{% include 'parts/page.twig' %}</div>
+{% include 'parts/nights.twig' with {cards: all|filter(p => p.meta.status|default('')|lower != 'retired')} %}
+{% if old|length %}<h2 class="aside">Lights out</h2>
+{% include 'parts/nights.twig' with {cards: old} %}{% endif %}
+{% endblock %}

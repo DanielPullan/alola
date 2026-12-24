@@ -1,0 +1,14 @@
+{# All projects. One with `Status: Retired` in its header goes below. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% include 'parts/cards.twig' with { cards: projects|filter(page => page.meta.status|lower != 'retired')|reverse } %}
+{% set retired = projects|filter(page => page.meta.status|lower == 'retired')|reverse %}
+{% if retired %}
+<section class="home-section retired">
+  <div class="section-head"><h2>Discontinued lines</h2></div>
+  {% if meta.retired %}<p class="lede">{{ meta.retired }}</p>{% endif %}
+  {% include 'parts/cards.twig' with { cards: retired } %}
+</section>
+{% endif %}
+{% include 'parts/chart.twig' with { cards: projects, title: 'Words about each project' } %}
+{% endblock %}

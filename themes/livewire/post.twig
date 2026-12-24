@@ -1,0 +1,20 @@
+{# One post or project, with its sign. #}
+{% extends 'layout.twig' %}
+{% import 'parts/sign.twig' as signs %}
+{% block main %}
+{% set tags = (meta.tags is iterable ? meta.tags : meta.tags|split(','))|filter(tag => tag|trim) %}
+{% set kind = signs.kind(current_page)|trim %}
+<article class="plate sheet kind-{{ kind }}">
+  <header class="posthead">
+    {{ signs.sign(kind, signs.symbol(current_page)|trim) }}
+    <div>
+      <p class="kind">{{ signs.label(kind) }}</p>
+      <h1>{{ meta.title }}</h1>
+      <p class="facts">{% if meta.date %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j F Y') }}</time> {% endif %}<span>{{ minutes }} min read</span> {{ signs.zaps(minutes) }}</p>
+    </div>
+  </header>
+  <div class="text">{{ content }}</div>
+  {% if tags %}<ul class="tags" aria-label="Tags">{% for tag in tags %}<li>{% include 'parts/tag.twig' with { tag: tag|trim, count: 0 } %}</li>{% endfor %}</ul>{% endif %}
+</article>
+{% include 'parts/pager.twig' with { cards: section == 'projects' ? projects : posts } %}
+{% endblock %}
