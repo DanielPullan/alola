@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { chrome, wait } from './chrome.mjs';
 import { start } from './server.mjs';
+import { GREEDY, focusStays } from './focus.mjs';
 
 const UI = new URL('../ui/', import.meta.url), only = process.argv[2] || '', tests = [], CMD = process.platform === 'darwin' ? 4 : 2;
 const test = (name, f, given) => tests.push({ name, f, given });
@@ -271,6 +272,7 @@ test('writing: a name that is taken is no change by another program', async (p, 
   await openFog(p); T.failNext = ['POST page/state', 409, 'There is a page or folder three-days-of-fog.md already.', 'Choose another name.']; await p.click('#stb'); await p.click('text=Ready for readers'); await p.key('Escape'); await p.key('s', { mod: CMD });
   await p.until("document.querySelector('#band').textContent.includes('already')"); assert.ok(!(await p.eval("document.querySelector('#band').textContent")).includes('Another program'));
 });
+test('the preview: a theme that wants the focus reads nothing of what is written', async (p, T) => { T.greedy = GREEDY; await openFog(p); await focusStays(p, { done: process.env.EACH && (x => console.log('     ' + x)) }); });
 test('bin: what was not saved goes along and comes back with Undo', async (p, T) => {
   await openFog(p); await typeAtEnd(p, ' HALF \ud83d'); await p.click('.end .icon'); await p.click('text=Move to the bin'); await p.until("document.querySelector('#toast').textContent.includes('is in the bin')"); assert.ok(!T.files.has(FOG)); await p.click('text=Undo');
   await p.until("document.querySelector('#band')?.textContent.includes('weren’t saved')"); assert.ok(T.safety.get(FOG).text.includes(' HALF')); assert.ok(T.safety.get(FOG).text.isWellFormed());
@@ -281,15 +283,16 @@ let bad = 0, count = 0; const began = Date.now();
 for (const [name, f] of Object.entries(quick)) { if (!name.includes(only)) continue; count++; try { await f(); console.log('ok   ' + name); } catch (e) { bad++; console.log('FAIL ' + name + '\n' + e.message); } }
 const chosen = tests.filter(t => t.name.includes(only)); if (process.env.SHOTS) fs.mkdirSync(process.env.SHOTS, { recursive: true });
 if (chosen.length) {
+  const alone = chosen.filter(t => t.name.startsWith('the preview')), together = chosen.filter(t => !alone.includes(t)); // the pointer of one page can stand still while others are drawn
   const c = await chrome(), end = async why => { console.log(why); await c.close(); process.exit(1); }; // nothing may be left behind
   for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => end('Stopped')); setTimeout(() => end('Took longer than ten minutes'), 600000).unref();
   try {
-    const next = async () => { for (let t; (t = chosen.shift());) {
+    const next = async (list = together) => { for (let t; (t = list.shift());) {
       count++; const T = await start({ site: t.given }), p = await c.page(), at = Date.now();
       try { await p.size(1440); await p.dark(false); await p.goto(T.url); await p.until("document.querySelector('h1,.hero')"); await t.f(p, T); assert.deepEqual(p.errors.filter(e => !/ERR_CONNECTION_REFUSED|Failed to load resource/.test(e)), []); const out = p.asked.filter(u => !u.startsWith(T.origin) && !u.startsWith(`http://127.0.0.1:${T.pPort}/`) && !/^(data|blob|about):/.test(u)); assert.deepEqual(out, [], 'asked elsewhere'); console.log(`ok   ${t.name} (${((Date.now() - at) / 1000).toFixed(1)} s)`); }
       catch (e) { bad++; console.log(`FAIL ${t.name}\n${e.message}\n${(e.stack || '').split('\n').filter(l => l.includes('run.mjs'))[0] || ''}\n${p.errors.join('\n')}`); if (process.env.FAILSHOT) await p.shot(`${process.env.FAILSHOT}/fail-${count}.png`).catch(() => {}); } finally { T.close(); await p.close().catch(() => {}); }
     } };
-    await Promise.all([next(), next(), next(), next()]);
+    await Promise.all([next(), next(), next(), next()]); await next(alone);
   } finally { await c.close(); }
 }
 console.log(`${count - bad} of ${count} passed in ${((Date.now() - began) / 1000).toFixed(0)} s`); process.exit(bad ? 1 : 0);

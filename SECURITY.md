@@ -41,6 +41,7 @@ than those they name, or get them from another place.
 - **Add-ons in your browser** that may read all pages.
 - **What a theme does with the page that it shows.** Its scripts can send the text of the preview to another website, and it can load fonts and
   pictures from there. The Pico themes are other people's work, and we haven't reviewed them. The themes made for Alola load nothing from elsewhere.
+  In a browser that isn't up to date, a hostile theme may also catch letters while you type.
 - **The spell checker of the browser.** Some can send what you type to a service, if you have turned that on.
 - **Your own settings for `ssh` and `git`.** The app uses these programs, and trusts what you have set up for them.
 - **Everybody who can read a public repository.** Drafts are in it too, if you publish with Git.

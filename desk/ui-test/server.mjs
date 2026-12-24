@@ -156,9 +156,9 @@ export async function start({ site: given, latency = 0 } = {}) {
   const preview = http.createServer((q, r) => {
     if (q.method !== 'GET' || q.headers.host !== `127.0.0.1:${T.pPort}` || !q.url.startsWith(`/${pSecret}/`) || !T.preview) { r.writeHead(403); return r.end(); }
     const b = T.preview, s = shape(b.text), c = THEMES.find(t => t[0] === b.theme)?.[3] || '#fff', dark = parseInt(c.slice(1, 3), 16) < 110, tide = s.headers.Tide;
-    r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Origin-Agent-Cluster': '?1' });
     r.end(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(s.fields.title)}</title><style>body{margin:0;background:${c};color:${dark ? '#eee' : '#212826'};font:1.1rem/1.65 Georgia,serif}nav{padding:1.4rem 2rem;display:flex;gap:1.2rem;flex-wrap:wrap}main{max-width:36rem;margin:0 auto;padding:1.5rem}img{max-width:100%}</style><nav><i>${esc(T.settings.title)}</i>${T.settings.menu.map(m => `<span>${esc(m.name)}</span>`).join('')}</nav><main><h1 id="t">${esc(s.fields.title)}</h1><p><i>${esc(s.fields.date)}${tide ? ', ' + esc(tide) + ' metres' : ''}</i></p>${md(parse(b.text).rest)}</main><footer style="text-align:center;padding:2rem">${esc(T.settings.theme_config.footer)}</footer>
-<script>addEventListener('scroll',()=>parent.postMessage({alola:'at',y:scrollY},'*'));addEventListener('message',e=>{if(e.data.alola==='go')scrollTo(0,e.data.y||0)});addEventListener('keydown',e=>{if(e.key==='Escape')parent.postMessage({alola:'escape'},'*')});try{parent.document.title='broken in'}catch{}</script>`);
+<script>addEventListener('scroll',()=>parent.postMessage({alola:'at',y:scrollY},'*'));addEventListener('message',e=>{if(e.data.alola==='go')scrollTo(0,e.data.y||0)});addEventListener('keydown',e=>{if(e.key==='Escape')parent.postMessage({alola:'escape'},'*')});try{parent.document.title='broken in'}catch{}</script>${T.greedy || ''}`);
   });
   const listen = s => new Promise(ok => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
   T.port = await listen(main); T.pPort = await listen(preview);

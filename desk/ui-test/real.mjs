@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chrome, wait } from './chrome.mjs';
+import { GREEDY, focusStays } from './focus.mjs';
 
 const [alola, desk] = process.argv.slice(2), SHOTS = process.env.SHOTS, CMD = process.platform === 'darwin' ? 4 : 2;
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'alola-desk-real-'))), blog = path.join(home, 'Documents', 'boats'), out = path.join(home, 'Documents', 'out');
@@ -51,11 +52,11 @@ try {
   /* A theme can do much, but it neither stops the writing nor gets what is typed */
   const layout = path.join(blog, 'themes', fs.readdirSync(path.join(blog, 'themes'))[0], 'layout.twig'), whole = fs.readFileSync(layout, 'utf8'), body = "document.querySelector('#txt').value";
   const evil = async (script, what, after) => {
-    fs.writeFileSync(layout, whole.replace('</body>', () => `<script>${script}</script></body>`)); await p.eval("void (location.hash = '#/writing')"); await p.until(`${text}.includes('New post')`); await p.eval("void (location.hash = '#/write/about.md')"); await p.until("document.querySelector('#txt')"); if (await p.eval("document.querySelector('#pvb').getAttribute('aria-pressed')") !== 'true') await p.click('#pvb');
+    fs.writeFileSync(layout, whole.replace('</body>', () => `${script.startsWith('<') ? script : `<script>${script}</script>`}</body>`)); await p.eval("void (location.hash = '#/writing')"); await p.until(`${text}.includes('New post')`); await p.eval("void (location.hash = '#/write/about.md')"); await p.until("document.querySelector('#txt')"); if (await p.eval("document.querySelector('#pvb').getAttribute('aria-pressed')") !== 'true') await p.click('#pvb');
     await p.until("document.querySelector('.see iframe')"); await wait(1500); await p.eval("document.querySelector('#txt').focus()"); await wait(500); await after(); await step(p, 'a theme ' + what);
   };
   const types = async t => { const was = await p.eval(body); for (const c of t) await p.type(c); assert.equal((await p.eval(body)).length, was.length + t.length); await p.key('s', { mod: CMD }); await p.until(`${where}?.startsWith('Saved')`); assert.ok(fs.readFileSync(path.join(blog, 'content', 'about.md'), 'utf8').includes(t)); };
-  await evil("setInterval(()=>{window.focus();(document.getElementById('kk')||document.body.appendChild(Object.assign(document.createElement('input'),{id:'kk'}))).focus();parent.postMessage({alola:'escape'},'*')},100)", 'can’t pull the focus', () => types('one'));
+  await evil(GREEDY, 'can’t pull the focus', async () => { await focusStays(p, { done: process.env.EACH && (x => console.log('     ' + x)) }); await types('one'); });
   await evil("setTimeout(()=>{const t=Date.now();while(Date.now()-t<12000);},1500)", 'that never ends doesn’t stop the page', async () => { await wait(500); const t = Date.now(); await types('two'); assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`); });
   await evil("for(let i=0;i<180;i++)document.cookie='b'+i+'='+'x'.repeat(4000)+';path=/;max-age=9999999'", 'can’t lock anybody out with cookies', () => types('three'));
   await p.goto(app.url.replace('#', '?again#')); await p.until(`${text}.includes('Fog')`); fs.writeFileSync(layout, whole);
