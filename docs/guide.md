@@ -261,8 +261,8 @@ other details, and very large ones. It cleans the ones you choose and keeps the 
 **Look** shows your theme, with its options for the whole site. Below are the others: 80 themes, 68 for Pico and 12 made for Alola.
 [Their pictures](themes.md) are in these docs too.
 
-- **Try a theme** to see your own site in it. Your site doesn't change, and readers see nothing. The app gets the theme from GitHub first.
-- **Use it** puts the theme into `themes/` and changes the setting `theme`. Your old theme stays, and Undo goes back to it.
+- **Try** a theme to see your own site in it. Your site doesn't change, and readers see nothing. The app gets the theme from GitHub first.
+- **Use** puts the theme into `themes/` and changes the setting `theme`. Your old theme stays, and Undo goes back to it.
 - **Add one from a folder** takes a theme that isn't in the list.
 
 The options come from what is known about the theme. For a theme that Alola doesn't know, the app finds the names in its templates, without an

@@ -1,7 +1,41 @@
 # Your first blog, step by step
 
 This takes about ten minutes. You don't need to know Pico or Markdown, and you don't need to have used a terminal before. All of it
-stays on your computer until you upload it yourself.
+stays on your computer until you publish it yourself.
+
+There are two ways, and both make the same files, so you can change from one to the other at any time:
+
+- [With the app](#with-the-app): you write in your browser, and see the page beside the text
+- [In a terminal](#in-a-terminal): you type commands, and write in any editor
+
+## With the app
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-writing-dark.webp">
+  <img src="pictures/app-writing-light.webp" width="900" alt="The app: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
+</picture>
+
+1. **Get the program and start it.** It is called `alola-desk`, and
+   [the guide says where it is and how to start it](guide.md#get-it-and-start-it). Your browser opens with the app. Leave the terminal window
+   open while you write.
+2. **Make a blog.** Type its name under "Make a new blog" and press **Make the blog**. It goes into your folder Documents.
+3. **Write a post.** Press **New post**, give it a title and write. Press **Preview** to see the page beside your text. Press **Save** when you
+   like it.
+4. **Say that it is ready.** A new post is a draft, which only you see. Press **Draft** at the top and choose **Ready for readers**. Nothing goes
+   online yet.
+5. **Choose a look.** Under **Look** you can **Try** other themes on your own blog. **Use** keeps one.
+6. **Look through Settings.** The menu is there, and the way dates look. If you know the web address of your blog, put it in. The feed needs it.
+7. **Publish.** Press **Publish your site** and say where it should go. **Into a folder on this computer** is the simplest to start with: the app
+   writes the finished pages there, and you upload what is in the folder to your web host. It can also send them to a server or to GitHub:
+   [what each needs](guide.md#publish-your-site).
+
+The two posts that are there from the start say how to write one. Delete them when you have read them. They go into the bin, where you can get them back.
+
+To end the app, hold Ctrl and press C in the terminal, on a Mac too. The next time, it opens with your blog.
+
+[Writing with the app](guide.md#writing-with-the-app) has all the rest, and [questions and answers](guide.md#questions-and-answers).
+
+## In a terminal
 
 You type each command into a terminal and press Enter:
 
@@ -47,6 +81,8 @@ places and doesn't find it. [Further down](#leave-out-the-) is a way to do witho
     ./alola new my-blog
 
 There is now a folder `my-blog`, with everything in it:
+
+You can open this folder with [the app](#with-the-app) too.
 
 | Folder | What is in it |
 |---|---|
@@ -170,6 +206,6 @@ If you have had enough, delete the folder `alola-try`, and Alola is gone.
 
 ## What next
 
-- [The guide](guide.md) has the rest: plugins, settings, and running a site on a server
+- [The guide](guide.md) has the rest: [the app](guide.md#writing-with-the-app), plugins, settings, and running a site on a server
 - If you have a Pico site already, name its folder after `--root` in steps 3 and 6
 - Something isn't clear here? [Say so](https://github.com/DanielPullan/alola/issues), and we'll mend it
