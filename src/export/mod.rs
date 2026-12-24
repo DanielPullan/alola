@@ -20,6 +20,8 @@ mod pictures;
 mod plan;
 mod report;
 mod search;
+#[cfg(not(target_os = "wasi"))]
+mod strict;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::io::Read;
@@ -32,13 +34,13 @@ use crate::content::Page;
 use crate::left_out::{self, listed};
 use crate::real_path::{real_path, shown};
 use crate::security;
-use crate::site::Site;
+use crate::site::{Instead, Site};
 use crate::stand_ins::images::LEADS_OUT;
 use crate::stand_ins::{MadeFile, SMALLER_PICTURES};
 use crate::static_files::{Wanted, is_html, open_own, read_file};
 use crate::theme::request::PRINTS_ARRAY;
 #[cfg(not(target_os = "wasi"))]
-pub use check::{Checked, check};
+pub use check::{Checked, check, check_with};
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, UNFIT, Written};
@@ -51,6 +53,8 @@ use plan::{Files, PlannedPage};
 use report::Rank;
 pub use report::{MadePage, Note, Report, Skipped};
 use search::SearchPages;
+#[cfg(not(target_os = "wasi"))]
+pub use strict::Blocked;
 
 /// The page for what isn't there.
 const NOT_FOUND: &str = "404.html";
@@ -132,7 +136,7 @@ fn build_into(
     report: &mut Report,
 ) -> Result<()> {
     let address = address.map(whole_address).transpose()?;
-    let site = load(root, address.as_deref(), host)?;
+    let site = load(root, &Instead::default(), address.as_deref(), host)?;
     report.title = Some(site.cfg.site_title.clone());
     report.theme = Some(site.cfg.theme.clone());
     folder::check(root, out)?;
@@ -198,11 +202,16 @@ impl Plan {
 
 /// Loads the site with a made-up host that none of its own texts has a piece
 /// of. So what looks like a piece of it in a finished page is one.
-fn load(root: &Path, address: Option<&str>, host: &mut &'static str) -> Result<Site> {
+fn load(
+    root: &Path,
+    instead: &Instead,
+    address: Option<&str>,
+    host: &mut &'static str,
+) -> Result<Site> {
     let mut found = String::new();
     for next in address::HOSTS {
         *host = next;
-        let site = Site::load_for_export(root, &address::base(next))?;
+        let site = Site::load_for_export(root, instead, &address::base(next))?;
         let given = address.filter(|address| address::is_in(address, next));
         match given.map(str::to_owned).or_else(|| holder(&site, next)) {
             Some(name) => found = name,
@@ -418,6 +427,14 @@ fn note_encodings(files: &Files, report: &mut Report) {
     }
 }
 
+/// The text of a file that goes along.
+fn read_all(wanted: &Wanted) -> Option<String> {
+    let mut text = Vec::new();
+    let mut found = open_own(wanted).ok()??;
+    found.file.read_to_end(&mut text).ok()?;
+    Some(String::from_utf8_lossy(&text).into_owned())
+}
+
 /// Looks at the links in the style sheets, and in the owner's HTML files that
 /// something links to.
 fn look_in_files(links: &Links, files: &Files, seen: &mut AllSeen) {
@@ -428,13 +445,8 @@ fn look_in_files(links: &Links, files: &Files, seen: &mut AllSeen) {
     let mut known: BTreeSet<String> = styles.chain(linked).cloned().collect();
     let mut next = VecDeque::from_iter(known.iter().cloned());
     while let Some(name) = next.pop_front() {
-        let mut text = Vec::new();
         // If it can't be read, writing it says so.
-        if let Some(wanted) = files.get(&name)
-            && let Ok(Some(mut found)) = open_own(wanted)
-            && found.file.read_to_end(&mut text).is_ok()
-        {
-            let text = String::from_utf8_lossy(&text);
+        if let Some(text) = files.get(&name).and_then(read_all) {
             let (found, list) = match is_html(&name) {
                 true => (links.look_in_html(&name, &text), &mut seen.copied),
                 false => (links.look_in_style(&name, &text), &mut seen.styles),

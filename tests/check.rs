@@ -325,3 +325,94 @@ fn a_clean_site_and_wrong_commands() {
     assert!(error.stdout.is_empty());
     assert!(String::from_utf8_lossy(&error.stderr).starts_with("alola: "));
 }
+
+/// Pages, a template, a style sheet and a page of the owner's, with one of each thing that the
+/// strict setting stops, and with what it lets through.
+const LOADED: &[(&str, &str)] = &[
+    (
+        "themes/default/index.twig",
+        "<!doctype html>\n<html><head><title>{{ meta.title }}</title>\n\
+         <link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css?family=A;B\">\n\
+         <link rel=\"stylesheet\" href=\"{{ theme_url }}/a.css\">\n\
+         <script>var home = \"{{ base_url }}\";</script>\n\
+         <script src=\"{{ theme_url }}/a.js\"></script>\n\
+         <script type=\"application/ld+json\">{\"a\": 1}</script></head>\n\
+         <body>{{ content }}<img src=\"https://pictures.example/a.png\" alt=\"\"></body></html>",
+    ),
+    ("themes/default/a.js", "let a;"),
+    (
+        "themes/default/a.css",
+        "/* @import 'https://no.example/a.css'; */\n@import \"//css.example/b.css\";\n\
+         @font-face {\n  src: url(data:font/woff2;base64,AA==), url('https://type.example/a.woff2') format('woff2');\n}\n\
+         a { background: url(https://pictures.example/b.png) }",
+    ),
+    (
+        "content/index.md",
+        "---\nTitle: Home\n---\nSee [the page](%base_url%?own).",
+    ),
+    (
+        "content/film.md",
+        "---\nTitle: Film\n---\n\n<iframe src=\"https://www.video.example/1\"></iframe>\n\n\
+         <button onclick=\"go()\">Go</button>\n\n| a |\n|--:|\n| 1 |\n",
+    ),
+    (
+        "content/own.md",
+        "---\nTitle: Own\n---\n<iframe src=\"%assets_url%/own.html\"></iframe>",
+    ),
+    (
+        "assets/own.html",
+        "<!doctype html>\n<meta charset=\"utf-8\"><title>Own</title>\n<style>p { color: red }</style><p>x",
+    ),
+];
+
+#[test]
+fn check_says_what_the_strict_setting_would_stop() {
+    let root = folder(LOADED);
+    // Without the setting, nothing is wrong.
+    assert_eq!(check(root.path()).0, 0, "{}", check(root.path()).1);
+    let output = alola(root.path(), &["check", "--strict"]);
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    let wanted = "\
+/film (content/film.md)
+  line 5: the strict setting stops the frame from www.video.example: allow it with `frames: www.video.example`, or link to it instead
+  line 7: the strict setting stops the script in an attribute onclick: do it in a script file with addEventListener
+
+assets/own.html
+  line 3: the strict setting stops the style in the page itself that starts with \"p { color: red }\": put it into a style sheet
+
+themes/default/a.css
+  line 2: the strict setting stops the style sheet from css.example: allow it with `styles: css.example` and `fonts: css.example`, or take the file into the site
+  line 3: the strict setting stops the font from type.example: allow it with `fonts: type.example`, or take the file into the site
+
+themes/default/index.twig
+  line 3: the strict setting stops the style sheet from fonts.googleapis.com: allow it with `styles: fonts.googleapis.com` and `fonts: fonts.gstatic.com`, or take the file into the site (on 4 pages, such as /film)
+  line 5: the strict setting stops the script in the page itself that starts with \"var home = ";
+    has(&said, &[wanted]);
+    assert!(said.contains("7 things to look at in 3 pages."), "{said}");
+
+    // Once it is on, there is no need to ask, and what it allows is left out.
+    let setting = "alola_security:\n    strict: true\n    frames: www.video.example\n    \
+                   styles: [fonts.googleapis.com, css.example]\n    fonts: [css.example, type.example]\n";
+    support::write(root.path(), "config/z.yml", setting);
+    let (status, said) = check(root.path());
+    assert_eq!(status, 1);
+    has(&said, &["3 things to look at in 3 pages."]);
+    assert!(!said.contains("allow it"), "{said}");
+}
+
+/// The first level isn't a choice, so this is said each time.
+#[test]
+fn check_names_what_browsers_never_show() {
+    let page = "---\nTitle: A\n---\n<embed src=\"%assets_url%/a.pdf\">\n\n<object>Text</object>";
+    let said = faults(&[("content/a.md", page), ("assets/a.pdf", "x")]);
+    let line = "line 4: browsers refuse the <object> or <embed>: `alola serve` allows none";
+    has(&said, &["/a (content/a.md)", line]);
+    let base = "<html><head><base href=\"https://old.example/\"></head>{{ content }}</html>";
+    let index = ("themes/default/index.twig", base);
+    let said = faults(&[index, ("content/a.md", "---\nTitle: A\n---\nx")]);
+    has(&said, &["browsers refuse the <base> from old.example"]);
+    let own = ("config/z.yml", "base_url: https://old.example/");
+    let page = ("content/index.md", "---\nTitle: A\n---\nx");
+    assert_eq!(check(folder(&[index, own, page]).path()).0, 0);
+}

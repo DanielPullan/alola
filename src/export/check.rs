@@ -13,13 +13,17 @@ use percent_encoding::percent_decode_str;
 use super::html::{self, RAW, attributes, markup_end, name_at, raw_end, unescaped};
 use super::links::{Links, Place, Seen, folder_of};
 use super::notes::{AllSeen, draft, is_of_files, is_there};
+use super::plan::Files;
 use super::report::{Report, place_of};
-use super::{NOT_FOUND, Plan, address, load, look_in_files, without_host, without_root};
+use super::strict::{Blocked, Finder, Rules};
+use super::{NOT_FOUND, Plan, address, load, look_in_files, read_all, without_host, without_root};
 use crate::config::is_truthy;
 use crate::content::Page;
 use crate::date;
 use crate::private_names::folded;
-use crate::site::Site;
+use crate::security::host_of;
+use crate::site::{Instead, Site};
+use crate::static_files::is_html;
 
 /// Without an address, an export has no feed and no sitemap, and links to them would
 /// lead nowhere. Nothing shows this one.
@@ -38,6 +42,7 @@ pub struct Checked {
     pages: usize,
     /// Each page, or file, with a line for each fault.
     groups: Vec<(String, Vec<String>)>,
+    blocked: Vec<Blocked>,
 }
 
 impl Checked {
@@ -49,6 +54,11 @@ impl Checked {
     /// Each page, or file, with a line for each fault.
     pub fn groups(&self) -> &[(String, Vec<String>)] {
         &self.groups
+    }
+
+    /// What browsers would refuse, which `groups` has too.
+    pub fn blocked(&self) -> &[Blocked] {
+        &self.blocked
     }
 
     pub fn is_clean(&self) -> bool {
@@ -85,14 +95,23 @@ fn printable(text: &str) -> String {
 
 /// Looks over the site in `root`.
 pub fn check(root: &Path) -> Result<Checked> {
+    check_with(root, &Instead::default(), false)
+}
+
+/// The same as if `instead` were on the disk. With `strict`, also as if the site had chosen
+/// the strict setting of `alola_security`: what that names is allowed.
+pub fn check_with(root: &Path, instead: &Instead, strict: bool) -> Result<Checked> {
     let mut host = address::HOSTS[0];
-    let checked = look_over(root, &mut host);
+    let checked = look_over(root, instead, strict, &mut host);
     let clean = |text: &str| without_host(&without_root(text, root), host);
     let mut checked = checked.map_err(|e| anyhow!(clean(&format!("{e:#}"))))?;
     for (name, faults) in &mut checked.groups {
         for text in faults.iter_mut().chain([name]) {
             *text = clean(text);
         }
+    }
+    for blocked in &mut checked.blocked {
+        blocked.what = clean(&blocked.what);
     }
     Ok(checked)
 }
@@ -108,8 +127,13 @@ struct Looked {
     parts: Vec<(Option<String>, String, String)>,
 }
 
-fn look_over(root: &Path, host: &mut &'static str) -> Result<Checked> {
-    let site = load(root, None, host)?;
+fn look_over(
+    root: &Path,
+    instead: &Instead,
+    strict: bool,
+    host: &mut &'static str,
+) -> Result<Checked> {
+    let site = load(root, instead, None, host)?;
     let mut report = Report::default();
     let plan = Plan::of(&site, Some(ADDRESS), &mut report)?;
     let links = Links::new(&site, &plan.known, host, Some(ADDRESS), plan.made);
@@ -121,7 +145,15 @@ fn look_over(root: &Path, host: &mut &'static str) -> Result<Checked> {
         alike: known.map(|name| (folded(&name), name)).collect(),
     };
 
-    let mut pages = Vec::new();
+    let own = site.own_address.as_deref().and_then(host_of);
+    let rules = Rules {
+        security: &site.cfg.security,
+        strict: strict || site.cfg.security.strict,
+        own: own.into_iter().chain([(*host).to_owned()]).collect(),
+    };
+    let mut finder = Finder::new(rules, site.theme_folder(), &site.cfg.theme);
+
+    let mut pages: Vec<Looked> = Vec::new();
     // What is there to link to on each page, by its address.
     let mut targets: HashMap<Option<String>, HashSet<String>> = HashMap::new();
     let mut in_files = AllSeen::default();
@@ -152,6 +184,9 @@ fn look_over(root: &Path, host: &mut &'static str) -> Result<Checked> {
             Ok(body) => {
                 let address = id.map(|id| site.address_of(id));
                 if html::is_html(&body) {
+                    let source = looked.file.as_deref();
+                    let source = source.map(|file| (file, &*page.raw_content));
+                    finder.page(&looked.name, &body, source);
                     if has_file && !page.meta.get("title").is_some_and(is_truthy) {
                         let hint = "write one at the top of the file, as in Title: About us";
                         looked.faults.push(format!("it has no title: {hint}"));
@@ -179,17 +214,41 @@ fn look_over(root: &Path, host: &mut &'static str) -> Result<Checked> {
     }
 
     let count = pages.iter().filter(|page| page.file.is_some()).count();
+    let theme = format!("themes/{}", site.cfg.theme);
+    look_in_files(&links, &plan.files, &mut in_files);
+    look_for_rules(&plan.files, &in_files.used, &mut finder);
+    let blocked = finder.finish();
+    // Those of one page are with its other faults.
+    let mut stopped = Vec::new();
+    for one in &blocked {
+        let page = match &one.pages[..] {
+            [name] => pages.iter_mut().find(|page| page.name == *name),
+            _ => None,
+        };
+        match page.filter(|page| one.file.is_none() || one.file == page.file) {
+            Some(page) => {
+                let alone = Blocked {
+                    pages: Vec::new(),
+                    ..one.clone()
+                };
+                page.add(alone.line());
+            }
+            None => stopped.push((one.file.clone().unwrap_or(theme.clone()), one.line())),
+        }
+    }
     let mut groups = in_groups(pages);
     // Without an index, each page says so itself.
     if site.has_index() {
         let faults = site.lacked_warnings();
         if !faults.is_empty() {
-            groups.push((format!("themes/{}", site.cfg.theme), faults));
+            groups.push((theme, faults));
         }
     }
     groups.extend(never_shown(&site, &report, root));
-    look_in_files(&links, &plan.files, &mut in_files);
     let mut files: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (file, line) in stopped {
+        files.entry(file).or_default().push(line);
+    }
     for (link, on) in in_files.lost() {
         if let Some(fault) = lost.link(&link) {
             for file in on {
@@ -201,7 +260,24 @@ fn look_over(root: &Path, host: &mut &'static str) -> Result<Checked> {
     Ok(Checked {
         pages: count,
         groups,
+        blocked,
     })
+}
+
+/// Looks for what browsers refuse in the style sheets that something uses, and in the owner's
+/// HTML files, which are sent as they are.
+fn look_for_rules(files: &Files, used: &BTreeSet<String>, finder: &mut Finder) {
+    for (name, wanted) in files {
+        let is_style = name.to_ascii_lowercase().ends_with(".css");
+        let is_wanted = match used.contains(name) {
+            true => is_style || is_html(name),
+            // A theme can have pages to try it, which nobody visits.
+            false => is_html(name) && !name.starts_with("themes/"),
+        };
+        if is_wanted && let Some(text) = read_all(wanted) {
+            finder.file(name, &text, is_style);
+        }
+    }
 }
 
 impl Looked {
