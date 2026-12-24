@@ -223,7 +223,17 @@ pub fn install(place: &Path, theme: &Theme, fetch: &dyn Fetch) -> Result<()> {
         url: theme.url(file),
         most: file.size,
     });
-    fetch.get(&files.collect::<Vec<_>>(), &got)?;
+    if let Err(error) = fetch.get(&files.collect::<Vec<_>>(), &got) {
+        check_stopped(fetch)?;
+        let error = format!("{error:#}");
+        let hint = match error.contains("(404)") {
+            true => {
+                " (hint: it may have moved. A newer Alola may know where to, or take another theme)"
+            }
+            false => "",
+        };
+        bail!("the theme {} couldn't be got: {error}{hint}", theme.name);
+    }
     for (at, file) in theme.files.iter().enumerate() {
         let from = got.join(at.to_string());
         if !is_same(&from, file) {
