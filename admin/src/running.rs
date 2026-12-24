@@ -5,25 +5,33 @@
 //! is only for this. Neither side ever says the key: each shows that it knows it, by signing
 //! a number that the second start has just made up. A program that listens there after the
 //! first one has ended learns nothing from that.
+//!
+//! If the first one is an older version, the second takes its place: it gets the secret the
+//! way the page does, asks the first one to end, and goes on at the same address.
 
 use std::fs;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::path::PathBuf;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
+use alola::update::Version;
 use serde_json::{Value, json};
 
 use crate::files::write_private;
 use crate::guard::Secret;
-use crate::state::State;
+use crate::state::{State, site_id};
 use crate::trouble::Trouble;
+use crate::updating::Message;
 
 /// Has the proof of a second start.
 pub const HEADER: &str = "x-alola-again";
 
 /// Both ends are on this computer.
 const PATIENCE: Duration = Duration::from_secs(3);
+
+/// How long a program that was asked to end may still answer.
+const LAST_WORK: Duration = Duration::from_secs(10);
 
 /// An answer is an address or a short sentence.
 const LARGEST: u64 = 64 * 1024;
@@ -102,6 +110,65 @@ pub fn ask(state: &State, folder: Option<&str>) -> Result<Option<String>, Troubl
     }
     let begins = format!("http://{host}/#once-");
     Ok(body.starts_with(&begins).then(|| body.to_owned()))
+}
+
+/// Ends the program that gave this address, if it is older than `own`, and returns what is
+/// needed to go on in its place. The address is used up by that. Every version since the first
+/// one has these calls.
+pub fn take_over(state: &State, address: &str, own: Version) -> Option<Message> {
+    let (host, code) = address.strip_prefix("http://")?.split_once("/#once-")?;
+    let place = self::address(host)?;
+    let secret = call(place, "POST /code", &format!("x-alola-code: {code}"), "")?;
+    let secret = Secret::known(&secret)?;
+    let start = |site: &str| -> Option<Value> {
+        let headers = format!("x-alola-admin: {}\r\nx-alola-site: {site}", secret.text());
+        serde_json::from_str(&call(place, "GET /api/start", &headers, "")?).ok()
+    };
+    let first = start("none")?;
+    if Version::read(first["version"].as_str()?)? >= own {
+        return None;
+    }
+    // It says only which one was opened last, unless it is asked about another one.
+    let last = first["open"]["folder"].as_str();
+    let mut sites = Vec::new();
+    for site in state.recent() {
+        let folder = site["folder"].as_str()?;
+        let Ok(root) = alola::real_path(Path::new(folder)) else {
+            continue;
+        };
+        let id = site_id(root.to_str().unwrap_or(""));
+        let is_open = || start(&id).is_some_and(|start| start["open"]["id"] == *id);
+        if Some(folder) != last && is_open() {
+            sites.push(folder.to_owned());
+        }
+    }
+    sites.extend(last.map(str::to_owned));
+    let headers = format!(
+        "x-alola-admin: {}\r\ncontent-type: application/json",
+        secret.text()
+    );
+    // It says no while a site is on its way out.
+    call(place, "POST /api/quit", &headers, r#"{"stop":false}"#)?;
+    let asked = Instant::now();
+    while TcpStream::connect_timeout(&place, PATIENCE).is_ok() {
+        if asked.elapsed() > LAST_WORK {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Some(Message {
+        host: host.to_owned(),
+        secret,
+        sites,
+    })
+}
+
+/// What the program answers, if it does what it is asked.
+fn call(place: SocketAddr, what: &str, headers: &str, body: &str) -> Option<String> {
+    let head = format!("{what} HTTP/1.1\r\nHost: {place}\r\nConnection: close\r\n{headers}\r\n");
+    let answer = send(place, &head, body).ok()?;
+    let (head, body) = answer.split_once("\r\n\r\n")?;
+    head.starts_with("HTTP/1.1 200 ").then(|| body.to_owned())
 }
 
 /// Whether the program with this secret answers there, which it shows as it does to its page.

@@ -61,6 +61,7 @@ Both tests with `node` need Chrome, with its path in `CHROME` if they don't find
 tries the page with answers that are made up, and a part of a name after it runs only those tests. `real.mjs` goes the main way with the real
 programs, from a new blog to publishing. With `SHOTS=FOLDER` in front, both take pictures. `update.mjs`, by hand, tries a whole update
 with archives of two versions, of which the older can be one that is out.
+`takeover.mjs`, also by hand, starts a newer version while an older one runs.
 
 To try the app without touching your own list of sites, give it another folder for its files:
 

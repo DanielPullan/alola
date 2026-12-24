@@ -54,8 +54,18 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
     let folder = cli.folder.as_deref().map(whole).transpose()?;
     // An older version may have just made room for this one.
     let before = Message::take(&state);
+    let updates = Updates::usual()?;
+    // One that is running can be older without an update, if the person got this one by hand.
+    let mut older = None;
     if before.is_none()
         && let Some(address) = running::ask(&state, folder.as_deref())?
+    {
+        older = running::take_over(&state, &address, updates.version);
+    }
+    if before.is_none()
+        && older.is_none()
+        // The folder is open by now, and the first address is used up.
+        && let Some(address) = running::ask(&state, None)?
     {
         println!(
             "{NAME} is running already. Its page works once, for a minute:\n\n    {address}\n"
@@ -67,8 +77,8 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
         }
         return Ok(());
     }
-    let updates = Updates::usual()?;
-    let mut servers = Servers::with(state.clone(), updates, before.as_ref()).await?;
+    let goes_from = before.as_ref().or(older.as_ref());
+    let mut servers = Servers::with(state.clone(), updates, goes_from).await?;
     let app = servers.app.clone();
     let goes_on = before.is_some();
     if let Some(before) = before {
@@ -83,6 +93,12 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
             }
             app.open_up();
         });
+    } else if let Some(older) = older {
+        for site in older.sites {
+            // The page says what is wrong with it.
+            let _ = app.open(&site);
+        }
+        app.open_up();
     } else if let Some(folder) = &folder {
         app.open(folder)?;
     } else {

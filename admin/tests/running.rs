@@ -7,6 +7,8 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use alola_admin::guard::Secret;
+use alola_admin::running;
 use serde_json::Value;
 
 struct Program {
@@ -147,6 +149,107 @@ fn a_second_start_leads_to_the_page_of_the_first() {
             "",
         );
         assert!(first.contains(" 403 "), "{first}");
+    }
+}
+
+/// A program of another version, with the calls that every version has. It says who asked it to
+/// end, and lets go of its address if it isn't publishing.
+fn other_version(
+    state: &Path,
+    version: &'static str,
+    is_publishing: bool,
+) -> (String, Secret, std::thread::JoinHandle<bool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = listener.local_addr().unwrap().to_string();
+    let (key, secret) = (Secret::new().unwrap(), Secret::new().unwrap());
+    let site = state.join("site");
+    fs::create_dir_all(site.join("content")).unwrap();
+    fs::create_dir_all(site.join("themes/plain")).unwrap();
+    fs::write(site.join("themes/plain/index.twig"), "{{ content }}").unwrap();
+    fs::create_dir_all(site.join("config")).unwrap();
+    fs::write(site.join("config/config.yml"), "theme: plain\n").unwrap();
+    fs::write(site.join("content/index.md"), "Hello").unwrap();
+    let all = serde_json::json!({ "host": host, "process": 1, "key": key.text() });
+    fs::write(state.join("running.json"), all.to_string()).unwrap();
+    let (its, own) = (host.clone(), secret.clone());
+    let answers = std::thread::spawn(move || {
+        let mut is_asked = false;
+        // It ends by itself if nobody comes any more.
+        listener.set_nonblocking(true).unwrap();
+        let (mut heard, mut patience) = (Instant::now(), Duration::from_secs(20));
+        while heard.elapsed() < patience {
+            let Ok((mut stream, _)) = listener.accept() else {
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            };
+            (heard, patience) = (Instant::now(), Duration::from_secs(2));
+            stream.set_nonblocking(false).unwrap();
+            let mut bytes = [0; 4096];
+            let read = stream.read(&mut bytes).unwrap();
+            let text = String::from_utf8_lossy(&bytes[..read]).into_owned();
+            let is_let_in = text.contains(own.text());
+            let (mut status, mut proof) = ("200 OK", String::new());
+            let answer = if let Some(rest) = text.strip_prefix("POST /again?n=") {
+                let number = rest.split_whitespace().next().unwrap();
+                proof = running::sign(&key, &its, number);
+                format!("http://{its}/#once-code")
+            } else if text.starts_with("POST /code ") && text.contains("x-alola-code: code\r\n") {
+                own.text().to_owned()
+            } else if text.starts_with("GET /api/start ") && is_let_in {
+                let open = serde_json::json!({ "id": "x", "folder": site });
+                serde_json::json!({ "version": version, "open": open }).to_string()
+            } else if text.starts_with("POST /api/quit ") && is_let_in {
+                assert!(text.ends_with(r#"{"stop":false}"#), "{text}");
+                is_asked = true;
+                if is_publishing {
+                    status = "409 Conflict";
+                }
+                "{}".to_owned()
+            } else {
+                panic!("it was asked for something else: {text}");
+            };
+            let length = answer.len();
+            write!(stream, "HTTP/1.1 {status}\r\nx-alola-again: {proof}\r\nContent-Length: {length}\r\n\r\n{answer}").unwrap();
+            if is_asked && !is_publishing {
+                break;
+            }
+        }
+        is_asked
+    });
+    (host, secret, answers)
+}
+
+#[test]
+fn a_newer_version_goes_on_in_the_place_of_an_older_one() {
+    let state = tempfile::tempdir().unwrap();
+    let (host, secret, older) = other_version(state.path(), "0.4.0", false);
+    let program = start(state.path());
+    assert!(older.join().unwrap());
+    // So the pages that are open go on working.
+    assert_eq!((&program.host, &*program.secret), (&host, secret.text()));
+    let secret = ("X-Alola-Admin", &*program.secret);
+    let (first, rest) = ask(&host, "GET", "/api/start", secret, "");
+    assert!(first.contains(" 200 "), "{first}");
+    let page: Value = serde_json::from_str(rest.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(page["version"], env!("CARGO_PKG_VERSION"));
+    let folder = page["open"]["folder"].as_str().unwrap();
+    assert!(folder.ends_with("site"), "{folder}");
+}
+
+#[test]
+fn it_leaves_alone_what_is_newer_or_publishes() {
+    for (version, is_publishing, is_asked) in [
+        (env!("CARGO_PKG_VERSION"), false, false),
+        ("99.0.0", false, false),
+        ("0.4.0", true, true),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        let (host, _, other) = other_version(state.path(), version, is_publishing);
+        let second = command(state.path()).output().unwrap();
+        assert!(second.status.success());
+        let text = String::from_utf8(second.stdout).unwrap();
+        assert!(text.contains(&format!("http://{host}/#once-")), "{text}");
+        assert_eq!(other.join().unwrap(), is_asked, "{version}");
     }
 }
 

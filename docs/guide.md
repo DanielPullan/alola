@@ -71,11 +71,11 @@ Pages with `Hidden: true` are made, as Pico shows them to anyone who has the add
 Get the program for your system from the [releases](https://github.com/DanielPullan/alola/releases), or as in the
 [README](../README.md#install). It is one file and needs no PHP, no Rust and no libraries. On a server with Linux:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.5.0/alola-0.5.0-linux-x86_64.tar.gz | tar -xz
-    sudo install alola-0.5.0-linux-x86_64/alola /usr/local/bin/
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.5.1/alola-0.5.1-linux-x86_64.tar.gz | tar -xz
+    sudo install alola-0.5.1-linux-x86_64/alola /usr/local/bin/
 
     $ alola --version
-    alola 0.5.0
+    alola 0.5.1
 
 **To check what you got**, put the archive and `SHA256SUMS` of the release into one folder. On Linux, and with `shasum -a 256` in place of
 `sha256sum` on a Mac:
@@ -199,7 +199,8 @@ On all three, your browser opens with the app's page.
   new one after each start, so a bookmark doesn't work. Don't pass it on: whoever can use your computer and has it can use the app.
 - **To end the app,** click your site's name at the top of its page and choose **Quit Alola**. Closing the page alone doesn't end it. You can also
   click its boat in the Dock with the right mouse button and choose "Quit" on a Mac, or close its window on Windows and Linux.
-- **If you start it twice,** the second one only opens the page of the first.
+- **If you start it twice,** the second one only opens the page of the first. If the second is a newer version, it takes over: the older one ends, and
+  your site is open in the new one. While your site is being published, the older one stays, so start the new one again afterwards.
 - **For a new version,** press "Update" in the line that the app shows when one is out. The app gets it, checks it, and starts again by itself, and the
   page comes back where you were. What you haven't saved is kept. If the new one doesn't start, you still have the old one.
 
