@@ -176,7 +176,8 @@ fn only_the_page_of_the_app_gets_an_answer() {
     let named = format!("localhost:{port}");
     let rebound = format!("evil.example:{port}");
     let (host, secret) = (("Host", &*desk.app), ("X-Alola-Desk", &*desk.secret));
-    let wrong = format!("{}0", &desk.secret[..63]);
+    let last = if desk.secret.ends_with('0') { "1" } else { "0" };
+    let wrong = format!("{}{last}", &desk.secret[..63]);
     let refused: &[(&str, &[(&str, &str)])] = &[
         ("no secret", &[host]),
         ("a wrong secret", &[host, ("X-Alola-Desk", &wrong)]),
