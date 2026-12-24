@@ -60,10 +60,10 @@ function offer(x, get, set) {
     const v = value(), auto = v === '', lab = id + '-l', shape = shapeOf(x);
     if (x.kind === 'yesno') return h('label.pick.flush', h('input', { type: 'checkbox', id, checked: auto ? !!x.default : isYes(v), onchange: e => set(e.target.checked === !!x.default ? null : e.target.checked) }), h('span', h('b', nameOf(x)), h('span.hint', x.help)));
     if (shape) {
-      if (!auto && !fits(shape, v)) return [h('span.lab', nameOf(x)), h('p.hint', x.help), h('p.hint', w.otherwise)];
+      if (!auto && !fits(shape, v)) return [h('span.lab', nameOf(x)), h('p.hint', x.help), h('p.hint', other(v))];
       return [h('div.oh', h('span.lab', { id: lab }, nameOf(x))), h('p.hint', x.help), listField(x, id, v || null, l => set(l))];
     }
-    if (typeof v === 'object') return [h('span.lab', nameOf(x)), h('p.hint', x.help), h('p.hint', w.otherwise)];
+    if (typeof v === 'object') return [h('span.lab', nameOf(x)), h('p.hint', x.help), h('p.hint', other(v))];
     const autoBox = h('input', { type: 'checkbox', id: id + '-a', checked: auto, onchange: e => {
       if (e.target.checked) { set(null); redraw(); } else if (isSlider(x)) { set(middle(x)); redraw(); } else { box.querySelector('#' + CSS.escape(id))?.focus(); e.target.checked = auto; }
     } });
@@ -96,6 +96,8 @@ function input(x, id, lab, v, give) {
    Four ways to write one in YAML. Here each is a list of rows, and a row has a value for each field. What a row
    has besides its fields is kept. */
 const isMap = v => typeof v === 'object' && v !== null && !Array.isArray(v);
+/* The file has another kind of thing here than the field can show */
+const other = v => plain(w.otherwise, { what: Array.isArray(v) ? w.aList : isMap(v) ? w.aGroup : w.aText });
 const fits = (shape, v) => shape === 'map' ? isMap(v) || (Array.isArray(v) && !v.length) : shape === 'values' ? Array.isArray(v) ? v.every(i => !isMap(i)) : typeof v !== 'object' : Array.isArray(v) && v.every(shape === 'table' ? Array.isArray : isMap);
 export function toRows(shape, fields, v) {
   if (empty(v)) return [];
@@ -131,8 +133,8 @@ function listField(x, id, value, give) {
   function cell(i, j) {
     const f = fields[j], cid = `${id}-${i}-${j}`, v = empty(rows[i].of[j]) ? '' : rows[i].of[j], set = n => { rows[i].of[j] = n; send(); if (['picture', 'colour'].includes(f.kind)) draw(); };
     const label = h('span', { id: cid + '-l', class: big ? 'mini-lab' : 'vh' }, nameOf(f), h('span.vh', ' ' + plain(w.ofLine, { n: i + 1 })));
-    if (shapeOf(f)) return h('div.inner', label, fits(shapeOf(f), v || []) || v === '' ? listField(f, cid, v || null, set) : h('p.hint', w.otherwise));
-    if (typeof v === 'object') return h('div', label, h('p.hint', w.otherwise));
+    if (shapeOf(f)) return h('div.inner', label, fits(shapeOf(f), v || []) || v === '' ? listField(f, cid, v || null, set) : h('p.hint', other(v)));
+    if (typeof v === 'object') return h('div', label, h('p.hint', other(v)));
     const el = input(f, cid, cid + '-l', v, set);
     if (!big && el.tagName === 'INPUT' && el.type === 'text') el.placeholder = nameOf(f);
     return h('div', label, el);

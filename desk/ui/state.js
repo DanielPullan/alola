@@ -61,6 +61,7 @@ function grown(p, posts) {
   else if (id === 'search') q.auto = 'search';
   else if (index) q.auto = id === posts ? 'posts' : id === 'tags' ? 'tags' : 'group';
   else if (top === 'tags') q.auto = 'tag';
+  else if (p.fills_itself && p.state !== 'draft') q.auto = 'template';
   else if (top) q.group = top;
   return q;
 }
@@ -78,9 +79,9 @@ export function stateOf(p) {
   const w = W.states;
   if (p.state === 'draft') return ['draft', p.online ? w.draftOff : w.draft, p.online];
   if (p.state === 'scheduled') return ['scheduled', plain(w.scheduled, { date: longDate(p.date) }), p.online];
-  if (p.state === 'archived') return ['archived', p.waits ? w.leaves : w.archived, p.waits];
+  if (p.state === 'archived') return ['archived', p.online && p.waits ? w.leaves : w.archived, p.online && p.waits];
   if (p.missed) return ['scheduled', plain(w.due, { date: longDate(p.date) }), true];
-  return p.state === 'changed' ? ['changed', w.changed, true] : p.state === 'not_online' ? ['ready', w.ready, true] : ['live', w.live, false];
+  return p.state === 'changed' ? ['changed', w.changed, true] : p.state === 'not_online' ? ['ready', published() ? w.ready : '', true] : ['live', w.live, false];
 }
 
 export async function loadPages() {

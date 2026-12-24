@@ -88,7 +88,7 @@ export const h1 = (text, cls = '') => h('h1', { tabIndex: -1, class: cls }, text
 
 /* ---------- One page in a list ---------- */
 export const unsaved = p => p.safety ? h('span.st.hot', plain(W.states.unsaved, { when: when(p.safety) })) : null;
-export const stateLine = p => { const [k, t, hot] = stateOf(p); return [h('span.st', { class: hot ? 'hot' : '' }, glyph(k), t), unsaved(p)]; };
+export const stateLine = p => { const [k, t, hot] = stateOf(p); return [t && h('span.st', { class: hot ? 'hot' : '' }, glyph(k), t), unsaved(p)]; };
 export const dots = p => h('span.dots', h('button.icon', { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': plain(W.list.more, { title: label(p) }), onclick: e => more(e.currentTarget, p) }, icon.dots()));
 
 /* The list knows no `seen`, so the file is read first */
@@ -103,7 +103,7 @@ export const toBin = tried(async (p, after = refreshed) => {
 });
 const archive = tried(async (p, on) => {
   await setState(p, on ? 'archived' : 'ready'); refreshed();
-  toast(plain(on ? W.list.isArchived : W.list.isBack, { title: label(p) }), { undo: () => archive(pageOf(p.file) || p, !on) });
+  toast(plain(on ? p.online ? W.list.isArchived : W.list.isArchivedOff : p.online ? W.list.isBack : W.list.isBackOff, { title: label(p) }), { undo: () => archive(pageOf(p.file) || p, !on) });
 });
 export const reveal = tried((what, file) => post('reveal', { what, ...(file ? { file } : {}) }));
 export const openSite = path => window.open(path, '_blank', 'noopener');

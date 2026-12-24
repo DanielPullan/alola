@@ -175,6 +175,13 @@ impl<'a> Content<'a> {
         Page::read(&file, String::new(), &self.options())
     }
 
+    /// What a date looks like in this site: the morning of 24 December 2026.
+    pub fn date_example(&self) -> Option<String> {
+        let page = "---\nDate: 2026-12-24 09:00:00\n---\n";
+        let page = parse_page(page, Path::new("date"), &self.options()).ok()?;
+        Some(page.meta.get("date_formatted")?.as_str()?.to_owned())
+    }
+
     /// All files of the site's pages, also those that visitors don't get.
     pub fn all(&self) -> Result<Vec<(String, PathBuf, Page)>, Trouble> {
         let tree = ContentTree::scan(&self.folder, self.ext())?;
@@ -393,6 +400,7 @@ pub fn list(site: &Open) -> Result<Value, Trouble> {
             "state": standing.state,
             "online": standing.online,
             "waits": standing.waits,
+            "fills_itself": fills_itself(&file, &page),
             "problem": standing.problem,
             "address": readers.address(&file),
             "safety": content.unsaved(&file, &page.raw_content).map(|safety| safety.time),
@@ -411,6 +419,20 @@ pub fn list(site: &Open) -> Result<Value, Trouble> {
         "published_on": readers.when,
         "in_bin": site.state.thrown().len(),
     }))
+}
+
+/// Whether the template makes the whole page, such as a feed: it has a template of its own,
+/// and no text or the name of such a page.
+fn fills_itself(file: &str, page: &Page) -> bool {
+    let template = |key: &String| key.eq_ignore_ascii_case("template");
+    let mut meta = page.meta.iter().filter(|(key, _)| template(key));
+    let template = meta.find_map(|(_, name)| name.as_str().filter(|name| !name.is_empty()));
+    let is_own = template.is_some_and(|name| !["index", "post", "page"].contains(&name));
+    let name = file.rsplit('/').next().unwrap_or(file);
+    let name = name.split('.').next().unwrap_or(name);
+    let is_for_programs = ["feed", "rss", "atom", "sitemap", "robots"].contains(&name);
+    let has_text = page.error.is_some() || !page.body().trim().is_empty();
+    is_own && (is_for_programs || !has_text)
 }
 
 impl Content<'_> {

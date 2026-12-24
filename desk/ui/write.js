@@ -3,7 +3,7 @@
    safety copy after a second of rest. */
 import { $, $$, glyph, h, icon, plain, put, rich } from './dom.js';
 import { W } from './words.js';
-import { S, allTags, bare, clock, empty, idOf, loadPages, loadSettings, loadThemes, longDate, pageOf, plugin, flushSettings, isToday, setSetting, shorten, slug, split, tagsOf, themeNow, themeOf, today, tomorrow, label, when } from './state.js';
+import { S, allTags, bare, clock, empty, idOf, loadPages, loadSettings, loadThemes, longDate, pageOf, plugin, published, flushSettings, isToday, setSetting, shorten, slug, split, tagsOf, themeNow, themeOf, today, tomorrow, label, when } from './state.js';
 import { drop, get, picture, post, send } from './api.js';
 import { button, cancel, closeDialog, dialog, diffView, dlg, go, more, placePop, popup, say, siteAddress, toBin, toast, topBar, trouble, why, back } from './parts.js';
 import { assetOf, caretInView, enterInList, ghost, inBrackets, inkAgain, insert, insertPicture, lineSign, putIn, urlIn } from './ink.js';
@@ -138,7 +138,7 @@ async function saveNow() {
     await loadPages().catch(() => {});
     const p = pageOf(c.file); if (p && c === cur) { c.same = p.state === 'online' || (p.state === 'archived' && !p.waits); c.online = p.online; c.is = isOf(p); c.modified = p.modified || c.modified; }
     if (c === cur) { bands(); look(); addressHint(); if (dirty()) touched(); }
-    if (scheduled) toast(w.scheduleOn); say(c.online ? w.savedHere : w.savedOff);
+    if (scheduled) toast(w.scheduleOn); say(c.online ? w.savedHere : published() ? w.savedOff : w.savedFirst);
     return true;
   } catch (e) {
     if (c !== cur) return false;
@@ -225,7 +225,7 @@ function keys(e) {
 function look() {
   if (!cur || !$('#where')) return;
   const d = dirty(), t = cur.modified, here = cur.conflict ? h('span.bad', w.changedElsewhere) : d ? h('span.bad', w.notSaved) : cur.fresh ? w.fresh : plain(isToday(t) ? w.savedAt : w.savedOn, { when: when(t) });
-  put($('#where'), h('div', here), h('div', !cur.online ? w.notOnline : cur.is === 'archived' && !d ? w.noList : d || !cur.same ? w.older : w.same));
+  put($('#where'), h('div', here), h('div', !cur.online ? published() ? w.notOnline : w.notYet : cur.is === 'archived' && !d ? w.noList : d || !cur.same ? w.older : w.same));
   const k = kindNow(); put($('#stb'), glyph(k === 'live' && !cur.online ? 'ready' : k), k === 'scheduled' ? longDate(field('Date')) : k === 'live' ? cur.online ? W.state.live : W.state.ready : W.state[k], icon.down());
   put($('#detb'), detailLine()); if ($('#bits1')) $('#bits1').textContent = bitLine(); if ($('#fp')) $('#fp').textContent = 'content/' + cur.file; if ($('#on')) $('#on').textContent = lines(cur.other);
 }

@@ -21,13 +21,14 @@ export async function settingsView() {
   await Promise.all([loadSettings(true), loadPages(), loadWay(), loadThemes().catch(() => {})]);
   document.title = plain(W.app.in, { page: w.title, site: S.site.title });
   const s = S.settings, theme = themeOf(themeNow()), newest = S.pages.filter(p => p.kind === 'post' && p.date && p.online).sort(byDate)[0] || S.pages.filter(p => p.kind === 'post' && p.date).sort(byDate)[0];
-  const dateLine = f => theme.own_dates ? plain(w.datesOwn, { theme: theme.title }) : newest ? plain(w.datesOn, { title: newest.title, date: dateAs(newest.date, f) }) : '', hint = h('p.hint#dhint', dateLine(s.date_format));
+  const nothing = plain(w.datesUnset, { date: s.date_example || '' });
+  const dateLine = f => !f && !theme.own_dates ? s.date_format ? '' : nothing : f && !DATES[f] ? '' : theme.own_dates ? plain(w.datesOwn, { theme: theme.title }) : newest ? plain(w.datesOn, { title: newest.title, date: dateAs(newest.date, f) }) : '', hint = h('p.hint#dhint', dateLine(s.date_format));
   const text = (id, name, v, on, help, more) => field(id, name, h('input', { type: 'text', id, value: v ?? '', oninput: e => on(e.target.value), ...more }), help), lang = s.theme_config?.language ?? '';
   const select = (id, v, all, on) => h('select', { id, value: v, onchange: e => on(e.target.value) }, all.map(([k, t]) => h('option', { value: k }, t)), !all.some(([k]) => k === v) && h('option', { value: v }, v));
   return page('settings', [h1(w.title), h('p.soft.pagelead', w.lead),
     h('section.set', h('h2', w.site), h('div', text('s1', w.name, s.title, v => { change({ title: v }); $('#sitename').textContent = v; }), text('s2', w.address, s.base_url, v => change({ base_url: v.trim() || null }), w.addressHelp, { spellcheck: 'false', placeholder: 'https://' }),
-      h('div.field', h('label', { for: 's3' }, w.dates), select('s3', s.date_format, Object.keys(DATES).map(f => [f, dateAs('2026-12-24', f)]), v => { change({ date_format: v }); hint.textContent = dateLine(v); }), hint),
-      field('s4', w.language, select('s4', lang, [...(lang ? [] : [['', '']]), ...Object.entries(w.languages)], v => change({ theme_config: { language: v || null } })), w.languageHelp))),
+      h('div.field', h('label', { for: 's3' }, w.dates), select('s3', s.date_format || '', [['', w.datesTheme], ...Object.keys(DATES).map(f => [f, dateAs('2026-12-24', f)]), ...(s.date_format && !DATES[s.date_format] ? [[s.date_format, s.date_example || s.date_format]] : [])], v => { change({ date_format: v || null }); hint.textContent = dateLine(v); }), hint),
+      field('s4', w.language, select('s4', lang, [...(lang ? [] : [['', '']]), ...Object.entries(w.languages), ...(lang && !w.languages[lang] ? [[lang, languageName(lang)]] : [])], v => change({ theme_config: { language: v || null } })), w.languageHelp))),
     h('section.set', h('h2', w.menu), h('div', h('p.hint.below', w.menuHelp), menuField())),
     h('section.set', h('h2', w.extras), h('div', extras())),
     h('section.set', h('h2', w.pictures), h('div', h('p.below', w.picturesHelp), h('a.b.small', { href: '#/pictures' }, W.mypics.title))),
@@ -67,6 +68,9 @@ function extras() {
     older.length ? h('details.gap-s', h('summary', w.others), older.map(p => one(p, p.name, w.older[p.name] || ''))) : null,
     unknown.length ? h('div.unused', h('b', w.unknown), h('p', w.unknownHelp), h('ul', unknown.map(p => h('li.mono', p.name)))) : null];
 }
+
+/* In words, also for one with a country, such as en-gb */
+function languageName(code) { try { return new Intl.DisplayNames(['en-GB'], { type: 'language', languageDisplay: 'standard' }).of(String(code).replace(/_/g, '-')); } catch { return String(code); } }
 
 /* ---------- Where it goes ---------- */
 export async function whereView() {

@@ -30,7 +30,8 @@ Marked with **new**: not in the design, or more than it says. All bodies are JSO
   - `state`: `draft`, `scheduled`, `archived`, `not_online`, `online` or `changed`.
   - **new:** `online`: it was in the last publishing. `waits`: publishing would change something about it, also a draft that is
     still online. `safety`: the time of a safety copy, or null. `missed`: its date is over but it isn't online.
-    `has_before`: the published text is kept, for "Show what".
+    `has_before`: the published text is kept, for "Show what". `fills_itself`: its template makes the whole page,
+    such as a feed.
   - **new:** `site_waits`: any of `theme`, `options`, `menu`, `settings`, `pictures`. `gone`: `[{file, title}]`, online but no
     longer here. `published_on`: a time or null. `in_bin`: a number.
 - `GET find?words=` gives `{found: [{file, excerpt}]}`, the excerpt as plain text.
@@ -69,6 +70,7 @@ Marked with **new**: not in the design, or more than it says. All bodies are JSO
 - `GET settings` gives `{title, base_url, date_format, theme, menu: [{page, name} | {url, name}], theme_config, config,
   header: {file: {...}}, plugins, seen}`. **new:** `config` has the settings beside `theme_config` that the theme offers.
   `header` has the lines of the files that offers with `store: "header"` name.
+  `date_format` is null if nothing is set, and `date_example` is what 24 December 2026, 09:00 looks like now.
 - `PUT settings {set, seen}` gives the same form as `GET`, and 409 if it was changed elsewhere. In `theme_config`, `config` and
   `header` each name is one of the offers, with dots for deeper ones, and null takes it out. All that isn't named stays as it is.
 - A plugin: `{name, on, because, needs}`. **new:** `known: false` for one that Alola doesn't run, `fixed` with the reason if it

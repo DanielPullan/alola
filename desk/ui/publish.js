@@ -20,7 +20,7 @@ function rows() {
     const a = S.along.has(p.file);
     if (p.state === 'draft') out.push({ p, k: 'off', off: true, t: w.isDraft });
     else if (p.state === 'scheduled') out.push({ p, k: 'off', off: true, t: plain(w.isWaiting, { date: longDate(p.date) }) });
-    else if (p.state === 'archived') out.push({ p, k: p.online ? 'archived' : 'new', off: p.online, t: w.leaves });
+    else if (p.state === 'archived') out.push({ p, k: p.online ? 'archived' : 'new', off: p.online, t: p.online ? w.leaves : w.inNoList });
     else if (p.online) out.push({ p, k: 'changed', t: w.newer, diff: p.has_before });
     else out.push({ p, k: 'new', t: a ? w.wasDraft : p.kind === 'post' ? w.aPost : w.aPage, along: a });
   }

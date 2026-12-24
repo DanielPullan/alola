@@ -49,9 +49,9 @@ export async function takeFile(file, o) {
   if (dlg.open && $('#picerr')) $('#picerr').textContent = w.adding; else toast(w.adding, { stay: true });
   let r; try { r = await upload(file); } catch (e) { return fail(e.message ? why(e) : w.cant); }
   put($('#toast')); forgetPictures();
-  const less = r.after && r.before && r.after.width < r.before.width;
+  const grew = r.converted && r.after.bytes > r.before.bytes, less = r.after && r.before && r.after.width < r.before.width;
   await pictureDialog({ ...o, alt: (dlg.open && $('#alt')?.value) || o.alt, chosen: r.name, full: less ? { file, name: r.name } : null,
-    note: h('div.unused.gap', rich(w.own), less ? [' ', plain(w.smaller, { before: pixels(r.before), after: pixels(r.after), size: size(r.before.bytes), newSize: size(r.after.bytes) }), h('label.pick', h('input#fullsize', { type: 'checkbox' }), w.full)] : null) });
+    note: h('div.unused.gap', rich(w.own), less ? [' ', plain(grew ? w.fewer : w.smaller, { before: pixels(r.before), after: pixels(r.after), size: size(r.before.bytes), newSize: size(r.after.bytes) }), h('label.pick', h('input#fullsize', { type: 'checkbox' }), w.full)] : null, grew && [' ', plain(w.asJpeg, { size: size(r.before.bytes), newSize: size(r.after.bytes) })]) });
 }
 
 /* Those that were there already */

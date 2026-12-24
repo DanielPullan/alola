@@ -441,7 +441,9 @@ pub fn get(site: &Open) -> Result<Value, Trouble> {
         "seen": seen(&content, &files)?,
         "title": content.config.site_title,
         "base_url": settings.get("base_url"),
-        "date_format": content.config.date_format,
+        // Null if nothing is set. The example is what a date looks like now.
+        "date_format": settings.get("date_format"),
+        "date_example": content.date_example(),
         "timezone": content.config.timezone,
         "theme": content.config.theme,
         "menu": menu.cloned().unwrap_or_else(|| json!([])),

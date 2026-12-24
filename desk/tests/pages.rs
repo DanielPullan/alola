@@ -420,6 +420,27 @@ fn what_is_in_the_bin_comes_back() {
 }
 
 #[test]
+fn pages_that_their_template_makes_are_known() {
+    let hidden = "---\nTemplate: feed\nHidden: true\n---\nFor programs";
+    let site = fixture(&[
+        ("content/feed.md", hidden),
+        ("content/empty.md", "---\nTemplate: gallery\n---\n\n"),
+        (
+            "content/text.md",
+            "---\nTemplate: gallery\nHidden: true\n---\nText",
+        ),
+        ("content/post.md", "---\nTemplate: post\n---\n"),
+        ("content/none.md", "---\nTitle: No text yet\n---\n"),
+    ]);
+    let all = pages::list(&site.site).unwrap();
+    let all = all["pages"].as_array().unwrap().iter();
+    let filled = all.filter(|page| page["fills_itself"] == true);
+    let mut filled: Vec<&str> = filled.map(|page| page["file"].as_str().unwrap()).collect();
+    filled.sort_unstable();
+    assert_eq!(filled, ["empty.md", "feed.md"]);
+}
+
+#[test]
 fn files_that_belong_to_the_theme_are_no_drafts() {
     let site = fixture(&[
         ("content/_meta.md", "---\nLogo: x\n---\n"),
