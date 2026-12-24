@@ -195,6 +195,21 @@ fn plain_settings_and_those_of_the_theme() {
 }
 
 #[test]
+fn a_date_is_shown_as_the_site_writes_it() {
+    let site = fixture(&[(FILE, "theme: default\n")]);
+    let all = get(&site.site).unwrap();
+    assert_eq!(
+        (&all["date_format"], &all["date_example"]),
+        (&Value::Null, &json!("12/24/26 09:00:00"))
+    );
+    let all = change(&site, json!({"date_format": "%A, %-d.%-m."})).unwrap();
+    assert_eq!(all["date_format"], "%A, %-d.%-m.");
+    assert_eq!(all["date_example"], "Thursday, 24.12.");
+    let all = change(&site, json!({ "date_format": null })).unwrap();
+    assert_eq!(all["date_format"], Value::Null);
+}
+
+#[test]
 fn settings_that_would_break_the_site_are_refused() {
     let site = fixture(&[(
         FILE,
@@ -249,9 +264,14 @@ fn themed(name: &str, files: &[(&str, &str)]) -> Fixture {
     let config = format!("theme: {name}\n");
     let index = format!("themes/{name}/index.twig");
     let version = format!("themes/{name}/pico-theme.yml");
+    // It reads all of its options, as the real one does.
+    let offers = alola_desk::offers::listed(name).unwrap().options;
+    let parts = offers.iter().flat_map(|offer| offer.field.name.split('.'));
+    let reads: String = parts.map(|part| format!("{{{{ x['{part}'] }}}}")).collect();
+    let template = format!("{{{{ content }}}}{{% if false %}}{reads}{{% endif %}}");
     let own = [
         (FILE, &*config),
-        (&*index, "{{ content }}"),
+        (&*index, &*template),
         (&*version, "api_version: 3"),
     ];
     fixture(&[&own, files].concat())

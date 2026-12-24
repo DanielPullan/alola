@@ -124,9 +124,14 @@ pub fn listed(name: &str) -> Option<Offers> {
     Some(found.1.clone())
 }
 
-/// Those of the theme `name` whose folder is `theme`.
+/// Those of the theme `name` whose folder is `theme`. Of a listed one that is there, only
+/// what its templates read.
 pub fn offers(name: &str, theme: &Path) -> Offers {
-    listed(name).unwrap_or_else(|| read(theme))
+    let Some(mut offers) = listed(name) else {
+        return read(theme);
+    };
+    guess::keep_read(&mut offers.options, theme);
+    offers
 }
 
 /// The files in `content/` that a listed theme reads for the whole site and that are no

@@ -45,6 +45,15 @@ pub fn read(theme: &Path) -> Offers {
         options: Vec::new(),
         guessed: true,
     };
+    for text in texts(theme) {
+        scan(&text, &mut offers.options);
+    }
+    offers
+}
+
+/// The templates of a theme.
+fn texts(theme: &Path) -> Vec<String> {
+    let mut texts = Vec::new();
     let mut left = ALL_BYTES;
     for path in templates(theme) {
         let mut bytes = Vec::new();
@@ -55,9 +64,35 @@ pub fn read(theme: &Path) -> Offers {
             continue;
         }
         left -= bytes.len() as u64;
-        scan(&String::from_utf8_lossy(&bytes), &mut offers.options);
+        texts.push(String::from_utf8_lossy(&bytes).into_owned());
     }
-    offers
+    texts
+}
+
+/// Takes out what the templates of this theme don't ask for. It may be a version of its own,
+/// and only have the name of a listed one. Without a template that can be read, all stays.
+pub(super) fn keep_read(options: &mut Vec<Offer>, theme: &Path) {
+    let texts = texts(theme);
+    if texts.is_empty() {
+        return;
+    }
+    let tags: Vec<&str> = texts.iter().flat_map(|text| tags(text)).collect();
+    let is_read = |name: &str| {
+        name.split('.')
+            .all(|part| tags.iter().any(|tag| has(tag, part)))
+    };
+    options
+        .retain(|offer| is_read(&offer.field.name) || offer.also.iter().any(|name| is_read(name)));
+}
+
+/// Whether `.name` or `['name']` is in a tag.
+fn has(tag: &str, name: &str) -> bool {
+    tag.match_indices(name).any(|(at, _)| {
+        let (before, after) = (&tag[..at], &tag[at + name.len()..]);
+        before.ends_with('.') && !after.bytes().next().is_some_and(is_word)
+            || before.ends_with("['") && after.starts_with("']")
+            || before.ends_with("[\"") && after.starts_with("\"]")
+    })
 }
 
 fn templates(theme: &Path) -> Vec<PathBuf> {
@@ -109,7 +144,7 @@ fn tags(text: &str) -> Vec<&str> {
             _ => continue,
         };
         let inside = &rest[1..];
-        let Some(length) = inside.find(end) else {
+        let Some(length) = end_of(inside, end) else {
             break;
         };
         if end != "#}" {
@@ -118,6 +153,28 @@ fn tags(text: &str) -> Vec<&str> {
         rest = &inside[length + 2..];
     }
     tags
+}
+
+/// Where a tag ends. Quotes and the braces of a map don't end it.
+fn end_of(inside: &str, end: &str) -> Option<usize> {
+    let (mut quote, mut depth, mut is_escaped) = (None, 0, false);
+    for (at, byte) in inside.bytes().enumerate() {
+        match (quote, byte) {
+            _ if end == "#}" => break,
+            (Some(_), _) if is_escaped => is_escaped = false,
+            (Some(_), b'\\') => is_escaped = true,
+            (Some(open), _) if open == byte => quote = None,
+            (Some(_), _) => {}
+            (None, b'\'' | b'"') => quote = Some(byte),
+            (None, _) if depth == 0 && inside.as_bytes()[at..].starts_with(end.as_bytes()) => {
+                return Some(at);
+            }
+            (None, b'{') => depth += 1,
+            (None, b'}') if depth > 0 => depth -= 1,
+            _ => {}
+        }
+    }
+    inside.find(end)
 }
 
 fn is_word(byte: u8) -> bool {

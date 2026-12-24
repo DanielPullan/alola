@@ -87,6 +87,7 @@ fn registered(theme: &Path) -> Vec<(String, String)> {
 fn check_against(name: &str, folder: &Path) {
     let text = templates(folder);
     let registered = registered(folder);
+    assert_eq!(offers(name, folder), listed(name).unwrap(), "{name}");
     for offer in listed(name).unwrap().options {
         check_names(name, &offer.field, &text);
         let header = matches!(offer.store, Store::Header | Store::HeaderOf(_));
@@ -320,6 +321,25 @@ fn an_unlisted_theme_is_read() {
     assert!(offers.options.iter().all(|o| o.field.kind == Kind::Text));
     assert_eq!(offers.at(Place::Site).count(), 5);
     assert_eq!(offers.at(Place::Post).count(), 4);
+}
+
+#[test]
+fn a_version_of_its_own_offers_only_what_it_reads() {
+    let all = listed("silt").unwrap().options.len();
+    let index = br#"<style>.footer { color: red }</style> {# {{ meta.wind }} #}
+        {{ {"a": {"b": "}}"}}|x ~ meta.tide }} {{ config.theme_config['author'] }}"#;
+    let folder = theme(&[("index.twig", index)]);
+    let offers = offers("silt", folder.path());
+    assert!(!offers.guessed && all > 2);
+    assert_eq!(
+        found(&offers),
+        [("author", Store::ThemeConfig), ("tide", Store::Header)]
+    );
+    // One that isn't there yet, or can't be read, has all.
+    assert_eq!(
+        super::offers("silt", Path::new("/nowhere")).options.len(),
+        all
+    );
 }
 
 #[test]
