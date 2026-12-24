@@ -28,7 +28,7 @@ concurrency:
 
 env:
   SITE: .
-  ALOLA: 0.4.0
+  ALOLA: 0.4.1
 
 jobs:
   build:

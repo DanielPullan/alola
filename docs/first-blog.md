@@ -56,25 +56,25 @@ This makes a folder called `alola-try` in your home folder, and puts the program
 
     mkdir ~/alola-try
     cd ~/alola-try
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-macos-arm64.tar.gz | tar -xz --strip-components=1
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.1/alola-0.4.1-macos-arm64.tar.gz | tar -xz --strip-components=1
 
 **Linux:** the same, but with this as the last line:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-linux-x86_64.tar.gz | tar -xz --strip-components=1
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.1/alola-0.4.1-linux-x86_64.tar.gz | tar -xz --strip-components=1
 
 **Windows:**
 
     mkdir ~\alola-try
     cd ~\alola-try
-    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-windows-x86_64.zip -OutFile alola.zip
+    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.4.1/alola-0.4.1-windows-x86_64.zip -OutFile alola.zip
     Expand-Archive alola.zip .
-    Copy-Item alola-0.4.0-windows-x86_64\alola.exe .
+    Copy-Item alola-0.4.1-windows-x86_64\alola.exe .
 
 To see that it is there:
 
     ./alola --version
 
-It says `alola 0.4.0`. **The `./` matters.** It means "the one in this folder". Without it, your computer looks for `alola` in other
+It says `alola 0.4.1`. **The `./` matters.** It means "the one in this folder". Without it, your computer looks for `alola` in other
 places and doesn't find it. [Further down](#leave-out-the-) is a way to do without it. In PowerShell you can type `./alola` too.
 
 ## 2. Make a blog

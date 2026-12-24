@@ -5,7 +5,7 @@ members = ["admin", "xtask"]
 
 [package]
 name = "alola"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 description = "A Rust rewrite of Pico CMS that serves existing Pico 2.x sites"
 license = "MIT"

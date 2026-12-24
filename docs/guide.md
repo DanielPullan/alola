@@ -71,11 +71,11 @@ Pages with `Hidden: true` are made, as Pico shows them to anyone who has the add
 Get the program for your system from the [releases](https://github.com/DanielPullan/alola/releases), or as in the
 [README](../README.md#install). It is one file and needs no PHP, no Rust and no libraries. On a server with Linux:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-linux-x86_64.tar.gz | tar -xz
-    sudo install alola-0.4.0-linux-x86_64/alola /usr/local/bin/
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.1/alola-0.4.1-linux-x86_64.tar.gz | tar -xz
+    sudo install alola-0.4.1-linux-x86_64/alola /usr/local/bin/
 
     $ alola --version
-    alola 0.4.0
+    alola 0.4.1
 
 **To check what you got**, put the archive and `SHA256SUMS` of the release into one folder. On Linux, and with `shasum -a 256` in place of
 `sha256sum` on a Mac:
