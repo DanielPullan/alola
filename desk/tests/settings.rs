@@ -335,3 +335,52 @@ fn options_of_a_page_under_the_name_that_is_there() {
         }
     }
 }
+
+#[test]
+fn options_in_the_front_page() {
+    use alola_desk::offers::Store;
+    let (theme, name) = theme_with(|o| o.store == Store::HeaderOf("index".into()));
+    let site = themed(&theme, &[]);
+    let seen = get(&site.site).unwrap()["files"]["index.md"]["seen"].clone();
+    assert!(seen.is_string());
+    let wanted = json!({"files": {"index.md": {"set": {&name: "one"}, "seen": seen}}});
+    let now = put(&site.site, &wanted).unwrap();
+    assert!(
+        now["files"]["index.md"]["values"]
+            .to_string()
+            .contains("one")
+    );
+    let text = site.text("content/index.md");
+    assert!(
+        text.starts_with("---\nTitle: Home\n") && text.ends_with("---\nWelcome"),
+        "{text}"
+    );
+    // It is a page all the same.
+    assert_eq!(site.state("index.md"), "not_online");
+}
+
+#[test]
+fn lists_change_and_all_else_stays() {
+    let start = "# top\ntheme_config:\n    a: 1 # mine\n    links:\n";
+    let end = "    z: [1,  2]\n# end\nother: x\n";
+    let lists = [
+        (
+            "        - {name: A, url: b}\n",
+            json!([{"name": "B", "url": "c"}, {"name": "D", "url": "e"}]),
+        ),
+        ("        A: b\n        C: d\n", json!({"A": "x", "E": "f"})),
+        ("        - a\n        - b\n", json!(["b", "c: d"])),
+        ("        - [a, b]\n", json!([["a", "b"], ["c", "d"]])),
+    ];
+    for (old, new) in lists {
+        let site = fixture(&[(FILE, &format!("{start}{old}{end}"))]);
+        let now = change(&site, json!({"theme_config": {"links": new}})).unwrap();
+        assert_eq!(now["theme_config"]["links"], new);
+        let text = site.text(FILE);
+        assert!(
+            text.starts_with(start.strip_suffix("    links:\n").unwrap()),
+            "{text}"
+        );
+        assert!(text.ends_with(end), "{text}");
+    }
+}
