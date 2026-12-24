@@ -37,23 +37,18 @@ pub struct Previews {
     /// The app's own address, which alone may show a preview in itself.
     app: String,
     script: Script,
-    /// For pages in which no script of a theme runs. One that runs beside the text can take
-    /// the focus and read what is typed: no browser reliably keeps a frame from that.
     pub secret: Secret,
-    /// For pages with them. It is another one, so that nothing in the others leads here.
-    with_scripts: Secret,
-    /// The last one of each site, of both kinds.
-    sites: RwLock<HashMap<(bool, String), Router>>,
+    /// The last one of each site.
+    sites: RwLock<HashMap<String, Router>>,
 }
 
 impl Previews {
-    pub fn new(host: String, app: String, secret: Secret, with_scripts: Secret) -> Previews {
+    pub fn new(host: String, app: String, secret: Secret) -> Previews {
         Previews {
             host,
             script: Script::new(&app),
             app,
             secret,
-            with_scripts,
             sites: RwLock::default(),
         }
     }
@@ -79,12 +74,7 @@ impl Previews {
             instead.texts.insert(file.to_owned(), text.to_owned());
         }
         instead.shown.push(file.to_owned());
-        let scripts = wanted["scripts"].as_bool().unwrap_or(false);
-        let secret = match scripts {
-            true => &self.with_scripts,
-            false => &self.secret,
-        };
-        let base = format!("{}/{}/{}/", self.origin(), secret.text(), open.id);
+        let base = format!("{}/{}/{}/", self.origin(), self.secret.text(), open.id);
         instead.address = Some(base.clone());
         let site = Site::load_with(&open.root, &instead)?;
 
@@ -119,7 +109,7 @@ impl Previews {
 
         let router = quiet_router(Arc::new(ArcSwap::from_pointee(site)));
         let mut sites = self.sites.write().unwrap_or_else(PoisonError::into_inner);
-        sites.insert((scripts, open.id.clone()), router);
+        sites.insert(open.id.clone(), router);
         Ok(json!({
             "url": url,
             "address": path,
@@ -128,18 +118,16 @@ impl Previews {
         }))
     }
 
-    /// The site that an address is for, if it has a secret, and whether scripts run in it.
-    fn site(&self, path: &str) -> Option<(bool, Router)> {
+    /// The site that an address is for, if it has the secret.
+    fn site(&self, path: &str) -> Option<Router> {
         let mut names = path.strip_prefix('/')?.splitn(3, '/');
         let (secret, id) = (names.next()?, names.next()?);
         names.next()?;
-        let scripts = self.with_scripts.is(secret);
-        if !scripts && !self.secret.is(secret) {
+        if !self.secret.is(secret) {
             return None;
         }
         let sites = self.sites.read().unwrap_or_else(PoisonError::into_inner);
-        let router = sites.get(&(scripts, id.to_owned()))?;
-        Some((scripts, router.clone()))
+        sites.get(id).cloned()
     }
 
     pub fn router(self: Arc<Previews>) -> Router {
@@ -221,15 +209,6 @@ fn policy_here(own: &str, app: &str, script: &Script) -> String {
     rules.join("; ")
 }
 
-/// What a page without the theme's scripts has besides, for files too. A frame in it could
-/// have scripts of its own, from anywhere.
-fn only_ours(script: &Script) -> String {
-    format!(
-        "script-src {}; object-src 'none'; frame-src 'none'; worker-src 'none'",
-        script.hash
-    )
-}
-
 /// A request whose answer is the whole page, neither packed nor in parts.
 fn as_it_is(mut request: Request) -> Request {
     let headers = request.headers_mut();
@@ -239,30 +218,11 @@ fn as_it_is(mut request: Request) -> Request {
     request
 }
 
-/// What takes the focus without any script: a page that goes on to a field of its own by
-/// itself, also in a page that is written into it. With other names these do nothing.
-/// Nobody can write a name of an attribute in another way than this.
-fn disarm(page: &mut [u8]) {
-    for (name, instead) in [
-        (&b"http-equiv"[..], &b"data-equiv"[..]),
-        (b"srcdoc", b"no-doc"),
-    ] {
-        for at in 0..page.len().saturating_sub(name.len() - 1) {
-            let here = &mut page[at..at + name.len()];
-            if here.eq_ignore_ascii_case(name) {
-                here.copy_from_slice(instead);
-            }
-        }
-    }
-}
-
 /// Puts the script at the end of a page. Nothing of it is ever in the site.
-async fn with_script(response: Response, script: &Script, scripts: bool) -> Response {
+async fn with_script(response: Response, script: &Script) -> Response {
     let kind = response.headers().get(CONTENT_TYPE);
-    let kind = kind.map_or(&b""[..], HeaderValue::as_bytes);
-    let is_page = kind.starts_with(b"text/html");
-    let is_like_one = !scripts && kind.windows(3).any(|part| part == b"xml");
-    if !(is_page || is_like_one) || response.headers().contains_key(CONTENT_ENCODING) {
+    let is_page = kind.is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
+    if !is_page || response.headers().contains_key(CONTENT_ENCODING) {
         return response;
     }
     let (mut parts, body) = response.into_parts();
@@ -278,12 +238,7 @@ async fn with_script(response: Response, script: &Script, scripts: bool) -> Resp
     }
     parts.headers.remove(CONTENT_LENGTH);
     let mut bytes = bytes.to_vec();
-    if !scripts {
-        disarm(&mut bytes);
-    }
-    if is_page {
-        bytes.extend_from_slice(script.text.as_bytes());
-    }
+    bytes.extend_from_slice(script.text.as_bytes());
     Response::from_parts(parts, Body::from(bytes))
 }
 
@@ -291,8 +246,6 @@ async fn answer(State(previews): State<Arc<Previews>>, request: Request) -> Resp
     let headers = request.headers();
     // A worker of a theme could stay in the browser after the app has ended.
     let is_worker = headers.contains_key("service-worker");
-    let site = previews.site(request.uri().path());
-    let scripts = site.as_ref().is_some_and(|(scripts, _)| *scripts);
     let mut response = if !is_host(headers, &previews.host) || is_worker {
         plain(StatusCode::FORBIDDEN, "This isn't for you.\n")
     } else if ![Method::GET, Method::HEAD].contains(request.method()) {
@@ -304,14 +257,13 @@ async fn answer(State(previews): State<Arc<Previews>>, request: Request) -> Resp
         refused.headers_mut().insert(ALLOW, allowed);
         refused
     } else {
-        match site {
-            Some((_, router)) => {
+        match previews.site(request.uri().path()) {
+            Some(router) => {
                 let request = as_it_is(request);
                 let page = router.oneshot(request).await;
                 with_script(
                     page.unwrap_or_else(|never| match never {}),
                     &previews.script,
-                    scripts,
                 )
                 .await
             }
@@ -323,10 +275,6 @@ async fn answer(State(previews): State<Arc<Previews>>, request: Request) -> Resp
     let own = own.and_then(|own| own.to_str().ok()).unwrap_or("");
     if let Ok(policy) = HeaderValue::from_str(&policy_here(own, &previews.app, &previews.script)) {
         headers.insert(CONTENT_SECURITY_POLICY, policy);
-    }
-    if !scripts && let Ok(policy) = HeaderValue::from_str(&only_ours(&previews.script)) {
-        // A second policy, which can only take away from the first.
-        headers.append(CONTENT_SECURITY_POLICY, policy);
     }
     for (name, value) in [
         (CACHE_CONTROL, "no-store"),

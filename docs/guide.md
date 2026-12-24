@@ -269,8 +269,7 @@ These are three things, and only the last one shows anything to anybody.
 
 - **Save** writes the text into its file on your computer.
 - **Preview** shows the page as your theme makes it, beside the text, in full width or as on a phone. It has your last words even if
-  you haven't saved them. It writes nothing into your site. The theme's own scripts, and frames such as videos, run only in full width,
-  as a script beside the text could read what you type.
+  you haven't saved them. It writes nothing into your site.
 - **Publish** sends what you have saved. What isn't saved doesn't go along.
 
 ### Pictures
@@ -312,9 +311,8 @@ other details, and very large ones. It cleans the ones you choose and keeps the 
 The options come from what is known about the theme. For a theme that Alola doesn't know, the app finds the names in its templates, without an
 explanation.
 
-The Pico themes are other people's work, and we haven't reviewed them. Their scripts run while you try a theme
-and in the preview in full width, and could send what it shows to somewhere else. They can't get at the rest of the app, and none of them runs
-beside a text that you are writing.
+The Pico themes are other people's work, and we haven't reviewed them. Their scripts run in the preview, and could send what it shows to
+somewhere else. They can't get at the rest of the app.
 
 ### The settings in the app
 

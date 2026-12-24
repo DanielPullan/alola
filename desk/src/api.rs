@@ -82,12 +82,7 @@ impl Servers {
         let preview = preview.local_addr().map_err(cannot)?.to_string();
         let app = Arc::new(App {
             guard,
-            previews: Arc::new(Previews::new(
-                preview,
-                origin,
-                Secret::new()?,
-                Secret::new()?,
-            )),
+            previews: Arc::new(Previews::new(preview, origin, Secret::new()?)),
             state,
             sites: RwLock::default(),
             last: Mutex::default(),

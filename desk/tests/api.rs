@@ -596,55 +596,6 @@ fn a_preview_has_the_strict_rules_of_the_site() {
     assert!(!page.text().contains("http-equiv"), "{}", page.text());
 }
 
-/// Beside a text, a script of the theme could take the focus and read what is typed. So
-/// only the app's own runs there, and nothing in such a page leads to one with scripts.
-#[test]
-fn scripts_of_a_theme_run_only_when_they_are_asked_for() {
-    let page = "<meta HTTP-Equiv=refresh content='0;url=#a'><iframe srcDoc='1' name=\"x\"></iframe><script>1</script><a href=\"{{ base_url }}/about\">x</a>{{ theme_url }}";
-    let desk = Desk::new(&[("themes/default/index.twig", page)]);
-    let get = |wanted: Value| {
-        let shown = desk.ok("PUT", "/api/preview", wanted);
-        let url = text_of(&shown["url"]);
-        (desk.look(&url), url.split('/').nth(3).unwrap().to_owned())
-    };
-    let (still, secret) = get(json!({"file": "index.md"}));
-    let (live, other) = get(json!({"file": "index.md", "scripts": true}));
-    assert_ne!(secret, other);
-    assert!(still.text().contains(&secret) && !still.text().contains(&other));
-    assert!(live.text().contains(&other) && !live.text().contains(&secret));
-    let rule = |answer: &Answer| {
-        let lines = answer.head.lines();
-        let own = lines.filter_map(|line| line.split_once(": "));
-        let own = own.filter(|(name, _)| name.eq_ignore_ascii_case("content-security-policy"));
-        let own = own.map(|(_, rules)| rules.to_owned());
-        own.filter(|rules| rules.starts_with("script-src 'sha256-"))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(rule(&live), Vec::<String>::new());
-    let rules = rule(&still);
-    assert_eq!(rules.len(), 1, "{}", still.head);
-    for part in ["object-src 'none'", "frame-src 'none'", "worker-src 'none'"] {
-        assert!(rules[0].contains(part), "{}", rules[0]);
-    }
-    assert_eq!(rules[0].matches("script-src").count(), 1);
-    assert!(!rules[0].contains("unsafe"));
-    // Without a script a page can still go to a field of its own, or have a page in itself.
-    for (answer, there) in [(&still, false), (&live, true)] {
-        let text = answer.text().to_lowercase();
-        assert_eq!(text.contains(" http-equiv="), there, "{text}");
-        assert_eq!(text.contains(" srcdoc="), there, "{text}");
-        assert!(text.contains("name=\"x\""));
-    }
-    // Files too, as a page can be one of them, and both stay as they are.
-    let file = format!(
-        "http://{}/{secret}/{}/themes/default/index.twig",
-        desk.preview, desk.site
-    );
-    assert_eq!(rule(&desk.look(&file)).len(), 1);
-    let (_, again) = get(json!({"file": "index.md"}));
-    assert_eq!(again, secret);
-}
-
 #[test]
 fn the_app_says_what_the_strict_setting_would_stop() {
     let text = "---\nTitle: Film\n---\n\n<iframe src=\"https://www.video.example/1\"></iframe>\n";
