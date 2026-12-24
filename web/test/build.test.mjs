@@ -66,11 +66,11 @@ test('the program is in the page as it was', () => {
   assert.deepEqual(inflateSync(packed), wasm);
 });
 
-test('the example in the page is the folder examples/journal, without its README', () => {
+test('the example in the page is the folder examples/journal, without what is about it', () => {
   const bytes = new Uint8Array(Buffer.from(block('<script type="text/plain" id="example">'), 'base64'));
   const packed = [...listZip(bytes).files].map(([path, entry]) => [path, Buffer.from(readEntry(bytes, path, entry))]);
   const folder = [...filesUnder(new URL('../../examples/journal', import.meta.url).pathname)]
-    .filter(([path]) => path !== 'README.md' && !path.split('/').some((part) => part.startsWith('.')))
+    .filter(([path]) => !/(^|\/)(README\.md|screenshot\.jpg)$/.test(path) && !path.split('/').some((part) => part.startsWith('.')))
     .map(([path, data]) => [path, Buffer.from(data)]);
   const inOrder = (files) => files.sort(([a], [b]) => (a < b ? -1 : 1));
   assert.ok(folder.length > 0);
