@@ -1,13 +1,18 @@
 //! What a theme offers for the site, a page and a post.
 //!
-//! The listed themes are described in `offers/list.txt`, by hand.
+//! The listed themes are described in `offers/list.txt`, by hand. Of any other theme the
+//! templates are read, and what they ask for is offered as a guess.
 
+use std::path::Path;
 use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 
+mod guess;
 #[cfg(test)]
 mod tests;
+
+pub use guess::read;
 
 /// The form of the file is told at its top.
 const LIST: &str = include_str!("offers/list.txt");
@@ -117,6 +122,11 @@ static LISTED: LazyLock<Vec<(String, Offers)>> = LazyLock::new(|| parse(LIST).un
 pub fn listed(name: &str) -> Option<Offers> {
     let found = LISTED.iter().find(|(theme, _)| theme == name)?;
     Some(found.1.clone())
+}
+
+/// Those of the theme `name` whose folder is `theme`.
+pub fn offers(name: &str, theme: &Path) -> Offers {
+    listed(name).unwrap_or_else(|| read(theme))
 }
 
 fn parse(text: &str) -> Result<Vec<(String, Offers)>, String> {

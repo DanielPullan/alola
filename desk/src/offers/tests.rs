@@ -263,6 +263,123 @@ fn pico_themes_read_what_is_described() {
     assert_eq!(checked, 68);
 }
 
+fn theme(files: &[(&str, &[u8])]) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    for (name, bytes) in files {
+        let path = folder.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+    folder
+}
+
+fn found(offers: &Offers) -> Vec<(&str, Store)> {
+    offers
+        .options
+        .iter()
+        .map(|offer| (offer.field.name.as_str(), offer.store.clone()))
+        .collect()
+}
+
+#[test]
+fn an_unlisted_theme_is_read() {
+    let index = br#"
+        {% set own = config.theme_config|default({}) %}
+        {% set one = config.theme_config.accent %}
+        {{ meta.Subtitle }} {{ meta['OG Image'] }} {{ meta.title }} {{ meta.Template }}
+        {{ page.meta.summary|upper }} {{ pages["_meta"].meta.logo }}
+        {{ pages.index.meta.banner }} {{ own.motto }} {{ one.not_a_setting }}
+        {{ config.theme_config['accent-colour'] }} {{ own.motto }}
+        {# {{ meta.in_a_comment }} #}
+        <script>meta.in_a_script = 1;</script> {{ meta.method() }} {{ metadata.x }}
+    "#;
+    let folder = theme(&[
+        ("index.twig", index),
+        ("parts/a/side.html", b"{% if meta.mood %}{% endif %}"),
+        ("style.css", b"{{ meta.from_css }}"),
+    ]);
+    let offers = offers("mine", folder.path());
+    assert!(offers.guessed);
+    let of = |file: &str| Store::HeaderOf(file.to_owned());
+    let mut names = found(&offers);
+    names.sort_by_key(|(name, _)| *name);
+    assert_eq!(
+        names,
+        [
+            ("OG Image", Store::Header),
+            ("Subtitle", Store::Header),
+            ("accent", Store::ThemeConfig),
+            ("accent-colour", Store::ThemeConfig),
+            ("banner", of("index")),
+            ("logo", of("_meta")),
+            ("mood", Store::Header),
+            ("motto", Store::ThemeConfig),
+            ("summary", Store::Header),
+        ]
+    );
+    assert!(offers.options.iter().all(|o| o.field.kind == Kind::Text));
+    assert_eq!(offers.at(Place::Site).count(), 5);
+    assert_eq!(offers.at(Place::Post).count(), 4);
+}
+
+#[test]
+fn a_listed_theme_is_not_read() {
+    let folder = theme(&[("index.twig", b"{{ meta.other }}")]);
+    let offers = offers("boney", folder.path());
+    assert_eq!(offers, Offers::default());
+}
+
+#[test]
+fn odd_files_do_no_harm() {
+    let many: String = (0..500).map(|n| format!("{{{{ meta.n{n} }}}}")).collect();
+    let large = "{{ meta.too_large }}".repeat(20_000);
+    let long = format!("{{{{ meta.{} }}}}", "a".repeat(1000));
+    let folder = theme(&[
+        (
+            "a.twig",
+            b"{{ meta. }} {{ meta[ }} {{ meta[' }} {{ meta['']}} {% {{ {# {",
+        ),
+        (
+            "b.twig",
+            b"\xff\xfe{{ meta.\xc3 }} {{ meta.\xc3\xa9 }} {{ meta.0 }} \0",
+        ),
+        (
+            "c.twig",
+            "{{ é.meta.é }} {{ ]meta.x_y }} {{ meta[é] }}".as_bytes(),
+        ),
+        ("d.twig", large.as_bytes()),
+        ("e.twig", long.as_bytes()),
+        ("f.twig", many.as_bytes()),
+        ("1/2/3/4/5/deep.twig", b"{{ meta.too_deep }}"),
+        (".git/x.twig", b"{{ meta.hidden_folder }}"),
+    ]);
+    let offers = read(folder.path());
+    assert_eq!(offers.options.len(), 100);
+    assert_eq!(offers.options[0].field.name, "x_y");
+    for name in ["too_large", "too_deep", "hidden_folder"] {
+        assert!(offers.options.iter().all(|o| o.field.name != name));
+    }
+    assert!(read(&folder.path().join("not there")).options.is_empty());
+    assert!(read(&folder.path().join("a.twig")).options.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_not_followed() {
+    use std::os::unix::fs::symlink;
+
+    let outside = theme(&[("secret.twig", b"{{ meta.secret }}")]);
+    let folder = theme(&[("index.twig", b"{{ meta.own }}")]);
+    symlink(outside.path(), folder.path().join("folder")).unwrap();
+    symlink(
+        outside.path().join("secret.twig"),
+        folder.path().join("file.twig"),
+    )
+    .unwrap();
+    symlink(folder.path(), folder.path().join("round")).unwrap();
+    assert_eq!(found(&read(folder.path())), [("own", Store::Header)]);
+}
+
 #[test]
 fn the_page_gets_all_of_it() {
     let value = to_json(&listed("freelancer-pico").unwrap());
