@@ -1,6 +1,37 @@
 # Alola
 
-**Turn a [Pico CMS](https://github.com/picocms/Pico) site into plain files, or run it without PHP.**
+**Write a site on your own computer and publish the finished pages. Or turn a [Pico CMS](https://github.com/picocms/Pico) site into plain files,
+or run it without PHP.**
+
+## Write on your own computer
+
+Your website has no admin page, so there is none to break into. You write in an app on your own computer, and your web server only gets the
+finished site.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-writing-dark.webp">
+  <img src="docs/pictures/app-writing-light.webp" width="900" alt="The app: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
+</picture>
+
+Alola Desk opens in your browser. You write with the real page beside the text, choose a theme, and press Publish when you are
+done. Nothing goes online before that.
+
+| What is online, and what is only on your computer | Your theme and its options |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-list-dark.webp"><img src="docs/pictures/app-list-light.webp" alt="The list of a blog: drafts are above a wavy line, and the posts that are online are below it"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-look-dark.webp"><img src="docs/pictures/app-look-light.webp" alt="The theme Silt with its options: a cottage and a boat at the mouth of a river"></picture> |
+
+- **Nothing to log in to on the web server.** It needs no PHP and no database.
+- **Your posts stay plain Markdown files** in a folder of yours. You can edit them with anything else too, and leave whenever you like.
+- **Three ways to publish:** by SFTP, with Git, such as to GitHub Pages, or into a folder that you upload yourself.
+- **Photos that you add lose the place where they were taken.** The copy in your site doesn't have it, and your own file stays as it was.
+- **80 themes:** 68 for Pico and 12 made for Alola. Try one on your own site before you use it.
+- **It opens the Pico site that you have,** and changes nothing until you do.
+
+It is made for Windows, Mac and Linux. The program is called `alola-desk` and is in the [releases](https://github.com/DanielPullan/alola/releases)
+from 0.4.0 on. [The guide](docs/guide.md#writing-with-the-app) goes from the first start to the first publishing, and has
+[questions and answers](docs/guide.md#questions-and-answers).
+
+## Turn a Pico site into plain files
 
 <a href="https://alola.3264.uk">
   <picture>
@@ -13,12 +44,12 @@ Pico CMS is a flat file CMS that had its last stable release in 2020 and was
 [declared end of life in 2025](https://github.com/picocms/Pico#readme). Alola is a Rust-powered tool that turns existing Pico websites into
 static HTML and CSS sites, or runs them as they are, without PHP.
 
-## Try it
+### Try it
 
 **In your browser:** drop your site on <https://alola.3264.uk>, look through the pages and save a zip. Nothing is uploaded, and
 you can [check that yourself](web/README.md).
 
-**On your computer**, [once it is installed](#install). If you are new to this, take
+**In a terminal**, [once it is installed](#install). If you are new to this, take
 [Your first blog, step by step](docs/first-blog.md), which explains each step:
 
     alola new my-blog                        # make a small blog
@@ -35,6 +66,7 @@ For a Pico site that you have, name its folder after `--root`.
 
 | Command | What it does |
 |---|---|
+| `alola-desk` | Opens [the app](docs/guide.md#writing-with-the-app), to write and publish in your browser |
 | `alola build` | Writes the whole site as files that any web host can send |
 | `alola serve` | Shows the site live from its folders. Edits are there after a second or two |
 | `alola convert` | Copies the site without Pico and PHP, so that you can go on writing without them |
@@ -63,7 +95,7 @@ Three whole sites to try, and to copy from. Each folder says how it is made.
 
 ### Themes
 
-[**Twelve themes made for Alola, and 68 Pico themes that work with it**](docs/themes.md), each with a picture. The Pico themes have
+[**80 themes: 68 for Pico and 12 made for Alola**](docs/themes.md), each with a picture. The Pico themes have
 their authors, and links to where you can get them.
 
 | `desktop95`, made for Alola | `moonlight`, made for Alola | `swatches`, made for Alola |
@@ -80,7 +112,7 @@ Alola was written with AI tools. If that's not for you, we'd rather be upfront a
 
 ## Install
 
-Alola is one program. You need nothing else: no Rust, no PHP and no libraries. **Download it for your computer:**
+The command `alola` is one program. You need nothing else: no Rust, no PHP and no libraries. **Download it for your computer:**
 
 | | Most computers | ARM |
 |---|---|---|
@@ -114,7 +146,8 @@ You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, ma
 
     git clone https://github.com/DanielPullan/alola
     cd alola
-    cargo install --locked --path .
+    cargo install --locked --path .      # alola
+    cargo install --locked --path desk   # the app, alola-desk
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
@@ -128,6 +161,7 @@ You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, ma
 
 ## Read more
 
+- [Writing with the app](docs/guide.md#writing-with-the-app), with [questions and answers](docs/guide.md#questions-and-answers)
 - [The guide](docs/guide.md): moving a site, plugins, settings, and what to do when something is wrong
 - [Themes that work](docs/themes.md), with pictures
 - [In detail](docs/details.md): what is copied, what is missing, and old themes
