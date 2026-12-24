@@ -156,6 +156,18 @@ impl Desk {
 }
 
 #[test]
+fn the_app_has_the_version_of_alola() {
+    let version = |text: &str| {
+        let line = text.lines().find(|line| line.starts_with("version = "));
+        line.unwrap().to_owned()
+    };
+    assert_eq!(
+        version(include_str!("../Cargo.toml")),
+        version(include_str!("../../Cargo.toml"))
+    );
+}
+
+#[test]
 fn only_the_page_of_the_app_gets_an_answer() {
     let desk = Desk::new(&[]);
     let own = format!("http://{}", desk.app);
