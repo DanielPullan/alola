@@ -1,0 +1,33 @@
+{# The front page, and all pages that ask for no other template. #}
+{% extends "base.twig" %}
+{% import 'shadows.twig' as shadows %}
+{% block page %}{{ current_page.id == 'index' ? 'front' : 'plain' }}{% endblock %}
+{% block main %}
+{% if current_page.id == 'index' %}
+{% set shadow = shadows.pick('index', meta.shadow ?: 'bicycle')|trim %}
+<section class="street">
+    <svg class="scene" viewBox="0 0 1440 700" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" focusable="false">
+        <path class="bricks" d="M0 0h1440v560H0z"/>
+        <path class="joints" d="M0 80h1440M0 160h1440M0 240h1440M0 320h1440M0 400h1440M0 480h1440M80 0v80M240 0v80M400 0v80M560 0v80M720 0v80M880 0v80M1040 0v80M1200 0v80M1360 0v80M160 80v80M320 80v80M480 80v80M640 80v80M800 80v80M960 80v80M1120 80v80M1280 80v80M80 160v80M240 160v80M400 160v80M560 160v80M720 160v80M880 160v80M1040 160v80M1200 160v80M1360 160v80M160 240v80M320 240v80M480 240v80M640 240v80M800 240v80M960 240v80M1120 240v80M1280 240v80M80 320v80M240 320v80M400 320v80M560 320v80M720 320v80M880 320v80M1040 320v80M1200 320v80M1360 320v80M160 400v80M320 400v80M480 400v80M640 400v80M800 400v80M960 400v80M1120 400v80M1280 400v80M80 480v80M240 480v80M400 480v80M560 480v80M720 480v80M880 480v80M1040 480v80M1200 480v80M1360 480v80"/>
+        <g class="pool"><circle cx="1060" cy="330" r="370" opacity=".13"/><circle cx="1060" cy="330" r="290" opacity=".2"/></g>
+        <path class="floor" d="M0 560h1440v140H0z"/><ellipse class="pool" cx="1010" cy="606" rx="430" ry="46" opacity=".16"/>
+        <use class="shade" href="{{ theme_url }}/img/shadows.svg#{{ shadow }}" x="830" y="97" width="488" height="488"/>
+        <path class="shade" d="M864 562h424l-226 50h-60z"/>
+        <g class="cup"><path d="M1004 574h56q0 40-28 40t-28-40z"/><path class="line" stroke-width="6" d="M1058 582q18 0 14 12t-20 10"/><path d="M996 614h72q-6 8-36 8t-36-8z"/><path class="line" stroke-width="3" opacity=".6" d="M1024 566q-6-8 0-16t0-16M1040 566q-6-8 0-16t0-16"/></g>
+        <path class="iron" d="M770 70h14v560h-14zM752 624h50v18h-50zM776 70q0-34 40-34h36v12h-34q-28 0-28 22zM836 48h52l16 34h-84z"/><path class="bulb" d="M830 82h64q-6 24-32 24t-32-24z"/>
+    </svg>
+    <div class="over"><p class="title{{ site_title|length > 36 ? ' longest' : site_title|length > 18 ? ' long' : '' }}">{{ site_title }}</p>{{ shadows.cast(shadow, meta.says) }}</div>
+</section>
+<div class="intro text">{% if meta.image %}<img class="me" src="{{ meta.image|url }}" alt="" width="152" height="152">{% endif %}{{ content }}</div>
+{% for row in [['blog', 'Latest posts', 'All posts'], ['projects', 'Projects', 'All projects']] %}
+{% set cards = pages(row[0])|filter(p => not p.hidden)|sort_by('time', 'top')|reverse|slice(0, row[0] == 'blog' ? 4 : 3) %}
+{% if cards|length %}
+<h2 class="aside">{{ row[1] }}</h2>
+{% include 'parts/nights.twig' %}
+<p class="all"><a href="{{ row[0]|link }}">{{ row[2] }}</a></p>
+{% endif %}
+{% endfor %}
+{% else %}
+<article class="page">{% include 'parts/page.twig' %}</article>
+{% endif %}
+{% endblock %}

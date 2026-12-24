@@ -1,0 +1,10 @@
+{# The menu of the settings, with the front page at its top. Without one, the usual pages that are there. #}
+{% set links = theme.menu ?: [] %}
+{% if theme.menu is not defined or theme.menu is null %}
+  {% for id in ['blog', 'projects', 'tags', 'about', 'search'] %}
+    {% set page = pages[id ~ '/index'] ?: pages[id] %}
+    {% if page %}{% set links = links|merge([{ page: id, name: page.title }]) %}{% endif %}
+  {% endfor %}
+{% endif %}
+{% if links|filter(item => item.page == 'index')|length == 0 %}{% set links = [{ page: 'index', name: 'Home' }]|merge(links) %}{% endif %}
+{% include 'parts/links.twig' %}

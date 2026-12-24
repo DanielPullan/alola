@@ -1,0 +1,4 @@
+{# Links from the settings, each in an <li>. It marks the one whose page or folder is shown. #}
+{% set own = current_page.id|replace({'/index': ''}) %}
+{% for item in links %}<li><a href="{{ item.page ? item.page|link : item.url|url }}"{% if item.page and not lost %}{% if own == item.page %} aria-current="page"{% elseif own starts with item.page ~ '/' %} aria-current="true"{% endif %}{% endif %}>{{ item.name }}</a></li>
+{% endfor %}

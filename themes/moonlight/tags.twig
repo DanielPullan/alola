@@ -1,0 +1,14 @@
+{# A moon for each page in content/tags/: full with four pages or more. #}
+{% extends 'layout.twig' %}
+{% import 'moon.twig' as sky %}
+{% block main %}
+  <div class="text">{% include 'parts/content.twig' %}</div>
+  <p class="note">The more pages a tag has, the fuller its moon.</p>
+  <ol class="nights">
+  {% for tag in pages('tags')|sort_by('title') if not tag.hidden %}
+    {% set word = tag.meta.filter|default('') %}
+    {% set n = pages|filter(p => not p.hidden and p.id != current_page.id and word and word in (p.meta.tags is iterable ? p.meta.tags : p.meta.tags|default('')|replace({', ': ','})|split(',')))|length %}
+    <li><a href="{{ tag.url }}">{{ sky.moon(min(1, n / 4), 84, false) }}<span>#{{ tag.title }}</span></a><small>{{ n }} {{ n == 1 ? 'page' : 'pages' }}</small></li>
+  {% endfor %}
+  </ol>
+{% endblock %}

@@ -1,0 +1,6 @@
+{# The tags of this page. A tag is a link if it has a page of its own in content/tags/. #}
+{% for tag in (meta.tags is iterable ? meta.tags : meta.tags|default('')|split(',')) if tag|trim %}
+{% set page = 'tags/' ~ tag|trim|lower|replace({' ': '-'}) %}
+{% if pages[page] is defined %}<a href="{{ page|link }}">#{{ tag|trim }}</a>{% else %}<span>#{{ tag|trim }}</span>{% endif %}
+
+{% endfor %}

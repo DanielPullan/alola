@@ -1,18 +1,88 @@
 # Themes that work
 
-68 public Pico themes that work with Alola, each with the same small sample site in it. Click one to go to its author's own
-repository, where you can download it.
-
-**These themes aren't ours.** Each belongs to the person named under it, and to the designer of the original where there is one. We
-don't hand out copies. Where no licence is stated, ask the author before you use it for more than a look.
-
-To try one, put its folder in `themes/`, and name that folder in `config/config.yml`:
+Nine themes made for Alola, and 68 public Pico themes that work with it. To use one, put its folder in `themes/`, and name that
+folder in `config/config.yml`:
 
 ```yaml
 theme: name-of-the-folder
 ```
 
-Many themes also want some settings or front matter of their own, such as a picture or links to social media. Their README
+## Made for Alola
+
+These are part of Alola, in the folder [themes](../themes). They work at once with a blog from `alola new`, and with any other that has
+its posts in `content/blog/`. All settings are optional, and the README of each has them. They weren't tried in Pico itself.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+<a href="../themes/desktop95/README.md"><img src="pictures/themes/desktop95.jpg" alt="The theme desktop95" width="100%"></a><br>
+<b><a href="../themes/desktop95/README.md">desktop95</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>A homepage from 1994 in grey windows, with your title in pixel letters.</i>
+</td>
+<td width="33%" valign="top">
+<a href="../themes/bargain/README.md"><img src="pictures/themes/bargain.jpg" alt="The theme bargain" width="100%"></a><br>
+<b><a href="../themes/bargain/README.md">bargain</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>A supermarket leaflet: every post is an offer, and comes with a receipt.</i>
+</td>
+<td width="33%" valign="top">
+<a href="../themes/livewire/README.md"><img src="pictures/themes/livewire.jpg" alt="The theme livewire" width="100%"></a><br>
+<b><a href="../themes/livewire/README.md">livewire</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>High-voltage yellow, where every post is a safety sign.</i>
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+<a href="../themes/moonlight/README.md"><img src="pictures/themes/moonlight.jpg" alt="The theme moonlight" width="100%"></a><br>
+<b><a href="../themes/moonlight/README.md">moonlight</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>A quiet night. Each post has the moon of its date.</i>
+</td>
+<td width="33%" valign="top">
+<a href="../themes/swatches/README.md"><img src="pictures/themes/swatches.jpg" alt="The theme swatches" width="100%"></a><br>
+<b><a href="../themes/swatches/README.md">swatches</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>A paint card: each post is a colour with a name of its own.</i>
+</td>
+<td width="33%" valign="top">
+<a href="../themes/lampblack/README.md"><img src="pictures/themes/lampblack.jpg" alt="The theme lampblack" width="100%"></a><br>
+<b><a href="../themes/lampblack/README.md">lampblack</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>A street lamp at night, and the shadows on the wall behind it.</i>
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+<a href="../themes/heavy/README.md"><img src="pictures/themes/heavy.jpg" alt="The theme heavy" width="100%"></a><br>
+<b><a href="../themes/heavy/README.md">heavy</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>Everything has had a long day, and the letters of the title sink.</i>
+</td>
+<td width="33%" valign="top">
+<a href="../themes/small-improvements/README.md"><img src="pictures/themes/small-improvements.jpg" alt="The theme small-improvements" width="100%"></a><br>
+<b><a href="../themes/small-improvements/README.md">small-improvements</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>A calm site with a chart of its progress, until the newest post.</i>
+</td>
+<td width="33%" valign="top">
+<a href="../themes/headache/README.md"><img src="pictures/themes/headache.jpg" alt="The theme headache" width="100%"></a><br>
+<b><a href="../themes/headache/README.md">headache</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>The longer a post, the more you see double.</i>
+</td>
+</tr>
+</table>
+
+## Pico themes
+
+Each is shown with the same small sample site in it. Click one to go to its author's own repository, where you can download it.
+
+**These themes aren't ours.** Each belongs to the person named under it, and to the designer of the original where there is one. We
+don't hand out copies. Where no licence is stated, ask the author before you use it for more than a look.
+
+Many also want some settings or front matter of their own, such as a picture or links to social media. Their README
 says which. Without them, parts of a page stay empty, also in some of these pictures.
 
 <table>
@@ -474,7 +544,7 @@ Licence: Unlicense<br><i>The same as in Pico. Its search page needs a search plu
 
 ## What "works" means
 
-Each theme was shown with our sample site in Alola and in the real Pico 2.1.4, and the HTML of every page was compared. A theme is
+Each of the 68 Pico themes was shown with our sample site in Alola and in the real Pico 2.1.4, and the HTML of every page was compared. A theme is
 here if everything that Pico itself can show is the same. A note under a theme says where something is missing or wasn't compared.
 It says nothing about how good or how safe a theme is: they are other people's work, some are years old, and we haven't
 reviewed them. [corpus/README.md](../corpus/README.md) has the numbers.

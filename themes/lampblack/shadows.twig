@@ -1,0 +1,40 @@
+{#
+  Everything here casts the shadow of something else. pick() is its name in img/shadows.svg: the one that a page
+  asks for in its header `Shadow`, or one by the letters of its address, so that it always has the same.
+#}
+{% macro pick(id, chosen) %}
+{% set shadows = ['bicycle', 'teacup', 'ladder', 'umbrella', 'tools', 'kettle', 'key', 'watering-can', 'chair', 'scissors'] %}
+{% set order = {'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'f': 6, 'g': 7, 'h': 8, 'i': 9, 'j': 10, 'k': 11, 'l': 12, 'm': 13, 'n': 14, 'o': 15, 'p': 16, 'q': 17, 'r': 18, 's': 19, 't': 20, 'u': 21, 'v': 22, 'w': 23, 'x': 24, 'y': 25, 'z': 26, '-': 27, '/': 28, '0': 29, '1': 30, '2': 31, '3': 32, '4': 33, '5': 34, '6': 35, '7': 36, '8': 37, '9': 38} %}
+{% set asked = chosen|default('')|trim|lower|replace({' ': '-'}) %}
+{% if asked in shadows %}{{ asked }}{% else %}
+{% set sum = 277 %}
+{% for letter in id|lower|split('') %}{% set sum = (sum * 43 + (order[letter]|default(39))) % 99991 %}{% endfor %}
+{{ shadows[sum % 10] }}
+{% endif %}
+{% endmacro %}
+
+{# What such a shadow says, if the page has no words of its own in its header `Says`. #}
+{% macro words(shadow, own) %}
+{{ own ?: {
+  'bicycle': 'a bicycle, uphill',
+  'teacup': 'a cup of tea, going cold',
+  'ladder': 'a borrowed ladder',
+  'umbrella': 'an umbrella, just in case',
+  'tools': 'somebody else’s spanner',
+  'kettle': 'a kettle, nearly',
+  'key': 'the key to something',
+  'watering-can': 'one more thing to water',
+  'chair': 'the chair that wobbles',
+  'scissors': 'scissors, not for paper'
+}[shadow] }}
+{% endmacro %}
+
+{# The words of a shadow, lying on the floor. #}
+{% macro cast(shadow, own) %}
+<p class="cast"><span class="sr">Its shadow says:</span> <span class="fall">{{ _self.words(shadow, own)|trim|raw }}</span></p>
+{% endmacro %}
+
+{# The shadow itself, on a lit piece of wall. #}
+{% macro wall(shadow, theme_url) %}
+<svg class="wall" viewBox="0 0 200 200" aria-hidden="true"><use href="{{ theme_url }}/img/shadows.svg#{{ shadow }}" x="42" y="38" width="124" height="124"/></svg>
+{% endmacro %}

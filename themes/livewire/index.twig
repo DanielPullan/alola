@@ -1,0 +1,27 @@
+{# The front page, and every page without a `Template` in its header. #}
+{% extends 'layout.twig' %}
+{% block main %}
+{% if section == 'index' %}
+<section class="hero">
+  <img class="cable" src="{{ theme_url }}/img/cable.svg" alt="">
+  {% if meta.image %}<img class="photo" src="{{ meta.image|url }}" alt="{{ meta.image_alt }}">{% endif %}
+</section>
+{% set letters = site_title|split('')|length %}{% set most = 1 %}
+{% for word in site_title|split(' ') %}{% set most = max(most, word|split('')|length) %}{% endfor %}
+{% set rows = letters > 34 ? 3 : (letters > 14 ? 2 : 1) %}
+<div class="band{% if rows > 1 %} long{% endif %}"><p style="--size:{{ min(230 * rows / letters, 200 / min(most, 18))|round(1) }}">{{ site_title }}</p></div>
+<section class="incident">
+  {% if posts %}{% set days = max(0, (('now'|date('U') - posts|last.time) / 86400)|round(0, 'floor')) %}
+  <p>This blog has gone <b>{{ days }}</b> {{ days == 1 ? 'day' : 'days' }} without a post</p>{% endif %}
+  <div class="text">{% if '<h1' not in content %}<h1>{{ meta.title ?: site_title }}</h1>{% endif %}{{ content }}</div>
+</section>
+{% include 'parts/newest.twig' with { folder: 'blog', cards: posts|reverse, title: 'Latest writing', more: 'All posts' } %}
+{% include 'parts/newest.twig' with { folder: 'projects', cards: projects|filter(page => page.meta.status|lower != 'retired')|reverse, title: 'Projects', more: 'All projects' } %}
+{% else %}
+<article class="plate sheet{% block look %}{% endblock %}">
+  {% if lost %}<p class="kind">Error 404</p>{% endif %}
+  {% if '<h1' not in content %}<h1>{{ meta.title }}</h1>{% endif %}
+  <div class="text">{{ content }}</div>
+</article>
+{% endif %}
+{% endblock %}

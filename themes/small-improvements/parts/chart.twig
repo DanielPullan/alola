@@ -1,0 +1,34 @@
+{# One step for each page. The chart is made for all of them but the newest, which goes out at the top.
+   From left to right it is time, or simply one after the other when all have the same date. #}
+{% if all %}
+{% set count = all|length %}
+{% set fits = max(1, count - 1) %}
+{% set span = newest.time - first.time %}
+{% set gap = 1000000 %}
+{% for size in [1000000, 500, 200, 100, 50, 20, 10, 5, 2, 1] if fits / size <= 6 %}{% set gap = size %}{% endfor %}
+{% set line = 'M52 230' %}
+{% set dots = [] %}
+{% set last_x = 52 %}
+{% set last_y = 230 %}
+{% for page in all|slice(0, count - 1) %}
+{% set last_x = (52 + 520 * (span ? (page.time - first.time) / span : loop.index0 / (count - 1)))|round(1) %}
+{% set last_y = (230 - 180 * loop.index / fits)|round(1) %}
+{% set line = line ~ 'H' ~ last_x ~ 'V' ~ last_y %}
+{% set dots = dots|merge([[last_x, last_y]]) %}
+{% endfor %}
+<figure class="chart">
+<svg viewBox="0 0 640 262" role="img" aria-label="A line that goes up by one for each page. The last step breaks through the top of the chart.">
+<g class="rule">{% for i in 1..6 if i * gap <= fits %}{% set y = (230 - 180 * i * gap / fits)|round(1) %}<path d="M52 {{ y }}H{{ y < 92 ? 548 : 610 }}"/>{% endfor %}</g>
+<path class="frame" d="M548 30H52V230H610V92"/>
+<path class="snap" d="M548 30l9 12-13 9 17 12-6 15 21 3 5 14 18-9 11 6"/>
+<path class="shard" d="M600 2l30 6-5 34-14-9-9 6z"/>
+<path class="flat" d="{{ line }}"/>
+<path class="flat late" d="M{{ last_x }} {{ last_y }}H572V12"/>
+{% if count <= 120 %}{% for dot in dots %}<circle class="dot" cx="{{ dot[0] }}" cy="{{ dot[1] }}" r="{{ count > 30 ? 2.5 : 4 }}"/>{% endfor %}{% endif %}
+<circle class="dot out" cx="572" cy="12" r="7"/>
+<g class="say"><text x="44" y="235" text-anchor="end">0</text>{% for i in 1..6 if i * gap <= fits %}<text x="44" y="{{ (235 - 180 * i * gap / fits)|round(1) }}" text-anchor="end">{{ i * gap }}</text>{% endfor %}
+{% if span %}<text x="52" y="254">Day 1</text>{% endif %}<text x="572" y="254" text-anchor="middle">Day {% include 'parts/day.twig' with {time: newest.time} %}</text></g>
+</svg>
+<figcaption>Pages so far. Number {{ count }} does not fit on this chart.</figcaption>
+</figure>
+{% endif %}

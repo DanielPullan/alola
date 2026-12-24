@@ -1,0 +1,3 @@
+{# A weight for each minute it takes to read, up to five, each heavier than the last. 1200 letters take a minute. #}
+{% set minutes = max(1, (text|striptags|length / 1200)|round(0, 'ceil')) %}
+<span class="weights" role="img" aria-label="{{ minutes }} min read">{% for i in 1..5 %}<svg viewBox="0 0 30 30" style="--w:{{ i }}" aria-hidden="true"{% if i > minutes %} class="none"{% endif %}><circle cx="15" cy="7" r="4.500"/><path d="M9 11h12l6 17H3z"/></svg>{% endfor %}</span>

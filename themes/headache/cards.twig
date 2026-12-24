@@ -1,0 +1,7 @@
+{# Each page a little further in than it should be, by its headache. #}
+<ol class="list">
+{% for card in cards %}
+{% set hurts %}{% include 'ache.twig' with { text: card.id|content, said: card.meta.headache, listed: 0 } %}{% endset %}
+<li style="--h:{{ hurts|trim }}"><a href="{{ card.url }}">{{ card.title|default(card.id) }}</a>{% if card.date %}<time datetime="{{ card.time|date('Y-m-d') }}">{{ card.date_formatted }}</time>{% endif %}<span>Headache {{ hurts|trim }}</span></li>
+{% endfor %}
+</ol>

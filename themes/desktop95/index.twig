@@ -1,0 +1,18 @@
+{# The front page, and every page without a `Template` in its header. #}
+{% extends 'layout.twig' %}
+{% block main %}
+{% if section == 'index' %}
+<article class="win">
+  {% if '<h1' in content %}<p class="bar">Welcome</p>{% else %}<h1>Welcome</h1>{% endif %}
+  <div class="in text hello">
+    {% if meta.image %}<img src="{{ meta.image|url }}" width="230" alt="{{ meta.image_alt }}">
+    {% else %}<img class="computer" src="{{ theme_url }}/img/computer.svg" width="160" height="160" alt="">{% endif %}
+    <div>{{ content }}</div>
+  </div>
+</article>
+{% include 'parts/newest.twig' with { folder: 'blog', cards: posts|reverse, title: 'Latest writing', more: 'All posts' } %}
+{% include 'parts/newest.twig' with { folder: 'projects', cards: projects|filter(page => page.meta.status|lower != 'retired')|reverse, title: 'Projects', more: 'All projects' } %}
+{% else %}
+<article class="win"><div class="text heads">{% include 'parts/window.twig' %}</div></article>
+{% endif %}
+{% endblock %}

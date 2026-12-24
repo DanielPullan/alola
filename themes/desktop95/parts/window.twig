@@ -1,0 +1,4 @@
+{# The text of a page in a window. Its heading is the title bar: the one in the text, or else the title of the page. #}
+{% set chip = lost ? '<span class="v">404</span> ' : '' %}
+{% if '<h1' in content %}{{ content|replace({'<h1>': '<h1>' ~ chip})|raw }}{% else %}<h1>{{ chip|raw }}{{ meta.title }}</h1>
+{{ content }}{% endif %}

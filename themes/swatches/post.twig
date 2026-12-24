@@ -1,0 +1,28 @@
+{# One post, or one project, with its paint on the wall. #}
+{% extends "base.twig" %}
+{% import 'paints.twig' as paints %}
+{% block page %}post coat-{{ paints.mix(current_page.id, meta.paint, null, 'coat')|trim }}{% endblock %}
+{% block main %}
+{% set minutes = max(1, (content|striptags|split(' ')|length / 220)|round) %}
+{% set tags = (meta.tags is iterable ? meta.tags : meta.tags|default('')|split(','))|filter(t => t|trim) %}
+<article class="try">
+    <header class="panel">
+        <div class="decor" aria-hidden="true"></div>
+        {% include 'parts/pic.twig' with {page: current_page} %}
+        <dl class="card">
+            <div class="cardname"><dt class="sr">Colour</dt><dd>{{ paints.name(current_page) }}</dd></div>
+            {% if meta.time %}<div><dt>Number</dt><dd>{{ meta.time|date('ymd') }}</dd></div>{% endif %}
+
+            <div><dt>Finish</dt><dd>{{ meta.status ?: paints.mix(current_page.id, null, null, 'finish')|trim }}</dd></div>
+            <div><dt>Dry in</dt><dd>{{ minutes }} min</dd></div>
+        </dl>
+    </header>
+    <div class="body">
+        <h1>{{ meta.title }}</h1>
+        <p class="when">{% if meta.time %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j F Y') }}</time> · {% endif %}{{ minutes }} min read</p>
+        <div class="text">{{ content }}</div>
+        {% if tags|length %}<p class="verdict"><b>Mixed from</b> {% include 'parts/tags.twig' %}</p>{% endif %}
+        {% include 'parts/turns.twig' %}
+    </div>
+</article>
+{% endblock %}

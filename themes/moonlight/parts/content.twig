@@ -1,0 +1,4 @@
+{# What is written in the page, below its title if the text has none of its own. #}
+{% if '<h1' not in content and meta.title %}<h1>{{ meta.title }}</h1>
+{% endif %}
+{{ content }}

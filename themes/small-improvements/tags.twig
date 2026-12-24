@@ -1,0 +1,12 @@
+{# All the tags, with a box for each page that has them. #}
+{% extends 'base.twig' %}
+{% block main %}
+{% include 'parts/heading.twig' %}
+<ul class="squares">
+{% for tag in get_all_tags()|sort %}
+{# Of the page that is shown, `tags` is a list; of the others, the text in the header. #}
+{% set count = pages|filter(page => page.id != current_page.id and not page.hidden and tag in page.meta.tags|replace({', ': ','})|split(','))|length %}
+<li>{% include 'parts/tag-link.twig' %}<div class="boxes" aria-hidden="true">{% for i in 1..min(count, 60) if count %}<i class="on"></i>{% endfor %}</div><span>{{ count }} {{ count == 1 ? 'page' : 'pages' }}</span></li>
+{% endfor %}
+</ul>
+{% endblock %}

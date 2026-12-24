@@ -1,0 +1,31 @@
+{# One night sky for every page. The other templates fill in the block "main". #}
+{% import 'moon.twig' as sky %}
+{% set here = current_page ? current_page.id : '404' %}
+{# A page without a date has tonight's moon; a page that isn't there has nearly none. #}
+{% set trip = here == '404' ? 0.055 : sky.round_trip(meta.time ? meta.time + 79200 : 'now'|date('U'))|trim %}
+{% set lit = sky.lit(trip)|trim %}
+{% set tags = (meta.tags is iterable ? meta.tags : meta.tags|default('')|split(','))|filter(t => t|trim) %}
+<!DOCTYPE html>
+<html lang="{{ config.theme_config.language ?: 'en' }}">
+<head>
+{% include 'parts/head.twig' %}
+<meta name="theme-color" content="#0d1829">
+<link rel="stylesheet" href="{{ theme_url }}/css/style.css">
+</head>
+<body{% if config.theme_config.south %} class="south"{% endif %} style="--lit:{{ lit }}">
+<a class="skip" href="#main">Skip to the text</a>
+<div class="stars" aria-hidden="true"></div>
+<header>
+  <nav aria-label="Menu"><ul>
+    <li><a class="name" href="{{ 'index'|link }}"{% if here == 'index' %} aria-current="page"{% endif %}>{{ site_title }}</a></li>
+    {% include 'parts/links.twig' %}
+  </ul></nav>
+</header>
+<div class="up">{{ sky.moon(lit, 190, trip > 0.5) }}</div>
+<main id="main">
+{% block main %}<div class="text">{% include 'parts/content.twig' %}</div>{% endblock %}
+</main>
+{% include 'land.twig' with {flowers: tags|length} %}
+<footer><p>{% if config.theme_config.footer %}<span>{{ config.theme_config.footer }}</span> {% endif %}<a href="{{ 'feed'|link }}">Feed</a></p></footer>
+</body>
+</html>

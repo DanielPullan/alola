@@ -1,0 +1,8 @@
+{# The tags of a page. One without a page of its own in content/tags/ is a word, not a link. #}
+{% if meta.tags %}
+<ul class="tags" aria-label="Tags">
+{% for tag in meta.tags is iterable ? meta.tags : meta.tags|split(',') %}
+<li>{% include 'tag-link.twig' with { count: 0 } %}</li>
+{% endfor %}
+</ul>
+{% endif %}

@@ -1,0 +1,21 @@
+{# The front page, and every page that asks for no other template. #}
+{% extends 'base.twig' %}
+{% block main %}
+{% if is_front %}
+<div class="hello{{ meta.image ? ' two' }}">
+<div>{% include 'parts/heading.twig' %}</div>
+{% if meta.image %}<img src="{{ meta.image|url }}" alt="{{ meta.image_alt }}">{% endif %}
+</div>
+{% include 'parts/chart.twig' %}
+{% set posts = pages('blog')|filter(page => page.date and not page.hidden)|sort_by('time')|reverse %}
+{% if posts %}
+<h2>Latest</h2>
+{% include 'parts/days.twig' with {cards: posts|slice(0, 5)} %}
+{% if posts|length > 5 %}<p><a href="{{ 'blog'|link }}">All {{ posts|length }} posts</a></p>{% endif %}
+{% endif %}
+{% if all %}<h2>Month by month</h2>{% endif %}
+{% include 'parts/months.twig' %}
+{% else %}
+{% include 'parts/heading.twig' %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,6 @@
+{# All posts, the newest first. #}
+{% extends "base.twig" %}
+{% block main %}
+<div class="page">{% include 'parts/page.twig' %}</div>
+{% include 'parts/nights.twig' with {cards: pages('blog')|filter(p => not p.hidden)|sort_by('time', 'top')|reverse} %}
+{% endblock %}

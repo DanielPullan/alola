@@ -1,0 +1,2 @@
+{#- Which day it is, counted from the first page of all. -#}
+{{ ((time|date('Y-m-d')|date('U') - first.time|date('Y-m-d')|date('U')) / 86400)|round + 1 }}

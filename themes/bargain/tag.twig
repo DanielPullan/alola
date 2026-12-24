@@ -1,0 +1,11 @@
+{# The pages with the tag that this one has in its header `Filter`. Without one, all tags. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% if meta.filter %}
+{% set found = pages|apply_tag_filter|filter(page => not page.hidden)|sort_by('time')|reverse %}
+<p class="count">{{ found|length }} {{ found|length == 1 ? 'offer' : 'offers' }} in this aisle. <a href="{{ 'tags'|link }}">All tags</a></p>
+{% include 'parts/cards.twig' with { cards: found } %}
+{% else %}
+{% include 'parts/cloud.twig' %}
+{% endif %}
+{% endblock %}

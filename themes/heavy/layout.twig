@@ -1,0 +1,26 @@
+{% set theme = config.theme_config %}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set is_front = not lost and current_page.id == 'index' %}
+{% set own = lost ? '' : current_page.id|replace({'/index': ''}) %}
+{% set name = meta.title|default(lost ? 'Not found' : '') %}
+<!DOCTYPE html>
+<html lang="{{ theme.language|default('en') }}">
+<head>
+{% include 'head.twig' %}
+</head>
+<body class="{{ is_front ? 'front' : 'inner' }}">
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top">{% include 'title.twig' %}</header>
+<main id="main">{% block main %}{% endblock %}</main>
+<footer class="heap">
+<div class="p p1"></div><div class="p p2"></div><div class="p p3"></div><div class="p p4"></div>
+<p>{{ theme.footer|default('© ' ~ 'now'|date('Y') ~ ' ' ~ site_title) }}</p>
+<p class="small"><a href="{{ 'feed'|link }}">Feed</a></p>
+</footer>
+{% if theme.menu %}
+<nav class="floor" aria-label="Menu"><ul>
+{% include 'menu.twig' %}
+</ul></nav>
+{% endif %}
+</body>
+</html>

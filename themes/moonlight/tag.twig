@@ -1,0 +1,7 @@
+{# The pages with the tag that the page has in its header `Filter`. #}
+{% extends 'layout.twig' %}
+{% block main %}
+  <p class="when"><a href="{{ 'tags'|link }}">All tags</a></p>
+  <div class="text">{% include 'parts/content.twig' %}</div>
+  {% include 'nights.twig' with {cards: pages|apply_tag_filter|filter(p => not p.hidden)|sort_by('time', 'top')|reverse} %}
+{% endblock %}

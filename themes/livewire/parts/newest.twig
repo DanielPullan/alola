@@ -1,0 +1,16 @@
+{# The three newest pages of a folder, `cards`, as signs on the wall. #}
+{% import 'parts/sign.twig' as signs %}
+{% if cards %}
+<section class="wall">
+  <div class="section-head"><h2>{{ title }}</h2>{% if pages[folder ~ '/index'] or pages[folder] %}<a href="{{ folder|link }}">{{ more }} →</a>{% endif %}</div>
+  <ul>
+  {% for post in cards|slice(0, 3) %}
+    {% set kind = signs.kind(post)|trim %}
+    <li class="plate kind-{{ kind }}">
+      {{ signs.sign(kind, signs.symbol(post)|trim) }}
+      <div><h3><a href="{{ post.url }}">{{ post.title ?: post.id }}</a></h3><time datetime="{{ post.time|date('Y-m-d') }}">{{ post.time|date('j F Y') }}</time></div>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
