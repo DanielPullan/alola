@@ -7,7 +7,7 @@ import { get, post } from './api.js';
 export const go = to => { if (location.hash === '#/' + to) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '#/' + to; };
 export const hrefOf = file => '#/write/' + encodeURIComponent(file).replaceAll('%2F', '/');
 /* What went wrong, as one text */
-export const why = e => { if (!(e?.message || e?.hint)) console.error(e); return [e?.message || W.app.plainTrouble, e?.hint].filter(Boolean).join(' '); };
+export const why = e => { if (!(e?.message || e?.hint) && e?.status === undefined) console.error(e); return [e?.message || W.app.plainTrouble, e?.hint].filter(Boolean).join(' '); };
 
 let sayT;
 export function say(t) { clearTimeout(sayT); $('#say').textContent = ''; sayT = setTimeout(() => { $('#say').textContent = t; }, 40); }
