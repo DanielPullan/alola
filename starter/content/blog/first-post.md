@@ -7,7 +7,7 @@ Template: post
 ---
 
 A post is a file in `content/blog/`. This one is `first-post.md`, so its address is `/blog/first-post`. To write another, copy the file
-and change what is in it.
+and change what is in it, or let `alola post "My new post"` make one with today's date.
 
 ## The lines at the top
 
