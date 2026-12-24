@@ -188,6 +188,10 @@ Alola answers no range requests. Browsers want those for films, so if you have s
         server_name example.com;
         root /srv/notes;
 
+        # Smaller to send. HTML always is one of them.
+        gzip on;
+        gzip_types text/css text/javascript application/javascript application/json application/xml image/svg+xml;
+
         # What Alola doesn't send. Nothing else in /srv/notes can be reached.
         location ~ ^/(images|cv)/ {
             disable_symlinks on from=$document_root;
@@ -213,7 +217,7 @@ Alola answers no range requests. Browsers want those for films, so if you have s
 
 ### Apache
 
-This needs `mod_proxy` and `mod_proxy_http`.
+This needs `mod_proxy`, `mod_proxy_http`, and for `DEFLATE` `mod_filter` and `mod_deflate`.
 
     <VirtualHost *:80>
         ServerName example.com
@@ -230,6 +234,9 @@ This needs `mod_proxy` and `mod_proxy_http`.
         <DirectoryMatch "^/srv/notes/(.*/)?\.(?!well-known(/|$))">
             Require all denied
         </DirectoryMatch>
+
+        # Smaller to send.
+        AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json application/xml image/svg+xml
 
         ProxyPreserveHost On
         # What Alola doesn't send. Nothing else in /srv/notes can be reached.
@@ -277,8 +284,8 @@ Then:
     systemctl enable --now alola
     journalctl -u alola -f
 
-`MemoryMax` keeps a faulty page from taking the memory of everything else on the server. It runs as a user of its own, which has to be able to read the site. `ProtectHome` hides `/home`. Each site needs its own process
-and port.
+It runs as a user of its own, which has to be able to read the site. `ProtectHome` hides `/home`. `MemoryMax` keeps a faulty page from
+taking the memory of everything else on the server. Each site needs its own process and port.
 
 ## A new blog
 
