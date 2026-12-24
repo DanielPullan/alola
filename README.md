@@ -46,6 +46,11 @@ Do you want to go on as before, and see each edit on the site at once? Then let 
     $ alola serve --root my-pico-site
     Serving my-pico-site on http://127.0.0.1:8080/
 
+<img src="docs/pictures/live-server.webp" width="900" alt="A terminal with alola serve, and the site that it serves in a browser: the diary of a mountain hut, with hills at dusk above the newest post">
+
+*A site made for Pico, with the theme [clean-blog](docs/themes.md) by Mohamed Safouan Besrour, from a design by Start Bootstrap. The newest post was
+added while Alola ran: the last line in the terminal says so.*
+
 - **Nothing has to be changed.** It reads the `content`, `config`, `themes` and `assets` that Pico reads, and writes nothing into them.
 - **The addresses stay the same**, so links to your site go on working.
 - **Edits are there after a second or two.** Change a file in any editor or copy it to the server, as you did with Pico.

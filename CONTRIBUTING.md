@@ -61,9 +61,10 @@ To try the app without touching your own list of sites, give it another folder f
 
     ALOLA_DESK_STATE=/tmp/alola-desk target/release/alola-desk --no-browser
 
-If the app looks different after your change, take the pictures of it anew:
+If the app looks different after your change, take the pictures of it anew. `live.mjs` takes the one of `alola serve`:
 
     node docs/pictures/app.mjs target/release/alola-desk
+    node docs/pictures/live.mjs target/release/alola
 
 The folders for `--profile` must be new, never your own profile. On Linux, say where Chrome is: `--chrome FILE` for
 `browser.mjs`, and `--program FILE` for `ways-out.mjs`. If you change the page, run `ways-out.mjs` with
