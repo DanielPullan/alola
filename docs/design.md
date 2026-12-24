@@ -13,7 +13,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 - Between the two are warnings, for what may differ. A few cases differ without one. They are bugs or gaps, and the
   [details](details.md) and the [roadmap](roadmap.md) name those we know.
 - A few differences are meant. `corpus/known-differences.json` has them, with the reason for each.
-- Alola never changes the files of a site.
+- Alola never changes the files of a site. `alola theme` is the one exception: it changes the setting `theme`, as it is asked to.
 
 ## The parts
 
@@ -30,6 +30,9 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/starter.rs`, `starter/` | The blog that `alola new` makes |
 | `src/post.rs` | Makes the file for a new post, for `alola post` |
 | `src/export/check.rs` | Makes all pages without writing them, and says what is wrong in them, for `alola check` |
+| `src/themes/` | The list of themes with the hash of each file, and what `alola theme` does with it |
+| `src/update.rs` | Puts the newest release in the place of the program, for `alola update` |
+| `src/fetch.rs` | Gets files from GitHub with the system's `curl`, for these two. Nothing else in Alola uses the network, but for the server |
 | `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
 | `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |

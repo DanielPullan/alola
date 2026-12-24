@@ -59,6 +59,13 @@ If a change is about what Pico does, add a case for it, and let real Pico give t
 
 `cargo xtask --help` lists the other tools.
 
+## Add a theme to `alola theme`
+
+1. Add its line to `corpus/themes.txt`. If it isn't to be compared with Pico, take `corpus/more-themes.txt`.
+2. Give it a place in `docs/themes.md`, with a picture, its author and its licence, in the same form as the others.
+3. Run `cargo xtask theme-list`. It fetches the theme and writes `src/themes/list.txt`. Look at what has changed there: these files
+   go onto other people's computers.
+
 ## Make a release
 
 This is for the owner. [The release workflow](.github/workflows/release.yml) builds the programs for Linux, macOS and

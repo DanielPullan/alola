@@ -6,7 +6,12 @@ repository, where you can download it.
 **These themes aren't ours.** Each belongs to the person named under it, and to the designer of the original where there is one. We
 don't hand out copies. Where no licence is stated, ask the author before you use it for more than a look.
 
-To try one, put its folder in `themes/`, and name that folder in `config/config.yml`:
+To try one, type this in the folder of your site. It gets the theme from its author's repository, at the commit that we tried:
+
+    alola theme NAME
+
+It says how to go back. The [guide](guide.md#another-theme) has more. By hand, put its folder in `themes/`, and name that folder in
+`config/config.yml`:
 
 ```yaml
 theme: name-of-the-folder
