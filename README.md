@@ -1,37 +1,23 @@
 # Alola
 
-**Write a site on your own computer and publish the finished pages. Or turn a [Pico CMS](https://github.com/picocms/Pico) site into plain files,
-or run it without PHP.**
+**Alola makes websites out of plain text files, without PHP and without a database.** It works with sites made for
+[Pico CMS](https://github.com/picocms/Pico), which was
+[declared end of life in 2025](https://github.com/picocms/Pico#readme), and with new ones.
 
-## Write on your own computer
+It has three parts. Use one of them, or all:
 
-Your website has no admin page, so there is none to break into. You write in an app on your own computer, and your web server only gets the
-finished site.
+| | What it does | Where it runs |
+|---|---|---|
+| [**The converter**](#the-converter) | Turns a Pico site into plain web pages that any web host can send | In your browser, or in a terminal |
+| [**The live server**](#the-live-server) | Runs a Pico site as it is, in place of Pico and PHP | On your web server |
+| [**The admin app**](#the-admin-app) | Write posts, choose a theme and publish, without touching a file | On your own computer |
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-writing-dark.webp">
-  <img src="docs/pictures/app-writing-light.webp" width="900" alt="The app: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
-</picture>
+All three work on the same folder: your posts are Markdown files, and your theme stays the one you have.
 
-Alola Desk opens in your browser. You write with the real page beside the text, choose a theme, and press Publish when you are
-done. Nothing goes online before that.
+## The converter
 
-| What is online, and what is only on your computer | Your theme and its options |
-|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-list-dark.webp"><img src="docs/pictures/app-list-light.webp" alt="The list of a blog: drafts are above a wavy line, and the posts that are online are below it"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-look-dark.webp"><img src="docs/pictures/app-look-light.webp" alt="The theme Silt with its options: a cottage and a boat at the mouth of a river"></picture> |
-
-- **Nothing to log in to on the web server.** It needs no PHP and no database.
-- **Your posts stay plain Markdown files** in a folder of yours. You can edit them with anything else too, and leave whenever you like.
-- **Three ways to publish:** by SFTP, with Git, such as to GitHub Pages, or into a folder that you upload yourself.
-- **Photos that you add lose the place where they were taken.** The copy in your site doesn't have it, and your own file stays as it was.
-- **80 themes:** 68 for Pico and 12 made for Alola. Try one on your own site before you use it.
-- **It opens the Pico site that you have,** and changes nothing until you do.
-
-It is made for Windows, Mac and Linux. The program is called `alola-desk` and is in the [releases](https://github.com/DanielPullan/alola/releases)
-from 0.4.0 on. [The guide](docs/guide.md#writing-with-the-app) goes from the first start to the first publishing, and has
-[questions and answers](docs/guide.md#questions-and-answers).
-
-## Turn a Pico site into plain files
+Drop your Pico site on **<https://alola.3264.uk>**, look through the pages, and save them as a zip. Nothing is uploaded: it all happens in
+your browser, and you can [check that yourself](web/README.md).
 
 <a href="https://alola.3264.uk">
   <picture>
@@ -40,50 +26,67 @@ from 0.4.0 on. [The guide](docs/guide.md#writing-with-the-app) goes from the fir
   </picture>
 </a>
 
-Pico CMS is a flat file CMS that had its last stable release in 2020 and was
-[declared end of life in 2025](https://github.com/picocms/Pico#readme). Alola is a Rust-powered tool that turns existing Pico websites into
-static HTML and CSS sites, or runs them as they are, without PHP.
+The same in a terminal:
 
-### Try it
+    alola build --root my-pico-site --out public
 
-**In your browser:** drop your site on <https://alola.3264.uk>, look through the pages and save a zip. Nothing is uploaded, and
-you can [check that yourself](web/README.md).
+What is in `public` is your whole site as ordinary web pages. It goes to your web host, which needs no PHP for it.
 
-**In a terminal**, [once it is installed](#install). If you are new to this, take
-[Your first blog, step by step](docs/first-blog.md), which explains each step:
-
-    alola new my-blog                        # make a small blog
-    alola serve --root my-blog               # see it at http://127.0.0.1:8080
-    alola build --root my-blog --out public  # turn it into plain files
-
-For a Pico site that you have, name its folder after `--root`.
-
-<img src="docs/pictures/new-blog.png" width="600" alt="The blog that alola new makes: a sailing boat at sunset above the first post">
-
-*What `alola new` makes*
-
-## What it does
-
-| Command | What it does |
-|---|---|
-| `alola-desk` | Opens [the app](docs/guide.md#writing-with-the-app), to write and publish in your browser |
-| `alola build` | Writes the whole site as files that any web host can send |
-| `alola serve` | Shows the site live from its folders. Edits are there after a second or two |
-| `alola convert` | Copies the site without Pico and PHP, so that you can go on writing without them |
-| `alola new` | Makes a small blog that is ready to write in |
-| `alola post` | Makes the file for a new post, with the title and today's date in it |
-| `alola check` | Finds links and pictures that lead nowhere, and other things that visitors would find wrong |
-| `alola theme` | Lists [themes that work](docs/themes.md), or gets one and uses it |
-| `alola update` | Replaces the program with the newest release |
-
-- **Your theme goes on working.** Of 76 public themes, Pico itself can show 67. Alola made the same HTML for all of those, wherever it could be compared.
-  [See the themes](docs/themes.md), with pictures and their authors.
-- **The work of fourteen plugins is built in**, such as search, tags, pagination, the sitemap and the feed. Each is
-  [one line in the settings](docs/guide.md#plugins). Search works in plain files too.
-- **A few things that Pico doesn't have**: redirects, posts that wait for their date, smaller pictures, related posts and reading time.
+- **Your theme goes on working.** Of 76 public themes, Pico itself can show 67. Alola made the same HTML for all of those, wherever it could be
+  compared.
+- **The work of fourteen plugins is built in**, such as search, tags, the sitemap and the feed. Search works in plain files too.
 - **It tells you what it can't do.** PHP plugins aren't run, and forms need a server. Notes name what is missing, and where.
 
-It is an early version. Compare the pages with your old site before you switch.
+Before you upload it, [look through it](#before-you-put-a-site-online).
+
+## The live server
+
+Do you want to go on as before, and see each edit on the site at once? Then let Alola run your Pico site, from the folder that you have:
+
+    $ alola serve --root my-pico-site
+    Serving my-pico-site on http://127.0.0.1:8080/
+
+- **Nothing has to be changed.** It reads the `content`, `config`, `themes` and `assets` that Pico reads, and writes nothing into them.
+- **The addresses stay the same**, so links to your site go on working.
+- **Edits are there after a second or two.** Change a file in any editor or copy it to the server, as you did with Pico.
+- **A few things that Pico doesn't have**: redirects, posts that wait for their date, smaller pictures, related posts and reading time.
+
+On a public server it [needs nginx or Apache in front](#before-you-put-a-site-online).
+
+## The admin app
+
+Alola Desk is an admin panel that isn't on your website. It runs on your own computer and opens in your browser, and your web server only gets the
+finished site. So there is no login on your site that somebody could break into.
+
+**See all your posts and pages.** What is above the water is only on your computer. What is below it is online.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-list-dark.webp">
+  <img src="docs/pictures/app-list-light.webp" width="900" alt="The list of a blog: drafts are above a wavy line, and the posts that are online are below it">
+</picture>
+
+**Write with the real page beside your text.** Nothing goes online before you press Publish.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-writing-dark.webp">
+  <img src="docs/pictures/app-writing-light.webp" width="900" alt="Writing: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
+</picture>
+
+**Choose a theme and set its options.** You see your own site in it before you decide.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-look-dark.webp">
+  <img src="docs/pictures/app-look-light.webp" width="900" alt="The theme Silt with its options: a cottage and a boat at the mouth of a river">
+</picture>
+
+- **Your posts stay plain Markdown files** in a folder of yours. You can edit them with anything else too, and leave whenever you like.
+- **Three ways to publish:** by SFTP, with Git, such as to GitHub Pages, or into a folder that you upload yourself.
+- **Photos that you add lose the place where they were taken.** Your own file stays as it was.
+- **It opens the Pico site that you have,** and changes nothing until you do.
+
+It is in the [releases](https://github.com/DanielPullan/alola/releases) from 0.4.0 on, as `alola-desk`.
+[The guide](docs/guide.md#writing-with-the-app) goes from the first start to the first publishing, and has
+[questions and answers](docs/guide.md#questions-and-answers).
 
 ## Examples
 
@@ -93,7 +96,7 @@ Three whole sites to try, and to copy from. Each folder says how it is made.
 |---|---|---|
 | <img src="docs/pictures/journal.png" alt="Slack Water: a boat in a creek, a tide staff and a cottage"> | <img src="docs/pictures/portfolio.png" alt="Ida Quennock will have a go: painted tools on a yellow pegboard"> | <img src="docs/pictures/techblog.png" alt="The Shed Databook: a red cover like that of an old book of parts"> |
 
-### Themes
+## Themes
 
 [**80 themes: 68 for Pico and 12 made for Alola**](docs/themes.md), each with a picture. The Pico themes have
 their authors, and links to where you can get them.
@@ -105,10 +108,6 @@ their authors, and links to where you can get them.
 | `NotePaper` by Maya McDougall | `cuteblog` by Mesin Kasir | `dimension` by Mohamed Safouan Besrour, from a design by HTML5 UP |
 |---|---|---|
 | <a href="docs/themes.md"><img src="docs/pictures/themes/NotePaper.jpg" alt="The theme NotePaper, by Maya McDougall"></a> | <a href="docs/themes.md"><img src="docs/pictures/themes/cuteblog.jpg" alt="The theme cuteblog, by Mesin Kasir"></a> | <a href="docs/themes.md"><img src="docs/pictures/themes/dimension.jpg" alt="The theme dimension, by Mohamed Safouan Besrour"></a> |
-
-## Made with AI
-
-Alola was written with AI tools. If that's not for you, we'd rather be upfront about it.
 
 ## Install
 
@@ -153,11 +152,32 @@ You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, ma
 
 </details>
 
+### All commands
+
+| Command | What it does |
+|---|---|
+| `alola-desk` | Opens [the app](docs/guide.md#writing-with-the-app), to write and publish in your browser |
+| `alola build` | Writes the whole site as files that any web host can send |
+| `alola serve` | Shows the site live from its folders. Edits are there after a second or two |
+| `alola convert` | Copies the site without Pico and PHP, so that you can go on writing without them |
+| `alola new` | Makes a small blog that is ready to write in |
+| `alola post` | Makes the file for a new post, with the title and today's date in it |
+| `alola check` | Finds links and pictures that lead nowhere, and other things that visitors would find wrong |
+| `alola theme` | Lists [themes that work](docs/themes.md), or gets one and uses it |
+| `alola update` | Replaces the program with the newest release |
+
+If you are new to this, take [Your first blog, step by step](docs/first-blog.md), which explains each step.
+
+## Made with AI
+
+Alola was written with AI tools. If that's not for you, we'd rather be upfront about it.
+
 ## Before you put a site online
 
-- **An export has everything in the site's folder**, also backups and notes. Look through it, and take out what shouldn't be public.
+- **A converted site has everything in the site's folder**, also backups and notes. Look through it, and take out what shouldn't be public.
+- **Compare the pages with your old site** before you switch. Alola is an early version.
 - **`alola serve` needs a web server in front**, such as nginx or Apache, for HTTPS and for slow or very many visitors. The
-  [guide](docs/guide.md#running-a-site) has examples. If you don't need a live site, plain files are the safer choice.
+  [guide](docs/guide.md#running-a-site) has examples. If you don't need a live site, plain web pages are the safer choice.
 
 ## Read more
 
