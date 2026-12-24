@@ -66,6 +66,8 @@ jobs:
     timeout-minutes: 45
     env:
       TARGET: ${{ matrix.target }}
+      # The usual name on Windows.
+      PYTHON: ${{ startsWith(matrix.system, 'windows-') && 'python' || 'python3' }}
     defaults:
       run:
         # On Windows too.
@@ -81,9 +83,11 @@ jobs:
           program=$("$PYTHON" scripts/release.py build --target "$TARGET")
           "$PYTHON" scripts/release.py check "$program"
           "$PYTHON" scripts/release.py pack --target "$TARGET" --program "$program" --out dist
-        env:
-          # The usual name on Windows.
-          PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
+      # The app for writing, in an archive of its own.
+      - run: |
+          program=$("$PYTHON" scripts/release.py build --app --target "$TARGET")
+          "$PYTHON" scripts/release.py check --app "$program"
+          "$PYTHON" scripts/release.py pack --app --target "$TARGET" --program "$program" --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: archive-${{ matrix.target }}

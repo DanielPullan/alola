@@ -34,6 +34,15 @@ jobs:
           ALOLA_OPTIMISED: "true"
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
+      # The tests in a browser need a WebSocket, which Node has since 22.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # The app, with the programs that the tests have just built: what the release does with
+      # it, and the main steps in the Chrome that is already on the runner.
+      - run: python3 scripts/release.py check --app target/release/alola-desk
+      - run: node desk/ui-test/real.mjs target/release/alola target/release/alola-desk
       # The program for the browser has to make the same files.
       - run: rustup target add wasm32-wasip1
       - run: web/build-engine.sh
@@ -42,17 +51,26 @@ jobs:
       - run: python3 scripts/test_release.py
       - run: python3 scripts/test_notices.py
       - run: python3 scripts/release.py check target/release/alola
-      # The tests of the page need a WebSocket, which Node has since 22.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          package-manager-cache: false
       - run: node web/test/compare.mjs
       - run: node --test web/test/*.test.mjs
       # The page itself, in the Chrome that is already on the runner.
       - run: node web/build.mjs
       - run: node web/test/browser.mjs --chrome "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome" --shots "$RUNNER_TEMP/shots"
       - run: node web/test/ways-out.mjs --browser chrome --program "$(command -v google-chrome)" --profile "$RUNNER_TEMP/chrome-2"
+
+  # The page of the app, with answers that are made up. It needs nothing built, so it runs beside the rest.
+  app-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node desk/ui-test/run.mjs
 
   # What is different there: names, paths, links and line ends.
   windows:
@@ -74,6 +92,8 @@ jobs:
           ALOLA_OPTIMISED: "true"
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
+      # Starts the app that the tests have built, and ends it.
+      - run: python scripts/release.py check --app target/release/alola-desk.exe
       # Starts the program, and makes a small site with it.
       - run: cargo build --locked --release
       - run: python scripts/release.py check target/release/alola.exe

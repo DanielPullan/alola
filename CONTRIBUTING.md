@@ -44,6 +44,7 @@ CI also tries what makes the [releases](#make-a-release):
     python3 scripts/test_release.py
     python3 scripts/test_notices.py
     python3 scripts/release.py check target/release/alola
+    python3 scripts/release.py check --app target/release/alola-desk
 
 The [app](docs/guide.md#writing-with-the-app) is in `desk/`, and its page in `desk/ui/`. The page is plain JavaScript and CSS, which
 the program has in itself, so there is nothing to build but the program:
@@ -90,13 +91,13 @@ If a change is about what Pico does, add a case for it, and let real Pico give t
 ## Make a release
 
 This is for the owner. [The release workflow](.github/workflows/release.yml) builds the programs for Linux, macOS and
-Windows and the web page, tries them, and packs them with their licences and a file of checksums. It never publishes
+Windows, the app `alola-desk` too, and the web page, tries them, and packs them with their licences and a file of checksums. It never publishes
 anything. For a tag it also runs all of CI, and makes no draft if that fails.
 
 Before the repository is public, add a tag ruleset for `v*` in its settings, so that only the owner can set or move such
 a tag.
 
-1. Set the new version in `Cargo.toml`, run `cargo build` so that `Cargo.lock` has it too, and get both into `main`. See
+1. Set the new version in `Cargo.toml` and `desk/Cargo.toml`, run `cargo build` so that `Cargo.lock` has it too, and get both into `main`. See
    that CI passes there.
 2. Try it by hand if you like: on GitHub, under Actions, start "Release" on `main`. It only builds. The archives are with
    the run, under `release`, for five days.
@@ -110,7 +111,8 @@ a tag.
 5. `README.md`, `docs/guide.md` and `docs/first-blog.md` have the version in their links and commands, and
    `docs/github-pages.yml` has it too. Change it there together with `Cargo.toml`; a test compares them. The links work once the release is published.
 
-The README in the archives is `scripts/release-readme.md`, and `scripts/release-readme-web.md` for the web page.
+The README in the archives is `scripts/release-readme.md`, `scripts/release-readme-desk.md` for the
+app, and `scripts/release-readme-web.md` for the web page.
 
 If the run fails after the draft was made, delete the draft before you run it again. The macOS programs aren't signed with
 an Apple developer's certificate, nor notarised. The Windows programs aren't signed either. Their archives are `.zip` files.
@@ -120,6 +122,11 @@ To make an archive on your own computer, for the system it has (here a Mac with 
     program=$(python3 scripts/release.py build --target aarch64-apple-darwin)
     python3 scripts/release.py check "$program"
     python3 scripts/release.py pack --target aarch64-apple-darwin --program "$program" --out target/dist
+
+With `--app` after each `build`, `check` and `pack`, it is the app. It has archives of its own, `alola-desk-VERSION-SYSTEM`, as
+`alola update` and links go by the names of the others. For a Mac, the script makes `Alola Desk.app`, which needs a Mac with
+Apple's command line tools (`xcode-select --install`). The boat on it is drawn from `starter/assets/icon.svg`, and what a double click
+starts is `desk/mac/start.m`. The script seals the app without a name ("ad hoc"), as macOS calls a download "damaged" without that.
 
 ## Licences
 
