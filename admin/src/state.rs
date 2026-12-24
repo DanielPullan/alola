@@ -2,10 +2,11 @@
 //! published. Nothing of it is in the folder of a site.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::NAME;
 use crate::files::{self, hash, private_folder, write_private};
@@ -104,12 +105,34 @@ impl State {
 
     /// `light`, `dark`, or empty for what the system has.
     pub fn mode(&self) -> String {
-        let all = read_json(&self.folder.join(APP_FILE)).unwrap_or_default();
-        all["mode"].as_str().unwrap_or_default().to_owned()
+        self.app()["mode"].as_str().unwrap_or_default().to_owned()
     }
 
-    pub fn set_mode(&self, mode: &str) -> Result<(), Trouble> {
-        write_json(&self.folder.join(APP_FILE), &json!({ "mode": mode }))
+    /// Whether to look for new versions. It does unless the person has said no.
+    pub fn looks(&self) -> bool {
+        self.app()["looks"].as_bool().unwrap_or(true)
+    }
+
+    /// What there is about the app itself.
+    pub fn app(&self) -> Value {
+        read_json(&self.folder.join(APP_FILE)).unwrap_or_default()
+    }
+
+    /// Changes one of these.
+    pub fn set_app(&self, name: &str, value: impl Into<Value>) -> Result<(), Trouble> {
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = match self.app() {
+            Value::Object(all) => all,
+            _ => Map::new(),
+        };
+        all.insert(name.to_owned(), value.into());
+        write_json(&self.folder.join(APP_FILE), &all.into())
+    }
+
+    /// What an older version leaves for the one that takes its place. See `updating`.
+    pub fn taking_over(&self) -> PathBuf {
+        self.folder.join("taking-over.json")
     }
 
     /// Says where the program that is running can be found. See `running`.

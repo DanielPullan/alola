@@ -104,12 +104,31 @@ pub fn ask(state: &State, folder: Option<&str>) -> Result<Option<String>, Troubl
     Ok(body.starts_with(&begins).then(|| body.to_owned()))
 }
 
+/// Whether the program with this secret answers there, which it shows as it does to its page.
+pub fn is_there(host: &str, secret: &Secret) -> bool {
+    let (Some(place), Ok(number)) = (address(host), Secret::new()) else {
+        return false;
+    };
+    let number = number.text();
+    let head = format!("GET /proof?n={number} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
+    send(place, &head, "").is_ok_and(|answer| {
+        let body = answer.split_once("\r\n\r\n").map(|(_, body)| body);
+        body == Some(&*secret.proof(host, number))
+    })
+}
+
+/// An address on this computer.
+pub fn address(host: &str) -> Option<SocketAddr> {
+    let host: SocketAddr = host.parse().ok()?;
+    (host.ip() == Ipv4Addr::LOCALHOST).then_some(host)
+}
+
 /// What the file says, if it can be true.
 fn find(state: &State) -> Option<(SocketAddr, Secret)> {
     let all: Value = serde_json::from_slice(&fs::read(state.running()).ok()?).ok()?;
-    let host: SocketAddr = all["host"].as_str()?.parse().ok()?;
+    let host = address(all["host"].as_str()?)?;
     let key = Secret::known(all["key"].as_str()?)?;
-    (host.ip() == Ipv4Addr::LOCALHOST).then_some((host, key))
+    Some((host, key))
 }
 
 fn send(host: SocketAddr, head: &str, body: &str) -> io::Result<String> {

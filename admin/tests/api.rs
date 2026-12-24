@@ -1078,3 +1078,49 @@ fn a_page_that_opens_can_be_saved() {
     assert_eq!(admin.json("PUT", "/api/page", body.clone()).status, 413);
     assert_eq!(admin.json("PUT", "/api/safety", body).status, 413);
 }
+
+/// Nothing here asks the network: the tests run a program that was built from its sources.
+#[test]
+fn only_the_page_can_ask_for_an_update() {
+    let admin = Admin::new(&[]);
+    let start = admin.ok("GET", "/api/start", Value::Null);
+    assert_eq!(start["update"]["looks"], true);
+    assert_eq!(start["update"]["newest"], Value::Null);
+    admin.ok("PUT", "/api/app", json!({ "mode": "dark" }));
+    admin.ok("PUT", "/api/app", json!({ "looks": false }));
+    let start = admin.ok("GET", "/api/start", Value::Null);
+    assert_eq!(
+        (&start["mode"], &start["update"]["looks"]),
+        (&json!("dark"), &json!(false))
+    );
+
+    let preview = format!("http://{}", admin.preview);
+    for path in ["/api/update", "/api/update/go", "/api/update/look"] {
+        for headers in [
+            // A theme in the preview, also if it knew the secret of the app.
+            vec![
+                ("Host", &*admin.app),
+                ("Origin", &preview),
+                ("X-Alola-Admin", &admin.secret),
+            ],
+            vec![
+                ("Host", &admin.app),
+                ("X-Alola-Admin", &admin.preview_secret),
+            ],
+        ] {
+            assert_eq!(send(&admin.app, "POST", path, &headers, b"{}").status, 403);
+        }
+        let headers = [("Host", &*admin.preview)];
+        assert_ne!(
+            send(&admin.preview, "POST", path, &headers, b"{}").status,
+            200
+        );
+    }
+    let refused = admin.json("POST", "/api/update", json!({}));
+    assert_eq!(refused.status, 422);
+    assert!(refused.text().contains("can't update itself"));
+    // Nothing was got before, so there is nothing to put into its place, and it goes on.
+    let refused = admin.json("POST", "/api/update/go", json!({}));
+    assert_eq!(refused.status, 409);
+    admin.ok("GET", "/api/start", Value::Null);
+}

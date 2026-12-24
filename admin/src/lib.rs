@@ -27,6 +27,7 @@ pub mod sites;
 pub mod state;
 pub mod themes;
 pub mod trouble;
+pub mod updating;
 
 /// The name of the app, which may change.
 pub const NAME: &str = "Alola Admin";
