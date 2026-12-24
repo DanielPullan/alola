@@ -10,7 +10,7 @@ use alola_admin::reveal::start;
 use alola_admin::running::{self, Running};
 use alola_admin::state::State;
 use alola_admin::trouble::Trouble;
-use alola_admin::updating::{Message, Updates};
+use alola_admin::updating::{Message, SETTLED, Updates};
 use clap::Parser;
 
 /// How long to wait for what is being written once the program is told to stop.
@@ -107,7 +107,7 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
     let looking = app.clone();
     tokio::spawn(async move {
         // Later, as there is more to do at the start.
-        tokio::time::sleep(Duration::from_secs(30)).await;
+        tokio::time::sleep(SETTLED).await;
         let app = looking.clone();
         let _ = tokio::task::spawn_blocking(move || app.clear()).await;
         loop {

@@ -262,7 +262,7 @@ fn the_new_version_goes_on_where_the_old_one_was() {
     let names: Vec<_> = fs::read_dir(old.folder.path())
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        .filter(|path| !path.ends_with("alola-admin.old.exe"))
+        .filter(|path| !path.ends_with("alola-admin.before-update.exe"))
         .collect();
     assert_eq!(names, [old.place]);
 }
@@ -463,7 +463,11 @@ fn the_old_version_is_never_lost() {
             .unwrap_err();
         set_mode(stuck.folder.path(), 0o755);
         if !can_write {
-            let ending = if MAC { "old.app" } else { "old" };
+            let ending = if MAC {
+                "before-update.app"
+            } else {
+                "before-update"
+            };
             let left = stuck.place.with_extension(ending);
             let program = match MAC {
                 true => left.join("Contents/MacOS/alola-admin"),
@@ -501,9 +505,9 @@ fn what_an_update_has_left_goes() {
     );
     let other = folder_of("other", 2);
     let ending = match OS {
-        "macos" => "old.app",
-        "windows" => "old.exe",
-        _ => "old",
+        "macos" => "before-update.app",
+        "windows" => "before-update.exe",
+        _ => "before-update",
     };
     let left = old.place.with_extension(ending);
     fs::write(&left, "").unwrap();

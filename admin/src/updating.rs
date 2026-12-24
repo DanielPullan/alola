@@ -33,6 +33,10 @@ const MAC_ID: &str = "io.github.danielpullan.alola-admin";
 const TIME: Duration = Duration::from_secs(20);
 pub const START: Duration = Duration::from_secs(60);
 
+/// How long after its start a program removes the one before it. Until `START` is over, that
+/// one may have to come back.
+pub const SETTLED: Duration = Duration::from_secs(120);
+
 /// The option to leave the browser alone.
 pub const QUIET: &str = "--no-browser";
 
@@ -231,7 +235,13 @@ impl Ready {
         is_free(&old)?;
         // After a power cut, a program in its place that isn't whole would be the only one.
         sync(&self.new);
-        put(&self.new, &self.place, &old).map_err(|e| not_allowed(&self.place, &e))?;
+        put(&self.new, &self.place, &old).map_err(|e| {
+            let is_lost = self.place.symlink_metadata().is_err() && old.exists();
+            match is_lost {
+                true => now_at(&old, &self.place, &e),
+                false => not_allowed(&self.place, &e),
+            }
+        })?;
         sync_folder(&self.place);
         Ok(Swapped {
             private: self.private,
@@ -241,12 +251,21 @@ impl Ready {
     }
 }
 
+/// The old program couldn't be put back, so the person has to know where it is.
+fn now_at(old: &Path, place: &Path, e: &io::Error) -> Trouble {
+    let (old, place) = (shown_path(old), shown_path(place));
+    let error = format!("The new version didn't start, and the old one is now {old}: {e}.");
+    let hint = format!("Quit Alola and rename that to {place}.");
+    Trouble::new(500, error, hint)
+}
+
 /// Where the old program is until the new one has shown that it works. Nothing else ever
 /// removes it from there.
 fn beside(place: &Path) -> PathBuf {
+    // Later versions look for this name too. Nobody calls a copy of their own that.
     match place.extension() {
-        Some(ending) => place.with_extension(format!("old.{}", ending.display())),
-        None => place.with_extension("old"),
+        Some(ending) => place.with_extension(format!("before-update.{}", ending.display())),
+        None => place.with_extension("before-update"),
     }
 }
 
@@ -255,8 +274,8 @@ fn is_free(old: &Path) -> Result<(), Trouble> {
         return Ok(());
     }
     let error = format!("The last update has left {}.", shown_path(old));
-    let hint = "The app removes it half a minute after its start. If it doesn't, get the new \
-                version yourself.";
+    let hint = "The app removes it soon after its start. If it is still there in five minutes, \
+                delete it yourself.";
     Err(Trouble::new(409, error, hint))
 }
 
@@ -364,15 +383,7 @@ impl Swapped {
         }
         let _ = fs::remove_file(state.taking_over());
         let bad = self.private.path().join("bad");
-        put_back(&self.place, &self.old, &bad).map_err(|e| {
-            let (old, place) = (shown_path(&self.old), shown_path(&self.place));
-            let error = format!("The new version didn't start, and the old one is now {old}: {e}.");
-            Trouble::new(
-                500,
-                error,
-                format!("Quit Alola and rename that to {place}."),
-            )
-        })?;
+        put_back(&self.place, &self.old, &bad).map_err(|e| now_at(&self.old, &self.place, &e))?;
         started
     }
 
@@ -482,7 +493,7 @@ impl Message {
 }
 
 fn remove(program: &Path) {
-    let _ = match program.is_dir() {
+    let _ = match program.is_dir() && cfg!(target_os = "macos") {
         true => fs::remove_dir_all(program),
         false => fs::remove_file(program),
     };

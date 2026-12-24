@@ -155,7 +155,7 @@ The app that people have updates itself, and only the old version decides how. I
 - `alola-admin` and `alola-admin-site`, the names under which the page keeps the secret and the site, and `/api/start`, which the old page asks until
   the new version answers
 - on a Mac, the app runs as long as its program does, as `open -W` waits for it. On Linux, the new program stays in the foreground, as the old one
-  waits for it. On Windows, it removes `alola-admin.old.exe`
+  waits for it. On Windows, it removes `alola-admin.before-update.exe`
 
 New versions can read more than that, but not less.
 
