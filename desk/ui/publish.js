@@ -129,20 +129,31 @@ function follow() {
     if (a.state === 'running') timer = setTimeout(step, 300);
     else { r.phase = a.state === 'done' ? 'done' : a.state === 'failed' ? 'fail' : ''; if (['old_plan', 'by_hand', 'new_server', 'changed_server'].includes(a.trouble?.code)) r.phase = ''; r.at = Date.now() / 1000; if (!r.phase) return again(a.trouble); await loadPages().catch(() => {}); }
     if (!location.hash.startsWith('#/publish')) { if (r.phase !== 'send') { S.run = null; refreshPub(); toast(r.phase === 'done' ? S.way.way === 'folder' ? w.toastFolder : w.toastDone : w.toastFail); dispatchEvent(new Event('alola-published')); } return; }
-    if (old !== r.state + r.step) go('publish'); else { const b = $('#bar'); if (b) { b.max = r.of || 1; b.value = r.done; } if ($('#cnt')) $('#cnt').textContent = plain(w.of, r); }
+    if (old !== r.state + r.step) { if (r.phase !== 'send' || !nextStep(r)) go('publish'); } else { const b = $('#bar'); if (b) { b.max = r.of || 1; b.value = r.done; } if ($('#cnt')) $('#cnt').textContent = plain(w.of, r); }
   };
   timer = setTimeout(step, 150);
 }
 const stop = tried(async () => { await post('publish/stop'); clearTimeout(timer); S.run = null; go('publish'); toast(w.stopped); });
 export function leaveRun() { if (S.run && S.run.phase !== 'send') S.run = null; }
 
+const canStop = r => !['swapping', 'removing', 'pushing'].includes(r.step);
+function stepsOf(r) {
+  const y = S.way.way, git = y === 'git', fold = y === 'folder', made = !git && S.way.what !== 'site', did = git ? ['committing', 'pushing'] : [made && 'making', 'sending', 'swapping', 'removing'].filter(Boolean), at = Math.max(made ? 1 : 0, did.indexOf(r.step));
+  const steps = git ? [w.committing, w.toGitHub] : [made && w.making, fold ? w.writing : w.sending, w.swapping, w.clearing].filter(Boolean);
+  return steps.map((s, i) => h('li', { class: i < at ? 'ok' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, h('span', { 'aria-hidden': 'true' }, i < at ? '✓' : i === at ? '›' : ''), i === at && r.of > 1 && !git ? h('div', s, ': ', h('span#cnt.n', plain(w.of, r))) : s));
+}
+/* In place, as a press on Stop is lost if the button is made anew before it is let go */
+function nextStep(r) {
+  const list = $('.steps'), bar = $('#bar'); if (!list || !bar) return false;
+  put(list, stepsOf(r)); bar.max = r.of || 1; bar.value = r.done; if (!canStop(r)) $('#stopb')?.remove();
+  return true;
+}
 function runView(r) {
-  const y = S.way.way, git = y === 'git', fold = y === 'folder', made = !git && S.way.what !== 'site', did = git ? ['committing', 'pushing'] : [made && 'making', 'sending', 'swapping', 'removing'].filter(Boolean), at = Math.max(made ? 1 : 0, did.indexOf(r.step)), day = t => (isToday(t) ? '' : w.onDay) + when(t);
+  const y = S.way.way, git = y === 'git', fold = y === 'folder', day = t => (isToday(t) ? '' : w.onDay) + when(t);
   const layout = (above, below, { cls = '', boat } = {}) => [topBar(), h('main#main.sea', { class: cls }, h('div.shore', h('div.wrap', above)), boat && h('div.wrap', icon.boat()), h('div.wave'), h('div.water', h('div.wrap', h('div.pubgrid', below))))];
   if (r.phase === 'send') {
-    const steps = git ? [w.committing, w.toGitHub] : [made && w.making, fold ? w.writing : w.sending, w.swapping, w.clearing].filter(Boolean);
-    return layout([h1(w.publishing), h('ol.steps', steps.map((s, i) => h('li', { class: i < at ? 'ok' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, h('span', { 'aria-hidden': 'true' }, i < at ? '✓' : i === at ? '›' : ''), i === at && r.of > 1 && !git ? h('div', s, ': ', h('span#cnt.n', plain(w.of, r))) : s))),
-      h('progress#bar.sendbar', { max: r.of || 1, 'aria-label': w.sentBar }), h('div.acts.gap', !['swapping', 'removing', 'pushing'].includes(r.step) && button(w.stopIt, stop), !fold && h('span.soft', w.oldUntil))],
+    return layout([h1(w.publishing), h('ol.steps', stepsOf(r)),
+      h('progress#bar.sendbar', { max: r.of || 1, 'aria-label': w.sentBar }), h('div.acts.gap', canStop(r) && button(w.stopIt, stop, 'b', { id: 'stopb' }), !fold && h('span.soft', w.oldUntil))],
     [h('div.place', h('h2', w.online)), h('p.soft', r.before ? plain(w.asOn, { date: day(r.before) }) : w.nothingYet)]);
   }
   if (r.phase === 'fail') { const t = r.trouble || {}; return layout([h1(w.broke), h('p.big-soft.gap-s', why({ message: t.error, hint: t.hint })), r.done && y === 'sftp' && r.step === 'sending' ? h('p.soft.gap-s', plain(w.arrived, { n: plain(w.of, r) })) : null,

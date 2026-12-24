@@ -166,6 +166,11 @@ test('publishing: files from before the app are told apart', async (p, T) => {
 test('publishing: stop, and going on elsewhere meanwhile', async (p, T) => {
   T.step = 600; await nav(p, 'publish'); await p.click('text=Publish anyway'); await p.until(`${h1} === 'Publishing'`); await p.click('text=Stop'); await p.until("document.querySelector('#toast').textContent.includes('Stopped.')"); await p.until(`${h1} === 'Nearly ready'`); T.step = 20; await p.click('text=Publish anyway'); await p.until(`${h1} === 'Publishing'`); await nav(p, 'writing'); await p.until("document.querySelector('#toast').textContent.includes('Your site is out.')");
 });
+test('publishing: a press on Stop counts, also when the next step begins before the button is let go', async (p, T) => {
+  T.step = 600; await nav(p, 'publish'); await p.click('text=Publish anyway'); await p.until(`${h1} === 'Publishing'`); T.run.step = 'making'; await wait(500);
+  const [x, y] = await p.eval("(() => { const r = [...document.querySelectorAll('button')].find(b => b.textContent === 'Stop').getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()"), mouse = type => p.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }), step = "document.querySelector('.steps .on').textContent", was = await p.eval(step);
+  await mouse('mousePressed'); T.run.step = 'sending'; await p.until(`${step} !== ${JSON.stringify(was)}`); await mouse('mouseReleased'); await p.until("document.querySelector('#toast').textContent.includes('Stopped.')"); assert.equal(T.run.state, 'stopped');
+});
 test('publishing: what the program says after the swap is read before the next look', async (p, T) => {
   T.step = 60; T.failAt = 6; T.failWith = { error: 'The new files are online, but not all old ones are gone. a.html has changed there just now.', hint: 'Look at the changes once more, then publish.', code: 'old_plan' };
   await nav(p, 'publish'); await p.click('text=Publish anyway'); await p.until("document.querySelector('#toast').textContent.includes('The new files are online')"); await p.until(`${h1} === 'Nearly ready'`);
