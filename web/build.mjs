@@ -106,13 +106,14 @@ export function inside(tag, text) {
 }
 
 /// The example as a zip, so that the page takes it like a zip that is dropped.
-/// Its README is for readers of the source and would be a file in the result.
+/// Its README, and that of its theme with a picture, are for readers of the source and
+/// would be files in the result.
 /// The names are sorted and the date is fixed, for the same bytes each time.
 function packExample() {
   const files = readdirSync(EXAMPLE, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(EXAMPLE, join(entry.parentPath, entry.name)).split(sep).join('/').normalize('NFC'))
-    .filter((path) => path !== 'README.md' && !isClutter(path) && !path.split('/').some((part) => part.startsWith('.')))
+    .filter((path) => !/(^|\/)(README\.md|screenshot\.jpg)$/.test(path) && !isClutter(path) && !path.split('/').some((part) => part.startsWith('.')))
     .sort();
   return zipSync(Object.fromEntries(files.map((path) => [path, new Uint8Array(readFileSync(join(EXAMPLE, path)))])), { level: 9, mtime: new Date(1980, 0, 1) });
 }
