@@ -5,17 +5,25 @@ use std::env::consts::{ARCH, OS};
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 
-use crate::fetch::{Fetch, Private, RELEASES, Wanted, check_stopped, sha256, system_program};
+use crate::fetch::{
+    Fetch, Private, RELEASES, Wanted, check_stopped, run_within, sha256, system_program,
+};
+use crate::owner;
 use crate::real_path::{real_path, shown};
 use crate::themes::keep_rights;
 
 /// The most bytes that the list of hashes and the archive may have.
 const SUMS_LIMIT: u64 = 64 * 1024;
 const ARCHIVE_LIMIT: u64 = 100 * 1024 * 1024;
+
+/// How long unpacking may take, and how long the new program to say its version.
+const TAR_TIME: Duration = Duration::from_secs(120);
+const TIME: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version([u32; 3]);
@@ -69,6 +77,8 @@ pub fn update(program: &Path, from: Version, fetch: &dyn Fetch) -> Result<Option
     if to <= from {
         return Ok(None);
     }
+    // Old systems have a group for `/usr/local` whose members are as good as root.
+    owner::check(&[folder, program], owner::ALL)?;
     // Before the archive is fetched, as this fails where nothing can be written.
     let private = Private::inside(folder).map_err(|e| match e.kind() {
         io::ErrorKind::PermissionDenied => anyhow::anyhow!(not_allowed(program)),
@@ -80,9 +90,10 @@ pub fn update(program: &Path, from: Version, fetch: &dyn Fetch) -> Result<Option
             to.notes()
         )
     })?;
-    keep_rights(&program.metadata()?, &new).context("can't give the new program its rights")?;
-    check_version(&new, to)?;
-    check_stopped()?;
+    keep_rights(&program.metadata()?, &File::open(&new)?)
+        .context("can't give the new program its rights")?;
+    check_version(&new, to, TIME)?;
+    check_stopped(fetch)?;
     let swapped = match cfg!(windows) {
         true => swap_aside(&new, program, |from, to| fs::rename(from, to)),
         false => fs::rename(&new, program).map_err(Into::into),
@@ -137,7 +148,6 @@ fn managed(program: &Path) -> Option<&'static str> {
         "/nix/",
         "/gnu/",
         "/snap/",
-        "/app/",
     ]) || is_in(&["/scoop/", "/chocolatey/", "/windowsapps/", "/winget/"]);
     is_packaged.then_some("a package manager has installed it, so use that one")
 }
@@ -186,10 +196,7 @@ fn get(version: Version, private: &Path, fetch: &dyn Fetch) -> Result<PathBuf> {
         &["-x", "-o", "-z"]
     });
     tar.args(["-f", "../1", &program]).current_dir(&folder);
-    let output = tar
-        .stdin(Stdio::null())
-        .output()
-        .context("cannot start tar")?;
+    let output = run_within(&mut tar, "", TAR_TIME).context("cannot run tar")?;
     if !output.status.success() {
         bail!("tar can't unpack {archive}");
     }
@@ -218,8 +225,8 @@ fn hash_of<'a>(file: &str, sums: &'a str) -> Option<&'a str> {
 }
 
 /// Starts the new program, before it takes the place of the old one.
-fn check_version(program: &Path, version: Version) -> Result<()> {
-    let output = Command::new(program).arg("--version").output();
+fn check_version(program: &Path, version: Version, time: Duration) -> Result<()> {
+    let output = run_within(Command::new(program).arg("--version"), "", time);
     let output = output.context("the new program doesn't start, so the old one stays")?;
     let said = String::from_utf8_lossy(&output.stdout);
     if !output.status.success() || said.trim_end() != format!("alola {version}") {
@@ -310,6 +317,7 @@ mod tests {
             "/usr/local/bin/alola",
             "/home/me/alola-try/alola",
             "/opt/alola/alola",
+            "/app/alola",
         ] {
             assert_eq!(managed(Path::new(path)), None, "{path}");
         }
@@ -324,6 +332,20 @@ mod tests {
         );
         assert_eq!(system("freebsd", "x86_64"), None);
         assert_eq!(system("linux", "arm"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_hangs_is_not_taken() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("alola");
+        fs::write(&program, "#!/bin/sh\nexec sleep 50\n").unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let start = std::time::Instant::now();
+        let version = Version::read("1.0.0").unwrap();
+        assert!(check_version(&program, version, Duration::from_millis(100)).is_err());
+        assert!(start.elapsed() < Duration::from_secs(20));
     }
 
     #[test]

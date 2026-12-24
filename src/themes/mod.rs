@@ -6,18 +6,20 @@
 mod list;
 mod setting;
 
+use std::ffi::OsStr;
 use std::fs::{self, File};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
 pub use list::{Theme, ThemeFile, all, read};
 pub(crate) use setting::keep_rights;
 
-use crate::config::Config;
+use crate::config::{Config, config_files};
 use crate::fetch::{Fetch, Private, Wanted, check_stopped, sha256};
 use crate::left_out::listed;
-use crate::real_path::shown;
+use crate::owner;
+use crate::real_path::{real_path, shown};
 use crate::site::{PageRequest, Site};
 use crate::windows;
 
@@ -86,15 +88,28 @@ pub fn set<'a>(
     if !is_plain(wanted) {
         bail!("\"{wanted}\" can't be the name of a theme (hint: `alola theme` lists them)");
     }
+    // Root goes by the real place, so that no link on the way can change after the check.
+    let root = &match owner::is_root() {
+        true => real_path(root).with_context(|| format!("cannot read {}", shown(root)))?,
+        false => root.to_owned(),
+    };
+    let place = root.join("themes");
+    let settings = config_files(root)?;
+    let config = root.join("config");
+    let mut changed: Vec<&Path> = vec![root, &config, &place];
+    changed.extend(settings.iter().map(PathBuf::as_path));
+    owner::check(&changed, owner::GROUP | owner::ALL)?;
     let before = Site::load(root)
         .context("the site has to work before it gets another theme")?
         .cfg
         .theme;
-    let place = root.join("themes");
     let own = folders(&place);
     // The same letters come first, as Linux can have `Story` and `story`.
     let there = own.iter().find(|name| *name == wanted);
     let there = there.or_else(|| own.iter().find(|name| name.eq_ignore_ascii_case(wanted)));
+    if let Some(there) = there {
+        owner::check(&[&place.join(there)], owner::GROUP | owner::ALL)?;
+    }
     let name = match (there, named(themes, wanted)) {
         (Some(there), Some(theme)) => {
             // Whatever is in it is the owner's, so nothing is put in its place.
@@ -124,19 +139,17 @@ pub fn set<'a>(
         }
         (None, None) => bail!("{}", unknown(wanted, themes, &own)),
     };
-    let is_new = there.is_none();
-    let lacks = match works(root, &name) {
-        Ok(lacks) => lacks,
-        Err(e) => {
-            if is_new {
+    let lacks = works(root, &name)
+        .with_context(|| {
+            format!("the site doesn't work with the theme {name}, so it keeps {before}")
+        })
+        .and_then(|lacks| check_stopped(fetch).map(|()| lacks))
+        .inspect_err(|_| {
+            if there.is_none() {
                 // It has only been there for a moment.
                 let _ = fs::remove_dir_all(place.join(&name));
             }
-            return Err(e.context(format!(
-                "the site doesn't work with the theme {name}, so it keeps {before}"
-            )));
-        }
-    };
+        })?;
     if name != before {
         setting::set(root, &name).with_context(|| {
             format!(
@@ -220,7 +233,7 @@ fn install(place: &Path, theme: &Theme, fetch: &dyn Fetch) -> Result<()> {
         fs::create_dir_all(to.parent().unwrap_or(&whole))?;
         fs::rename(&from, &to).with_context(|| format!("cannot write {}", file.path))?;
     }
-    check_stopped()?;
+    check_stopped(fetch)?;
     let to = place.join(theme.name);
     // A rename could take the place of an empty folder.
     if to.symlink_metadata().is_ok() {
@@ -255,12 +268,21 @@ fn difference(folder: &Path, theme: &Theme) -> Option<String> {
             let name = shown(path.strip_prefix(folder).unwrap_or(&path));
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 folders.push(path);
-            } else if name != ".DS_Store" && !theme.files.iter().any(|file| file.path == name) {
+            } else if !is_of_the_desktop(&entry.file_name())
+                && !theme.files.iter().any(|file| file.path == name)
+            {
                 return Some(format!("{name} isn't a part of it"));
             }
         }
     }
     None
+}
+
+/// Files that macOS and Windows put into any folder that somebody looks at.
+fn is_of_the_desktop(name: &OsStr) -> bool {
+    [".DS_Store", "Thumbs.db", "desktop.ini"]
+        .iter()
+        .any(|other| name == *other)
 }
 
 /// Tries the theme in memory. Returns what pages lack with it.

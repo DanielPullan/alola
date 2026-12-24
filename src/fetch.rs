@@ -6,7 +6,7 @@
 use std::fs::{self, DirBuilder, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -19,6 +19,9 @@ pub(crate) const RELEASES: &str = "https://github.com/DanielPullan/alola/release
 
 /// For all files of one call.
 const TIME: Duration = Duration::from_secs(10 * 60);
+
+/// For a question without files.
+const SHORT_TIME: Duration = Duration::from_secs(60);
 
 /// Where curl writes what went wrong.
 const ERRORS: &str = "errors";
@@ -36,6 +39,11 @@ pub trait Fetch {
 
     /// Where this address redirects to.
     fn leads_to(&self, url: &str) -> Result<String>;
+
+    /// Whether somebody has pressed Ctrl-C.
+    fn is_stopped(&self) -> bool {
+        STOPPED.load(Ordering::SeqCst)
+    }
 }
 
 /// The hash of all that `from` has, as `sha256sum` writes it.
@@ -115,8 +123,8 @@ pub fn stop_in_order() {
     });
 }
 
-pub(crate) fn check_stopped() -> Result<()> {
-    if STOPPED.load(Ordering::SeqCst) {
+pub(crate) fn check_stopped(fetch: &dyn Fetch) -> Result<()> {
+    if fetch.is_stopped() {
         bail!("stopped, and nothing has changed");
     }
     Ok(())
@@ -131,20 +139,56 @@ impl Fetch for Curl {
     }
 
     fn leads_to(&self, url: &str) -> Result<String> {
-        let curl = system_program("curl")?;
-        let mut command = command(&curl);
-        command.args(["--head", "--write-out", "\n%{redirect_url}"]);
-        command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = command.spawn().context("cannot start curl")?;
-        tell(&mut child, &format!("url = \"{}\"\n", checked(url)?));
-        let output = child.wait_with_output().context("cannot run curl")?;
-        check_stopped()?;
-        if !output.status.success() {
-            bail!(failure(&output.stderr));
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
-        Ok(text.lines().last().unwrap_or("").to_owned())
+        leads_to(&system_program("curl")?, url, SHORT_TIME)
     }
+}
+
+fn leads_to(curl: &Path, url: &str, time: Duration) -> Result<String> {
+    let mut command = command(curl);
+    command.args(["--head", "--write-out", "\n%{redirect_url}"]);
+    let output = run_within(
+        &mut command,
+        &format!("url = \"{}\"\n", checked(url)?),
+        time,
+    )
+    .context("cannot run curl")?;
+    if !output.status.success() {
+        bail!(failure(&output.stderr));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    Ok(text.lines().last().unwrap_or("").to_owned())
+}
+
+/// Runs a program that says little, and stops it if it takes too long.
+pub(crate) fn run_within(command: &mut Command, input: &str, time: Duration) -> Result<Output> {
+    command.stdin(Stdio::piped());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = Running(command.spawn()?);
+    tell(&mut child.0, input);
+    let start = Instant::now();
+    let status = loop {
+        let status = child.0.try_wait()?;
+        check_stopped(&Curl)?;
+        if let Some(status) = status {
+            break status;
+        }
+        if start.elapsed() > time {
+            bail!("it takes too long");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    if let Some(mut pipe) = child.0.stdout.take() {
+        pipe.read_to_end(&mut stdout)?;
+    }
+    if let Some(mut pipe) = child.0.stderr.take() {
+        pipe.read_to_end(&mut stderr)?;
+    }
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 /// curl with what is the same for each call. What to get follows on its input.
@@ -156,7 +200,8 @@ fn command(curl: &Path) -> Command {
         .args(["--proto", "=https", "--proto-redir", "=https", "--tlsv1.2"])
         .args(["--fail", "--silent", "--show-error"])
         .args(["--connect-timeout", "20", "--max-time", "300"])
-        .args(["--retry", "2", "--max-redirs", "5"])
+        .args(["--retry", "2", "--retry-max-time", "60"])
+        .args(["--max-redirs", "5"])
         .args(["--config", "-"])
         .stdin(Stdio::piped());
     command
@@ -191,7 +236,7 @@ fn failure(said: &[u8]) -> String {
     }
 }
 
-/// Stops curl if it still runs.
+/// Stops the program if it still runs.
 struct Running(Child);
 
 impl Drop for Running {
@@ -234,7 +279,7 @@ fn get(curl: &Path, wanted: &[Wanted], folder: &Path, time: Duration) -> Result<
     };
     let status = loop {
         let status = child.0.try_wait().context("cannot run curl")?;
-        check_stopped()?;
+        check_stopped(&Curl)?;
         if let Some((_, file)) = is_too_large() {
             bail!("{} is larger than it should be", file.url);
         }
@@ -255,7 +300,7 @@ fn get(curl: &Path, wanted: &[Wanted], folder: &Path, time: Duration) -> Result<
 
 /// Whether this curl has `--parallel`, which came with 7.66.
 fn can_get_several(curl: &Path) -> bool {
-    let output = Command::new(curl).args(["-q", "--version"]).output();
+    let output = run_within(Command::new(curl).args(["-q", "--version"]), "", SHORT_TIME);
     let said = output.map(|output| output.stdout).unwrap_or_default();
     let said = String::from_utf8_lossy(&said);
     let mut numbers = said.split_whitespace().nth(1).unwrap_or("").split('.');
@@ -346,6 +391,28 @@ mod tests {
             (get(&curl, &wanted, &folder, time), dir)
         }
 
+        /// What it says a page leads to.
+        fn leads(script: &str, time: Duration) -> Result<String> {
+            let (_, dir) = run(script, 5, Duration::ZERO);
+            leads_to(&dir.path().join("curl"), &format!("{RELEASES}latest"), time)
+        }
+
+        #[test]
+        fn a_question_ends_too() {
+            let script = "cat > /dev/null; echo HTTP/2 302; echo; echo https://example.org/x";
+            assert_eq!(leads(script, LONG).unwrap(), "https://example.org/x");
+            let start = Instant::now();
+            let error = leads("exec sleep 50", Duration::from_millis(100)).unwrap_err();
+            assert!(format!("{error:#}").contains("too long"), "{error:#}");
+            assert!(start.elapsed() < Duration::from_secs(20));
+            assert!(
+                leads("echo curl: no >&2; exit 6", LONG)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("curl: no")
+            );
+        }
+
         const LONG: Duration = Duration::from_secs(60);
 
         #[test]
@@ -359,6 +426,7 @@ mod tests {
                 let start = "-q --proto =https --proto-redir =https --tlsv1.2 --fail ";
                 assert!(arguments.starts_with(start), "{arguments}");
                 assert!(arguments.contains("--max-filesize 9"), "{arguments}");
+                assert!(arguments.contains("--retry-max-time 60"), "{arguments}");
                 assert_eq!(arguments.contains("--parallel"), is_parallel, "{arguments}");
                 let wanted = format!(
                     "url = \"{THEMES}a\"\noutput = \"0\"\nurl = \"{THEMES}b\"\noutput = \"1\"\n"

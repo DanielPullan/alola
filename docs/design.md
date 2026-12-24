@@ -34,6 +34,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/export/check.rs` | Makes all pages without writing them, and says what is wrong in them, for `alola check` |
 | `src/themes/` | The list of themes with the hash of each file, and what `alola theme` does with it |
 | `src/update.rs` | Puts the newest release in the place of the program, for `alola update` |
+| `src/owner.rs` | Says what these two may change when root starts them |
 | `src/fetch.rs` | Gets files from GitHub with the system's `curl`, for these two. Nothing else in Alola uses the network, but for the server |
 | `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |

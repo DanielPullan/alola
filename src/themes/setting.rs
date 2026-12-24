@@ -1,7 +1,7 @@
 //! Changes the setting `theme` as text, so that everything else in the file stays.
 
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{self, Write};
 use std::ops::Range;
 use std::path::Path;
 
@@ -56,9 +56,14 @@ pub(super) fn set(root: &Path, name: &str) -> Result<()> {
             shown(&file)
         );
     };
+    // Once and for all, as a link could lead elsewhere later. A link stays one.
+    let file = &match before {
+        Some(_) => real_path(&file)?,
+        None => file,
+    };
     // What the site has is compared too, as Alola itself reads it.
     let was = Config::load(root)?.0;
-    replace(&file, &new)?;
+    replace(file, &new)?;
     let is_right = Config::load(root).is_ok_and(|(now, _)| {
         let others = |config: &Config| {
             let mut raw = config.raw.clone();
@@ -69,12 +74,12 @@ pub(super) fn set(root: &Path, name: &str) -> Result<()> {
     });
     if !is_right {
         match &before {
-            Some(before) => replace(&file, before)?,
-            None => fs::remove_file(&file).with_context(|| cannot(&file))?,
+            Some(before) => replace(file, before)?,
+            None => fs::remove_file(file).with_context(|| cannot(file))?,
         }
         bail!(
             "{}: with the new line, it is read in another way",
-            shown(&file)
+            shown(file)
         );
     }
     Ok(())
@@ -171,39 +176,76 @@ fn value(line: &str) -> Option<Range<usize>> {
 }
 
 /// Writes a file anew beside the old one and renames it, so that there is always a
-/// whole one. Its rights stay.
+/// whole one. Its rights stay. `file` is its real place.
 fn replace(file: &Path, text: &str) -> Result<()> {
-    // A link stays one.
-    let file = &real_path(file).unwrap_or_else(|_| file.to_owned());
     let folder = file.parent().unwrap_or(Path::new("."));
     // Pico and Alola don't read settings whose name starts with a dot.
     let new = folder.join(format!(".alola-new-{}.yml", std::process::id()));
-    let write = || -> std::io::Result<()> {
-        let mut out = File::create_new(&new)?;
+    let mut out = new_file(&new).with_context(|| cannot(file))?;
+    let write = || -> io::Result<()> {
         out.write_all(text.as_bytes())?;
-        if let Ok(about) = file.metadata() {
-            keep_rights(&about, &new)?;
+        match file.metadata() {
+            Ok(about) => keep_rights(&about, &out)?,
+            // The first one can be read by those who can look into its folder.
+            Err(_) => take_rights(&folder.metadata()?, 0o666, &out)?,
         }
         out.sync_all()?;
         drop(out);
         fs::rename(&new, file)
     };
     write().map_err(|e| {
-        if e.kind() != std::io::ErrorKind::AlreadyExists {
-            let _ = fs::remove_file(&new);
-        }
+        let _ = fs::remove_file(&new);
         anyhow::Error::new(e).context(cannot(file))
     })
 }
 
-/// Gives a new file the rights of the old one, and its owner, if this user may do so.
-pub(crate) fn keep_rights(old: &fs::Metadata, new: &Path) -> std::io::Result<()> {
+/// Nobody else can read it until it has its rights, as settings can have secrets.
+fn new_file(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let _ = std::os::unix::fs::chown(new, Some(old.uid()), Some(old.gid()));
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.write(true).create_new(true).open(path)
+}
+
+/// Gives a new file the rights, the owner and the group of the old one. It is an error if
+/// that can't be done and somebody could no longer read it, such as a web server.
+pub(crate) fn keep_rights(old: &fs::Metadata, new: &File) -> io::Result<()> {
+    take_rights(old, 0o7777, new)
+}
+
+/// The same, with only those rights that are in `most`. All goes by the open file, as its
+/// name could lead elsewhere by now.
+#[cfg(unix)]
+fn take_rights(old: &fs::Metadata, most: u32, new: &File) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
+
+    let wanted = (old.uid(), old.gid());
+    let is_same = || {
+        new.metadata()
+            .map(|about| (about.uid(), about.gid()) == wanted)
+    };
+    if !is_same()? && fchown(new, Some(old.uid()), Some(old.gid())).is_err() {
+        // Only root can give a file away. A group is possible for those who are in it.
+        let _ = fchown(new, None, Some(old.gid()));
     }
-    fs::set_permissions(new, old.permissions())
+    let mut mode = old.mode() & most;
+    if !is_same()? {
+        if mode & 0o004 == 0 {
+            return Err(io::Error::other(
+                "it would have another owner or group, and those who read it now might not be \
+                 able to (hint: do this as its owner)",
+            ));
+        }
+        // It mustn't run with the rights of somebody else.
+        mode &= 0o777;
+    }
+    new.set_permissions(fs::Permissions::from_mode(mode))
+}
+
+/// Windows gives a new file the rights of its folder.
+#[cfg(not(unix))]
+fn take_rights(_: &fs::Metadata, _: u32, _: &File) -> io::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]
@@ -275,5 +317,64 @@ mod tests {
         ] {
             assert_eq!(changed(text, "story"), None, "{text}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_new_file_has_the_group_of_the_old_one() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.yml");
+        let own = dir.path().metadata().unwrap().gid();
+        let groups = std::process::Command::new("id").arg("-G").output().unwrap();
+        let groups = String::from_utf8(groups.stdout).unwrap();
+        let groups = groups
+            .split_whitespace()
+            .map(|id| id.parse::<u32>().unwrap());
+        for group in groups.filter(|group| *group != own).take(3).chain([own]) {
+            fs::write(&file, "old").unwrap();
+            // Not each group can be given away, such as those of a directory service.
+            if chown(&file, None, Some(group)).is_err() {
+                continue;
+            }
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+            replace(&file, "new").unwrap();
+            let about = file.metadata().unwrap();
+            assert_eq!((about.gid(), about.mode() & 0o777), (group, 0o640));
+            assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        }
+    }
+
+    /// A web server may only be able to read it by the owner or group that it has.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_others_could_no_longer_read_is_refused() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let dir = tempfile::tempdir().unwrap();
+        let is_root = dir.path().metadata().unwrap().uid() == 0;
+        let of_root = ["/etc/sudoers", "/etc/shadow", "/etc/master.passwd"];
+        let secret = of_root.iter().find_map(|path| {
+            let about = fs::metadata(path).ok()?;
+            (about.mode() & 0o004 == 0).then_some(about)
+        });
+        let new = File::create_new(dir.path().join("a")).unwrap();
+        if let Some(secret) = secret.filter(|_| !is_root) {
+            assert!(keep_rights(&secret, &new).is_err());
+        }
+        // One for everybody is as good as before. But it never runs as somebody else.
+        let public = fs::metadata("/etc/passwd").unwrap();
+        keep_rights(&public, &new).unwrap();
+        let mode = new.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, public.mode() & 0o777);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_file_is_private_until_it_has_its_rights() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = new_file(&dir.path().join("a")).unwrap();
+        assert_eq!(file.metadata().unwrap().mode() & 0o777, 0o600);
+        assert!(new_file(&dir.path().join("a")).is_err());
     }
 }

@@ -56,6 +56,24 @@ impl Fetch for Files<'_> {
     }
 }
 
+/// Somebody presses Ctrl-C once everything is here.
+struct Stopped<'a>(Files<'a>, std::cell::Cell<usize>);
+
+impl Fetch for Stopped<'_> {
+    fn get(&self, wanted: &[Wanted], folder: &Path) -> Result<()> {
+        self.0.get(wanted, folder)
+    }
+
+    fn leads_to(&self, _: &str) -> Result<String> {
+        unreachable!()
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.1.set(self.1.get().saturating_sub(1));
+        self.1.get() == 0
+    }
+}
+
 /// For what has to work, or fail, without asking for anything.
 struct Offline;
 
@@ -157,6 +175,34 @@ fn other_files_than_those_of_the_list_are_refused() {
     }
     let error = refused(root.path(), "story", &themes, &Files(&FILES[..2]));
     assert!(error.contains("404 for README.md"), "{error}");
+}
+
+#[test]
+fn ctrl_c_leaves_the_site_as_it_was() {
+    let (root, themes) = (site(&[]), list(&FILES));
+    // At the first time that it is asked for, and at the second, when the theme is there.
+    for time in [1, 2] {
+        let fetch = Stopped(Files(&FILES), time.into());
+        let error = refused(root.path(), "story", &themes, &fetch);
+        assert!(
+            error.contains("stopped, and nothing has changed"),
+            "{error}"
+        );
+    }
+    // A theme that was there before stays.
+    let fetch = Stopped(Files(&[]), 1.into());
+    refused(root.path(), "default", &[], &fetch);
+}
+
+#[test]
+fn what_a_desktop_leaves_in_a_folder_does_not_count() {
+    let (root, themes) = (site(&[]), list(&FILES));
+    done(set(root.path(), "story", &themes, &Files(&FILES)));
+    done(set(root.path(), "old", &themes, &Offline));
+    for name in [".DS_Store", "css/.DS_Store", "css/Thumbs.db", "desktop.ini"] {
+        write(root.path(), &format!("themes/story/{name}"), "x");
+    }
+    done(set(root.path(), "story", &themes, &Offline));
 }
 
 #[test]
@@ -283,6 +329,19 @@ fn only_the_setting_changes() {
     done(set(root.path(), "story", &themes, &Files(&FILES)));
     let made = fs::read_to_string(root.path().join("config/config.yml")).unwrap();
     assert_eq!(made, "theme: story\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |name: &str| {
+            root.path()
+                .join(name)
+                .metadata()
+                .unwrap()
+                .permissions()
+                .mode()
+        };
+        assert_eq!(mode("config/config.yml") & 0o777, mode("config") & 0o666);
+    }
     assert!(front(root.path()).contains("new"));
 }
 

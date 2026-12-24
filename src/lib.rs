@@ -11,6 +11,8 @@ mod htaccess;
 mod left_out;
 #[cfg(feature = "server")]
 mod log;
+#[cfg(not(target_os = "wasi"))]
+mod owner;
 mod php;
 #[cfg(not(target_os = "wasi"))]
 pub mod post;

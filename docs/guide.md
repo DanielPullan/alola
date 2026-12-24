@@ -312,6 +312,8 @@ A theme that is in `themes/` already, such as your own, can be named in the same
 - Only the value of `theme` changes in the settings, and your comments stay. If that line has an unusual form, Alola names it and you change
   it by hand
 - It needs `curl`, which Windows 10, macOS and nearly every Linux have
+- Don't use `sudo` for a site that isn't root's: Alola refuses that, as others could then make root change any file. As the owner of the
+  site, it is `sudo -u OWNER alola theme NAME`
 
 ### Your first theme
 
