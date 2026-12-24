@@ -284,6 +284,12 @@ test('a newer version: a quiet line, what stops it, and the page comes back with
   await p.until(`${h1} === 'Alola is starting again'`); assert.ok(!T.files.get(FOG).text.includes('WHILE')); await p.click('text=Bring'); await p.until(`${body}.endsWith(' WHILE IT CAME')`); assert.equal(T.version, '0.4.9'); assert.equal(await p.eval('location.hash'), '#/write/' + FOG); assert.equal(p.dialogs, 0);
   await nav(p, 'writing'); await p.click('text=Leave without saving'); await p.until("document.querySelector('.lead')"); assert.equal(await p.eval(news), '');
 });
+test('nothing can be typed once the text is kept for an update, and all of it goes on if that is refused', async (p, T) => {
+  const news = "document.querySelector('#news')?.textContent"; T.update.newest = '0.4.9'; T.goWait = 1500; T.run = { state: 'running', step: 'sending', done: 0, of: 9 };
+  await p.eval("void dispatchEvent(new Event('focus'))"); await p.until(`${news}?.includes('is out')`); T.getWait = 1000; await p.click('#upb'); await openFog(p); await typeAtEnd(p, ' KEPT'); await wait(1300);
+  await p.type(' LOST'); assert.ok((await p.eval(body)).endsWith(' KEPT')); await p.until("document.querySelector('#toast').textContent.includes('being published')"); await p.type(' MORE'); await p.until(`${body}.endsWith(' KEPT MORE')`);
+  await p.key('s', { mod: CMD }); await p.until("document.querySelector('#where').textContent.startsWith('Saved')"); assert.ok(T.files.get(FOG).text.endsWith(' KEPT MORE')); p.errors.length = 0;
+});
 test('a window that was open during an update takes the page of the new version, but never while a text isn’t saved', async (p, T) => {
   await p.eval('window.old = 1'); T.version = '0.4.9'; await p.eval("void dispatchEvent(new Event('focus'))"); await p.until('!window.old'); await p.until("document.querySelector('.lead')");
   await openFog(p); await p.eval('window.old = 1'); await typeAtEnd(p, ' MORE'); T.version = '0.5.0'; T.away = true; await wait(1300); await p.until("document.querySelector('#stopped').textContent.includes('running any more')"); T.away = false; await p.click('text=Try again'); await wait(600);

@@ -21,14 +21,16 @@ function line() {
 }
 
 async function update() {
-  getting = true; refused = null; news(); say($('#news')?.textContent || '');
+  const app = $('#app'); let had; getting = true; refused = null; news(); say($('#news')?.textContent || '');
   try {
     if (!(await post('update')).version) { S.app.update = { ...known(), newest: null }; return; }
+    /* What is typed from now on would be lost */
+    had = document.activeElement; app.inert = true;
     if (current()) await keepSafe();
     if (settingsWait()) await flushSettings();
     await post('update/go');
   } catch (e) { refused = e; if (!$('#news')) trouble(e); else say(why(e)); return; }
-  finally { getting = false; news(); }
+  finally { getting = false; news(); app.inert = false; if (refused && had?.isConnected) had.focus({ preventScroll: true }); }
   over(w.title, h('p.big-soft.gap-s', w.text));
   /* The new one, or the old one again if that didn't start, answers at the same address. Nothing else gets the secret. */
   for (const start = Date.now(); Date.now() - start < LONGEST;) {
