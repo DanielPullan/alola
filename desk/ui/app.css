@@ -189,6 +189,7 @@ progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;border:0
 .picgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.8rem;margin:1rem 0}.picgrid label{font-weight:400;font-size:.9rem;cursor:pointer;margin:0}.picgrid img{width:100%;aspect-ratio:1.6;object-fit:cover;border-radius:5px;border:3px solid transparent;display:block}.picgrid input{position:absolute;opacity:0}.picgrid input:checked+img{border-color:var(--mark)}.picgrid input:focus-visible+img{outline:3px solid var(--mark);outline-offset:2px}.picgrid label:has(:checked){font-weight:700}
 
 .binrow{grid-template-columns:minmax(0,1fr) auto}
+.stops{border:1px solid var(--line);border-radius:6px;padding:1.1rem 1.2rem;margin:.6rem 0}.stops h3:focus{outline:none}.stop{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;padding:.8rem 0;border-top:1px solid var(--line)}.stop>div:first-child{flex:1 1 15rem;min-width:0}.stop .hint{margin:.2rem 0 0}.stop .hint b{display:inline}.stop .acts{margin:0}.stop .acts span:empty{display:none}.stops .rows{margin-top:.8rem}.places li{overflow-wrap:anywhere}.stop .places{list-style:none;margin:.15rem 0 0;padding:0;font-size:.95rem;color:var(--soft)}.wrapany{overflow-wrap:anywhere}
 @media(max-width:1320px){.seebar .addr{display:none}}
 @media(max-width:1180px){.tools button{padding-inline:.42rem}.two{gap:2.6rem;grid-template-columns:minmax(0,1fr) 15rem}.now-look{grid-template-columns:minmax(0,1fr) 21rem;gap:2rem}.ed .top{gap:.3rem .8rem}}
 @media(max-width:860px){
@@ -200,7 +201,7 @@ progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;border:0
 .lead{grid-template-columns:1fr}.lead .b{justify-self:start}
 .row{grid-template-columns:minmax(0,1fr) 2.4rem}.row .when{grid-row:2;grid-column:1;text-align:left}.row .dots{grid-row:1/3;grid-column:2}
 .panes{grid-template-columns:minmax(0,1fr)}.ed[data-prev=side] .write{display:none}.see{padding:0 .6rem .6rem}.placing{display:none!important}.ed .top .end{margin-left:0;width:100%;gap:.6rem}.ed .where{flex:1}
-.ed .top{gap:.2rem .7rem}.hidesmall{display:none}.binrow{grid-template-columns:1fr}.pages .row .dots{grid-row:1}.try .b{white-space:nowrap}.details{grid-template-columns:1fr}.write{padding-top:1rem}.tools{top:-1rem}
+.ed .top{gap:.2rem .7rem}.hidesmall{display:none}.binrow{grid-template-columns:1fr}.binrow>.b{justify-self:start}.pages .row .dots{grid-row:1}.try .b{white-space:nowrap}.details{grid-template-columns:1fr}.write{padding-top:1rem}.tools{top:-1rem}
 .chg li{grid-template-columns:minmax(0,1fr) auto}.chg .k{grid-column:1/-1}.chg .full{grid-column:1/-1}
 .mrow{grid-template-columns:1fr 1fr}.mrow .btns{grid-column:1/-1}
 dialog .in{padding:1.2rem 1.1rem}

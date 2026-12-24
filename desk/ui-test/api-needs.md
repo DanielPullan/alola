@@ -71,6 +71,8 @@ Marked with **new**: not in the design, or more than it says. All bodies are JSO
   header: {file: {...}}, plugins, seen}`. **new:** `config` has the settings beside `theme_config` that the theme offers.
   `header` has the lines of the files that offers with `store: "header"` name.
   `date_format` is null if nothing is set, and `date_example` is what 24 December 2026, 09:00 looks like now.
+  `security` is `{strict, scripts, styles, fonts, frames}`.
+- `POST security {set}` gives `{pages, blocked: [{file, line, kind, what, hint, allow, pages}]}`, and writes nothing.
 - `PUT settings {set, seen}` gives the same form as `GET`, and 409 if it was changed elsewhere. In `theme_config`, `config` and
   `header` each name is one of the offers, with dots for deeper ones, and null takes it out. All that isn't named stays as it is.
 - A plugin: `{name, on, because, needs}`. **new:** `known: false` for one that Alola doesn't run, `fixed` with the reason if it
