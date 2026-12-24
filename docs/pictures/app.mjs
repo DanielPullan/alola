@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { browserIn } from './tools.mjs';
 
 const [desk, ...names] = process.argv.slice(2);
 if (!desk) throw new Error('Say where the program alola-desk is.');
@@ -20,19 +21,12 @@ const blog = path.join(documents, 'slack-water');
 const out = path.join(documents, 'website');
 const entries = path.join(blog, 'content', 'entries');
 
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
 const day = days => {
   const date = new Date();
   date.setDate(date.getDate() + days);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
-/* Three pixels for two, so that text is sharp on good screens. The preview is a process of its own, which only follows
-   what Chrome is started with. */
-const real = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(file => file && fs.existsSync(file));
-if (!real) throw new Error('No Chrome found. Set CHROME.');
-process.env.CHROME = path.join(home, 'chrome');
-fs.writeFileSync(process.env.CHROME, `#!/bin/sh\nexec "${real}" --force-device-scale-factor=1.5 --hide-scrollbars "$@"\n`, { mode: 0o755 });
-const { chrome, wait } = await import('../../desk/ui-test/chrome.mjs');
-
 const entry = (title, date, about, tide, text) =>
   `---\nTitle: ${title}\nDescription: ${about}\nDate: ${date}\nTemplate: post\ntide: ${tide}\nturning: half past nine\nwind: West, a little\n---\n\n${text}\n`;
 
@@ -86,7 +80,7 @@ let app, browser;
 try {
   makeBlog();
   app = await start();
-  browser = await chrome();
+  browser = await browserIn(home, '--force-device-scale-factor=1.5');
   const p = await browser.page();
   const go = async to => { await p.eval(`void (location.hash = '#/${to}')`); await wait(600); };
   const text = "document.querySelector('#app').innerText";
