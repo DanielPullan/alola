@@ -61,7 +61,7 @@ pub fn sha256(from: &mut impl Read) -> io::Result<String> {
 
 /// A program of the system. One in the current folder is never taken, nor one beside
 /// Alola, as that can be a folder for downloads.
-pub(crate) fn system_program(name: &str) -> Result<PathBuf> {
+pub fn system_program(name: &str) -> Result<PathBuf> {
     let found = if cfg!(windows) {
         let system = std::env::var_os("SystemRoot").map(PathBuf::from);
         system.map(|system| system.join("System32").join(format!("{name}.exe")))
@@ -153,7 +153,7 @@ fn leads_to(curl: &Path, url: &str, time: Duration) -> Result<String> {
     )
     .context("cannot run curl")?;
     if !output.status.success() {
-        bail!(failure(&output.stderr));
+        bail!(failure(output.status.code(), &output.stderr));
     }
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(text.lines().last().unwrap_or("").to_owned())
@@ -225,16 +225,46 @@ fn tell(child: &mut Child, settings: &str) {
     }
 }
 
-/// What curl says, made harmless, as a server can have a part in it.
-fn failure(said: &[u8]) -> String {
+/// What it means that curl ended with `code`. Its own words are for people who know curl, and
+/// a server can have a part in them, so only the number of the answer is taken from those.
+fn failure(code: Option<i32>, said: &[u8]) -> String {
     let said = String::from_utf8_lossy(said);
-    let line = said.lines().next().unwrap_or("");
-    let line: String = line.chars().filter(|c| !c.is_control()).take(300).collect();
-    match line.is_empty() {
-        true => "curl failed, and doesn't say why".to_owned(),
-        false => line,
-    }
+    let answer = said.split("returned error: ").nth(1).unwrap_or("");
+    let answer: String = answer.chars().take_while(char::is_ascii_digit).collect();
+    let text = match code {
+        Some(22) if answer == NOT_THERE => "GitHub doesn't have it (404)",
+        Some(22) => {
+            let number = match answer.len() {
+                3 => format!(" ({answer})"),
+                _ => String::new(),
+            };
+            return format!("GitHub refused it{number} (hint: try again in a few minutes)");
+        }
+        Some(5..=7) => {
+            "GitHub can't be reached (hint: look at your internet connection, then try again)"
+        }
+        Some(16 | 18 | 28 | 52 | 55 | 56 | 92 | 95 | 96) => {
+            "the connection to GitHub broke (hint: look at your internet connection, then try again)"
+        }
+        Some(35 | 60 | 77) => {
+            "there is no safe connection to GitHub (hint: look at the clock of this computer, and \
+             at a proxy or virus scanner that may be in between)"
+        }
+        Some(23) => "a file can't be written (hint: the disk may be full)",
+        Some(63) => "a file there is larger than it should be",
+        Some(code) => {
+            return format!(
+                "getting it from GitHub failed, with curl's error {code} (hint: try again in a few \
+                 minutes)"
+            );
+        }
+        None => "curl was stopped by something else (hint: try again)",
+    };
+    text.to_owned()
 }
+
+/// What GitHub answers if a file isn't there.
+const NOT_THERE: &str = "404";
 
 /// Stops the program if it still runs.
 struct Running(Child);
@@ -293,7 +323,7 @@ fn get(curl: &Path, wanted: &[Wanted], folder: &Path, time: Duration) -> Result<
     };
     if !status.success() {
         let said = fs::read(folder.join(ERRORS)).unwrap_or_default();
-        bail!(failure(&said));
+        bail!(failure(status.code(), &said));
     }
     Ok(())
 }
@@ -409,7 +439,7 @@ mod tests {
                 leads("echo curl: no >&2; exit 6", LONG)
                     .unwrap_err()
                     .to_string()
-                    .contains("curl: no")
+                    .starts_with("GitHub can't be reached (hint: ")
             );
         }
 
@@ -449,11 +479,33 @@ mod tests {
         }
 
         #[test]
-        fn it_says_what_curl_says() {
-            let script = "printf 'curl: (22) \\033[31m404\\nmore' >&2; exit 22";
-            let error = run(script, 5, LONG).0.unwrap_err().to_string();
-            assert_eq!(error, "curl: (22) [31m404");
-            assert!(run("exit 3", 5, LONG).0.is_err());
+        fn it_says_what_went_wrong_without_the_words_of_curl() {
+            for (script, wanted) in [
+                (
+                    "echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22",
+                    "GitHub doesn't have it (404)",
+                ),
+                (
+                    "echo 'curl: (22) The requested URL returned error: 503' >&2; exit 22",
+                    "GitHub refused it (503) (hint: try",
+                ),
+                (
+                    "echo 'curl: (56) process_pending_input: nghttp2_session_mem_recv() returned \
+                     -902' >&2; exit 56",
+                    "the connection to GitHub broke (hint: look",
+                ),
+                (
+                    "exit 3",
+                    "getting it from GitHub failed, with curl's error 3 ",
+                ),
+            ] {
+                let error = run(script, 5, LONG).0.unwrap_err().to_string();
+                assert!(error.starts_with(wanted), "{error}");
+                assert!(
+                    !error.contains("curl: ") && !error.contains("nghttp2"),
+                    "{error}"
+                );
+            }
         }
     }
 }

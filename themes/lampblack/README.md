@@ -17,6 +17,8 @@ All are optional, below `theme_config` in `config/config.yml`.
 | `language` | `en` | The language you write in |
 | `icon` | the theme’s own | The small picture in the browser’s tab, such as `%assets_url%/icon.svg` |
 
+Dates follow the setting `date_format` of the site. Without it, the theme writes them in its own way.
+
 ## Headers
 
 | Header | Default | What it does |

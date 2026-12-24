@@ -10,11 +10,11 @@ mod placeholders;
 mod tree;
 
 pub use crate::yaml::Count as YamlCount;
-pub use front_matter::{ContentError, MetaOptions, ParsedPage, parse_page};
+pub use front_matter::{ContentError, MetaOptions, ParsedPage, parse_page, split};
 pub use markdown::{Converter, Html, MarkdownOptions, render_markdown, render_markdown_with};
 pub use page::{Page, build_pages, page_url};
 pub(crate) use page::{URL_ENCODED, encoded_url, without_index};
 pub use parsedown::{Doubt, Refused};
 pub use placeholders::{PlaceholderCtx, substitute};
-pub use tree::{ContentTree, PageFile, Resolution, safe_url_segments};
-pub(crate) use tree::{is_ignored, safe_segments};
+pub(crate) use tree::safe_segments;
+pub use tree::{ContentTree, PageFile, Resolution, is_ignored, safe_url_segments};

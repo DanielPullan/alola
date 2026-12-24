@@ -26,6 +26,8 @@ use crate::htaccess::{Access, Top, Verdict};
 use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path, shown};
+#[cfg(feature = "server")]
+use crate::security;
 use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::redirects::{Redirects, To, asked, inside};
 use crate::stand_ins::search::{self, Search, Wanted};
@@ -101,6 +103,24 @@ pub struct Site {
     told: Mutex<HashSet<String>>,
     /// The pages that the server has found for the sitemap and the feed.
     pub(crate) listing: Listing,
+}
+
+/// What counts in place of what is on the disk, for a look at a site before anything of
+/// it is saved.
+#[derive(Debug, Clone, Default)]
+pub struct Instead {
+    /// The texts of files, by their paths from the content folder, such as `blog/a.md`.
+    /// The files needn't be there.
+    pub texts: BTreeMap<String, String>,
+    /// Files, named in the same way, that are shown although visitors don't get them yet:
+    /// a draft as the page that it would be, and a post before its date.
+    pub shown: Vec<String>,
+    /// Settings that take the place of those with the same name, `theme` too.
+    pub settings: Map<String, Json>,
+    /// Takes the place of the site's `base_url`. It ends with `/`.
+    pub address: Option<String>,
+    /// The folder with the theme's folder, in place of the site's `themes`.
+    pub themes: Option<PathBuf>,
 }
 
 /// What a visitor asks for.
@@ -197,24 +217,34 @@ struct Shown<'a> {
 impl Site {
     /// Reads the site in the folder `root`.
     pub fn load(root: &Path) -> Result<Site> {
-        Site::build(root, None, None, None, Timestamp::now())
+        Site::load_with(root, &Instead::default())
+    }
+
+    /// The same as if this were on the disk. It writes nothing.
+    pub fn load_with(root: &Path, instead: &Instead) -> Result<Site> {
+        Site::build(root, instead, None, None, Timestamp::now())
     }
 
     /// The same as if its settings named this theme.
     #[cfg(not(target_os = "wasi"))]
     pub(crate) fn load_with_theme(root: &Path, theme: &str) -> Result<Site> {
-        Site::build(root, Some(theme), None, None, Timestamp::now())
+        let settings = Map::from_iter([("theme".to_owned(), theme.into())]);
+        let instead = Instead {
+            settings,
+            ..Instead::default()
+        };
+        Site::load_with(root, &instead)
     }
 
-    /// Reads the site for an export. `address` takes the place of its
-    /// `base_url`. What isn't used of the site isn't among the warnings.
-    pub(crate) fn load_for_export(root: &Path, address: &str) -> Result<Site> {
-        Site::load_at(root, address, Timestamp::now())
+    /// Reads the site for an export, as if `instead` were on the disk. `address` takes the
+    /// place of its `base_url`. What isn't used of the site isn't among the warnings.
+    pub(crate) fn load_for_export(root: &Path, instead: &Instead, address: &str) -> Result<Site> {
+        Site::build(root, instead, None, Some(address), Timestamp::now())
     }
 
     /// The same as if it were read at the time `now`, as dates can depend on it.
     pub(crate) fn load_at(root: &Path, address: &str, now: Timestamp) -> Result<Site> {
-        Site::build(root, None, None, Some(address), now)
+        Site::build(root, &Instead::default(), None, Some(address), now)
     }
 
     /// Whether the templates only escape text as a plugin is there: see
@@ -227,10 +257,12 @@ impl Site {
     /// Reads the site again. If the theme got worse, the new site keeps the
     /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        let mut new = Site::build(&self.root, None, None, None, Timestamp::now())?;
+        let as_it_is = &Instead::default();
+        let mut new = Site::load_with(&self.root, as_it_is)?;
         match theme_choice::choose(&new, self) {
             Some(kept) => {
-                let mut site = Site::build(&self.root, None, Some(&kept), None, Timestamp::now())?;
+                let mut site =
+                    Site::build(&self.root, as_it_is, Some(&kept), None, Timestamp::now())?;
                 // The change to wait for is one to the theme on the disk.
                 site.theme_files = new.theme_files;
                 Ok(site)
@@ -290,6 +322,12 @@ impl Site {
         &self.theme_files
     }
 
+    /// The folder of the theme.
+    #[cfg(not(target_os = "wasi"))]
+    pub(crate) fn theme_folder(&self) -> &Path {
+        &self.theme_source.dir
+    }
+
     /// Whether something failed that may be over soon, such as reading a page
     /// or template.
     pub(crate) fn needs_retry(&self) -> bool {
@@ -298,24 +336,23 @@ impl Site {
 
     fn build(
         root: &Path,
-        theme: Option<&str>,
+        instead: &Instead,
         kept: Option<&Kept>,
         export: Option<&str>,
         now: Timestamp,
     ) -> Result<Site> {
         check_folder(root)?;
-        let (mut cfg, mut warnings) = Config::load(root)?;
-        if let Some(theme) = theme {
-            cfg.theme = theme.to_owned();
-            cfg.raw["theme"] = theme.into();
-        }
-        let mut own_address = None;
+        let (mut cfg, mut warnings) = Config::load_with(root, &instead.settings)?;
+        let own_address;
         if let Some(address) = export {
             own_address = cfg.set_for_export(address);
         } else {
             warnings.extend(left_out::plugins(root, &cfg.raw));
             warnings.extend(left_out::files_in_root(root, &cfg));
-            own_address.clone_from(&cfg.base_url);
+            own_address = match &instead.address {
+                Some(address) => cfg.set_for_export(address),
+                None => cfg.base_url.clone(),
+            };
             if leads_out(&cfg.content_dir, root).unwrap_or(false) {
                 let real = real_path(&cfg.content_dir)?;
                 warnings.push(format!(
@@ -331,6 +368,8 @@ impl Site {
         }
         let maybe_old = left_out::maybe_old_plugins(root);
         let mut kept_escapes = None;
+        let themes = instead.themes.clone();
+        let themes = themes.unwrap_or_else(|| root.join("themes"));
         let theme_source = match kept {
             Some(kept) => {
                 warnings.extend(kept.warnings.iter().cloned());
@@ -338,7 +377,8 @@ impl Site {
                 kept.running.theme_source.clone()
             }
             None => {
-                let mut source = ThemeSource::load(root, &cfg.theme, cfg.count, &mut warnings)?;
+                let mut source =
+                    ThemeSource::load((root, &themes), &cfg.theme, cfg.count, &mut warnings)?;
                 if left_out::is_off("PicoDeprecated", &cfg.raw) {
                     // Pico then treats every theme as a new one.
                     source.version = ThemeVersion::CURRENT;
@@ -374,12 +414,14 @@ impl Site {
         opts.lower_names = theme_source.version.is_before_pico_2();
         let mut tree = ContentTree::scan(&cfg.content_dir, &cfg.content_ext)?;
         warnings.extend(tree.warnings.iter().cloned());
+        let due;
+        (tree, due) = tree.with(&instead.texts, &instead.shown, &cfg.content_ext);
         let base_url = cfg.base_url.as_deref().unwrap_or("http://localhost/");
         let mut pages = build_pages(&tree, &cfg, base_url, &opts);
         let mut scheduled = None;
         if stand_ins.has(SCHEDULED_POSTS) {
             let zone = date::time_zone(&cfg.timezone).unwrap_or(TimeZone::UTC);
-            (tree, scheduled) = hold_back(tree, &mut pages, &zone, now, &mut warnings);
+            (tree, scheduled) = hold_back(tree, &mut pages, &due, &zone, now, &mut warnings);
         }
         stand_ins.change_addresses(&cfg, &mut pages);
         for page in pages.iter_mut().filter(|page| page.address != page.id) {
@@ -402,7 +444,7 @@ impl Site {
         let mut theme = match kept {
             Some(kept) => kept.running.theme.clone(),
             None => {
-                let theme = load_theme(root, &cfg.theme, &page_templates)?;
+                let theme = load_theme(&themes, &cfg.theme, &page_templates)?;
                 warnings.extend(theme.warnings.iter().cloned());
                 warnings.extend(theme.errors.iter().map(ToString::to_string));
                 theme
@@ -509,6 +551,18 @@ impl Site {
             site.warnings.extend(warning);
         }
         Ok(site)
+    }
+
+    /// The rules for browsers, for a file with this type.
+    #[cfg(feature = "server")]
+    pub(crate) fn policy(&self, content_type: &str) -> String {
+        let place = match content_type.starts_with("image/svg") {
+            true => security::Place::HeaderOfSvg,
+            false => security::Place::Header,
+        };
+        let own = [&self.own_address, &self.cfg.base_url];
+        let own: Vec<&str> = own.into_iter().flatten().map(String::as_str).collect();
+        self.cfg.security.policy(&own, place)
     }
 
     /// Makes the page a visitor asked for. It never fails: a page which
@@ -1218,10 +1272,11 @@ impl Scheduled {
     }
 }
 
-/// Takes out the pages whose date is still to come.
+/// Takes out the pages whose date is still to come, but for some.
 fn hold_back(
     tree: ContentTree,
     pages: &mut Vec<Page>,
+    not_these: &HashSet<String>,
     zone: &TimeZone,
     now: Timestamp,
     warnings: &mut Vec<String>,
@@ -1231,7 +1286,7 @@ fn hold_back(
         time.filter(|time| *time > now.as_second())
     };
     let mut held = HashSet::new();
-    for page in pages.iter() {
+    for page in pages.iter().filter(|page| !not_these.contains(&page.id)) {
         let unclear = page.local_time(zone, now).err();
         if let Some(why) = &unclear {
             let file = tree.files.iter().find(|file| file.id == page.id);
@@ -1246,7 +1301,9 @@ fn hold_back(
         }
     }
     // Drafts aren't shown then either.
-    let times = pages.iter().filter(|page| !page.is_draft());
+    let times = pages
+        .iter()
+        .filter(|page| !page.is_draft() && held.contains(&page.id));
     let times: Vec<i64> = times.filter_map(later).collect();
     pages.retain(|page| !held.contains(&page.id));
     let scheduled = times.iter().min().map(|next| Scheduled {
@@ -1501,8 +1558,8 @@ pub(crate) fn check_folder(root: &Path) -> Result<()> {
     }
 }
 
-fn load_theme(root: &Path, name: &str, page_templates: &BTreeSet<String>) -> Result<ThemeEnv> {
-    let dir = root.join("themes").join(name);
+fn load_theme(themes: &Path, name: &str, page_templates: &BTreeSet<String>) -> Result<ThemeEnv> {
+    let dir = themes.join(name);
     ThemeEnv::load_for_pages(&dir, page_templates).map_err(|errors| {
         let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
         anyhow!("the theme \"{name}\" can't be used:\n{}", errors.join("\n"))
@@ -1579,12 +1636,12 @@ struct ThemeSettings {
 impl ThemeSource {
     /// `count` is that of the site's settings, which Pico reads first.
     fn load(
-        root: &Path,
+        folders: (&Path, &Path),
         name: &str,
         mut count: YamlCount,
         warnings: &mut Vec<String>,
     ) -> Result<ThemeSource> {
-        let dir = theme_folder(root, name)?;
+        let dir = theme_folder(folders, name)?;
         let file = dir.join("pico-theme.yml");
         let is_there = file.is_file() || file.is_symlink();
         let mut own = if is_there {
@@ -1727,8 +1784,7 @@ fn check_twig_options(
 }
 
 /// The folder of the theme, which must be inside `themes`.
-fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
-    let themes = root.join("themes");
+fn theme_folder((root, themes): (&Path, &Path), name: &str) -> Result<PathBuf> {
     let is_plain = !name.is_empty()
         && !name.contains(['\\', '\0'])
         && Path::new(name)
@@ -1752,7 +1808,7 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
     }
     let real = real?;
     let real_themes =
-        real_path(&themes).with_context(|| format!("cannot read {}", shown(&themes)))?;
+        real_path(themes).with_context(|| format!("cannot read {}", shown(themes)))?;
     if real == real_themes || !real.starts_with(&real_themes) {
         bail!("setting \"theme\": \"{name}\" leads to outside the folder themes");
     }

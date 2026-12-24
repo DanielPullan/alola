@@ -54,22 +54,20 @@ pub fn make(root: &Path, folder: Option<&Path>, title: &str) -> Result<Made> {
         None => usual_folder(&site)?,
     };
     let place = content.join(&folder);
-    let name = format!("{name}{}", site.cfg.content_ext);
-    if let Some(other) = already_there(&place, &name, &site.cfg.content_ext)? {
+    let ext = &site.cfg.content_ext;
+    let file = format!("{name}{ext}");
+    if let Some(other) = already_there(&place, &file, ext)? {
         bail!(
             "there is already {} (hint: take another title, or go on in that file)",
             for_reader(&other)
         );
     }
-
-    let zone = date::time_zone(&site.cfg.timezone).unwrap_or(TimeZone::UTC);
-    let today = zone.to_datetime(Timestamp::now()).date();
-    let mut text = format!("---\nTitle: {}\nDate: {today}\n", yaml::text(&title));
-    if let Some(template) = same_template(&site, &folder) {
-        text += &format!("Template: {}\n", yaml::text(template));
-    }
-    text += "---\n\nWrite here.\n";
-    let path = place.join(&name);
+    let template = same_template(&site, &folder);
+    let text = format!(
+        "{}Write here.\n",
+        front_matter(&title, template, &site.cfg.timezone)
+    );
+    let path = place.join(&file);
     let cannot = || format!("cannot write {}", for_reader(&path));
     // This never opens a file that is there.
     let mut file = fs::File::create_new(&path).with_context(cannot)?;
@@ -79,6 +77,21 @@ pub fn make(root: &Path, folder: Option<&Path>, title: &str) -> Result<Made> {
         file: for_reader(&path),
         address: address(root, &path),
     })
+}
+
+/// The start of a post of today.
+pub fn front_matter(title: &str, template: Option<&str>, timezone: &str) -> String {
+    let zone = date::time_zone(timezone).unwrap_or(TimeZone::UTC);
+    let today = zone.to_datetime(Timestamp::now()).date();
+    let mut text = "---\n".to_owned();
+    if !title.is_empty() {
+        text += &format!("Title: {}\n", yaml::text(title));
+    }
+    text += &format!("Date: {today}\n");
+    if let Some(template) = template {
+        text += &format!("Template: {}\n", yaml::text(template));
+    }
+    text + "---\n\n"
 }
 
 /// A plugin can give pages other addresses, so this asks the site as it is now.
@@ -97,13 +110,13 @@ fn for_reader(path: &Path) -> String {
 }
 
 /// Without line ends and other control characters, which could start a new header.
-fn one_line(title: &str) -> String {
+pub fn one_line(title: &str) -> String {
     let title = title.replace(char::is_control, " ");
     title.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The name for a file, without its ending. `None` if nothing of the title is left.
-fn file_name(title: &str) -> Option<String> {
+pub fn file_name(title: &str) -> Option<String> {
     let mut name = String::new();
     for c in title.to_lowercase().nfc() {
         if let Some(letters) = plain_letters(c) {
@@ -229,7 +242,7 @@ fn usual_folder(site: &Site) -> Result<PathBuf> {
 
 /// What is there already with this name, also if only capitals differ, as some systems
 /// take them for the same. A folder can have the address too.
-fn already_there(folder: &Path, name: &str, ext: &str) -> Result<Option<PathBuf>> {
+pub fn already_there(folder: &Path, name: &str, ext: &str) -> Result<Option<PathBuf>> {
     let cannot = || format!("cannot read {}", for_reader(folder));
     let (file, id) = (folded(name), folded(name.strip_suffix(ext).unwrap_or(name)));
     for entry in fs::read_dir(folder).with_context(cannot)? {
@@ -247,7 +260,7 @@ fn already_there(folder: &Path, name: &str, ext: &str) -> Result<Option<PathBuf>
 }
 
 /// The template that all posts of the folder have.
-fn same_template<'a>(site: &'a Site, folder: &Path) -> Option<&'a str> {
+pub fn same_template<'a>(site: &'a Site, folder: &Path) -> Option<&'a str> {
     let folder = shown(folder);
     let posts = site.pages.iter();
     let posts = posts.filter(|page| is_post(page) && folder_of(page) == folder);

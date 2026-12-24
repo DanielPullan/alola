@@ -174,7 +174,10 @@ fn other_files_than_those_of_the_list_are_refused() {
         assert!(error.contains("hint: by hand"), "{error}");
     }
     let error = refused(root.path(), "story", &themes, &Files(&FILES[..2]));
-    assert!(error.contains("404 for README.md"), "{error}");
+    assert!(
+        error.contains("the theme story couldn't be got: 404 for README.md"),
+        "{error}"
+    );
 }
 
 #[test]

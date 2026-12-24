@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import struct
@@ -96,8 +97,9 @@ class Release(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name).resolve()
         self.root = self.folder / "sources"
-        for name in ["Cargo.toml", "README.md", "web/README.md", "scripts/release.py",
-                     "scripts/release-readme.md", "scripts/release-readme-web.md"]:
+        for name in ["Cargo.toml", "admin/Cargo.toml", "starter/assets/icon.svg", "README.md", "web/README.md", "scripts/release.py",
+                     "scripts/release-readme.md", "scripts/release-readme-web.md",
+                     "scripts/release-readme-admin.md"]:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.root / name)
         (self.root / "LICENSE").write_text("the licence of Alola\n")
@@ -135,6 +137,24 @@ class Release(unittest.TestCase):
             "--rust-copyright", self.copyright, "--out", out or self.out, **options,
         )
 
+    def pack_app(self, target, content, out=None, starter=None, **options):
+        """The app, with a `codesign` that only leaves its mark."""
+        self.script("codesign", """
+import sys
+from pathlib import Path
+path = Path(sys.argv[-1])
+if path.is_dir() and "--sign" in sys.argv:
+    (path / "Contents/_CodeSignature").mkdir()
+    (path / "Contents/_CodeSignature/CodeResources").write_text("the seal")
+""")
+        self.environment["PATH"] = f"{self.folder / 'bin'}{os.pathsep}{os.environ['PATH']}"
+        if "darwin" in target:
+            self.program(starter or content, "Alola Admin")
+        return self.run_it(
+            "pack", "--app", "--target", target, "--program", self.program(content, "alola-admin"),
+            "--rust-copyright", self.copyright, "--out", out or self.out, **options,
+        )
+
     def web(self, out=None, changed=None, **options):
         dist = self.folder / "dist"
         dist.mkdir(exist_ok=True)
@@ -147,11 +167,11 @@ class Release(unittest.TestCase):
             "--out", out or self.out, **options,
         )
 
-    def unpacked(self, system):
+    def unpacked(self, system, program="alola"):
         """The files of an archive: name without the folder, and content."""
-        name = f"alola-{VERSION}-{system}"
-        if system.startswith("windows-"):
-            return self.unzipped(name)
+        name = f"{program}-{VERSION}-{system}"
+        if (self.out / f"{name}.zip").exists():
+            return self.unzipped(name, program)
         with tarfile.open(self.out / f"{name}.tar.gz") as archive:
             self.assertEqual(archive.getnames(), sorted(archive.getnames()))
             for member in archive.getmembers():
@@ -159,18 +179,19 @@ class Release(unittest.TestCase):
                     (member.mtime, member.uid, member.gid, member.uname, member.gname),
                     (TIME, 0, 0, "", ""), member.name)
                 self.assertTrue(member.name.startswith(f"{name}/"), member.name)
-                self.assertEqual(member.mode, 0o755 if member.name == f"{name}/alola" else 0o644)
+                self.assertEqual(member.mode, 0o755 if member.name == f"{name}/{program}" else 0o644)
             return {member.name[len(name) + 1:]: archive.extractfile(member).read()
                     for member in archive.getmembers()}
 
-    def unzipped(self, name):
+    def unzipped(self, name, program):
         with zipfile.ZipFile(self.out / f"{name}.zip") as archive:
             self.assertIsNone(archive.testzip())
             self.assertEqual(archive.namelist(), sorted(archive.namelist()))
             for member in archive.infolist():
                 self.assertEqual(member.date_time, (2023, 11, 14, 22, 13, 20), member.filename)
                 self.assertTrue(member.filename.startswith(f"{name}/"), member.filename)
-                mode = 0o755 if member.filename == f"{name}/alola.exe" else 0o644
+                is_program = member.filename == f"{name}/{program}.exe" or "/Contents/MacOS/" in member.filename
+                mode = 0o755 if is_program else 0o644
                 self.assertEqual(member.external_attr >> 16, 0o100000 | mode)
             return {member[len(name) + 1:]: archive.read(member) for member in archive.namelist()}
 
@@ -195,6 +216,64 @@ class Release(unittest.TestCase):
             self.assertEqual(
                 self.unpacked(system), {**self.common(), "README.md": readme, program: content})
 
+    def test_a_tag_needs_the_same_version_in_the_app(self):
+        path = self.root / "admin/Cargo.toml"
+        path.write_text(path.read_text().replace(f'version = "{VERSION}"', 'version = "9.9.9"', 1))
+        self.run_it("version", "--tag", f"v{VERSION}", fails="admin/Cargo.toml")
+
+    @unittest.skipIf(os.name != "posix", "needs a script that runs")
+    def test_the_app_has_an_archive_of_its_own(self):
+        readme = (ROOT / "scripts" / "release-readme-admin.md").read_bytes()
+        for target, (system, content) in PROGRAMS.items():
+            self.pack_app(target, content)
+            files = self.unpacked(system, "alola-admin")
+            self.assertEqual(files.pop("README.md"), readme)
+            for name, text in self.common().items():
+                self.assertEqual(files.pop(name), text)
+            if "windows" in target:
+                self.assertEqual(files, {"alola-admin.exe": content})
+            elif "linux" in target:
+                self.assertEqual(files.pop("alola-admin"), content)
+                entry = files.pop("alola-admin.desktop").decode()
+                self.assertTrue(entry.startswith("[Desktop Entry]\n"))
+                self.assertIn("\nIcon=alola-admin\n", entry)
+                self.assertTrue(files.pop("alola-admin.png").startswith(b"\x89PNG"))
+                self.assertEqual(files, {})
+        # `alola update` looks for an archive of exactly this name.
+        self.assertFalse(list(self.out.glob(f"alola-{VERSION}-*")))
+
+    @unittest.skipIf(os.name != "posix", "needs a script that runs")
+    def test_the_app_for_a_mac(self):
+        cpu = 0x0100000C
+        self.pack_app("aarch64-apple-darwin", macho(cpu), starter=macho(cpu) + b"starter")
+        inside = "Alola Admin.app/Contents/"
+        files = {name.removeprefix(inside): content for name, content in
+                 self.unpacked("macos-arm64", "alola-admin").items() if name.startswith(inside)}
+        about = plistlib.loads(files.pop("Info.plist"))
+        self.assertEqual(about["CFBundleShortVersionString"], VERSION)
+        self.assertEqual(files[f"MacOS/{about['CFBundleExecutable']}"], macho(cpu) + b"starter")
+        self.assertEqual(files["MacOS/alola-admin"], macho(cpu))
+        # Without the seal, macOS says that a download is damaged.
+        self.assertEqual(files["_CodeSignature/CodeResources"], b"the seal")
+        for name, text in self.common().items():
+            self.assertEqual(files[f"Resources/{name}"], text)
+        icon = files[f"Resources/{about['CFBundleIconFile']}.icns"]
+        self.assertEqual((icon[:4], struct.unpack(">I", icon[4:8])[0]), (b"icns", len(icon)))
+        at, widths = 8, {}
+        while at < len(icon):
+            kind, length = struct.unpack_from(">4sI", icon, at)
+            widths[kind.decode()] = struct.unpack_from(">II", icon, at + 24)
+            at += length
+        self.assertEqual(widths, {"ic11": (32, 32), "ic12": (64, 64), "ic07": (128, 128), "ic13": (256, 256),
+                                  "ic08": (256, 256), "ic14": (512, 512), "ic09": (512, 512)})
+        self.pack_app("aarch64-apple-darwin", macho(cpu), starter=macho(0x01000007), fails="not made for")
+        self.pack_app("aarch64-apple-darwin", macho(cpu), starter=macho(cpu) + b"/Users/me/x", fails="path")
+
+    def test_the_app_has_one_name(self):
+        name = re.search(r'NAME: &str = "(.+)"', (ROOT / "admin/src/lib.rs").read_text(encoding="utf-8"))[1]
+        script = (ROOT / "scripts/release.py").read_text(encoding="utf-8")
+        self.assertIn(f'\nAPP_NAME = "{name}"\n', script)
+
     def test_the_web_page_has_its_settings_files(self):
         self.web()
         self.assertEqual(self.unpacked("web-page"), {
@@ -209,8 +288,12 @@ class Release(unittest.TestCase):
         self.pack("x86_64-unknown-linux-musl", elf(62))
         self.pack("x86_64-pc-windows-msvc", pe(0x8664))
         self.web()
-        for system in ["linux-x86_64", "windows-x86_64", "web-page"]:
-            files = self.unpacked(system)
+        archives = [("linux-x86_64", "alola"), ("windows-x86_64", "alola"), ("web-page", "alola")]
+        if os.name == "posix":
+            self.pack_app("x86_64-unknown-linux-musl", elf(62))
+            archives.append(("linux-x86_64", "alola-admin"))
+        for system, program in archives:
+            files = self.unpacked(system, program)
             readme = files["README.md"].decode()
             self.assertNotIn("no release yet", readme)
             targets = re.findall(r"\]\(([^)]*)\)|^\[[^\]]+\]:\s*(\S+)", readme, re.M)
@@ -291,16 +374,22 @@ class Release(unittest.TestCase):
         self.pack("x86_64-unknown-linux-musl", elf(62), fails="COPYRIGHT-library.html")
         self.assertFalse(self.out.exists())
 
+    @unittest.skipIf(os.name != "posix", "needs a script that runs")
     def test_one_file_of_checksums_over_all_archives(self):
         for target, (_, content) in PROGRAMS.items():
             self.pack(target, content)
-        self.run_it("sums", "--dir", self.out, fails="web-page")
         self.web()
+        self.run_it("sums", "--dir", self.out, fails="alola-admin")
+        for target, (_, content) in PROGRAMS.items():
+            self.pack_app(target, content)
+        (self.out / f"alola-{VERSION}-web-page.tar.gz").rename(self.folder / "page")
+        self.run_it("sums", "--dir", self.out, fails="web-page")
+        (self.folder / "page").rename(self.out / f"alola-{VERSION}-web-page.tar.gz")
         self.run_it("sums", "--dir", self.out)
         lines = (self.out / "SHA256SUMS").read_text().splitlines()
         archives = sorted(path.name for path in self.out.iterdir() if path.name != "SHA256SUMS")
-        self.assertEqual(len(archives), 7)
-        self.assertEqual(sum(name.endswith(".zip") for name in archives), 2)
+        self.assertEqual(len(archives), 13)
+        self.assertEqual(sum(name.endswith(".zip") for name in archives), 6)
         self.assertEqual(lines, [
             f"{hashlib.sha256((self.out / name).read_bytes()).hexdigest()}  {name}"
             for name in archives
@@ -334,6 +423,10 @@ class Release(unittest.TestCase):
                 (self.environment["HOME"], "/builder"), (self.folder / "toolchain", "/rust"),
                 (self.environment["CARGO_HOME"], "/cargo"), (self.root, "/alola")]
         ])
+        printed = self.run_it("build", "--app", "--target", target)
+        self.assertEqual(printed, f"{self.root}/target/{target}/release/alola-admin\n")
+        self.assertEqual(json.loads(said.read_text())[0], [
+            "build", "--locked", "--release", "-p", "alola-admin", "--bin", "alola-admin", "--target", target])
         target = "aarch64-pc-windows-msvc"
         printed = self.run_it("build", "--target", target)
         self.assertEqual(printed, f"{self.root}/target/{target}/release/alola.exe\n")
@@ -376,6 +469,47 @@ if sys.argv[1] == "--version":
     print("alola {VERSION}")
 """), fails="`build`")
 
+    @unittest.skipIf(os.name != "posix", "needs a script that runs")
+    def test_the_check_finds_each_fault_of_the_app(self):
+        for fault, said in [("", None), ("version", "--version"), ("silent", "its address"),
+                            ("open", "without the secret"), ("preview", "the preview"), ("writes", "changed the site"),
+                            ("code", "ended with 3")]:
+            self.run_it("check", "--app", self.script("alola-admin", f"""
+import json, os, signal, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+fault = {fault!r}
+if sys.argv[1] == "--version":
+    print("alola-admin {VERSION if fault != "version" else "0.0.0"}")
+    sys.exit()
+if fault == "silent":
+    sys.exit()
+
+class Answer(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        is_in = self.headers.get("X-Alola-Admin") == "abc" or fault == "open"
+        self.send_response(200 if is_in or not self.path.startswith("/api/") else 403)
+        self.end_headers()
+        if self.path == "/api/start":
+            self.wfile.write(json.dumps({{"version": "{VERSION}", "open": {{"id": "1"}}}}).encode())
+        elif self.path == "/api/preview":
+            if fault == "writes":
+                Path(sys.argv[3], "content/index.md").write_text("other")
+            self.wfile.write(json.dumps({{"url": address + "/seen"}}).encode())
+        elif self.path == "/seen" and fault != "preview":
+            self.wfile.write(b"<em>new</em>")
+    do_PUT = do_GET
+
+    def log_message(self, *about):
+        pass
+
+server = HTTPServer(("127.0.0.1", 0), Answer)
+address = f"http://127.0.0.1:{{server.server_port}}"
+signal.signal(signal.SIGTERM, lambda *about: os._exit(3 if fault == "code" else 0))
+print(f"Its page:\\n    {{address}}/#abc", flush=True)
+server.serve_forever()
+"""), fails=said)
 
 
 class Links(unittest.TestCase):
@@ -383,15 +517,20 @@ class Links(unittest.TestCase):
         version = re.search(r'^version = "(.+)"$', (ROOT / "Cargo.toml").read_text(), re.M)[1]
         systems = {"linux-x86_64.tar.gz", "linux-arm64.tar.gz", "macos-x86_64.tar.gz", "macos-arm64.tar.gz",
                    "windows-x86_64.zip", "windows-arm64.zip"}
+        apps = {f"alola-admin-{version}-{system}" for system in [
+            "linux-x86_64.tar.gz", "linux-arm64.tar.gz", "macos-x86_64.zip", "macos-arm64.zip",
+            "windows-x86_64.zip", "windows-arm64.zip"]}
         named = {}
         for name in ["README.md", "docs/guide.md", "docs/first-blog.md"]:
             text = (ROOT / name).read_text(encoding="utf-8")
             named[name] = set()
             for tag, archive in re.findall(r"/releases/download/v([^/]+)/([\w.-]+)", text):
                 self.assertEqual(tag, version, name)
+                if archive in apps:
+                    continue
                 self.assertTrue(archive.startswith(f"alola-{version}-"), archive)
                 named[name].add(archive.removeprefix(f"alola-{version}-"))
-            for other in re.findall(r"alola-(\d[\d.]*\d)-", text) + re.findall(r"(?:^ +|`)alola (\d[\d.]*\d)`?", text, re.M):
+            for other in re.findall(r"alola-(?:admin-)?(\d[\d.]*\d)-", text) + re.findall(r"(?:^ +|`)alola (\d[\d.]*\d)`?", text, re.M):
                 self.assertEqual(other, version, name)
         self.assertEqual(named["README.md"], systems)
         self.assertLessEqual(named["docs/guide.md"], systems)

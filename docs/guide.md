@@ -1,14 +1,17 @@
 # Guide
 
 For people who have a Pico 2.x site and want it without PHP. You know Pico, Markdown, Twig, a shell and your web server, so
-this doesn't explain them. If you don't, start with [Your first blog, step by step](first-blog.md).
+this doesn't explain them. If you don't, start with [Your first blog, step by step](first-blog.md), or with
+[Writing with the app](#writing-with-the-app), a chapter that needs none of that.
 
 - [Quick start](#quick-start)
 - [Install](#install)
+- [Writing with the app](#writing-with-the-app)
 - [Moving off PHP](#moving-off-php)
 - [Running a site](#running-a-site)
 - [Checking a site](#checking-a-site)
 - [Publishing plain files](#publishing-plain-files)
+- [Security headers](#security-headers)
 - [Plugins](#plugins)
 - [Settings](#settings)
 - [Where it differs from Pico](#where-it-differs-from-pico)
@@ -18,16 +21,19 @@ Alola is an early version. Compare the pages with your old site before you switc
 
 | You want | Use |
 |---|---|
+| To write and publish in the browser, without a terminal | [the app](#writing-with-the-app) |
 | Plain files, now and then, nothing installed | <https://alola.3264.uk> |
 | Plain files, from a script | `alola build` |
 | The site shown live from its folders, as Pico does | `alola serve` |
 | The site's sources, without Pico and PHP | `alola convert` |
 | A new post in a site | [`alola post`](#a-new-post) |
 | To know what is wrong in a site | [`alola check`](#checking-a-site) |
+| Browsers to refuse what doesn't come from your site | [the strict setting](#the-strict-setting) |
 | Another theme for a site | [`alola theme`](#another-theme) |
 | The newest version of Alola | [`alola update`](#updating) |
 
-Only two of them change a site: `alola post` adds a file, and `alola theme` adds a theme and changes the setting `theme`.
+The app changes a site as you tell it to. Of the commands, only two do: `alola post` adds a file, and `alola theme` adds a theme and changes
+the setting `theme`.
 
 ## Quick start
 
@@ -65,11 +71,11 @@ Pages with `Hidden: true` are made, as Pico shows them to anyone who has the add
 Get the program for your system from the [releases](https://github.com/DanielPullan/alola/releases), or as in the
 [README](../README.md#install). It is one file and needs no PHP, no Rust and no libraries. On a server with Linux:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-linux-x86_64.tar.gz | tar -xz
-    sudo install alola-0.3.0-linux-x86_64/alola /usr/local/bin/
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-linux-x86_64.tar.gz | tar -xz
+    sudo install alola-0.4.0-linux-x86_64/alola /usr/local/bin/
 
     $ alola --version
-    alola 0.3.0
+    alola 0.4.0
 
 **To check what you got**, put the archive and `SHA256SUMS` of the release into one folder. On Linux, and with `shasum -a 256` in place of
 `sha256sum` on a Mac:
@@ -124,6 +130,355 @@ and start it again afterwards.
   wrong, the old one stays. The checksum shows that the file arrived whole. It doesn't show who made it
 - If Cargo, Homebrew or a package manager has installed Alola, it changes nothing and says what to use
 - On Windows, the old program stays as `alola.old.exe` until the next update. You can delete it once it no longer runs
+
+## Writing with the app
+
+Alola Admin is a program for your own computer. It opens in your browser, and there you write, choose a theme, and publish. You need no
+terminal after the start, and nothing of it runs on your web server: that only gets the finished site, or the changed files.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-writing-dark.webp">
+  <img src="pictures/app-writing-light.webp" width="900" alt="The app: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
+</picture>
+
+It works on the same files as the rest of Alola: Markdown in `content/`, settings in `config/config.yml`, themes in `themes/`. There is no
+database. You can use the commands and any other editor on the same site, also while the app is open:
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="pictures/own-editor-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="pictures/own-editor-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/own-editor-dark.webp">
+  <img src="pictures/own-editor-light.webp" width="900" alt="A video. A post is open in the app. A dark window of a text editor comes up with the same post as a text file, a sentence is added and saved. Back in the app, a message says that another program changed the file, and the new sentence is in the text and on the finished page.">
+</picture>
+
+- [Get it and start it](#get-it-and-start-it)
+- [Open a site, or make one](#open-a-site-or-make-one)
+- [Write](#write)
+- [Save, Preview and Publish](#save-preview-and-publish)
+- [Pictures](#pictures)
+- [The look](#the-look)
+- [The settings in the app](#the-settings-in-the-app)
+- [Nothing gets lost: safety copies and the bin](#nothing-gets-lost-safety-copies-and-the-bin)
+- [Publish your site](#publish-your-site)
+- [Changed by hand](#changed-by-hand)
+- [Where the app keeps its own files](#where-the-app-keeps-its-own-files)
+- [Questions and answers](#questions-and-answers)
+
+### Get it and start it
+
+[Download the app](../README.md#download-the-app) for your computer. Its files are called `alola-admin`. Those called only `alola` are the commands,
+which you don't need for it.
+
+**On a Mac,** with macOS 11 or later:
+
+1. Open the zip if your browser hasn't done so. Drag **Alola Admin** into your folder Applications, and double-click it there.
+2. The first time, macOS warns you that Apple can't check the app for malicious software, as it isn't signed with an Apple developer's
+   certificate. Choose "Done", not "Move to Bin".
+3. If you trust where it came from, open System Settings, then Privacy & Security, scroll down and choose "Open Anyway". The button is there for
+   about an hour after you tried to open the app. macOS asks once more, and for your password.
+
+From then on a double click is enough. The app's boat is in the Dock while it runs. macOS may ask whether the app can look into a folder, such as
+Documents. It needs that if your site is there.
+
+**On Windows:**
+
+1. Click the zip with the right mouse button, choose "Extract All", and open the new folder.
+2. Double-click **alola-admin**.
+3. The first time, Windows may say "Windows protected your PC", as the program isn't signed. If you trust where it came from, choose "More info"
+   and then "Run anyway".
+
+A window with a few lines of text opens too. Leave it open while you write: it is the app. If Windows says that Smart App Control has blocked the
+app, there is no way to allow only this one. Don't turn off Smart App Control for it.
+
+**On Linux,** unpack the archive, open a terminal in the new folder, and start it with `./alola-admin`. Leave that window open while you write: it is
+the app. The README in the archive has four lines that put it into the list of your apps.
+
+On all three, your browser opens with the app's page.
+
+- **If you closed the page,** click the boat in the Dock on a Mac. On Windows and Linux, copy the address from the window into your browser. It is a
+  new one after each start, so a bookmark doesn't work. Don't pass it on: whoever can use your computer and has it can use the app.
+- **To end the app,** click your site's name at the top of its page and choose **Quit Alola**. Closing the page alone doesn't end it. You can also
+  click its boat in the Dock with the right mouse button and choose "Quit" on a Mac, or close its window on Windows and Linux.
+- **If you start it twice,** the second one only opens the page of the first.
+- **For a new version,** end the app, download it again, and put the new one in the place of the old one. Your sites and the app's settings stay. The
+  app doesn't look for new versions, and `alola update` only updates `alola`.
+
+**In a terminal,** you can also build it with [Rust](https://rustup.rs), in a copy of this repository, and start it by its name:
+
+    cargo install --locked --path admin
+    alola-admin
+
+It then says something like this:
+
+    Alola Admin is running. Its page is only for you:
+
+        http://127.0.0.1:60491/#4f0c…
+
+    Leave this window open while you write. Ctrl-C ends the app,
+    and so does "Quit Alola" in its page.
+
+`--folder DIR` opens the site in that folder. `--no-browser` only prints the address.
+
+### Open a site, or make one
+
+The first page has both:
+
+- **Make a new blog** asks for a name and makes the same blog as [`alola new`](#a-new-blog). It goes into your folder Documents, unless you
+  choose another one.
+- **Open one you have** takes the folder of a site, with `content` and `themes` in it. It can be made for Alola or for Pico. Opening it changes
+  nothing in it.
+
+After that, the app starts with the site that you had open last. The name of the site, at the top left, leads to the others.
+
+The list of your posts and pages has a line of water across it. **Above the line is what is only on your computer:** drafts, posts that wait for
+their date, and what is new since you last published. **Below it is what readers see.** Alola knows that from what it has published itself, so
+before the first time it can't say what is online.
+
+If you publish [into a folder](#publish-your-site), the part below the line is called **In the folder** and not **Online**. Alola can't know whether you
+have uploaded what is in there.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-list-dark.webp">
+  <img src="pictures/app-list-light.webp" width="700" alt="The list of a blog: two drafts and a post with a date to come are above a wavy line, and the posts that are online are below it">
+</picture>
+
+### Write
+
+**New post** opens an empty post. It is a draft, and it becomes a file with the first words that you write.
+
+- You write Markdown, as in any Pico page. The buttons above the text put in the signs for you, and **What the signs mean** explains them.
+- **Details** has the date, the address, the tags, a description, and a picture for lists and shared links. The other lines of the front matter
+  are there too, and stay as they are.
+- **Post options from your theme** has the lines that this theme reads, such as a colour or a place. What belongs to another theme stays in the
+  file.
+- **Focus mode** hides everything but the text. Escape brings the rest back.
+- Ctrl or Cmd with S saves. With B it makes words bold, with I italic, and with K a link.
+
+The button beside Preview says how a post stands:
+
+| It says | What it means | In the file |
+|---|---|---|
+| Draft | Only you see it | The name starts with `_` |
+| Ready for readers | It goes out the next time you publish, not before | Nothing special |
+| A date | It waits for that day | `Date` is in the future, and [ScheduledPosts](#scheduledposts) is on |
+| Archived | It leaves the lists, and its address goes on working | `Hidden: true` |
+
+If you change the address of a page that is online, the old one leads to the new one from then on. The app writes the old one into `Aliases` and turns
+[Redirects](#redirects) on.
+
+### Save, Preview and Publish
+
+These are three things, and only the last one shows anything to anybody.
+
+- **Save** writes the text into its file on your computer.
+- **Preview** shows the page as your theme makes it, beside the text, in full width or as on a phone. It has your last words even if
+  you haven't saved them. It writes nothing into your site.
+- **Publish** sends what you have saved. What isn't saved doesn't go along.
+
+### Pictures
+
+Drag a picture onto the text, or use the button **Picture**. The app puts a copy into `assets/` and asks what is in it, for people who can't see it.
+Your own file stays as it was. The copy is changed:
+
+- **Where and when it was taken is removed,** as are the camera, comments and other notes that a phone writes into each photo.
+- It is turned the right way up.
+- Its longer side is at most 2,000 pixels. Choose **Keep it as large as it was** if you want all of it. Moving GIFs keep their size anyway.
+
+JPEG, PNG, GIF and WebP work, up to 50 MB. SVG, BMP and TIFF are refused.
+
+**Photos from an iPhone** are often HEIC, which most browsers don't show. The app makes a JPEG of them:
+
+| On | |
+|---|---|
+| Mac | Works |
+| Linux | Works if `heif-convert` or `heif-dec` is installed. They come with libheif, on Debian and Ubuntu in the package `libheif-examples` |
+| Windows | Doesn't work yet. Export the photo as a JPEG. For new photos, choose "Most Compatible" on the phone, in Settings, Camera, Formats |
+
+**Pictures that were there before** stay as they are, with the place in them. In Settings, **Check my pictures** finds those with a place or
+other details, and very large ones. It cleans the ones you choose and keeps the originals [outside of the site](#where-the-app-keeps-its-own-files).
+
+### The look
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-look-dark.webp">
+  <img src="pictures/app-look-light.webp" width="700" alt="The theme Silt with its options: a cottage and a boat at the mouth of a river">
+</picture>
+
+**Look** shows your theme, with its options for the whole site. Below are the others: 80 themes, 68 for Pico and 12 made for Alola.
+[Their pictures](themes.md) are in these docs too.
+
+- **Try** a theme to see your own site in it. Your site doesn't change, and readers see nothing. The app gets the theme from GitHub first.
+- **Use** puts the theme into `themes/` and changes the setting `theme`. Your old theme stays, and Undo goes back to it.
+- **Add one from a folder** takes a theme that isn't in the list.
+
+The options come from what is known about the theme. For a theme that Alola doesn't know, the app finds the names in its templates, without an
+explanation.
+
+The Pico themes are other people's work, and we haven't reviewed them. Their scripts run in the preview, and could send what it shows to
+somewhere else. They can't get at the rest of the app.
+
+### The settings in the app
+
+Each setting is saved into `config/config.yml` as you change it. Your comments and all other lines stay. Readers see it after you publish.
+
+- **Title, address, language and menu.** Give the address as soon as you know it, as the feed and the sitemap need it.
+- **Dates.** Choose how they look, such as 24.12.2026 or 24 December 2026. Some themes write dates in their own way, and the app says so.
+  [More on dates](#my-dates-look-wrong).
+- **Extras** are the [plugins](#plugins) that Alola does the work of, such as the feed, tags and the search. Turn them on or off. Other plugins of
+  your site are listed, and aren't run.
+- **Light or dark** is for the app alone.
+
+**Security** has one switch, **Only what comes from your own site**. With it, your readers' browsers refuse scripts, styles, fonts and frames from other
+websites. Pictures aren't affected. It is [the strict setting](#the-strict-setting), `strict` under `alola_security`.
+
+- When you turn it on, the app first looks through your site. If nothing would stop, it is on at once.
+- If something would, you see a list of it, with the page or the file of the theme. Nothing has changed yet. Press **Allow** beside what you want to
+  keep, such as a video, and then **Turn it on**.
+- Some things can't be allowed, such as a script that stands in the page itself. The list says what to do about them. **Turn it on anyway** leaves
+  them stopped.
+- **See what is stopped** shows the list again later. **Allowed from elsewhere** has the websites that you allowed, and **Take out** removes one.
+
+It works on any web host. A few basic rules, such as that no other website can show yours in a frame, can only come from the web server. `alola serve`
+sends them by itself. For finished pages, [give your web host these lines](#for-plain-files).
+
+### Nothing gets lost: safety copies and the bin
+
+- **Safety copies.** When you stop typing for a second, the app keeps a copy of what isn't saved. If the browser or the computer stops, it offers
+  the text when you open the page again. Saving removes the copy.
+- **Changed by another program.** If the file has changed since you opened it, the app doesn't write over it. You see both texts, and keep
+  yours, the other one, or both as two drafts. One that you don't keep goes into the bin.
+- **The bin.** What you delete goes into the bin, and **Put back** gets it out. It is at the bottom of the list of your posts. Alola never
+  empties it. A page that was online stays online until you publish. Text that wasn't saved before its page went away is in the bin too, and
+  **Make the page again** brings it back.
+
+There is no list of older versions. [How to get an older text back](#questions-and-answers) is among the questions.
+
+### Publish your site
+
+The first time, the app asks where your site should go. You can change that later in Settings.
+
+| | For | You need |
+|---|---|---|
+| **To my own server or web host** | A server or a host with SFTP | Its name, your user name, the folder, and an SSH key |
+| **To GitHub** | A site in a Git repository, such as for GitHub Pages | Git, and a repository that you can push to |
+| **Into a folder on this computer** | Any web host. You upload the files yourself | Nothing |
+
+**SFTP.** The app uses `ssh` and `sftp` of your computer, with the key that these use, or another one that you name. Windows 10 and later, macOS and
+nearly every Linux have both programs. The app never asks for a password. If your
+key has a passphrase, load it into `ssh-agent` first. **How to give it to your server** shows the public part of the key, which your host wants.
+
+- **Test the connection** checks the server, the key and the folder, one after the other, and sends nothing of your site. If a step fails, it says
+  which one.
+- The first time, it shows the server's fingerprint. Compare it with the one that your host gives. If it is another one later, the app stops and
+  asks.
+- The folder on the server has to be there already.
+- **The finished pages** is right for nearly everybody: drafts and settings stay with you. **The site itself** is for a server that runs
+  [`alola serve`](#running-a-site). Then drafts and settings go along.
+
+**GitHub, or another place for Git.** The folder of your site has to be in a repository that has such a place already. The app commits only what is in
+that folder, and pushes the branch that you are on. It never forces. If there is something newer in the other place, it asks you to run `git pull` first. The
+whole site goes there, so **in a public repository everybody can read your drafts**. For GitHub Pages the app can add
+[the file that makes the site](#publishing-plain-files).
+
+**A folder.** The app writes the finished site there, and you upload what is in it. The folder has to be outside your site. The app only deletes
+files there that it made itself.
+
+Then **Publish** shows a page before it sends anything:
+
+- what will change for readers, page by page. **Show what** has the old and the new text
+- what is wrong, such as links that lead nowhere, as [`alola check`](#checking-a-site) finds it
+- the drafts that stay with you. **Take it along** makes one ready
+- **See the whole site first**, to walk through it as it will be
+
+With SFTP, the new files go up beside the old ones and are swapped at the end. If the connection breaks before that, readers see the old site, and the
+next time goes on from there.
+
+**Posts with a date** can't put themselves online if your site is made of finished files. Keep the app open on that day, and press Publish. With GitHub
+Pages the site can be made anew each morning, and `alola serve` shows the post by itself.
+
+### Changed by hand
+
+The app remembers each file as it left it. If one on the server is different now, somebody else has changed it: you with another program, your
+web host, or the app on another computer. Then it sends nothing and asks:
+
+- **Leave what is there alone:** these files stay, and the rest is sent. If your site still has its own version of such a file, it asks
+  again the next time.
+- **Put mine there:** your files take their place. What was changed there is gone.
+- **Stop, and look at it later.**
+
+It also asks before it removes a file that was there before the app and was the same as yours, if your site has it no longer. Leave it
+alone once, and the app doesn't ask about it again.
+
+All other files on the server that the app didn't put there and that your site doesn't have are left alone.
+
+### Where the app keeps its own files
+
+Safety copies, the bin, the originals of cleaned pictures, themes that you tried, and where to publish are kept outside your site:
+
+| On | Folder |
+|---|---|
+| Mac | `~/Library/Application Support/Alola Admin` |
+| Windows | `%LOCALAPPDATA%\Alola Admin` |
+| Linux | `~/.local/state/alola-admin` |
+
+Only your user can read it on a Mac and Linux. It has no passwords and no keys. `ALOLA_ADMIN_STATE` names another folder, with its whole path.
+
+**This belongs to the place of your site's folder.** If you move or rename that folder, the app takes it for another site: the bin looks empty, and you
+say again where to publish. So save all texts, and take what you need out of the bin, before you move it.
+
+### Questions and answers
+
+**Is it safe?** Only your own computer can reach the app, and no setting changes that. Each start has a new secret, and without it the app
+answers nothing. Other websites can't use it. It doesn't protect you from other programs that run as your user, or from add-ons in your
+browser. [SECURITY.md](../SECURITY.md#the-app) has the details.
+
+**Does my text go anywhere?** Not before you publish, and then only to the place that you chose. The app has no account, counts nothing and doesn't look
+for updates. It gets a theme from GitHub when you try one. Two things aren't in its hands. A theme can load fonts or scripts from other
+websites, in the preview too. And some browsers can send what you type to a spell checker, if you have turned that on.
+
+**Why is it a program, and not a page on my server?** A page on the server needs a login, and a program behind it that can change the site. Those
+have to be kept up to date, and others can attack them. With finished pages, your server has neither.
+
+**Can two people write?** The app has no users and doesn't lock pages. Two people can each have the site on their computer and share it with Git.
+Then `git pull` before you write, and publish when you are done. With SFTP, the app finds what the other one has published and
+[asks](#changed-by-hand), but it doesn't bring those texts to you.
+
+**Can I use my own editor as well?** Yes, any one. When you come back to the app, it shows what you saved there. If you have unsaved text in the app too, it
+asks which one you want, and writes over nothing.
+
+**Can I use it from another computer, or on a phone?** Not over the network: the app only answers the computer it runs on. You can install it on
+another computer and share the site's folder with Git. There is no app for phones.
+
+**My host only has FTP, or wants a password for SFTP.** Choose **Into a folder on this computer**, and upload what is in it with the program that you use
+for that. If your host offers SFTP with a key, take that. FTP without encryption sends your password so that others on the way can read it.
+
+**How do I add a contact form?** Alola has none, as a form needs a program that receives it. You can put your mail address into a page:
+`[Write to me](mailto:me@example.com)`. Or use a form service, which gives you some HTML to paste into the page. What people write
+then goes to that service first.
+
+**How do I get back an older text?** If you deleted the page, look into the bin. If you changed and saved it, **Show what** on the Publish page still has the
+text as you last published it, until you publish again. With Git you have every version that was committed. Otherwise you need a backup, such as
+Time Machine or File History.
+
+**How do I move to another computer?** Copy the folder of the site, install the app there, and open the folder. Then say where to publish. The
+app compares the files that are there already: those that are the same are fine, and for others it [asks](#changed-by-hand). The bin and safety
+copies stay on the old computer. Keep the old SSH key, or give your server a new one.
+
+**My post isn't online.** Saved isn't published: press Publish. If it still isn't there, look whether it says Draft or has a date to come. If you
+publish into a folder, the files have to be uploaded too.
+
+**The connection test fails.** It names the step:
+
+| Step | Look at |
+|---|---|
+| The server | The name, without `https://` and `sftp://`. The port. Whether your host has turned SFTP on |
+| The key | Whether the host has the public part of it. The user name. Whether a key with a passphrase is in `ssh-agent` |
+| The folder | Whether it is there. Some hosts start in the web folder, others above it. Whether you can write into it |
+
+**My photo got smaller.** That is [meant](#pictures). Add it again with **Keep it as large as it was**.
+
+**The options of my theme are gone.** You have another theme now, and each has its own. The old ones are still in the files, and come back with the
+old theme.
 
 ## Moving off PHP
 
@@ -355,6 +710,8 @@ and `index.twig`:
 `{% extends "layout.twig" %}`, as in `themes/slipway/`. Good to know:
 
 - `{{ theme_url }}/style.css` and `{{ assets_url }}/a.png` are the addresses of files. `base_url` has no `/` at its end
+- `{{ page.date_formatted }}` is a date as the setting `date_format` writes it, and `{{ meta.date_formatted }}` that of the page being
+  shown. The filter `date` has a form of its own, and the setting doesn't count there
 - `{{ 'about'|link }}` is the address of a page. `'blog'|link` works for `content/blog/index.md`, and `'feed'|link` for the feed
 - `pages('blog')` gives the pages in that folder, without its own `index.md`. `|reverse` turns them round
 - the feed wants the site's order oldest first: `pages_order_by: date` with `pages_order: asc`
@@ -377,6 +734,8 @@ This makes all pages, writes none of them, and says what a visitor would find wr
 
 It finds links and pictures in the site that lead nowhere, pictures without an `alt`, pages without a title, dates that can't be read,
 templates that the theme lacks, and pages that can't be shown. What is wrong on several pages is said once, as it is most likely in the theme.
+
+`alola check --strict` also says what [the strict setting](#the-strict-setting) would stop, before you turn it on.
 
 It doesn't try links to other websites. It takes the site as `alola build` does, so it doesn't notice files outside `assets/` that
 [`alola serve` doesn't send](#what-your-web-server-has-to-send).
@@ -451,6 +810,110 @@ nginx:
     }
 
 In a subfolder, the error page is `/notes/404.html`.
+
+## Security headers
+
+A web server can tell browsers what to refuse. Alola knows two levels.
+
+**The first level** is for every site. `alola serve` sends it with each answer:
+
+| Header | What it does |
+|---|---|
+| `Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'` | Other websites can't show yours in a frame. No `<object>` and `<embed>`. A `<base>` can only lead to your own site |
+| `X-Content-Type-Options: nosniff` | Browsers take a file only for what it is |
+| `Referrer-Policy: strict-origin-when-cross-origin` | Other websites see that a visitor came from your site, but not from which page |
+
+If you have set `base_url`, that address counts as your own site too. None of the [themes that work](themes.md) loses anything. If a page of
+yours has an `<object>` or `<embed>`, `alola check` names it: use an `<iframe>` or a link.
+
+### The strict setting
+
+With it, scripts, style sheets, fonts and frames only come from your own site, and nothing runs that stands in the page itself. So text that
+somebody sneaks into a page can do less. It is off until you turn it on, as most Pico themes load something from elsewhere. The
+themes made for Alola and the blog of `alola new` need nothing from elsewhere.
+
+In [the app](#the-settings-in-the-app) it is a switch, under Settings, Security. In a terminal, first see what would stop working:
+
+    alola check --strict
+
+It names the page or the file of the theme, with the line, and says what to do:
+
+    /film (content/film.md)
+      line 5: the strict setting stops the frame from www.youtube-nocookie.com: allow it with `frames: www.youtube-nocookie.com`, or link to it instead
+
+Then turn it on in `config/config.yml`, with the names that you want to allow:
+
+    alola_security:
+        strict: true
+        frames: [www.youtube-nocookie.com]
+        styles: [fonts.googleapis.com]
+        fonts: [fonts.gstatic.com]
+
+| Name | What it allows |
+|---|---|
+| `strict` | `true` turns it on, `false` or no line turns it off |
+| `scripts` | Scripts from these websites. Each can then do on your pages what it likes |
+| `styles` | Style sheets |
+| `fonts` | Fonts. Those that stand in your own style sheets are always allowed |
+| `frames` | Pages in an `<iframe>`, such as videos and maps |
+
+- A name is that of a website, without what comes after it. `*.example.com` stands for all names below `example.com`.
+- Pictures, films and sound can come from anywhere, and forms can go anywhere.
+- What stands in the page itself can't be allowed: `<script>` and `<style>` with text in them, `onclick` and the like, and links with
+  `javascript:`. Put it into a file. `style="…"` in a tag works, as tables in Markdown need it.
+- Alola's own additions work with it: the search in plain files, redirects, the table of contents and all other plugins.
+- `alola check` can't see what a script does once it runs. If it loads something from elsewhere, only the browser says so, in its console.
+
+### With a web server in front
+
+Don't send the same header twice. For `alola serve`, set nothing for these three in your web server, and all is well. If two
+`Content-Security-Policy` headers arrive, browsers follow both, so the stricter one wins each time. Nothing gets less safe, but you can't
+allow anything that way. To send one of your own instead, take Alola's away first. In nginx, in the `location` with `proxy_pass`:
+
+    proxy_hide_header Content-Security-Policy;
+    add_header Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://intranet.example.com" always;
+
+In Apache, `Header set` puts yours in its place. `Header always set` doesn't, and both would arrive:
+
+    Header set Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://intranet.example.com"
+
+Of two `Referrer-Policy` headers the last one counts, and two with `nosniff` say the same. An `X-Frame-Options` of your web server does no harm: browsers leave it aside, as the policy says who may frame the site.
+
+### For plain files
+
+`alola build` can't send headers. Your web host does, so tell it. nginx, inside `server`:
+
+    add_header Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+A `location` with an `add_header` of its own doesn't get these, so repeat them there.
+
+Apache, inside `<VirtualHost>` or in an `.htaccess`. It needs `mod_headers`:
+
+    Header always set Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+Hosts such as Netlify and Cloudflare Pages read a file `_headers` at the top. Put it into your site's folder, and `alola build` takes
+it along:
+
+    /*
+      Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'
+      X-Content-Type-Options: nosniff
+      Referrer-Policy: strict-origin-when-cross-origin
+
+**With the strict setting,** `alola build` writes the rules into each page as a `<meta>` tag. That works on any host, also on GitHub Pages,
+which sends no headers of yours. The lines above are still good, as a page can't say itself who may frame it.
+
+Two kinds of files don't have the tag: your own HTML files, which are copied as they are, and pages whose template has no `<html>`, `<head>`
+or `<body>`. For these the host has to send the strict rules. Put this in place of the first `Content-Security-Policy` above, in one line:
+
+    script-src 'self'; style-src 'self'; font-src 'self' data:; frame-src 'self'; style-src-attr 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'
+
+Add the names that you allow after the `'self'` of their kind, as `script-src` for `scripts`, `style-src` for `styles`, `font-src` for `fonts`
+and `frame-src` for `frames`. The page and the header both count, so a name has to be in both. An SVG with a `<style>` in it that is opened by itself
+loses its colours with this header; as a picture in a page it keeps them.
 
 ## Plugins
 
@@ -594,7 +1057,8 @@ The same pages are found in the same order as with `alola serve`, but:
   `Category`, and without the comments beside them and the quotation marks around them. **Everybody can read the list**, and it has all other words of a page's file, also those of comments.
 - An old address such as `/search/words` only leads to the search with `--address`, and if the host shows `404.html`.
 - The script's own words are English. It needs JavaScript and a web server: files that are opened from a disk can't search, and the
-  page says so. With a `Content-Security-Policy`, `script-src 'self'; connect-src 'self'` is enough.
+  page says so. It works with [the strict setting](#the-strict-setting). In a `Content-Security-Policy` of your own, `script-src 'self';
+  connect-src 'self'` is enough.
 
 ### PicoExcerpt and PicoParsePagesContent
 
@@ -792,7 +1256,8 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 | Setting | In Alola |
 |---|---|
 | `site_title`, `theme`, `theme_config`, `themes_url`, `assets_url` | As in Pico |
-| `date_format`, `timezone` | As in Pico. Without `timezone` it is UTC, whatever PHP was set to |
+| `date_format` | As in Pico: see [My dates look wrong](#my-dates-look-wrong) |
+| `timezone` | As in Pico. Without it, it is UTC, whatever PHP was set to |
 | `pages_order_by`, `pages_order_by_meta`, `pages_order` | As in Pico |
 | `content_dir`, `content_ext`, `content_config` | As in Pico. A `content_dir` outside the site, such as `../notes`, is read too, and `alola serve` says where it is |
 | `assets_dir` | As in Pico, but `alola serve` sends nothing from a folder outside the site |
@@ -802,6 +1267,7 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 | `twig_config.strict_variables` | Only `false`. `true` is an error |
 | `twig_config.charset` | Only `utf-8` |
 | `alola_plugins` | Alola's own: see [Plugins](#plugins) |
+| `alola_security` | Alola's own: see [The strict setting](#the-strict-setting) |
 | `PicoDeprecated.enabled` | `false` treats an old theme as a new one, as in Pico |
 | `twig_config.cache`, `auto_reload`, `debug` | Ignored |
 | `debug` | Themes can read it. Otherwise ignored |
@@ -996,6 +1462,58 @@ You see the old templates until the new ones work. The line before it says what 
 
 **A header is empty in a template.** Your own headers keep their capitals: `Image: a.webp` is `meta.Image`, and `meta.image` is empty,
 without a warning. For `meta.image`, name it in `pico-theme.yml`: `meta: { Image: image }`.
+
+### My fonts, a video or a button stopped working
+
+Somebody may have turned on [the strict setting](#the-strict-setting).
+
+**In the app,** open Settings and go to Security. If **Only what comes from your own site** is on, press **See what is stopped**. Press **Allow** beside what
+you want to have back, and publish.
+
+**Without the app,** look for `alola_security` with `strict: true` in the files in `config/`.
+`alola check` then names what is stopped, in which file, and what to do.
+
+**To allow one thing,** add its website. `alola check` gives the line. For a YouTube video and Google's fonts:
+
+    alola_security:
+        strict: true
+        frames: [www.youtube-nocookie.com]
+        styles: [fonts.googleapis.com]
+        fonts: [fonts.gstatic.com]
+
+A button with `onclick`, or a script in the page itself, can't be allowed. Put the script into a file in `assets/`, load that with
+`<script src="%assets_url%/buttons.js" defer></script>`, and let it use `addEventListener`.
+
+**To turn it off,** use the switch in the app, or write `strict: false`. With plain files, build and upload the site again, as the rules are in each page.
+
+If `alola check` finds nothing, open the browser's console with F12 and load the page again. It names what it refused, and which header
+said so. That can be one that [your web server sends](#with-a-web-server-in-front).
+
+An `<object>` or `<embed>`, such as for a PDF, never works with `alola serve`. Use an `<iframe>` or a link.
+
+### My dates look wrong
+
+The setting `date_format` in `config/config.yml` says how dates look. Without it, Pico writes `12/24/26 00:00:00`, and so does Alola.
+
+| `date_format` | Gives |
+|---|---|
+| `"%d.%m.%Y"` | 24.12.2026 |
+| `"%d/%m/%Y"` | 24/12/2026 |
+| `"%-d %B %Y"` | 24 December 2026 |
+| `"%B %-d, %Y"` | December 24, 2026 |
+| `"%m/%d/%Y"` | 12/24/2026 |
+| `"%Y-%m-%d"` | 2026-12-24 |
+
+Keep the quotation marks. Names of months are always English. If the day itself is wrong, look at the `Date` of the page: write it like
+`2026-12-24`. A time close to midnight can fall on another day, so set `timezone` too, such as `timezone: Europe/London`.
+
+**The theme ignores my choice.** Some Pico themes write dates in a form of their own, and no setting changes that. You can see it in the
+theme's templates: `date_formatted` follows the setting, and `|date('…')` doesn't. In a copy of the theme, put `{{ page.date_formatted }}` where
+it has something like `{{ page.time|date('j F Y') }}`.
+
+The twelve themes made for Alola follow the setting wherever they write a whole date. If a site has no `date_format`, or `"%D %T"`, which
+is Pico's own, they keep their own form. If you got one of them before it did this, get it again: rename its folder in `themes/` and run
+`alola theme NAME`. What only looks like a date stays, such as the number of a paint in Swatches.
 
 ### Files and links
 

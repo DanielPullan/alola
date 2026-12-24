@@ -16,8 +16,9 @@ mod owner;
 mod php;
 #[cfg(not(target_os = "wasi"))]
 pub mod post;
-mod private_names;
+pub mod private_names;
 mod real_path;
+pub mod security;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod site;
@@ -37,4 +38,7 @@ mod windows;
 mod yaml;
 
 pub use htaccess::above as htaccess_above;
-pub use windows::quoted as quoted_for_windows;
+pub use real_path::{real_path, shown as shown_path};
+pub use stand_ins::{Because, SETTING as PLUGINS_SETTING, plugins, unknown_plugins};
+pub use windows::{is_odd_here, is_plain_name, quoted as quoted_for_windows};
+pub use yaml::text as yaml_text;

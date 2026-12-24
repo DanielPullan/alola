@@ -1,0 +1,427 @@
+theme silt
+theme | menu | rows | Menu | The links in the sky.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | posts | text | Folder of posts | The folder in content that holds your posts. Without it, blog.
+theme | footer | text | Footer | One line at the bottom.
+theme | author | text | Your name | For the footer and search engines.
+theme | feed | yesno=on | Link to the feed | Turn off for a site without a feed.
+theme | language | text | Language | The language you write in, such as en or de.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+both | tide (Tide) | number 0..5 | Height of the water | In metres. Without it, it follows the moon of the date.
+both | turning (Turning) | text | What the water was doing | Such as rising.
+both | wind (Wind) | text | Wind | A line about the wind, beside the post.
+both | image (Image) | picture | Picture | For links that people share. On the front page it is beside the words.
+both | image_alt (ImageAlt) | text | What is in the picture | For people who cannot see it.
+both | status (Status) | text | Status of a project | Retired, Finished, Archived, Abandoned or Closed ones are listed apart.
+
+theme databook
+theme | menu | rows | Menu | The links at the top.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | posts | text | Folder of posts | The folder in content that holds your posts. Without it, blog.
+theme | oldest_first | yesno | Oldest first | Starts the guide with the oldest.
+theme | footer | text | Footer | One line at the bottom.
+theme | author | text | Your name | For the footer and search engines.
+theme | feed | yesno=on | Link to the feed | Turn off for a site without a feed.
+theme | language | text | Language | The language you write in, such as en or de.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+both | image (Image) | picture | Picture | For links that people share. On the front page it is shown below the words.
+both | image_alt (ImageAlt) | text | What is in the picture | For people who cannot see it.
+both | part (Part) | text | Part number | Such as SH-04.
+both | does (Does) | text | What it does | Shown in the selection guide. Without it, the description.
+both | supply (Supply) | text | Runs on | Without it, the minutes it takes to read.
+both | revision (Revision) | text | Revision | A letter. Without it, A.
+post | features (Features) | values | Features | Lines in a list. Without them, the headings and tags.
+. feature | text | Feature | One line.
+post | limits (Limits) | table | Limits | A table of values. Without it, the post is measured.
+. name | text | Name | What is limited.
+. least | text | Least | The smallest value.
+. most | text | Most | The largest value.
+. unit | text | Unit | Such as V or min.
+both | status (Status) | text | Status | Retired, Finished, Archived, Abandoned, Closed or Withdrawn projects are listed apart.
+
+theme clean-blog
+config | author | text | Author | Your name, given to search engines.
+config | twitter | text | Twitter name | Such as @name, for shared links.
+both | tagline | text | Subtitle | A line below the heading.
+both | img | picture | Header picture | A wide picture at the top, also for shared links.
+both | social | map | Social links | Icons at the foot of the page.
+. icon | text | Icon | The name of a Font Awesome icon, such as twitter.
+. link | link | Address | Where it goes.
+post | profile | link | Author's page | An address about the author.
+
+theme lampblack
+theme | menu | rows | Menu | The links of the menu.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | footer | text | Footer | One line at the foot of every page.
+theme | language | text | Language | The language you write in, such as en.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+both | shadow (Shadow) | choice bicycle,teacup,ladder,umbrella,tools,kettle,key,watering-can,chair,scissors | Shadow | The thing whose shadow is cast. Without it, one is picked.
+both | says (Says) | text | What the shadow is | Your own words for the shadow.
+both | image (Image) | picture | Picture | For links that people share. On the front page it is beside the words.
+both | status (Status) | text | Status of a project | Such as Active. Retired ones have a list of their own.
+page:tag | filter (Filter) | text | Tag to list | The word that this tag page gathers.
+
+theme swatches
+theme | paint | text | Paint of other pages | A paint from the card, or a colour such as #8ed0e2. For pages without a date.
+theme | menu | rows | Menu | The links of the menu.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | footer | text | Footer | One line at the foot of every page.
+theme | language | text | Language | The language you write in, such as en.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+both | paint (Paint) | text | Paint | A paint from the card, such as Third Biscuit, or a colour such as #7fa35b.
+both | paint_name (PaintName) | text | Your name for the paint | Without it, the name on the card.
+both | image (Image) | picture | Picture on the paint | Without it, the first letter of the title.
+both | status (Status) | text | Status of a project | Such as Active. Retired ones have a list of their own.
+page:tag | filter (Filter) | text | Tag to list | The word that this tag page gathers.
+
+theme livewire
+theme | menu | rows | Menu | The links of the menu.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | footer | text | Footer | One line at the bottom. Without it, the year and the title.
+theme | author | text | Name after © | Used when there is no footer text.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+theme | language | text | Language | The language of the site, such as en or de.
+both | sign (Sign) | choice warning,must,safe,no | Kind of sign | Without it, one is picked by the date.
+both | symbol (Symbol) | choice bell,bolt,book,brush,code,cup,exclamation,glasses,keys,moon,pencil,phone,prompt,quote,scales,screen,watch | Symbol on the sign | Without it, one is picked by the date.
+both | image (Image) | picture | Picture | For links that people share. On the front page the cable comes from it.
+both | image_alt (ImageAlt) | text | What is in the picture | For people who cannot see it.
+both | status (Status) | text | Status of a project | Retired puts it below the others, with the sign no.
+page:projects | retired (Retired) | text | Line above the retired ones | Shown on the page of all projects.
+page:tag | filter | text | Tag to list | The word that this tag page gathers.
+
+theme moonlight
+theme | south | yesno | Southern sky | Shows the moon as it looks south of the equator.
+theme | menu | rows | Menu | The links of the menu.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | footer | text | Footer | One line at the foot of every page.
+theme | language | text | Language | The language you write in, such as en.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+both | image (Image) | picture | Picture | For links that people share. On the front page it is beside the words.
+both | status (Status) | text | Status of a project | Such as Active. Retired ones have a row of their own.
+page:tag | filter (Filter) | text | Tag to list | The word that this tag page gathers.
+
+theme headache
+theme | headache | number 0..10 | Worst headache | The most that any page may have. 0 keeps the site clear.
+theme | menu | rows | Menu | The links at the side.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | footer | text | Footer | One line at the end.
+theme | language | text | Language | The language you write in, such as en or de.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+both | headache (Headache) | number 0..10 | How bad the page is | Without it, it is worked out from the length.
+both | crumb (Crumb) | text | Word in the ring | A word for the page in the ring of posts. Without it, its number.
+both | image (Image) | picture | Picture | For links that people share. On the front page it is beside the words.
+both | image_alt (ImageAlt) | text | What is in the picture | For people who cannot see it.
+both | status (Status) | text | Status of a project | Retired, Finished, Archived, Abandoned or Closed ones are listed apart.
+
+theme small-improvements
+theme | menu | rows | Menu | The links at the top.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | motto | text | Motto | The line below the name. Leave it empty for none.
+theme | calm | yesno | Calm | The newest post looks like the others, and only the chart is cracked.
+theme | footer | text | Footer | One line at the end.
+theme | language | text | Language | The language you write in, such as en or de.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+both | image (Image) | picture | Picture | For links that people share. On the front page it is beside the words.
+both | image_alt (ImageAlt) | text | What is in the picture | For people who cannot see it.
+both | status (Status) | text | Status of a project | Retired, Finished, Archived, Abandoned or Closed ones are listed apart.
+
+theme bargain
+theme | price | text | Price of everything | The price on the offers. Without it, £0.00.
+theme | small_print | values | Small print | Lines at the bottom, from the smallest to the largest.
+. line | text | Line | One line of small print.
+theme | menu | rows | Menu | The links of the menu.
+. name | text | Name | The words of the link.
+. page | text | Page | A file in content, without .md. Use this or an address.
+. url | link | Address | An address elsewhere. Use this or a page.
+theme | footer | text | Footer | One line at the bottom. Without it, the year and the title.
+theme | author | text | Name after © | Used when there is no footer text.
+theme | icon | picture | Browser tab icon | The small picture in the browser's tab.
+theme | language | text | Language | The language of the site, such as en or de.
+both | image (Image) | picture | Picture | For links that people share. Also shown on the offer.
+both | image_alt (ImageAlt) | text | What is in the picture | For people who cannot see it.
+both | promise (Promise) | text | What the reader gets | Shown in the star on the offer.
+both | status (Status) | text | Status of a project | Retired moves it to the discontinued lines.
+page:projects | retired (Retired) | text | Line above the retired ones | Shown on the page of all projects.
+page:tag | filter | text | Tag to list | The word that this tag page gathers.
+
+theme NotePaper
+config | NotePaper.site_logo | text | Logo | A file below the site's folder, instead of the title.
+config | NotePaper.copyright | text | Copyright | A line at the foot.
+config | NotePaper.og_image | text | Picture for shared links | A file below the site's folder.
+config | NotePaper.description_length | number 1.. | Length of extracts | Characters shown in lists.
+config | NotePaper.css.theme | text | Paper style | A folder in assets/NotePaper_Themes.
+config | NotePaper.css.fonts | values | Extra fonts | Addresses of font style sheets.
+. url | link | Address | The address of one style sheet.
+config | NotePaper.css.animations | yesno | Animations | Turns on the moving effects.
+config | NotePaper.css.mirrorwidgets | yesno | Side boxes mirrored | Puts the side boxes on the other side.
+config | NotePaper.css.override | text | Extra style sheet | Your own CSS file below the site's folder.
+config | NotePaper.front_page.enabled | yesno | Posts on the front page | Lists the posts on the front page.
+config | NotePaper.front_page.limit | number 1.. | Posts on a page | How many posts the front page shows.
+config | NotePaper.toc.text | text | Contents heading | The heading of the list of pages.
+config | NotePaper.toc.folder | text | Contents folder | Only pages from this folder go into the contents.
+config | NotePaper.tags.list.enabled | yesno | Show a list of tags | A box with the tags.
+config | NotePaper.tags.list.title | text | Tag list heading | The heading of the box.
+config | NotePaper.tags.list.total | yesno | Count in the tag list | Shows how many posts have each tag.
+config | NotePaper.tags.cloud.enabled | yesno | Show a tag cloud | A box with the tags in different sizes.
+config | NotePaper.tags.cloud.title | text | Tag cloud heading | The heading of the box.
+config | NotePaper.tags.cloud.total | yesno | Count in the tag cloud | Shows how many posts have each tag.
+config | NotePaper.tags.cloud.levels | number 1.. | Sizes in the cloud | How many sizes of word.
+config | NotePaper.tags.sort.method | choice alphabetical,numerical | Order of tags | By name or by number.
+config | NotePaper.tags.sort.reverse | yesno | Reverse the order | Turns the order of the tags round.
+config | NotePaper.disable.header | yesno | Hide post headings | Leaves out the headings of posts.
+config | NotePaper.disable.date | yesno | Hide dates | Leaves out the dates.
+config | NotePaper.disable.toc | yesno | Hide contents | Leaves out the list of pages.
+config | NotePaper.disable.front_page_buttons | yesno | No buttons on the front page | Leaves out the links below the posts.
+config | NotePaper.comments.type | choice disqus,facebook | Comments | Which service shows comments.
+config | NotePaper.comments.front | yesno | Comments on the front page | Shows them there too.
+config | NotePaper.comments.shortname | text | Disqus name | Your short name at Disqus.
+config | NotePaper.comments.admin_type | choice user,app | Facebook admin kind | Who moderates the comments.
+config | NotePaper.comments.admin_id | text | Facebook admin id | The id of the user or app.
+config | NotePaper.comments.dark | yesno | Dark comments | A dark Facebook box.
+config | NotePaper.comments.limit | number 1.. | Comments shown | How many Facebook comments at first.
+config | NotePaper.comments.order | text | Comment order | As Facebook names it.
+config | NotePaper.bottom_links.enabled | choice true,blog | Links below a post | For all pages, or only blog pages.
+config | NotePaper.bottom_links.first.text | text | Words for first | Words of the link to the first post.
+config | NotePaper.bottom_links.first.image | text | Button for first | A picture file, or default.
+config | NotePaper.bottom_links.prev.text | text | Words for previous | Words of the link to the previous post.
+config | NotePaper.bottom_links.prev.image | text | Button for previous | A picture file, or default.
+config | NotePaper.bottom_links.top.text | text | Words for top | Words of the link to the top.
+config | NotePaper.bottom_links.top.image | text | Button for top | A picture file, or default.
+config | NotePaper.bottom_links.next.text | text | Words for next | Words of the link to the next post.
+config | NotePaper.bottom_links.next.image | text | Button for next | A picture file, or default.
+config | NotePaper.bottom_links.last.text | text | Words for last | Words of the link to the last post.
+config | NotePaper.bottom_links.last.image | text | Button for last | A picture file, or default.
+config | NotePaper.bottom_links.separator.text | text | Words between links | What stands between the links.
+config | NotePaper.bottom_links.separator.image | text | Picture between links | A picture file, or default.
+both | theme | text | Paper style | A folder in assets/NotePaper_Themes, or Default.
+both | css_override | text | Extra style sheet | A CSS file below the site's folder.
+both | widget | choice Doodle,Sticky,Disabled | Side box | Shows this page as a box at the side.
+both | blog | yesno | Blog page | Leaves it out of the contents.
+both | toc | map | Contents of this page | Links to parts of the page.
+. anchor | text | Anchor | The id of the part.
+. label | text | Words | The words of the link.
+
+theme share-fccn-theme
+header:_meta | footer.heading | text | Footer heading | Above the organisation's name.
+header:_meta | footer.name | text | Organisation | Its name at the foot.
+header:_meta | footer.site | link | Organisation website | Shown at the foot.
+header:_meta | footer.email | text | Organisation email | Shown at the foot.
+header:_meta | darkmode | yesno | Dark mode switch | Shows the switch in the header.
+header:_meta | area | choice connectivity,computation,collaboration,knowledge,security,innovation | Area colour | The colour of the header.
+theme | widescreen | yesno | Wider pages | Use more of the width of the screen.
+config | lang | text | Language | Without it, pt-PT.
+both | toc.position | choice left,right | Contents side | Used with the template page-toc.
+both | toc.depth | number 1..6 | Contents depth | The deepest heading in the list.
+
+theme skull
+nothing
+
+theme Tooloop-Docs-Theme
+header:_meta | logo (Logo) | picture | Logo | Shown in the menu bar.
+header:_meta | search | link | Search page | Such as %base_url%/search. It needs two plugins.
+header:_meta | edit_url | text | Edit page link | An address with %file% where the file goes.
+header:_footer | sections | rows | Footer columns | Headings, each with links.
+. text | text | Heading | The heading of the column.
+. items | rows | Links | The links in the column.
+.. text | text | Words | The words of the link.
+.. url | link | Address | Where it goes.
+.. icon | text | Icon classes | Such as fab fa-github.
+both | menuhidden | yesno | Leave out of the menu | Keeps this page out of the sidebar.
+theme pico-one-theme
+header:index | lang | text | Language | Such as en or de, for the whole page.
+page | uses | values | Parts of the front page | Lets another page show the header or footer.
+. part | choice header,footer | Part | Which part to show.
+header:index | header.logo | text | Logo | A file below the site's folder.
+header:index | start.title | text | Heading | The large heading at the top.
+header:index | start.subtitle | text | Subheading | The line below it.
+header:index | services.title | text | Services heading | Without this section it is left out.
+header:index | services.categories | rows | Service groups | Groups with an icon and a list.
+. title | text | Name | The name of the group.
+. icon | text | Icon file | A picture file for the group.
+. icon_alt | text | What the icon shows | For people who cannot see it.
+. items | values | Entries | The lines of the list.
+.. entry | text | Entry | One line.
+header:index | services.logos | rows | Logos | Partner logos.
+. link | link | Address | Where a click goes.
+. image | text | Picture name | A file in assets, without ending. Two versions, _sw and _cl.
+. name | text | Name | For people who cannot see it.
+header:index | custom.type | text | Extra section class | The class of the extra section.
+header:index | custom.menu | text | Extra section menu word | Its name in the menu.
+header:index | deals.title | text | Offers heading | Without this section it is left out.
+header:index | deals.items | rows | Offers | Boxes with a picture and a price.
+. icon | text | Picture | A picture file.
+. icon_alt | text | What the picture shows | For people who cannot see it.
+. reduced | text | Reduced by | The discount.
+. description | text | Description | What the offer is.
+header:index | about.title | text | About heading | Without this section it is left out.
+header:index | about.text | values | About text | Paragraphs.
+. paragraph | long | Paragraph | One paragraph.
+header:index | about.big_img.thumb | text | Large picture, small version | A file without ending.
+header:index | about.big_img.image | text | Large picture | A file without ending, as jpg and webp.
+header:index | about.big_img.caption | text | Large picture caption | What it shows.
+header:index | about.more_img | rows | More pictures | Small pictures that open larger.
+. thumb | text | Small version | A file without ending.
+. image | text | Large version | A file without ending.
+. caption | text | Caption | What it shows.
+header:index | contact.title | text | Contact heading | Without this section it is left out.
+header:index | contact.street | text | Street | Part of the address.
+header:index | contact.postal | text | Postcode | Part of the address.
+header:index | contact.city | text | Town | Part of the address.
+header:index | contact.country | text | Country | Given to search engines.
+header:index | contact.email | text | Email address | Shown as a link.
+header:index | contact.opening_label | text | Opening hours heading | Such as Opening times.
+header:index | contact.opening.sel1 | text | Days, first line | Such as Monday to Friday.
+header:index | contact.opening.val1 | text | Hours, first line | Such as 9 to 5.
+header:index | contact.opening.sel2 | text | Days, second line | Such as Saturday.
+header:index | contact.opening.val2 | text | Hours, second line | Such as 10 to 1.
+header:index | contact.phone1.label | text | First phone name | Such as Office.
+header:index | contact.phone1.number_real | text | First phone number | As a phone dials it.
+header:index | contact.phone1.number_show | text | First phone, as shown | As people read it.
+header:index | contact.phone2.label | text | Second phone name | Such as Mobile.
+header:index | contact.phone2.number_real | text | Second phone number | As a phone dials it.
+header:index | contact.phone2.number_show | text | Second phone, as shown | As people read it.
+header:index | contact.fax.label | text | Fax name | Such as Fax.
+header:index | contact.fax.number_real | text | Fax number | As a phone dials it.
+header:index | contact.fax.number_show | text | Fax, as shown | As people read it.
+header:index | contact.form_title | text | Contact form title | Adds a form. It needs a script of yours.
+header:index | contact.maps_image | text | Map picture | A png in assets, without ending.
+header:index | contact.maps_link | link | Map address | Where a click on the map goes.
+header:index | footer.copyright_text | text | Copyright | Shown after the year.
+header:index | footer.links | rows | Footer links | Links to pages.
+. link | text | Page id | The page it goes to.
+. label | text | Words | The words of the link.
+header:index | facebook | text | Facebook entry | Text given to search engines.
+header:index | image | link | Picture for shared links | The address of a picture.
+both | go_back.label | text | Back link words | Adds a link back to the front page.
+
+theme stellar-pico
+header:index | stellar.logo | picture | Logo | The picture in the header.
+header:index | stellar.description | text | Description | The line below the title.
+header:index | stellar.robots | text | Search engines | Such as noindex.
+header:index | stellar.css | text | Extra style sheet | A CSS file below the site's folder.
+header:index | stellar.fonts | values | Extra fonts | Addresses of font style sheets.
+. url | link | Address | The address of one style sheet.
+header:index | stellar.og_image | text | Picture for shared links | A file below the site's folder.
+header:index | stellar.copyright | text | Copyright | Without it, the title of the site.
+header:index | footer.title | text | Footer heading | Above the footer.
+header:index | footer.actions | map | Footer buttons | Words with an address.
+. label | text | Words | The words on the button.
+. url | link | Address | Where it goes.
+. icon | text | Icon | A Font Awesome class, such as fa-github.
+. options | text | Style | A word such as primary or brands.
+header:index | contact.title | text | Contact heading | Above the contact details.
+header:index | contact.items | map | Contact details | Names with values.
+. name | text | Name | Such as Phone.
+. value | text | Value | What to show.
+header:index | contact.actions | map | Contact icons | Icons with links.
+. label | text | Words | Its name.
+. url | link | Address | Where it goes.
+. icon | text | Icon | A Font Awesome class, such as fa-github.
+. options | text | Style | Such as brands.
+page | mode | choice spotlight,features,statistics | Layout of the section | How this part of the page is set out.
+page | center | yesno | Centred text | Centres the section.
+page | icons | map | Features or figures | Items with an icon.
+. name | text | Name | The heading or figure name.
+. icon | text | Icon | A Font Awesome class.
+. description | text | Text | The words or the number.
+. options | text | Style | Such as style1, solid or brands.
+page | actions | map | Buttons | Buttons at the foot of the section.
+. label | text | Words | The words on the button.
+. url | link | Address | Where it goes.
+. icon | text | Icon | A Font Awesome class.
+. options | text | Style | Such as primary or large.
+page | image | picture | Picture | Shown beside a spotlight section.
+
+theme freelancer-pico
+header:index | og_image | picture | Picture for shared links | Shown when somebody shares the address.
+header:index | robots | text | Search engines | Such as noindex, nofollow. Leave empty for the usual.
+header:index | favicon | picture | Browser tab icon | The small picture in the browser's tab.
+header:index | css | values | Extra style sheets | Your own CSS files.
+. url | link | Address | The address of one style sheet.
+header:index | fonts | values | Extra fonts | Addresses of font style sheets.
+. url | link | Address | The address of one style sheet.
+header:index | header.avatar | picture | Your picture | The round picture at the top.
+header:index | header.avatar_alt | text | What is in your picture | For people who cannot see it.
+header:index | header.divider | text | Icon under your name | A Font Awesome 5 name, such as pen.
+header:index | header.skills | text | Skills | A line below your name.
+header:index | header.disabled | yesno | Hide the header | Leaves out the big top part.
+header:index | nav.portfolio | text | Menu word for the gallery | Without it, the heading of the section.
+header:index | nav.about | text | Menu word for about | Without it, the heading of the section.
+header:index | nav.contact | text | Menu word for contact | Without it, the heading of the section.
+header:index | nav.disabled | yesno | Hide the menu | Leaves out the menu bar.
+header:index | portfolio.title | text | Gallery heading | Without it, Portfolio.
+header:index | portfolio.divider | text | Gallery icon | A Font Awesome 5 name, such as clock.
+header:index | portfolio.disabled | yesno | Hide the gallery | Leaves out the gallery.
+header:index | portfolio.disable_close_buttons | yesno | No close button | Leaves out the button at the foot of a popup.
+header:index | about.title | text | About heading | Without it, About.
+header:index | about.divider | text | About icon | A Font Awesome 5 name, such as question.
+header:index | about.content | long | About text | Inline Markdown works. A new line starts a paragraph.
+header:index | about.actions | rows | About buttons | Buttons below the text.
+. content | text | Words | The words on the button.
+. link | link | Address | Where it goes.
+. icon | text | Icon | A Font Awesome 5 name, such as download.
+. brands | yesno | Brand icon | Turn on for names such as github.
+. size | choice small,medium,large,xlarge | Size | How big the button is.
+. color | choice primary,secondary,success,danger,warning,info,light,dark | Colour | The colour of the button.
+. outline | yesno | Outline only | A button with a border and no fill.
+header:index | about.disabled | yesno | Hide about | Leaves out the section.
+header:index | contact.title | text | Contact heading | Without it, Contact Me.
+header:index | contact.divider | text | Contact icon | A Font Awesome 5 name, such as envelope.
+header:index | contact.subtitle | text | Second contact heading | Shown between a form and the contact methods.
+header:index | contact.subdivider | text | Second contact icon | A Font Awesome 5 name.
+header:index | contact.form.enabled | yesno | Show a contact form | It needs a service that takes the message.
+header:index | contact.form.action | link | Form address | Where the message is sent.
+header:index | contact.form.method | choice POST,GET | Form method | What your service asks for.
+header:index | contact.items | rows | Ways to reach you | Icons with a name and a value.
+. title | text | Name | Such as Email.
+. icon | text | Icon | A Font Awesome 5 name, such as envelope.
+. brands | yesno | Brand icon | Turn on for names such as twitter.
+. content | text | Shown text | Your handle or address.
+. link | link | Link | Such as mailto: or https.
+header:index | contact.disabled | yesno | Hide contact | Leaves out the section.
+header:index | location.title | text | Location heading | A block at the foot of the page.
+header:index | location.content | long | Location text | Such as an address.
+header:index | location.disabled | yesno | Hide location | Leaves out the block.
+header:index | social.title | text | Social heading | Without it, Around the Web.
+header:index | social.items | rows | Social buttons | Icons that lead to your pages.
+. icon | text | Icon | A Font Awesome 5 name, such as github.
+. brands | yesno | Brand icon | Turn on for names such as github.
+. link | link | Address | Where it goes.
+header:index | social.disabled | yesno | Hide social | Leaves out the block.
+header:index | footer.title | text | Footer heading | Without it, About Me.
+header:index | footer.content | long | Footer text | Inline Markdown works.
+header:index | footer.disabled | yesno | Hide footer text | Leaves out the block.
+header:index | copyright.content | long | Copyright | Write auto for your name and the year.
+header:index | copyright.disabled | yesno | Hide copyright | Leaves out the line.
+both | image | picture | Picture | Shown at the top, and in the gallery if there is no thumbnail.
+both | image_alt | text | What is in the picture | For people who cannot see it.
+both | divider | text | Icon under the heading | A Font Awesome 5 name. Without it, a star.
+both | thumbnail | picture | Gallery picture | The tile in the gallery, about 900 by 650 pixels.
+both | thumbnail_alt | text | What is in the gallery picture | Without it, the title.
+both | video | link | Video | A video at the top, instead of the picture.
+both | thumbnail_video | link | Gallery video | A short silent loop for the tile.
+both | actions | rows | Buttons | Buttons below the text.
+. content | text | Words | The words on the button.
+. link | link | Address | Where it goes.
+. icon | text | Icon | A Font Awesome 5 name, such as download.
+. brands | yesno | Brand icon | Turn on for names such as github.
+. size | choice small,medium,large,xlarge | Size | How big the button is.
+. color | choice primary,secondary,success,danger,warning,info,light,dark | Colour | The colour of the button.
+. outline | yesno | Outline only | A button with a border and no fill.
+

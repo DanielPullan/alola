@@ -12,7 +12,7 @@
         {% if meta.time %}<p class="hour"><b>{{ meta.time|date('Y') }}</b></p>{% endif %}
 
         <dl>
-            {% if meta.time %}<div><dt>Night of</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j F Y') }}</time></dd></div>{% endif %}
+            {% if meta.time %}<div><dt>Night of</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ dated ? meta.date_formatted : meta.time|date('j F Y') }}</time></dd></div>{% endif %}
 
             <div><dt>{{ meta.status ? 'Now' : 'Takes' }}</dt><dd>{{ meta.status ?: minutes ~ ' min to read' }}</dd></div>
             {% if tags|length %}<div><dt>Kept in</dt><dd class="tags">{% include 'parts/tags.twig' %}</dd></div>{% endif %}

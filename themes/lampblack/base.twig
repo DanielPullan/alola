@@ -1,5 +1,7 @@
 {# The frame of all pages. The other templates fill in the block "main". #}
 {% set here = current_page ? current_page.id : '404' %}
+{# Whether the site says how it writes dates. Without the setting, Pico has this one. #}
+{% set dated = config.date_format != '%D %T' %}
 <!DOCTYPE html>
 <html lang="{{ config.theme_config.language ?: 'en' }}">
 <head>

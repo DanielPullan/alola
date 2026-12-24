@@ -1,7 +1,46 @@
 # Your first blog, step by step
 
 This takes about ten minutes. You don't need to know Pico or Markdown, and you don't need to have used a terminal before. All of it
-stays on your computer until you upload it yourself.
+stays on your computer until you publish it yourself.
+
+There are two ways, and both make the same files, so you can change from one to the other at any time:
+
+- [With the app](#with-the-app): you write in your browser, and see the page beside the text
+- [In a terminal](#in-a-terminal): you type commands, and write in any editor
+
+## With the app
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="pictures/new-site-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="pictures/new-site-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/new-site-dark.webp">
+  <img src="pictures/new-site-light.webp" width="900" alt="A video of the app. Somebody names a new blog “Low tide”, writes a short post about a seal, sees the finished page beside the text, and marks the post as ready for readers. Then they try the theme Moonlight, use it, choose a folder, and publish the site into it.">
+</picture>
+
+1. **Get the app and start it.** [Download it](../README.md#download-the-app) for your computer, unpack it and double-click it. Your browser opens with
+   the app's page. The first time, a Mac or Windows warns you, as the app isn't signed.
+   [The guide says what to choose then](guide.md#get-it-and-start-it), and how to start it on Linux. If a window with a few lines of text
+   opens too, leave it open while you write.
+2. **Make a blog.** Type its name under "Make a new blog" and press **Make the blog**. It goes into your folder Documents.
+3. **Write a post.** Press **New post**, give it a title and write. Press **Preview** to see the page beside your text. Press **Save** when you
+   like it.
+4. **Say that it is ready.** A new post is a draft, which only you see. Press **Draft** at the top and choose **Ready for readers**. Nothing goes
+   online yet.
+5. **Choose a look.** Under **Look** you can **Try** other themes on your own blog. **Use** keeps one.
+6. **Look through Settings.** The menu is there, and the way dates look. If you know the web address of your blog, put it in. The feed needs it.
+7. **Publish.** Press **Publish your site** and say where it should go. **Into a folder on this computer** is the simplest to start with: the app
+   writes the finished pages there, and you upload what is in the folder to your web host. It can also send them to a server or to GitHub:
+   [what each needs](guide.md#publish-your-site).
+
+The two posts that are there from the start say how to write one. Delete them when you have read them. They go into the bin, where you can get them back.
+
+You can also open your posts in any text editor, even while the app is open. They are text files in `content/blog`.
+
+Closing the page doesn't end the app. [The guide says how to end it](guide.md#get-it-and-start-it). The next time, it opens with your blog.
+
+[Writing with the app](guide.md#writing-with-the-app) has all the rest, and [questions and answers](guide.md#questions-and-answers).
+
+## In a terminal
 
 You type each command into a terminal and press Enter:
 
@@ -17,29 +56,29 @@ This makes a folder called `alola-try` in your home folder, and puts the program
 
     mkdir ~/alola-try
     cd ~/alola-try
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-macos-arm64.tar.gz | tar -xz --strip-components=1
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-macos-arm64.tar.gz | tar -xz --strip-components=1
 
 **Mac with an Intel chip:** the same, but with this as the last line:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-macos-x86_64.tar.gz | tar -xz --strip-components=1
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-macos-x86_64.tar.gz | tar -xz --strip-components=1
 
 **Linux:** the same, but with this as the last line:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-linux-x86_64.tar.gz | tar -xz --strip-components=1
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-linux-x86_64.tar.gz | tar -xz --strip-components=1
 
 **Windows:**
 
     mkdir ~\alola-try
     cd ~\alola-try
-    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-windows-x86_64.zip -OutFile alola.zip
+    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-windows-x86_64.zip -OutFile alola.zip
     Expand-Archive alola.zip .
-    Copy-Item alola-0.3.0-windows-x86_64\alola.exe .
+    Copy-Item alola-0.4.0-windows-x86_64\alola.exe .
 
 To see that it is there:
 
     ./alola --version
 
-It says `alola 0.3.0`. **The `./` matters.** It means "the one in this folder". Without it, your computer looks for `alola` in other
+It says `alola 0.4.0`. **The `./` matters.** It means "the one in this folder". Without it, your computer looks for `alola` in other
 places and doesn't find it. [Further down](#leave-out-the-) is a way to do without it. In PowerShell you can type `./alola` too.
 
 ## 2. Make a blog
@@ -54,6 +93,8 @@ There is now a folder `my-blog`, with everything in it:
 | `config` | One file, with the blog's name, its menu and its settings |
 | `themes` | How it looks |
 | `assets` | Pictures |
+
+You can open this folder with [the app](#with-the-app) too.
 
 ## 3. See it
 
@@ -170,6 +211,6 @@ If you have had enough, delete the folder `alola-try`, and Alola is gone.
 
 ## What next
 
-- [The guide](guide.md) has the rest: plugins, settings, and running a site on a server
+- [The guide](guide.md) has the rest: [the app](guide.md#writing-with-the-app), plugins, settings, and running a site on a server
 - If you have a Pico site already, name its folder after `--root` in steps 3 and 6
 - Something isn't clear here? [Say so](https://github.com/DanielPullan/alola/issues), and we'll mend it

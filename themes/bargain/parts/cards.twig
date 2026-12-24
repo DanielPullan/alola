@@ -9,7 +9,7 @@
     <h3><a href="{{ card.url }}">{{ card.title ?: card.id }}</a></h3>
     {% if card.meta.image %}<img src="{{ card.meta.image|url }}" alt="" loading="lazy">{% endif %}
     {% if card.description %}<p>{{ card.description }}</p>{% endif %}
-    {% if card.date or card.meta.status %}<p class="meta">{% if card.date %}<time datetime="{{ card.time|date('Y-m-d') }}">{{ card.time|date('j F Y') }}</time>{% endif %}{% if card.meta.status %} <span>{{ card.meta.status }}</span>{% endif %}</p>{% endif %}
+    {% if card.date or card.meta.status %}<p class="meta">{% if card.date %}<time datetime="{{ card.time|date('Y-m-d') }}">{{ dated ? card.date_formatted : card.time|date('j F Y') }}</time>{% endif %}{% if card.meta.status %} <span>{{ card.meta.status }}</span>{% endif %}</p>{% endif %}
   </li>
 {% endfor %}
 </ul>

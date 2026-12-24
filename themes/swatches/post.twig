@@ -19,7 +19,7 @@
     </header>
     <div class="body">
         <h1>{{ meta.title }}</h1>
-        <p class="when">{% if meta.time %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j F Y') }}</time> · {% endif %}{{ minutes }} min read</p>
+        <p class="when">{% if meta.time %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ dated ? meta.date_formatted : meta.time|date('j F Y') }}</time> · {% endif %}{{ minutes }} min read</p>
         <div class="text">{{ content }}</div>
         {% if tags|length %}<p class="verdict"><b>Mixed from</b> {% include 'parts/tags.twig' %}</p>{% endif %}
         {% include 'parts/turns.twig' %}

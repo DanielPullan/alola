@@ -85,7 +85,8 @@ mod tests {
             fs::set_permissions(path(name), Permissions::from_mode(mode)).unwrap();
         };
         let all = [path("site"), path("link/config/a.yml"), path("site/none")];
-        for name in ["site", "site/config"] {
+        // The folder itself too, as some systems let the group write to what is new.
+        for name in ["", "site", "site/config"] {
             set_mode(name, 0o755);
         }
         set_mode("site/config/a.yml", 0o644);

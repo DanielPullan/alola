@@ -114,7 +114,8 @@ smaller versions of large photos, related posts, and reading time. The [guide](g
   front send them, or move them to `assets/`. Then their addresses change, so links to them have to change too:
   `/images/a.jpg` becomes `/assets/images/a.jpg`.
 - **Links in `content/`.** Linked files and folders are skipped, with a warning.
-- **More than one site.** Each site needs a program of its own.
+- **More than one site.** With `alola serve`, each site needs a program of its own. [The app](guide.md#open-a-site-or-make-one) has one site open at a time
+  and changes between them.
 
 **How it does with real themes.** 76 public themes were tried against real Pico 2.1.4, on a small sample site.
 Pico can show 67 of them. 59 pass, which means the same HTML on every page with every template used. [Themes that work](themes.md)

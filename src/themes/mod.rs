@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 pub use list::{Theme, ThemeFile, all, read};
-pub(crate) use setting::keep_rights;
+pub use setting::{keep_rights, settings};
 
 use crate::config::{Config, config_files};
 use crate::fetch::{Fetch, Private, Wanted, check_stopped, sha256};
@@ -181,8 +181,8 @@ fn is_plain(name: &str) -> bool {
     !name.starts_with('.') && !name.trim().is_empty() && windows::is_plain_name(name)
 }
 
-/// The themes that the site has.
-fn folders(place: &Path) -> Vec<String> {
+/// The themes that the site has. `place` is its folder `themes`.
+pub fn folders(place: &Path) -> Vec<String> {
     let entries = fs::read_dir(place).into_iter().flatten().flatten();
     let entries = entries.filter(|entry| entry.path().is_dir());
     let names = entries.filter_map(|entry| entry.file_name().into_string().ok());
@@ -213,7 +213,7 @@ fn unknown(wanted: &str, themes: &[Theme], own: &[String]) -> String {
 }
 
 /// Puts a theme into `place`, as a whole or not at all.
-fn install(place: &Path, theme: &Theme, fetch: &dyn Fetch) -> Result<()> {
+pub fn install(place: &Path, theme: &Theme, fetch: &dyn Fetch) -> Result<()> {
     let private =
         Private::inside(place).with_context(|| format!("cannot write {}", shown(place)))?;
     let (got, whole) = (private.path().join("got"), private.path().join("theme"));
@@ -223,7 +223,17 @@ fn install(place: &Path, theme: &Theme, fetch: &dyn Fetch) -> Result<()> {
         url: theme.url(file),
         most: file.size,
     });
-    fetch.get(&files.collect::<Vec<_>>(), &got)?;
+    if let Err(error) = fetch.get(&files.collect::<Vec<_>>(), &got) {
+        check_stopped(fetch)?;
+        let error = format!("{error:#}");
+        let hint = match error.contains("(404)") {
+            true => {
+                " (hint: it may have moved. A newer Alola may know where to, or take another theme)"
+            }
+            false => "",
+        };
+        bail!("the theme {} couldn't be got: {error}{hint}", theme.name);
+    }
     for (at, file) in theme.files.iter().enumerate() {
         let from = got.join(at.to_string());
         if !is_same(&from, file) {

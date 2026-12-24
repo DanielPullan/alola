@@ -48,6 +48,8 @@ What is there:
 - **More than Pico:** redirects, scheduled posts, smaller pictures, related posts and reading time, each only if a setting asks for it.
 - **Releases:** ready-made programs for Windows, macOS and Linux, on x86_64 and ARM, and the web page.
 - **GitHub Pages:** [a file](github-pages.yml) for the repository of a site, which puts it online after each change.
+- **The app:** [`alola-admin`](guide.md#writing-with-the-app), to write and publish on your own computer. It has the preview, themes and their options,
+  pictures, drafts, a bin, and three ways to publish.
 - **Leaving Pico behind:** `alola convert` makes a clean copy of a site without Pico and PHP, and names the plugins that are lost.
 
 What is planned:
@@ -59,6 +61,14 @@ What is planned:
   - Addresses that start with `/` in style sheets stay as they are, with a note.
   - Addresses in JSON that is encoded twice, such as JSON in a string of other JSON.
   - `404.html` in folders of their own, which few hosts know.
+
+## Then: the app
+
+- Photos in HEIC on Windows. They work on Macs, and on Linux with a converter.
+- Its tests in the browser, in Firefox and Safari too. CI runs them in Chrome.
+
+It stays small. Not planned: sign-in and several users, use over the network, comments and forms, a database, FTP without encryption, and changing the
+code of themes.
 
 ## Later: `alola serve`
 

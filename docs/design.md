@@ -15,7 +15,8 @@ says which rule it follows, why themes are translated, and how we know that the 
 - A few differences are meant. `corpus/known-differences.json` has those on pages of the sample site, with the reason for each.
 - One more is meant: a page whose template the theme lacks is shown with `index.twig`, and a warning says that Pico shows an error.
   Few themes have the templates that were made for another one, and a plain page is better than none.
-- Alola never changes the files of a site. `alola theme` is the one exception: it changes the setting `theme`, as it is asked to.
+- The commands never change the files of a site. `alola theme` is the one exception: it changes the setting `theme`, as it is asked to. The
+  [app](#the-app) is there to change them, and does so only when you do.
 
 ## The parts
 
@@ -35,13 +36,15 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/themes/` | The list of themes with the hash of each file, and what `alola theme` does with it |
 | `src/update.rs` | Puts the newest release in the place of the program, for `alola update` |
 | `src/owner.rs` | Says what these two may change when root starts them |
-| `src/fetch.rs` | Gets files from GitHub with the system's `curl`, for these two. Nothing else in Alola uses the network, but for the server |
+| `src/fetch.rs` | Gets files from GitHub with the system's `curl`, for these two. Nothing else in the command uses the network, but for the server |
+| `src/security.rs`, `src/export/strict.rs` | What browsers are told to refuse, and what of a site that stops |
 | `src/export/pictures.rs` | Makes smaller versions of large pictures for an export |
 | `src/htaccess/` | Reads what the `.htaccess` files of a site keep private, for the server |
 | `src/private_names.rs` | Which names of files the server never sends, and which ones `alola convert` names as private |
 | `src/windows.rs` | What Windows makes of names: devices, streams, short names and paths that start with `\\?\` |
 | `web/` | The web page that does the same in a browser |
 | `src/server.rs`, `src/static_files.rs`, `src/watch/` | The server, the files it sends as they are, and reading the site again after a change |
+| `admin/` | [The app](#the-app) `alola-admin`, a program of its own |
 | `xtask/` | Tools for working on Alola. Never part of the program |
 
 Markdown, YAML and dates are ports of the libraries that Pico and PHP use. Other libraries for these read many texts in
@@ -201,6 +204,51 @@ searched for PHP code. They go along, as visitors may get them, and a note names
 **While it runs.** The place of each folder and file is checked when it is read, so a folder that becomes a link in the meantime
 stops the copy. Until everything is there and checked, only the owner can look into the new folders. Then files and folders have
 the rights that they have in the site, and the owner can always write.
+
+## What browsers are told to refuse
+
+The [guide](guide.md#security-headers) says what the two levels do. Why they are as they are:
+
+- **The first level has no switch,** as nothing in the listed themes notices it. It uses `frame-ancestors` and not `X-Frame-Options` too, as one
+  header can't contradict itself.
+- **The strict level is a choice.** Most listed themes would lose something. It only names scripts, styles, fonts and frames. Pictures
+  and connections stay free, as limits there would break much and protect little once foreign scripts are out.
+- **`style="…"` stays allowed.** Markdown makes it for tables, and it can't load a style sheet.
+- **Each kind has its own names,** so that allowing a video doesn't allow scripts from the same place.
+- **An export has the rules in each page,** in front of all else in `<head>`, as rules only count for what follows. A site that doesn't choose
+  strict gets the same files as before, to the last byte.
+- **`alola check --strict` looks at the pages as visitors get them,** and then looks in the templates, the page's own text and the style sheets for the
+  place where each thing stands. What a template puts together from settings has no such place, so only the pages are named.
+
+## The app
+
+`alola-admin` in `admin/` is for writing, choosing a theme and publishing. The [guide](guide.md#writing-with-the-app) says what it does, and
+[SECURITY.md](../SECURITY.md#the-app) what it protects from.
+
+- **A program on the writer's computer, not a page on the web server.** A page there needs a login and a program that can change the site, and
+  both can be attacked. So the server only gets files.
+- **The browser is the window.** The program answers on `127.0.0.1` and shows its page there. The page is plain JavaScript and CSS inside the
+  program, with no framework and no step to build it.
+- **A second program, not a command of `alola`.** Who only runs a server doesn't get the code that writes files and publishes.
+- **The files of the site are the only truth.** The app has no database. It changes the lines that you change, and leaves comments and all other
+  lines as they are. What isn't part of the site, such as the bin, is in the app's own folder.
+- **It never writes over what it hasn't seen.** Each page and the settings come with a mark of what was in the file. If the file is different when you
+  save, the app asks.
+- **The preview is the real page.** It is made by the same code as `alola serve` and `alola build`, with the unsaved text put in the place of the file. It
+  has an address of its own, as themes bring scripts by other people.
+- **Publishing makes an export,** compares it with what was sent before, and sends the difference. The list of what was sent also shows if somebody
+  changed a file there. For SFTP and Git it starts the programs of the system, so your keys and settings for them work, and the app never
+  sees a password.
+
+| Part | What it does |
+|---|---|
+| `admin/src/guard.rs`, `admin/src/serve.rs` | Who gets an answer |
+| `admin/src/api.rs` | What the page can ask for |
+| `admin/src/preview.rs` | The preview, on its own address |
+| `admin/src/pictures.rs`, `admin/src/pictures/` | Take the place and other details out of pictures, and make them smaller |
+| `admin/src/publish/` | SFTP, Git and the folder |
+| `admin/ui/` | The page |
+| `admin/ui-test/` | Its tests in Chrome |
 
 ## Windows
 

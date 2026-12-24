@@ -32,6 +32,8 @@ theme_config:
 The banner is drawn from `site_title`. The pixel letters are A to Z with the accents of most European languages, digits and
 punctuation. A title or button with anything else is shown in ordinary letters.
 
+Dates follow the setting `date_format` of the site. Without it, the theme writes them in its own way.
+
 ## Headers of a page
 
 | Header | What it does |

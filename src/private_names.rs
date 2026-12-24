@@ -147,7 +147,7 @@ const PRIVATE_END: [&str; 66] = [
 
 /// In lower case, and with each accent as a character of its own. Then equal
 /// names are equal text, and an accent after `.yml` doesn't hide it.
-pub(crate) fn folded(name: &str) -> String {
+pub fn folded(name: &str) -> String {
     name.to_lowercase().nfd().collect()
 }
 
@@ -181,7 +181,7 @@ fn original(word: &str) -> &str {
 }
 
 /// Whether the name of a folder says that it is private. It may have any case.
-pub(crate) fn is_private_folder(name: &str) -> bool {
+pub fn is_private_folder(name: &str) -> bool {
     let name = folded(name);
     let words = words(&name);
     let is_listed =
@@ -199,7 +199,7 @@ fn is_plain_copy(word: &str) -> bool {
 }
 
 /// Whether the name of a file, in lower case, says that it is private.
-pub(crate) fn is_private_file(name: &str) -> bool {
+pub fn is_private_file(name: &str) -> bool {
     if PRIVATE_PART.iter().any(|part| name.contains(part)) || name.ends_with(['~', '#']) {
         return true;
     }

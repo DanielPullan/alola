@@ -3,7 +3,7 @@
 {% set metres = tide.height(entry)|trim %}
 {% set turning = tide.turning(entry)|trim %}
 <div class="margin">
-  {% if entry.time %}<p><time datetime="{{ entry.time|date('Y-m-d') }}">{{ english ? entry.time|date('l j F Y') : entry.date_formatted }}</time></p>{% endif %}
+  {% if entry.time %}<p><time datetime="{{ entry.time|date('Y-m-d') }}">{{ english and not dated ? entry.time|date('l j F Y') : entry.date_formatted }}</time></p>{% endif %}
   {% if metres != '' %}<p>{{ metres }} metres{% if turning != '' %}, {{ turning|raw }}{% endif %}</p>{% endif %}
   {% if entry.meta.wind %}<p>Wind: {{ entry.meta.wind }}</p>{% endif %}
   {% if entry.meta.status %}<p>{{ entry.meta.status }}</p>{% endif %}

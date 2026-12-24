@@ -252,7 +252,7 @@ fn moves_page(file: &Path, line: usize, name: &str, key: &str) -> String {
 /// first line and closes with the matching line. A closing line straight after
 /// the opening one only counts if there is no later one, and then there is no
 /// YAML. The YAML comes without its last line end.
-pub(super) fn split(raw: &str) -> (Option<&str>, &str) {
+pub fn split(raw: &str) -> (Option<&str>, &str) {
     /// A line without its ending and any blanks before it.
     fn delimiter(line: &str) -> &str {
         let line = match line.strip_suffix('\n') {

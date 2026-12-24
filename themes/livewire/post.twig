@@ -10,7 +10,7 @@
     <div>
       <p class="kind">{{ signs.label(kind) }}</p>
       <h1>{{ meta.title }}</h1>
-      <p class="facts">{% if meta.date %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j F Y') }}</time> {% endif %}<span>{{ minutes }} min read</span> {{ signs.zaps(minutes) }}</p>
+      <p class="facts">{% if meta.date %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ dated ? meta.date_formatted : meta.time|date('j F Y') }}</time> {% endif %}<span>{{ minutes }} min read</span> {{ signs.zaps(minutes) }}</p>
     </div>
   </header>
   <div class="text">{{ content }}</div>

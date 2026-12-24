@@ -15,7 +15,7 @@
     <div><dt>Status</dt><dd{% if status|lower in ['withdrawn', 'retired', 'finished', 'archived', 'abandoned', 'closed'] %} class="struck"{% endif %}>{{ status|raw }}</dd></div>
     <div><dt>Supply</dt><dd>{{ sheet.supply(current_page)|trim|raw }}</dd></div>
     <div><dt>Revision</dt><dd>{{ meta.revision ?: 'A' }}</dd></div>
-    {% if meta.time %}<div><dt>Date</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ theme.language|default('en')|slice(0, 2) == 'en' ? meta.time|date('j M Y') : meta.date_formatted }}</time></dd></div>{% endif %}
+    {% if meta.time %}<div><dt>Date</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ theme.language|default('en')|slice(0, 2) == 'en' and not dated ? meta.time|date('j M Y') : meta.date_formatted }}</time></dd></div>{% endif %}
   </dl>
   <div class="glance">
     {# The features are the headings of the page. The text of a heading is HTML already, so it isn't escaped once more. #}

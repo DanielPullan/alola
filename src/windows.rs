@@ -39,7 +39,7 @@ pub(crate) fn fits(name: &str) -> bool {
 /// takes `a.md:x` and `a.md.` for `a.md`, and `con.txt` for the keyboard. Short names,
 /// such as `CONFIG~1`, and names in another case can't be told by the name alone:
 /// see `is_way_on_disk`.
-pub(crate) fn is_plain_name(name: &str) -> bool {
+pub fn is_plain_name(name: &str) -> bool {
     let stem = stem(name);
     fits(name) && !RARE_DEVICES.contains(&&*stem) && !is_port(&stem, "¹²³")
 }
@@ -92,7 +92,7 @@ pub(crate) fn refuses(path: &Path) -> Option<String> {
 
 /// Whether this is a name on the disk that can't be used here. Other systems and
 /// Linux in Windows can leave such files.
-pub(crate) fn is_odd_here(name: &str) -> bool {
+pub fn is_odd_here(name: &str) -> bool {
     cfg!(windows) && !is_plain_name(name)
 }
 

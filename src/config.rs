@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::date;
 use crate::php;
 use crate::real_path::{real_path, shown};
+use crate::security::{self, Security};
 use crate::stand_ins;
 use crate::static_files::read_file;
 use crate::yaml::{self, Count, Loaded};
@@ -73,6 +74,8 @@ pub struct Config {
     pub timezone: String,
     /// The setting `alola_plugins`. It isn't in `raw`, as Pico has none like it.
     pub(crate) alola_plugins: Value,
+    /// The setting `alola_security`, which isn't in `raw` either.
+    pub security: Security,
     /// For the YAML read after the settings.
     pub(crate) count: Count,
 }
@@ -80,6 +83,14 @@ pub struct Config {
 impl Config {
     /// Reads `config/*.yml` under `site_root`. The second value is warnings.
     pub fn load(site_root: &Path) -> Result<(Config, Vec<String>)> {
+        Config::load_with(site_root, &Map::new())
+    }
+
+    /// The same as if the files had the settings `instead`.
+    pub fn load_with(
+        site_root: &Path,
+        instead: &Map<String, Value>,
+    ) -> Result<(Config, Vec<String>)> {
         let defaults = parse_defaults(DEFAULTS)?;
         let mut raw = Map::new();
         let mut warnings = Vec::new();
@@ -90,7 +101,8 @@ impl Config {
             let mut next = count;
             let settings = read_yaml_map(&file, &mut next, &mut warnings)?;
             // A file for Alola alone must not change how Pico's are read.
-            if !settings.keys().eq([stand_ins::SETTING]) {
+            let is_own = |key: &String| [stand_ins::SETTING, security::SETTING].contains(&&**key);
+            if settings.is_empty() || !settings.keys().all(is_own) {
                 count = next;
             }
             for (key, value) in settings {
@@ -100,7 +112,7 @@ impl Config {
                 // Alola does what these say.
                 let is_known = key == "PicoDeprecated.enabled"
                     || key == "PicoDeprecated" && !value["enabled"].is_null()
-                    || key == stand_ins::SETTING
+                    || is_own(&key)
                     || stand_ins::has_setting(&key);
                 if !is_known && !defaults.contains_key(&key) {
                     warnings.push(format!(
@@ -111,7 +123,9 @@ impl Config {
                 raw.insert(key, value);
             }
         }
+        raw.extend(instead.clone());
         let alola_plugins = raw.shift_remove(stand_ins::SETTING).unwrap_or_default();
+        let security = security::take(&mut raw)?;
         for (key, value) in defaults {
             raw.entry(key).or_insert(value);
         }
@@ -168,6 +182,7 @@ impl Config {
             date_format,
             timezone,
             alola_plugins,
+            security,
             count,
             raw: raw.into(),
         };
@@ -213,7 +228,7 @@ pub(crate) fn url_path(url: &str) -> &str {
 }
 
 /// `config.yml` first, then the other `*.yml` files in alphabetical order.
-pub(crate) fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
+pub fn config_files(site_root: &Path) -> Result<Vec<PathBuf>> {
     let dir = &site_root.join("config");
     let cannot_read = || format!("cannot read {}", shown(dir));
     let entries = match fs::read_dir(dir) {
