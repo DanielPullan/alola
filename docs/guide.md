@@ -451,7 +451,10 @@ As in [PontusHorn/Pico-Tags](https://github.com/PontusHorn/Pico-Tags), pages hav
     {% endfor %}
 
 An address such as `/tags?tag=blog` works with `alola serve`. Plain files can't have it, and a note says so: make a page with
-`Filter` for each tag. Not covered: versions from before 2020, which changed `pages` itself.
+`Filter` for each tag.
+
+Different from the plugin: `get_all_tags()` has no tags that only hidden pages have. Not covered: versions from before 2020, which
+changed `pages` itself.
 
 ### PicoSearch
 

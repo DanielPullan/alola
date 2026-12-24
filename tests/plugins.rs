@@ -389,6 +389,23 @@ fn tags_filter_the_pages() {
 }
 
 #[test]
+fn the_list_of_all_tags_has_none_that_only_hidden_pages_have() {
+    let files = [
+        (
+            "themes/default/index.twig",
+            "{{ get_all_tags()|join(',') }}|{{ pages|apply_tag_filter|length }}",
+        ),
+        ("content/index.md", "---\nFilter: secret\n---\n"),
+        ("content/a.md", "---\nTags: x\n---\n"),
+        ("content/b.md", "---\nHidden: true\nTags: x,secret\n---\n"),
+        ("content/_c.md", "---\nTags: draft\n---\n"),
+        ("config/z.yml", "alola_plugins: [PicoTags]"),
+    ];
+    // A page can still list them, as templates see hidden pages.
+    assert_eq!(text(&load(&folder(&files)), "/"), "x|1");
+}
+
+#[test]
 fn tags_follow_the_switch() {
     let show = (
         "themes/default/index.twig",

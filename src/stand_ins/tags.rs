@@ -14,7 +14,7 @@ pub(crate) const HEADERS: [(&str, &str); 2] = [("Tags", "tags"), ("Filter", "fil
 pub(crate) struct Tags {
     /// Those of each page.
     of_page: Vec<Vec<String>>,
-    /// All of them, each once.
+    /// All of them, each once, but for those that only hidden pages have.
     pub(crate) all: Vec<String>,
 }
 
@@ -25,7 +25,10 @@ impl Tags {
             .map(|page| listed(&page.meta, "tags"))
             .collect();
         let mut seen = HashSet::new();
-        let all = of_page.iter().flatten().filter(|tag| seen.insert(*tag));
+        // The plugin has those of hidden pages too, which shows what they are about.
+        let visible = pages.iter().zip(&of_page).filter(|(page, _)| !page.hidden);
+        let all = visible.flat_map(|(_, tags)| tags);
+        let all = all.filter(|tag| seen.insert(*tag));
         Tags {
             all: all.cloned().collect(),
             of_page,
