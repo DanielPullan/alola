@@ -29,6 +29,8 @@ pub(super) struct Sending {
     pub(super) size: u64,
     /// Whether all of it is there, beside its real name.
     pub(super) is_up: bool,
+    /// What it is called until then.
+    pub(super) beside: String,
 }
 
 /// All that was put on one target.
@@ -93,6 +95,7 @@ impl List {
                 sha256: file["sha256"].as_str()?.to_owned(),
                 size: file["size"].as_u64()?,
                 is_up: file["up"].as_bool()?,
+                beside: file["beside"].as_str()?.to_owned(),
             };
             self.sending.insert(path.clone(), file);
         }
@@ -117,7 +120,12 @@ impl List {
             (path.clone(), value)
         });
         let sending = self.sending.iter().map(|(path, file)| {
-            let value = json!({ "sha256": file.sha256, "size": file.size, "up": file.is_up });
+            let value = json!({
+                "sha256": file.sha256,
+                "size": file.size,
+                "up": file.is_up,
+                "beside": file.beside,
+            });
             (path.clone(), value)
         });
         let value = json!({
@@ -133,6 +141,17 @@ impl List {
             .map_err(|e| Trouble::of_file("keep the list of what was published", &e))
     }
 
+    /// A folder on the target has another name now.
+    pub(super) fn move_folder(&mut self, from: &str, to: &str) {
+        move_paths(&mut self.files, from, to);
+        move_paths(&mut self.sending, from, to);
+        for file in self.sending.values_mut() {
+            file.beside = moved(&file.beside, from, to);
+        }
+        let folders = std::mem::take(&mut self.folders);
+        self.folders = folders.iter().map(|path| moved(path, from, to)).collect();
+    }
+
     /// A whole run is over.
     pub(super) fn finish(&mut self, sources: &Sources) -> Result<(), Trouble> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -140,4 +159,20 @@ impl List {
         self.sources = sources.clone();
         self.save()
     }
+}
+
+/// The path after the folder `from`, or one that it is in, was renamed.
+fn moved(path: &str, from: &str, to: &str) -> String {
+    match path.strip_prefix(from) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{to}{rest}"),
+        _ => path.to_owned(),
+    }
+}
+
+pub(super) fn move_paths<T>(all: &mut BTreeMap<String, T>, from: &str, to: &str) {
+    let old = std::mem::take(all);
+    *all = old
+        .into_iter()
+        .map(|(path, it)| (moved(&path, from, to), it))
+        .collect();
 }

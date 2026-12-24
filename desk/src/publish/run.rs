@@ -68,14 +68,23 @@ pub(super) fn run(
     listen(child.stderr.take(), false, tell);
     let (mut out, mut errors) = (Vec::new(), Vec::new());
     let (mut last, mut patience) = (Instant::now(), heard(&[]));
+    // A helper that lives on can keep the messages open, long after the program itself.
+    let mut ended = None;
     loop {
+        if ended.is_none() {
+            let status = child.try_wait().map_err(|e| not_started(name, &e))?;
+            ended = status.map(|status| (status, Instant::now()));
+        }
+        let is_late = ended.is_some_and(|(_, when)| when.elapsed() > Duration::from_secs(1));
         match parts.recv_timeout(Duration::from_millis(50)) {
             Ok((true, part)) => {
                 patience = heard(&part);
                 last = Instant::now();
                 out.extend(part);
                 if out.len() > OUTPUT {
-                    end(&mut child);
+                    if ended.is_none() {
+                        end(&mut child);
+                    }
                     return Err(Trouble::new(
                         "too_much",
                         format!(
@@ -93,8 +102,16 @@ pub(super) fn run(
                     errors.drain(..MESSAGES / 2);
                 }
             }
+            Err(RecvTimeoutError::Timeout) if is_late => break,
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
+        }
+        if ended.is_some() {
+            // There is nothing left to end. Only a helper that talks on and on gets here late.
+            if is_late {
+                stop.check()?;
+            }
+            continue;
         }
         if let Err(stopped) = stop.check() {
             end(&mut child);
@@ -110,7 +127,11 @@ pub(super) fn run(
             ));
         }
     }
-    let is_good = child.wait().map_err(|e| not_started(name, &e))?.success();
+    let status = match ended {
+        Some((status, _)) => status,
+        None => child.wait().map_err(|e| not_started(name, &e))?,
+    };
+    let is_good = status.success();
     let errors = String::from_utf8_lossy(&errors).into_owned();
     Ok(Ran {
         is_good,

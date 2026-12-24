@@ -258,6 +258,14 @@ fn a_strange_file_of_another_size_is_not_fetched() {
 }
 
 #[test]
+fn a_folder_with_a_new_case_loses_nothing_on_a_server() {
+    let Some(server) = Server::start("") else {
+        return;
+    };
+    a_folder_changes_its_case(&server.case, &server.publisher());
+}
+
+#[test]
 fn any_name_arrives_as_it_is() {
     let Some(server) = Server::start("") else {
         return;
@@ -444,7 +452,7 @@ fn a_connection_that_breaks_is_said_and_continued() {
     });
     assert_eq!(trouble.unwrap_err().code, "connection");
     let there = server.case.there();
-    assert!(!there.is_empty() && there.keys().all(|name| name.ends_with(".alola-new")));
+    assert!(!there.is_empty() && there.keys().all(|name| name.contains(".alola-new-")));
     let plan = server.case.plan(&publisher);
     assert!(plan.by_hand.is_empty());
     let mut first = None;
@@ -485,7 +493,7 @@ fn the_site_itself_goes_without_what_is_only_for_here() {
     for name in good.iter().chain(&bad) {
         write(&server.case.at("site").join(name), name);
     }
-    let late = "Bag Attributes\n-----BEGIN PRIVATE KEY-----\n";
+    let late = "Bag Attributes\n-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n";
     write(&server.case.at("site/server.pem"), late);
     let known = server.publisher();
     let Way::Sftp(way) = &known.way else { panic!() };

@@ -19,7 +19,7 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 
 use super::list::List;
-use super::plan::{has_name_of_key, is_key, is_page};
+use super::plan::{IsKey, START, about_maybe, is_key, is_key_text};
 use super::run::{Ran, Stop, run};
 use super::{
     Done, Plan, Progress, Publisher, Tested, Trouble, Way, hex, make_private, not_started,
@@ -528,6 +528,7 @@ impl Git<'_> {
         };
         let changes = self.run(&["diff-tree", "-r", "--raw", "--no-renames", "-z", &old, tree])?;
         let mut plan = Plan::of(self.of.target());
+        let mut maybe = BTreeSet::new();
         let mut parts = changes.split('\0');
         while let (Some(about), Some(path)) = (parts.next(), parts.next()) {
             // Such as `:000000 100644 0000 1234 A`.
@@ -537,10 +538,14 @@ impl Git<'_> {
                 return Err(inside_trouble(path));
             }
             let name = path.rsplit('/').next().unwrap_or(path);
-            if words.last() != Some(&"D")
-                && place.is_file()
-                && is_key(&place, name).unwrap_or(false)
-            {
+            let key = match words.last() != Some(&"D") && place.is_file() {
+                true => is_key(&place, name).unwrap_or(IsKey::No),
+                false => IsKey::No,
+            };
+            if key == IsKey::Maybe {
+                maybe.insert(path.to_owned());
+            }
+            if key == IsKey::Yes {
                 return Err(Trouble::new(
                     "private",
                     format!(
@@ -564,7 +569,9 @@ impl Git<'_> {
             let count = self.run(&["rev-list", "--count", &range])?;
             plan.waiting = count.trim().parse().unwrap_or(0);
             if plan.waiting > 0 {
-                waiting = self.look_at_waiting(&range)?;
+                let found;
+                (waiting, found) = self.look_at_waiting(&range)?;
+                maybe.extend(found);
             }
         }
         let is_known = |name: &str| [".gitignore", ".gitattributes", ".github"].contains(&name);
@@ -586,6 +593,8 @@ impl Git<'_> {
                 some_of(&hidden)
             ));
         }
+        let maybe: Vec<String> = maybe.into_iter().collect();
+        plan.problems.extend(about_maybe(&maybe));
         if !state.flagged.is_empty() {
             plan.problems.push(format!(
                 "You told Git to leave these files alone, so their changes don't go along: {}",
@@ -617,39 +626,59 @@ impl Git<'_> {
         Ok(plan)
     }
 
-    /// The files in the commits from before, which nobody has looked at yet. Stops if one is a
-    /// key, also if a later commit took it away.
-    fn look_at_waiting(&self, range: &str) -> Result<Vec<String>, Trouble> {
-        let log = [
+    /// What the text of a file says about it. `blob` is its number.
+    fn look_for_key(&self, path: &str, blob: &str) -> Result<IsKey, Trouble> {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let text = self.run(&["cat-file", "blob", blob])?;
+        Ok(is_key_text(name, &text.as_bytes()[..text.len().min(START)]))
+    }
+
+    /// The files in the commits from before, which nobody has looked at yet, and those that
+    /// may have a key in them. Stops if one is a key, also if a later commit took it away.
+    fn look_at_waiting(&self, range: &str) -> Result<(Vec<String>, BTreeSet<String>), Trouble> {
+        let mut log = vec![
             "log",
             "--format=",
-            "--name-only",
+            "--raw",
+            "--no-abbrev",
             "-z",
             "--no-renames",
-            "--diff-filter=AM",
         ];
-        let names = self.names(&[&log[..], &[range, "--"]].concat())?;
-        let text = [
-            "--text",
+        log.extend([
+            "--diff-filter=AM",
             "--no-textconv",
             "--no-ext-diff",
-            "-GPRIVATE KEY-----",
-        ];
-        let keys = self.names(&[&log[..], &text, &[range, "--"]].concat())?;
-        let name_of = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
-        let by_name = names.iter().find(|path| has_name_of_key(&name_of(path)));
-        let key = keys.iter().find(|path| !is_page(&name_of(path)));
-        match by_name.or(key) {
-            Some(path) => Err(Trouble::new(
-                "private",
-                format!(
-                    "{path} looks like a private key. It is in a commit that isn't on the remote yet, \
-                     and would be there for ever."
-                ),
-                "Removing the file isn't enough, it has to go out of the commit too. Ask somebody who \
-                 knows Git for help.",
-            )),
-            None => Ok(names),
+            "--text",
+        ]);
+        // In pairs, such as `:000000 100644 0000 1234 A` and the path.
+        let find = |more: &[&str]| self.names(&[&log[..], more, &[range, "--"]].concat());
+        let all = find(&[])?;
+        let names: Vec<String> = all
+            .chunks(2)
+            .filter_map(|two| two.get(1))
+            .cloned()
+            .collect();
+        let mut maybe = BTreeSet::new();
+        let texts = find(&["-GPRIVATE KEY-----"])?;
+        for two in texts.chunks(2) {
+            let (Some(blob), Some(path)) = (two[0].split(' ').nth(3), two.get(1)) else {
+                continue;
+            };
+            match self.look_for_key(path, blob)? {
+                IsKey::No => {}
+                IsKey::Maybe => {
+                    maybe.insert(path.clone());
+                }
+                IsKey::Yes => return Err(waiting_key(path)),
+            }
+        }
+        let is_named = |path: &&String| {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            is_key_text(name, b"") == IsKey::Yes
+        };
+        match names.iter().find(is_named) {
+            Some(path) => Err(waiting_key(path)),
+            None => Ok((names, maybe)),
         }
     }
 
@@ -836,6 +865,18 @@ fn inside_trouble(path: &str) -> Trouble {
         format!("{path} is a Git repository of its own, so its files wouldn't go along."),
         "If you don't need its history, remove the hidden folder .git in it, and enter: git rm --cached \
          and its path. If you don't know Git, ask somebody who does.",
+    )
+}
+
+fn waiting_key(path: &str) -> Trouble {
+    Trouble::new(
+        "private",
+        format!(
+            "{path} looks like a private key. It is in a commit that isn't on the remote yet, and would \
+             be there for ever."
+        ),
+        "Removing the file isn't enough, it has to go out of the commit too. Ask somebody who knows Git \
+         for help.",
     )
 }
 
