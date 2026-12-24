@@ -70,7 +70,7 @@ export async function listView() {
         h('select#show', { 'aria-label': w.which, onchange: e => { S.show = e.target.value; draw(); }, value: S.show }, Object.entries(w.show).map(([k, t]) => h('option', { value: k }, t)))),
       h('div#res', { hidden: !f }, f && resultsView()),
       h('div#up', { hidden: f }, unknown && h('p.note.below', rich(w.firstTime)),
-        none ? [h1(w.noneTitle, 'hero'), h('p.lede.below', w.none), h('div.acts', button(w.first, () => newPost('post'), 'b go big'))]
+        none ? [h1(posts.length ? w.noPosts : w.noneTitle, 'hero'), h('p.lede.below', w.none), h('div.acts', button(w.first, () => newPost('post'), 'b go big'))]
           : lead ? h('div.lead', h('div', h('h1', { tabIndex: -1 }, h('a', { href: hrefOf(lead.file) }, label(lead))), stopped ? h('p.last', stopped, h('span.caret')) : h('p.last.soft', w.noText), h('div.meta', stateLine(lead), h('span', plain(w.saved, { when: when(lead.modified) })))),
             h('div.acts', h('a.b.big', { href: hrefOf(lead.file) }, w.carryOn), dots(lead)))
             : [h1(w.heading, 'vh'), !rest.length && h('p.soft.big-soft', w.noDrafts)],
@@ -81,20 +81,25 @@ export async function listView() {
       below.length ? h('ul.rows', below.map(p => row(p, true))) : h('p.soft', none ? w.nothingBelow : w.noPostsBelow),
       h('div.more', arch.length ? button(plain(w.archived, { n: arch.length }), () => { S.show = 'archived'; $('#show').value = S.show; draw(); scrollTo(0, 0); $('#show').focus(); }, 'q') : null, h('a.q', { href: '#/bin' }, S.inBin === undefined ? w.bin : plain(w.binOf, { n: S.inBin })))), below.length, out ? pages : null)))))];
 }
-/* Pages stand beside the posts. With few posts or none they take the width, so that there is no gap */
+/* Pages stand beside the posts as long as both are about as long. If the column would be clearly longer, its
+   groups go under both, and if the loose pages alone are too many, all of them do. So there is no gap */
+const POST = 70, PAGE = 47, HEAD = 50, MORE = 110;
 function beside(posts, n, pages) {
   if (!pages) return posts;
-  const wide = !n || !pages.length || (n < 3 && pages.length > 4), all = pagesView(pages, wide);
-  return all ? h(wide ? 'div.over' : 'div.two', posts, all) : posts;
+  const top = pages.filter(p => !p.group), groups = new Set(pages.map(p => p.group).filter(Boolean)).size, fits = height => height <= n * POST + MORE;
+  if (n && pages.length && fits(pages.length * PAGE + groups * HEAD)) return h('div.two', posts, pagesView(pages, 'all'));
+  if (n && top.length && groups && fits(top.length * PAGE)) return h('div.over', h('div.two', posts, pagesView(pages, 'top')), pagesView(pages, 'groups', true));
+  const all = pagesView(pages, 'all', true); return all ? h('div.over', posts, all) : posts;
 }
-function pagesView(list, wide) {
+function pagesView(list, part, wide) {
   const one = p => h('li.row', h('div', h('a.t', { href: hrefOf(p.file) }, label(p)), (p.waits && published()) || p.safety || p.state === 'draft' || p.state === 'archived' ? h('div.meta', stateLine(p)) : null), dots(p));
   const groups = [...new Set(list.map(p => p.group).filter(Boolean))].sort(), autos = S.pages.filter(p => p.auto), index = g => S.pages.find(p => p.file === g + '/index.md')?.title || g[0].toUpperCase() + g.slice(1);
-  const first = p => p.id === 'index' ? 0 : 1;
+  const first = p => p.id === 'index' ? 0 : 1, rows = l => h('ul.rows', { class: l.length === 3 || l.length > 4 ? 'three' : '' }, l.map(one));
   const top = list.filter(p => !p.group).sort((a, b) => first(a) - first(b)); if (!list.length && !autos.length) return null;
-  return h('section.pages', { class: wide ? 'wide' : '', 'aria-labelledby': 'hp' }, h('h2#hp', w.pages), top.length ? h('ul.rows', top.map(one)) : null,
-    groups.map(g => [h('h3', index(g)), h('ul.rows', list.filter(p => p.group === g).map(one))]),
-    autos.length ? h('details', h('summary', w.auto(autos.length)), h('dl', autos.map(p => [h('dt', h('a.linkish', { href: hrefOf(p.file) }, p.title || p.id)), h('dd', plain(w.autos[p.auto], { name: p.title }))]))) : null);
+  const loose = part !== 'groups' && [h('h2#hp', w.pages), top.length ? rows(top) : null];
+  const rest = part !== 'top' && [groups.map(g => [h('h3', index(g)), rows(list.filter(p => p.group === g))]),
+    autos.length ? h('details', h('summary', w.auto(autos.length)), h('dl', autos.map(p => [h('dt', h('a.linkish', { href: hrefOf(p.file) }, p.title || p.id)), h('dd', plain(w.autos[p.auto], { name: p.title }))]))) : null];
+  return h(part === 'groups' ? 'div.pages' : 'section.pages', { class: wide ? 'wide' : '', ...(part === 'groups' ? {} : { 'aria-labelledby': 'hp' }) }, loose, rest);
 }
 
 export async function binView() {

@@ -34,7 +34,7 @@ export const W = {
     newPost: 'New post', newPage: 'New page', search: 'Search your writing', which: 'Which ones to show',
     show: { all: 'All of it', draft: 'Drafts', scheduled: 'Waiting for a date', changed: 'What Publish would change', live: 'Online', archived: 'Archived' },
     noTitle: 'No title yet', front: 'Front page', carryOn: 'Carry on writing', noText: 'No text yet.', saved: 'Saved {when}', written: 'Written {when}',
-    noneTitle: 'Nothing is written yet.', none: 'Start with something small. It stays up here, where only you see it, until you publish.', first: 'Write the first post',
+    noPosts: 'No posts yet.', noneTitle: 'Nothing is written yet.', none: 'Start with something small. It stays up here, where only you see it, until you publish.', first: 'Write the first post',
     heading: 'Your writing', noDrafts: 'No drafts. Everything you wrote is online.', also: 'Also only on this computer',
     online: 'Online', what: 'What readers see. Everything above this line is only on your computer.', nothingBelow: 'Nothing here either. This is where your posts go when you publish.', noPostsBelow: 'No posts yet. The ones above come down here when you publish.',
     posts: 'Posts', firstTime: '**Alola hasn’t published this site yet,** so it can’t know what is online already. After the first time, each post and page says how it stands.', whatFirst: 'What Alola has published stands below this line.',
