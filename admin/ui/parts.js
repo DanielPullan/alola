@@ -77,10 +77,10 @@ function pubButton() {
   return n ? h('a.b.go', { href: '#/publish' }, W.bar.publish(n)) : h('a.q', { href: '#/publish' }, W.bar.allDone);
 }
 export const refreshPub = () => { const e = $('#pubb'); if (e && !e.dataset.off) put(e, pubButton()); const t = $('#sitename'); if (t) t.textContent = S.site.title; };
-export const topBar = here => h('header.top',
+export const topBar = here => [h('header.top',
   h('button.site', { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: e => sites(e.currentTarget) }, icon.app(), h('span#sitename', S.site?.title || W.app.name), icon.down()),
   h('nav', { 'aria-label': W.app.main }, ['writing', 'look', 'settings'].map(k => h('a', { href: '#/' + k, 'aria-current': here === k ? 'page' : null }, W.bar[k]))),
-  h('div.end#pubb', { 'data-off': here ? null : '1' }, here && pubButton()));
+  h('div.end#pubb', { 'data-off': here ? null : '1' }, here && pubButton())), here && h('div#news')];
 const sites = b => popup(b, [h('a', { href: '#/writing' }, plain(W.bar.openNow, { title: S.site.title })), h('hr'),
   h('button', { type: 'button', onclick: async () => (await import('./start.js')).chooseFolder('open') }, W.bar.openOther), h('a', { href: '#/start' }, W.bar.makeNew), h('hr'),
   h('button', { type: 'button', onclick: async () => (await import('./quit.js')).quit() }, W.quit.menu)]);

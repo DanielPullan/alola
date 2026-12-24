@@ -519,6 +519,7 @@ impl App {
     fn get_update(&self) -> Result<Value, Trouble> {
         let mut ready = self.ready.lock().unwrap_or_else(PoisonError::into_inner);
         *ready = None;
+        *self.failed.lock().unwrap_or_else(PoisonError::into_inner) = None;
         *ready = self.updates.get()?;
         let version = ready.as_ref().map(|ready| ready.version.to_string());
         Ok(json!({ "version": version }))

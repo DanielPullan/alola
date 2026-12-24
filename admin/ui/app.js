@@ -10,6 +10,7 @@ import { askLeave, closeWriting, current, dirty, dropPicture, focusMode, keepSaf
 import { closeLook, lookShown, lookView, sizeMini, tryShown, tryView } from './look.js';
 import { copy, setMode, settingsView, whereView } from './settings.js';
 import { myPicturesView, takeFile } from './pictures.js';
+import { fresh, news } from './update.js';
 import { leaveRun, publishShown, publishView } from './publish.js';
 
 const app = $('#app');
@@ -35,7 +36,7 @@ async function render(keep) {
   catch (e) { if (mine !== turn) return; if (!e.status && e.status !== 0) console.error(e); kids = S.site ? page(here, [h1(W.app.plainTrouble), h('p.big-soft.gap-s', why(e)), h('p.gap', button(W.app.again, () => render()))]) : null; }
   finally { clearTimeout(wait); }
   if (mine !== turn) return;
-  put(app, kids); if (first && !keep) scrollTo(0, 0); else scrollTo(0, y);
+  put(app, kids); news(); if (first && !keep) scrollTo(0, 0); else scrollTo(0, y);
   if (kids && shown) shown(name === 'write' ? first && !keep : arg);
   const fresh = !started; started = true; if (fresh && name !== 'write') return; // the first Tab leads to the skip link
   if (first && !keep ? name !== 'write' : !had || !document.getElementById(had)) $('h1', app)?.focus({ preventScroll: true });
@@ -55,14 +56,14 @@ addEventListener('alola-published', () => { if (!current()) render(); });
 addEventListener('beforeunload', e => { if (dirty() || settingsWait()) e.preventDefault(); });
 addEventListener('resize', () => { sizeMini(); refit(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (current() && dirty()) keepSafe().catch(() => {}); if (settingsWait()) flushSettings().catch(() => {}); } });
-addEventListener('focus', () => { if (!S.app.version || S.ended) return; if (current()) lookAgain(); else if (S.site) get('start').catch(() => {}); });
+addEventListener('focus', () => { if (!S.app.version || S.ended) return; if (current()) lookAgain(); else fresh(); });
 
 /* ---------- The program has stopped, or was started again ---------- */
 watch.lost = what => {
   const box = $('#stopped'), text = !!current(), w = W.app; if (box.firstChild && box.dataset.what === what + text) return; box.dataset.what = what + text;
   put(box, h('div.band', h('p', rich(what === 'other' ? text ? w.otherText : w.other : text ? w.stoppedText : w.stopped)), text && button(w.copyText, e => copy(wholeText(), e.currentTarget), 'b small'), button(w.again, () => get('start').then(() => { if (!current()) render(); else keepSafe().catch(() => {}); }, () => {}), 'b small')));
 };
-watch.back = () => { const box = $('#stopped'); if (box.firstChild) put(box); };
+watch.back = () => { const box = $('#stopped'); if (box.firstChild) { put(box); fresh(); } };
 
 /* ---------- Keys and dropping ---------- */
 document.addEventListener('keydown', e => {
@@ -94,5 +95,5 @@ onEnter(async site => {
   setMode(S.app.mode); S.site = S.app.open || null;
   if (S.site) await loadSettings().catch(() => {});
   if (S.site && !wanted()) history.replaceState(null, '', '#/writing');
-  await render();
+  await render(); setTimeout(fresh, 60e3); // the program looks half a minute after its start
 })();

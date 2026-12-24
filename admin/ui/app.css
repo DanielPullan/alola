@@ -43,6 +43,7 @@ code,.mono{font-family:var(--mono);font-size:.87em}
 .top{display:flex;align-items:center;gap:.3rem 1.8rem;min-height:3.9rem;padding:.5rem max(clamp(1rem,3vw,2.2rem),calc((100vw - 74rem)/2 + clamp(1rem,3vw,2.2rem)));background:var(--shore);position:relative;z-index:3}.ed .top,.try .top{padding-inline:clamp(1rem,3vw,2.2rem)}
 .site{display:flex;align-items:center;gap:.6rem;font-weight:700;font-size:1.08rem;color:inherit;background:none;border:0;padding:.3rem 0;text-decoration:none}
 .site svg{border-radius:4px}
+#news p{padding:.35rem max(clamp(1rem,3vw,2.2rem),calc((100vw - 74rem)/2 + clamp(1rem,3vw,2.2rem)));background:var(--tint);display:flex;flex-wrap:wrap;gap:.1rem 1.2rem;align-items:center;font-size:.95rem}
 .top nav{display:flex;gap:1.5rem}
 .top nav a{color:var(--ink);text-decoration:none;padding:.4rem 0;border-bottom:3px solid transparent}.top nav a:hover{border-color:var(--line)}.top nav a[aria-current]{border-color:var(--mark);font-weight:600}
 .top .end{margin-left:auto;display:flex;align-items:center;gap:1rem}

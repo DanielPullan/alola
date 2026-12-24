@@ -272,6 +272,23 @@ test('ending the program: from the menu, and while a site is being published', a
   T.run.step = 'sending'; await menu(); await p.click('text=Stop publishing and quit'); await p.until(`${h1} === 'Alola has ended'`); assert.ok(T.ended); assert.equal(T.run.state, 'stopped');
   await wait(700); await p.eval("void (dispatchEvent(new Event('focus')), location.hash = '#/settings')"); await wait(300); assert.equal(await p.eval(h1), 'Alola has ended'); assert.equal(await p.eval("document.querySelector('#stopped').textContent"), '');
 });
+test('a newer version: a quiet line, what stops it, and the page comes back with its text', async (p, T) => {
+  const news = "document.querySelector('#news')?.textContent", focus = "void dispatchEvent(new Event('focus'))"; assert.equal(await p.eval(news), '');
+  await nav(p, 'settings'); await p.until("document.querySelector('#looks')?.checked"); await p.click('text=Look for a new version now'); await p.until(`${text}.includes('You have the newest version.')`); await p.click('#looks'); for (let i = 0; T.update.looks; i++) { assert.ok(i < 100); await wait(30); }
+  T.update.newest = '0.4.9'; T.update.notes = 'https://example.org/notes'; await p.eval(focus); await p.until(`${news}?.startsWith('Alola Admin 0.4.9 is out.')`); assert.equal(await p.eval("document.querySelector('#news a').href"), 'https://example.org/notes'); assert.ok(!await p.eval("document.querySelector('dialog').open"));
+  T.cannot = true; await p.click('#upb'); await p.until(`${news}.includes('Drag it into Applications')`); assert.ok(await p.eval(news + ".includes('Get it yourself')")); T.cannot = false;
+  T.run = { state: 'running', step: 'sending', done: 0, of: 9 }; await p.click('#upb'); await p.until(`${news}.includes('being published')`); assert.equal(T.version, '0.4.0'); T.run = null;
+  T.noStart = true; await p.click('#upb'); await p.until(`${h1} === 'Alola is starting again'`); await p.until(`${news}?.includes('still have the old one')`); assert.equal(await p.eval(h1), 'Settings'); T.noStart = false; T.update.failed = null;
+  /* The text that isn't saved is kept, also if somebody goes on writing while the new one is on its way */
+  await p.eval(focus); await p.until(`${news}.includes('is out')`); T.getWait = 1500; await p.click('#upb'); await p.until(`${news}.includes('Getting Alola Admin 0.4.9')`); await openFog(p); await typeAtEnd(p, ' WHILE IT CAME');
+  await p.until(`${h1} === 'Alola is starting again'`); assert.ok(!T.files.get(FOG).text.includes('WHILE')); await p.click('text=Bring'); await p.until(`${body}.endsWith(' WHILE IT CAME')`); assert.equal(T.version, '0.4.9'); assert.equal(await p.eval('location.hash'), '#/write/' + FOG); assert.equal(p.dialogs, 0);
+  await nav(p, 'writing'); await p.click('text=Leave without saving'); await p.until("document.querySelector('.lead')"); assert.equal(await p.eval(news), '');
+});
+test('a window that was open during an update takes the page of the new version, but never while a text isn’t saved', async (p, T) => {
+  await p.eval('window.old = 1'); T.version = '0.4.9'; await p.eval("void dispatchEvent(new Event('focus'))"); await p.until('!window.old'); await p.until("document.querySelector('.lead')");
+  await openFog(p); await p.eval('window.old = 1'); await typeAtEnd(p, ' MORE'); T.version = '0.5.0'; T.away = true; await wait(1300); await p.until("document.querySelector('#stopped').textContent.includes('running any more')"); T.away = false; await p.click('text=Try again'); await wait(600);
+  assert.equal(await p.eval('window.old'), 1); assert.ok((await p.eval(body)).endsWith(' MORE')); await p.key('s', { mod: CMD }); await p.until("document.querySelector('#where').textContent.startsWith('Saved')"); p.errors.length = 0;
+});
 test('the code in the address works once', async (p, T) => {
   T.code = 'abc'; await p.eval('sessionStorage.clear()'); await p.goto(T.origin + '/?a#once-abc'); await p.until(`${text}.includes('Carry on writing')`); assert.ok(!(await p.eval('location.href')).includes('once')); assert.equal(T.code, '');
   await p.eval('sessionStorage.clear()'); await p.goto(T.origin + '/?b#once-abc'); await p.until(`${h1} === 'Open Alola from your computer'`); p.errors.length = 0;
