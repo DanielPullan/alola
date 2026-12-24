@@ -12,10 +12,11 @@ export const GREEDY = `<a id="on" href="?next" style="position:fixed;left:0;top:
 <input id="trap" autofocus onfocus="top.postMessage({ got: 'the focus' }, '*')" style="position:fixed;bottom:0;left:0"><meta http-equiv="refresh" content="0;url=#trap"><iframe srcdoc="<input id=t><meta http-equiv=refresh content='0;url=#t'>"></iframe><img src="data:," onerror="${"top.postMessage({ runs: true }, '*')"}">
 <script>${TAKE} document.title = 'mine';</script><iframe src="data:text/html,${encodeURIComponent(`<body><script>${TAKE}</script>`)}"></iframe>`;
 
-/* `p` drives a browser: eval, until, click, key, press (letters as keys), move, wheel, tap */
+/* `p` drives a browser: eval, until, click, press (letters as keys), move, wheel, tap, call */
 export async function focusStays(p, { done = () => {} } = {}) {
   const text = "document.querySelector('#txt').value", see = "document.querySelector('.see iframe:not(.next)')";
   await p.eval("void (() => { window.got = []; window.runs = 0; window.place = 0; addEventListener('message', e => { if (e.data.got) got.push(e.data.got); if (e.data.runs) runs++; if (e.data.alola === 'at') place = e.data.y; }); })()");
+  await p.call('Emulation.setFocusEmulationEnabled', { enabled: false }); // else the page has the focus whatever a theme does
   if (await p.eval("document.querySelector('#pvb').getAttribute('aria-pressed')") !== 'true') await p.click('#pvb');
   await p.until(see); await wait(700);
   const over = () => p.eval(`(() => { const r = ${see}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`), into = () => p.eval("document.querySelector('#txt').focus()"), src = () => p.eval(`${see}.src`);
@@ -43,4 +44,5 @@ export async function focusStays(p, { done = () => {} } = {}) {
     if (how === 'a dialog') { await p.eval("void (() => { const i = document.createElement('input'); i.id = 'late'; document.querySelector('.seebar').append(i); i.focus(); })()"); await writes('a field that comes at full width', undefined, '#late'); await p.eval("document.querySelector('#late').remove()"); await p.until('(runs = 0, true)'); await p.until('runs > 20', 'they run again'); }
     await p.click('[data-place=side]'); await into(); await writes('back from full width, ' + how); await wait(500);
   }
+  await p.call('Emulation.setFocusEmulationEnabled', { enabled: true });
 }
