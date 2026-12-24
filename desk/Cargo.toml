@@ -9,6 +9,10 @@ publish = false
 [dependencies]
 alola = { path = ".." }
 anyhow = "1.0.105"
+# For pictures: the four kinds that browsers show and that are cleaned, on one thread.
+# gif and webp are needed to make large ones smaller.
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+memchr = "2.8.4"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = { version = "0.10.9", default-features = false }
 
