@@ -32,8 +32,8 @@ The same in a terminal:
 
 What is in `public` is your whole site as ordinary web pages. It goes to your web host, which needs no PHP for it.
 
-- **Your theme goes on working.** Of 76 public themes, Pico itself can show 67. Alola made the same HTML for all of those, wherever it could be
-  compared.
+- **Your theme goes on working.** Alola was compared with the real Pico, page by page, and made the same HTML wherever that could be compared.
+  [The numbers](docs/details.md)
 - **The work of fourteen plugins is built in**, such as search, tags, the sitemap and the feed. Search works in plain files too.
 - **It tells you what it can't do.** PHP plugins aren't run, and forms need a server. Notes name what is missing, and where.
 
