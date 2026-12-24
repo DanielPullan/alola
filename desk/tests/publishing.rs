@@ -417,6 +417,10 @@ fn the_page_gets_the_public_key_and_never_the_private_one() {
 fn what_to_know_is_in_words_and_names_the_page() {
     let site = blog(&[
         (
+            "config/config.yml",
+            "alola_plugins: [ScheduledPosts, RssMaker]\n",
+        ),
+        (
             "content/index.md",
             "---\nTitle: Home\n---\n[x](assets/gone.pdf)",
         ),
@@ -437,6 +441,8 @@ fn what_to_know_is_in_words_and_names_the_page() {
         "starts with",
         "export",
         "Not yet",
+        "HTML",
+        "feed",
         "_other",
         "Later",
         "later",
