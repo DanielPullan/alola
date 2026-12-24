@@ -139,10 +139,12 @@ a second or two. If a change breaks the settings or a template, the last version
 disk, edits made on another machine take some seconds.
 
 **Before you make it public:** plain files are the safer choice so far. `alola serve` has no HTTPS and no limits for slow or very
-many visitors, so it always needs a web server in front, as in the examples below.
+many visitors, so it always needs a web server in front, as in the examples below. Set `base_url` in `config/config.yml` too, such as
+`base_url: https://example.com/`. Without it, the links in your pages have whatever host a visitor's request names, and a cache could
+show those links to others.
 
 **If a page is broken,** visitors only see that it can't be shown, and the log says why. You see it on the page as well if you started
-`alola serve` in a terminal and open the site on the same computer, as `127.0.0.1` or `localhost`.
+`alola serve` in a terminal and open the site on the same computer, as `127.0.0.1` or `localhost`, without a web server in between.
 
 ### What your web server has to send
 
@@ -152,7 +154,9 @@ or `favicon.ico`, which Pico's web server did. It names them at the start:
     warning: files in the site's own folder aren't sent, but Pico's web server sends them: backup/, cv/, favicon.ico, images/ (hint: let a web server in front send them, or move them to assets/. Their addresses change then, so links to them have to change too: /images/a.jpg becomes /assets/images/a.jpg)
 
 In the examples, the web server sends just the ones you list. Everything else goes to Alola, so `config/` and `content/` can't be
-reached. An `.htaccess` inside the folders you list doesn't count any more, so list no folder that has something private in it.
+reached. In the folders you list, they refuse names that start with `.` (but for `.well-known`), PHP, YAML, Twig and Markdown files,
+SQL dumps, and copies that end with `~`, `.bak` or `.old`. An `.htaccess` in there doesn't count any more, so list no folder that has
+something else private in it.
 
 Alola answers no range requests. Browsers want those for films, so if you have some in `assets/`, list that folder as well.
 
@@ -164,14 +168,19 @@ Alola answers no range requests. Browsers want those for films, so if you have s
         root /srv/notes;
 
         # What Alola doesn't send. Nothing else in /srv/notes can be reached.
-        location ^~ /images/ { }
-        location ^~ /cv/ { }
+        location ~ ^/(images|cv)/ {
+            disable_symlinks on from=$document_root;
+            location ~* /\.(?!well-known/)|\.(php[0-9]?|phtml|phar|ya?ml|twig|md|sql)([.~]|$)|(~|\.bak|\.old)$ {
+                return 404;
+            }
+        }
         location = /cv { return 301 /cv/; }
         location = /favicon.ico { }
 
         location / {
             proxy_pass http://127.0.0.1:8080;
             proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $remote_addr;
             proxy_intercept_errors on;
             error_page 500 502 503 @sorry;
         }
@@ -193,7 +202,13 @@ This needs `mod_proxy` and `mod_proxy_http`.
             Options None
             AllowOverride None
             Require all granted
+            <FilesMatch "(?i)^\.|\.(php[0-9]?|phtml|phar|ya?ml|twig|md|sql)([.~]|$)|(~|\.bak|\.old)$">
+                Require all denied
+            </FilesMatch>
         </Directory>
+        <DirectoryMatch "^/srv/notes/(.*/)?\.(?!well-known(/|$))">
+            Require all denied
+        </DirectoryMatch>
 
         ProxyPreserveHost On
         # What Alola doesn't send. Nothing else in /srv/notes can be reached.
@@ -209,8 +224,7 @@ This needs `mod_proxy` and `mod_proxy_http`.
 
 ### HTTPS and subfolders
 
-Alola takes the host from the `Host` header, and doesn't know about HTTPS. With HTTPS in front, set the address in `config/config.yml`, or
-the links in your pages start with `http://`:
+Alola doesn't know about HTTPS. Without `base_url` in `config/config.yml`, the links in your pages start with `http://`:
 
     base_url: https://example.com/
 
@@ -790,6 +804,8 @@ It is a port of the Parsedown and Parsedown Extra that Pico 2.1.4 uses, and give
 - Pages whose name or folder starts with `_` are a 404 in both. In Alola that 404 page has no `current_page`.
 - An `.htaccess` only counts where it closes something. `alola serve` never sends such files; redirects, headers and passwords are
   up to your web server. `alola build` doesn't read it at all.
+- As with Apache, an `.htaccess` that is there but can't be read closes its folder and all below. The site's own closes the pages too.
+  The log names it.
 
 ## When something is wrong
 
@@ -851,6 +867,11 @@ Save the file as UTF-8.
     warning: content/x.md: not served, as the site's .htaccess closes this page with RewriteRule ^x - [F]
 
 The rule in `.htaccess` counts for Alola too. Remove it if the page is to be public.
+
+    warning: .htaccess: it can't be read, so the whole site is closed: Permission denied (os error 13) (hint: let the user that runs Alola read it, or mend or remove it)
+
+Nobody can tell what it closes, so all is a 404. With the systemd unit above, Alola runs as a user of its own: `chmod o+r .htaccess`
+lets it read the file. It works again at once, without a restart.
 
 ### A page looks wrong
 
