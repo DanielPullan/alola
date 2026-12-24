@@ -1,6 +1,6 @@
 [package]
 name = "alola-admin"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 description = "Write on your own computer and publish the finished site, with Alola"
 license = "MIT"
