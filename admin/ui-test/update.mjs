@@ -1,6 +1,6 @@
 // An update from its beginning to its end, with real archives: node admin/ui-test/update.mjs ALOLA OLD NEW [BROKEN]
 // ALOLA is the path of that program, and the others are archives of the app that scripts/release.py made, each with a higher
-// version than the one before. BROKEN has a program that says its version and does nothing else. For a Mac or Linux. By hand,
+// version than the one before. OLD can be one that is out: so it is tried before each release. BROKEN has a program that says its version and does nothing else. For a Mac or Linux. By hand,
 // as it needs programs of two versions.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,11 +19,11 @@ execFileSync(alola, ['new', blog]);
 
 /* What stands for GitHub: a server on this computer, and a curl that leads there. The program itself can't be told to go elsewhere. */
 let release = '';
-const github = http.createServer((q, r) => {
+const github = http.createServer(async (q, r) => {
   const [, version, file] = /^\/download\/v([\d.]+)\/(.+)$/.exec(q.url) || [];
   if (q.url === '/latest') { r.writeHead(302, { Location: `/tag/v${versionOf(release)}` }); return r.end(); }
   if (version !== versionOf(release)) { r.writeHead(404); return r.end(); }
-  const bytes = fs.readFileSync(release); r.end(file === 'SHA256SUMS' ? `${createHash('sha256').update(bytes).digest('hex')}  ${path.basename(release)}\n` : bytes);
+  const bytes = fs.readFileSync(release); if (file !== 'SHA256SUMS') await wait(1500); r.end(file === 'SHA256SUMS' ? `${createHash('sha256').update(bytes).digest('hex')}  ${path.basename(release)}\n` : bytes);
 });
 await new Promise(ok => { github.listen(0, '127.0.0.1', ok); });
 const near = `http://127.0.0.1:${github.address().port}/`, far = 'https://github.com/DanielPullan/alola/releases/', curl = execFileSync('sh', ['-c', 'command -v curl'], { encoding: 'utf8' }).trim();
@@ -61,13 +61,19 @@ try {
       await p.until(`${news}?.includes('you still have the old one')`, 'the old one is back', 90e3); if (SHOTS) await p.shot(path.join(SHOTS, `update-${at}-back.png`));
       assert.equal(says(), before); assert.equal(running().host, was.host); assert.equal(running().process, was.process); assert.ok(await p.eval(`${text}.includes('You have version')`));
     }
-    ids.add(running().process); assert.deepEqual(fs.readdirSync(apps), [what]); assert.ok(!fs.existsSync(path.join(home, 'state', 'taking-over.json')));
+    await until(() => fs.readdirSync(apps).length === 1, 'something is left'); ids.add(running().process); assert.deepEqual(fs.readdirSync(apps), [what]); assert.ok(!fs.existsSync(path.join(home, 'state', 'taking-over.json')));
     if (MAC) { execFileSync('codesign', ['--verify', '--strict', '--deep', place]); const marks = execFileSync('xattr', ['-r', place], { encoding: 'utf8' }); assert.ok(!marks.includes('quarantine'), marks); }
     assert.deepEqual(p.errors.filter(e => !/Failed to load|ERR_/.test(e)), []);
     console.log(`ok   ${broken ? `${to} doesn’t start, so it is ${before} again` : `${before} is now ${to}`}, after ${((Date.now() - start) / 1000).toFixed(1)} s`);
   }
+  /* Somebody else takes the address while a version that doesn't start is tried: the old one goes on at another */
+  if (newer.length > 1) {
+    const was = running(), thief = http.createServer((q, r) => r.end()), take = setInterval(() => { if (!thief.listening) thief.listen(+was.host.split(':')[1], '127.0.0.1'); }, 5); thief.on('error', () => {});
+    await p.click('text=Look for a new version now'); await p.click('#upb'); await until(() => running().host !== was.host, 'it doesn’t go on'); clearInterval(take); thief.close(); assert.equal(running().process, was.process);
+    await p.goto(address()); await p.until(`${text}.includes('New post')`); console.log('ok   it goes on at another address');
+  }
   /* On Linux the first program waits for the others, and passes on that they are to end */
-  if (MAC) { await p.eval("void (location.hash = '#/settings')"); await p.until("document.querySelector('.site')"); await p.click('.site'); await p.click('text=Quit Alola'); await p.until(`${h1} === 'Alola has ended'`); } else process.kill(first.pid);
+  if (MAC) { await p.eval("void (location.hash = '#/settings')"); await p.until(`${h1} === 'Settings'`); await p.click('.site'); await p.click('text=Quit Alola'); await p.until(`${h1} === 'Alola has ended'`); } else process.kill(first.pid);
   await until(() => [...ids].every(id => !isAlive(id)), 'it doesn’t end'); console.log('ok   it ends');
 } finally {
   await browser?.close(); github.close(); for (const id of ids) if (isAlive(id)) process.kill(id);

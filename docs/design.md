@@ -241,7 +241,8 @@ The [guide](guide.md#security-headers) says what the two levels do. Why they are
   sees a password.
 - **An update hands over.** The new version is checked beside the old one, and then the two change places. The old program stops answering, leaves
   its address and secret in a private file, and starts the new one, which goes on at the same address. So the page that is open goes on working. The old
-  program ends only when the new one has shown that it knows the secret. Otherwise it takes its place back and answers again.
+  program ends, and its file goes, only when the new one has shown that it knows the secret. Otherwise it ends the new one, takes its place back and
+  answers again. An update is refused while anything else is going on.
 
 | Part | What it does |
 |---|---|

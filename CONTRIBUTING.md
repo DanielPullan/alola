@@ -60,7 +60,7 @@ the program has in itself, so there is nothing to build but the program:
 Both tests with `node` need Chrome, with its path in `CHROME` if they don't find it. CI runs both, in Chrome on Linux. `run.mjs`
 tries the page with answers that are made up, and a part of a name after it runs only those tests. `real.mjs` goes the main way with the real
 programs, from a new blog to publishing. With `SHOTS=FOLDER` in front, both take pictures. `update.mjs`, by hand, tries a whole update
-with archives of two versions that `scripts/release.py` made.
+with archives of two versions, of which the older can be one that is out.
 
 To try the app without touching your own list of sites, give it another folder for its files:
 
@@ -114,7 +114,12 @@ a tag.
        git push origin v1.2.3
 
    If the tag and `Cargo.toml` differ, the run stops.
-4. The run makes a draft release. Look at its notes and files, try a program, and publish it by hand.
+4. The run makes a draft release. Look at its notes and files, and try a program. Let the last version that is out update itself to the new one,
+   on a Mac and on Linux, with the archives of the app from both releases:
+
+       node admin/ui-test/update.mjs target/release/alola alola-admin-1.2.2-macos-arm64.zip alola-admin-1.2.3-macos-arm64.zip
+
+   Then publish it by hand.
 5. `README.md`, `docs/guide.md` and `docs/first-blog.md` have the version in their links and commands, and
    `docs/github-pages.yml` has it too. Change it there together with `Cargo.toml`; a test compares them. The links work once the release is published.
 
@@ -134,6 +139,25 @@ With `--app` after each `build`, `check` and `pack`, it is the app. It has archi
 `alola update` and links go by the names of the others. For a Mac, the script makes `Alola Admin.app`, which needs a Mac with
 Apple's command line tools (`xcode-select --install`). The boat on it is drawn from `starter/assets/icon.svg`, and what a double click
 starts is `admin/mac/start.m`. The script seals the app without a name ("ad hoc"), as macOS calls a download "damaged" without that.
+
+### What a release has to keep
+
+The app that people have updates itself, and only the old version decides how. If one of these changes, it can't get the new one any more:
+
+- the names `alola-admin-VERSION-SYSTEM.zip` (`.tar.gz` for Linux) and `SHA256SUMS`, and the tag `vVERSION`
+- in the archive, one folder with the archive's name, and in it `Alola Admin.app`, `alola-admin` or `alola-admin.exe`
+- for a Mac, the identifier `io.github.danielpullan.alola-admin`, a seal that `codesign --verify --strict --deep` accepts, and the program at
+  `Contents/MacOS/alola-admin`
+- `--version`, which prints `alola-admin VERSION` and nothing else, and `--no-browser`
+- `ALOLA_ADMIN_STATE` and the usual folder for the app's files, and in it `taking-over.json` with `time`, `host`, `secret` and `sites`
+- `/proof` at the same address with the same secret, within 60 seconds. The new version answers it before it opens a site, as macOS may ask the person
+  about the folder first
+- `alola-admin` and `alola-admin-site`, the names under which the page keeps the secret and the site, and `/api/start`, which the old page asks until
+  the new version answers
+- on a Mac, the app runs as long as its program does, as `open -W` waits for it. On Linux, the new program stays in the foreground, as the old one
+  waits for it. On Windows, it removes `alola-admin.old.exe`
+
+New versions can read more than that, but not less.
 
 ## Licences
 
