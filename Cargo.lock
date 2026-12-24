@@ -34,6 +34,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "alola-desk"
+version = "0.0.0"
+dependencies = [
+ "alola",
+ "anyhow",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "anstyle"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"

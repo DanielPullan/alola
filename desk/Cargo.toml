@@ -1,0 +1,16 @@
+[package]
+name = "alola-desk"
+version = "0.0.0"
+edition = "2024"
+description = "Write on your own computer and publish the finished site, with Alola"
+license = "MIT"
+publish = false
+
+[dependencies]
+alola = { path = ".." }
+anyhow = "1.0.105"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = { version = "0.10.9", default-features = false }
+
+[dev-dependencies]
+tempfile = "3.27.0"
