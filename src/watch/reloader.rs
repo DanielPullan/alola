@@ -125,7 +125,9 @@ impl Reloader {
         self.stamps = self.places.stamps();
         let running = self.site.load_full();
         let site = running.reload().map_err(|e| format!("{e:#}"))?;
+        let mut known = running.said();
         drop(running);
+        known.extend_from_slice(&self.warnings);
         if Wanted::new(&self.root, &site.cfg) != self.places.wanted {
             // The settings changed after the places were found.
             self.shared.add(Change::Folders);
@@ -133,7 +135,7 @@ impl Reloader {
         // One which finds what the last one did is no news.
         let is_news = !is_quiet || self.failure.is_some() || self.warnings != site.warnings;
         self.log
-            .lines("warning", &new_lines(&self.warnings, &site.warnings));
+            .lines("warning", &new_lines(&known, &site.warnings));
         self.warnings.clone_from(&site.warnings);
         let (time, pages) = (start.elapsed().as_millis(), site.pages.len());
         let mut msg = format!("done in {time} ms, pages: {pages}");
@@ -259,6 +261,28 @@ mod tests {
         );
         assert!(text.contains("config.yml:1"), "{text}");
         assert!(Arc::ptr_eq(&before, &site.load()));
+    }
+
+    /// A request has logged it before the site is read again.
+    #[test]
+    fn an_htaccess_that_cannot_be_read_is_logged_once() {
+        let root = folder("");
+        write(root.path(), "assets/a.css", "a");
+        let site = Arc::new(ArcSwap::from_pointee(Site::load(root.path()).unwrap()));
+        let kept = Kept::default();
+        let log = Log::new(kept.clone(), 100);
+        let prepared = Prepared::new(root.path().to_owned(), log.clone()).unwrap();
+        let mut reloader = prepared.reloader(site.clone());
+        std::fs::create_dir(root.path().join("assets/.htaccess")).unwrap();
+        assert!(!site.load().sends("/assets/a.css"));
+        assert_eq!(site.load().news().len(), 1);
+        for _ in 0..2 {
+            reloader.work(Work::Reload { has_folders: false });
+            assert!(site.load().warnings.join("").contains("assets/.htaccess"));
+            assert!(site.load().news().is_empty());
+        }
+        log.finish(LIMIT);
+        assert!(!kept.text().contains("warning"), "{}", kept.text());
     }
 
     /// The date of the page is counted from today, and nothing tells that a new

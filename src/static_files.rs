@@ -1,18 +1,19 @@
 //! The files that are sent as they are: those of the active theme, and the
 //! site's assets. Nothing else on the disk can be reached from here.
 
+use std::collections::BTreeSet;
 use std::fs::{self, DirEntry, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use percent_encoding::utf8_percent_encode;
 
 use crate::config::Config;
 use crate::content::{URL_ENCODED, safe_url_segments};
-use crate::htaccess::{Access, Known, Rules, Top, by_folder};
+use crate::htaccess::{Access, Known, Rules, Top, Verdict, by_folder, unread_warning};
 use crate::private_names::{folded, is_never_sent};
 use crate::real_path::{real_path, shown};
 use crate::windows;
@@ -49,6 +50,16 @@ impl Wanted {
         }
     }
 
+    /// The same file with the names that it has on the disk. `real` is its real place.
+    fn on_disk(&self, real: &Path) -> Option<Wanted> {
+        let names = real.strip_prefix(&self.folder).ok()?.iter();
+        let names = names.map(|name| name.to_str().map(str::to_owned));
+        Some(Wanted {
+            folder: self.folder.clone(),
+            names: names.collect::<Option<_>>()?,
+        })
+    }
+
     /// Its real place.
     fn path(&self) -> PathBuf {
         let names = self.names.iter().map(Path::new);
@@ -76,6 +87,14 @@ pub(crate) struct StaticFiles {
     pub(crate) theme_dir: PathBuf,
     /// What the names of content files end with, folded.
     content_ext: String,
+    unread: Mutex<Unread>,
+}
+
+/// What to log about each `.htaccess` that can't be read, once.
+#[derive(Debug, Default)]
+struct Unread {
+    said: BTreeSet<String>,
+    news: Vec<String>,
 }
 
 /// What can be sent.
@@ -96,6 +115,8 @@ struct Folder {
     names: Vec<String>,
     /// Its real place, without links.
     dir: PathBuf,
+    /// Those between the site's folder and this one, whose `.htaccess` counts here too.
+    above: Vec<PathBuf>,
 }
 
 impl StaticFiles {
@@ -110,9 +131,14 @@ impl StaticFiles {
     ) -> io::Result<StaticFiles> {
         let (host, path) = split_url(cfg.base_url.as_deref().unwrap_or(""));
         let base = safe_url_segments(path).unwrap_or_default();
+        let site = real_path(root).unwrap_or(root.to_owned());
         let mut folders = Vec::new();
         let mut add = |setting: &str, url: &str, dir: PathBuf| match url_names(url, host, &base) {
-            Ok(names) => folders.push(Folder { names, dir }),
+            Ok(names) => folders.push(Folder {
+                above: above(&site, &names, &dir),
+                names,
+                dir,
+            }),
             Err(why) => warnings.push(format!(
                 "setting \"{setting}\": the files under {url} are not served, because {why}"
             )),
@@ -159,9 +185,10 @@ impl StaticFiles {
             base,
             folders,
             theme_dir: theme_dir.to_owned(),
-            root: real_path(root).unwrap_or(root.to_owned()),
+            root: site,
             known: Known::default(),
             content_ext: folded(&cfg.content_ext),
+            unread: Mutex::default(),
         })
     }
 
@@ -199,7 +226,16 @@ impl StaticFiles {
         }
         for folder in &self.folders {
             // The files of a folder that can't be read aren't sent anyway.
-            let below = names_below(&folder.dir).unwrap_or_default();
+            for dir in &folder.above {
+                let rules = self.rules(dir);
+                let path = dir.strip_prefix(&root).unwrap_or(dir);
+                let entry = (shown(path) + "/", rules.folder);
+                if rules.folder != Access::Open && rules.unread.is_none() && !found.contains(&entry)
+                {
+                    found.push(entry);
+                }
+            }
+            let below = self.names_below(folder).unwrap_or_default();
             for Closed {
                 names,
                 is_folder,
@@ -221,7 +257,48 @@ impl StaticFiles {
 
     /// What the site's own `.htaccess` says now.
     pub(crate) fn top(&self) -> Arc<Top> {
-        self.known.top(&self.root)
+        let top = self.known.top(&self.root);
+        if let Some(warning) = &top.unread {
+            self.note(warning);
+        }
+        top
+    }
+
+    /// What the `.htaccess` in a folder of the site says.
+    fn rules(&self, folder: &Path) -> Rules {
+        let rules = Rules::of(folder);
+        if let Some(why) = &rules.unread {
+            let inside = shown(folder.strip_prefix(&self.root).unwrap_or(folder));
+            self.note(&unread_warning(&format!("{inside}/"), why));
+        }
+        rules
+    }
+
+    fn note(&self, warning: &str) {
+        let mut unread = self.unread.lock().unwrap_or_else(PoisonError::into_inner);
+        if unread.said.insert(warning.to_owned()) {
+            unread.news.push(warning.to_owned());
+        }
+    }
+
+    /// Whether nobody gets the page that this is about.
+    pub(crate) fn is_shut(&self, verdict: &Verdict) -> bool {
+        if let Some(warning) = &verdict.unread {
+            self.note(warning);
+        }
+        verdict.access == Access::Closed
+    }
+
+    /// The warnings about an `.htaccess` that can't be read, each only once.
+    pub(crate) fn news(&self) -> Vec<String> {
+        let mut unread = self.unread.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut unread.news)
+    }
+
+    /// All of them so far.
+    pub(crate) fn said(&self) -> Vec<String> {
+        let unread = self.unread.lock().unwrap_or_else(PoisonError::into_inner);
+        unread.said.iter().cloned().collect()
     }
 
     /// The folders that are served, each with its address without the first `/`.
@@ -239,7 +316,7 @@ impl StaticFiles {
             ..Served::default()
         };
         for folder in &self.folders {
-            let below = names_below(&folder.dir)?;
+            let below = self.names_below(folder)?;
             for names in below.files {
                 let wanted = Wanted {
                     folder: folder.dir.clone(),
@@ -259,6 +336,8 @@ impl StaticFiles {
                     let verdict = top.file(&path);
                     found.is_unclear |= verdict.access == Access::Unclear;
                     match verdict.access {
+                        // It has a warning of its own.
+                        Access::Closed if verdict.unread.is_some() => {}
                         Access::Closed => {
                             let line = verdict.line.unwrap_or_default();
                             found.closed_at_top.push((path, line));
@@ -268,6 +347,67 @@ impl StaticFiles {
                 }
             }
         }
+        Ok(found)
+    }
+
+    /// Looks through a folder. Links are left out, and so are names that aren't
+    /// UTF-8.
+    fn names_below(&self, folder: &Folder) -> io::Result<Below> {
+        let mut found = Below::default();
+        let above = folder.above.iter();
+        let above = above.fold(Rules::default(), |rules, dir| rules.with(&self.rules(dir)));
+        let mut folders = vec![(folder.dir.clone(), Vec::<String>::new(), Rc::new(above))];
+        while let Some((dir, before, mut rules)) = folders.pop() {
+            let entries = match fs::read_dir(&dir) {
+                // Its files aren't sent anyway.
+                Err(_) if !before.is_empty() => continue,
+                entries => entries?.collect::<io::Result<Vec<_>>>()?,
+            };
+            let is_rules = |entry: &DirEntry| {
+                entry.file_name().to_str().map(windows::as_known).as_deref() == Some(".htaccess")
+            };
+            if entries.iter().any(is_rules) {
+                let before_it = rules.folder;
+                let own = self.rules(&dir);
+                rules = Rc::new(rules.with(&own));
+                // One that can't be read has a warning of its own.
+                if rules.folder > before_it && own.unread.is_none() {
+                    found.closed.push(Closed {
+                        names: before.clone(),
+                        is_folder: true,
+                        access: rules.folder,
+                    });
+                }
+            }
+            for entry in entries {
+                let Ok(name) = entry.file_name().into_string() else {
+                    continue;
+                };
+                let kind = entry.file_type()?;
+                // What is in them is hidden too, and `.git` holds many files.
+                if name.starts_with('.') || kind.is_symlink() || windows::is_odd_here(&name) {
+                    continue;
+                }
+                let access = rules.file(&name);
+                let mut names = before.clone();
+                names.push(name);
+                if kind.is_dir() {
+                    folders.push((entry.path(), names, rules.clone()));
+                } else if !kind.is_file() {
+                    continue;
+                } else if access == Access::Open {
+                    found.files.push(names);
+                } else if rules.folder == Access::Open {
+                    found.closed.push(Closed {
+                        names,
+                        is_folder: false,
+                        access,
+                    });
+                }
+            }
+        }
+        found.files.sort();
+        found.closed.sort();
         Ok(found)
     }
 
@@ -321,12 +461,14 @@ impl StaticFiles {
         let Some((last, above)) = wanted.names.split_last() else {
             return false;
         };
-        std::iter::once(None)
-            .chain(above.iter().map(Some))
-            .any(|name| {
-                folder.extend(name);
-                Rules::of(&folder).file(last) == Access::Closed
-            })
+        let is_shut = |folder: &Path| self.rules(folder).file(last) == Access::Closed;
+        place.above.iter().any(|folder| is_shut(folder))
+            || std::iter::once(None)
+                .chain(above.iter().map(Some))
+                .any(|name| {
+                    folder.extend(name);
+                    is_shut(&folder)
+                })
     }
 
     /// Tests use an `open` which moves files about.
@@ -336,7 +478,13 @@ impl StaticFiles {
         open: impl FnOnce(&Path) -> io::Result<File>,
     ) -> io::Result<Option<StaticFile>> {
         open_checked(wanted, open, |real| {
-            self.public_name(real, &wanted.folder).map(content_type)
+            let name = self.public_name(real, &wanted.folder)?;
+            // A Mac finds `private` as `PRIVATE` too, but a rule may only name one of them.
+            let is_other = !windows::is_way_on_disk(&wanted.names, real, &wanted.folder);
+            if is_other && self.is_closed(&wanted.on_disk(real)?) {
+                return None;
+            }
+            Some(content_type(name))
         })
     }
 
@@ -353,6 +501,24 @@ impl StaticFiles {
         }
         last.filter(|name| !is_never_sent(name, &self.content_ext))
     }
+}
+
+/// The folders between the site's folder `root` and a served one: on the way to its
+/// address, as for a web server, and on the way to its real place.
+fn above(root: &Path, names: &[String], dir: &Path) -> Vec<PathBuf> {
+    let address: PathBuf = names.iter().collect();
+    let mut found = Vec::new();
+    for way in [&*address, dir.strip_prefix(root).unwrap_or(Path::new(""))] {
+        let mut folder = root.to_owned();
+        let Some(way) = way.parent() else { continue };
+        for name in way {
+            folder.push(name);
+            if folder != dir && !found.contains(&folder) {
+                found.push(folder.clone());
+            }
+        }
+    }
+    found
 }
 
 /// Opens a file for an export, whatever its name and what an `.htaccess` says.
@@ -432,63 +598,6 @@ struct Closed {
     names: Vec<String>,
     is_folder: bool,
     access: Access,
-}
-
-/// Looks through a folder. Links are left out, and so are names that aren't
-/// UTF-8.
-fn names_below(dir: &Path) -> io::Result<Below> {
-    let mut found = Below::default();
-    let mut folders = vec![(dir.to_owned(), Vec::<String>::new(), Rc::<Rules>::default())];
-    while let Some((dir, before, mut rules)) = folders.pop() {
-        let entries = match fs::read_dir(&dir) {
-            // Its files aren't sent anyway.
-            Err(_) if !before.is_empty() => continue,
-            entries => entries?.collect::<io::Result<Vec<_>>>()?,
-        };
-        let is_rules = |entry: &DirEntry| {
-            entry.file_name().to_str().map(windows::as_known).as_deref() == Some(".htaccess")
-        };
-        if entries.iter().any(is_rules) {
-            let before_it = rules.folder;
-            rules = Rc::new(rules.with(&Rules::of(&dir)));
-            if rules.folder > before_it {
-                found.closed.push(Closed {
-                    names: before.clone(),
-                    is_folder: true,
-                    access: rules.folder,
-                });
-            }
-        }
-        for entry in entries {
-            let Ok(name) = entry.file_name().into_string() else {
-                continue;
-            };
-            let kind = entry.file_type()?;
-            // What is in them is hidden too, and `.git` holds many files.
-            if name.starts_with('.') || kind.is_symlink() || windows::is_odd_here(&name) {
-                continue;
-            }
-            let access = rules.file(&name);
-            let mut names = before.clone();
-            names.push(name);
-            if kind.is_dir() {
-                folders.push((entry.path(), names, rules.clone()));
-            } else if !kind.is_file() {
-                continue;
-            } else if access == Access::Open {
-                found.files.push(names);
-            } else if rules.folder == Access::Open {
-                found.closed.push(Closed {
-                    names,
-                    is_folder: false,
-                    access,
-                });
-            }
-        }
-    }
-    found.files.sort();
-    found.closed.sort();
-    Ok(found)
 }
 
 /// Opens a file without following a link, and without waiting for the other
@@ -724,6 +833,7 @@ mod tests {
                 known: Known::default(),
                 theme_dir: PathBuf::new(),
                 content_ext: ".md".into(),
+                unread: Mutex::default(),
             };
             let wanted = Wanted {
                 folder: dir,
@@ -766,11 +876,13 @@ mod tests {
             folders: vec![Folder {
                 names: vec!["assets".into()],
                 dir: dir.join("assets"),
+                above: Vec::new(),
             }],
             root: dir.clone(),
             known: Known::default(),
             theme_dir: PathBuf::new(),
             content_ext: ".md".into(),
+            unread: Mutex::default(),
         };
         let wanted = Wanted {
             folder: dir.join("assets"),
@@ -806,6 +918,7 @@ mod tests {
             known: Known::default(),
             theme_dir: PathBuf::new(),
             content_ext: ".md".into(),
+            unread: Mutex::default(),
         };
         let wanted = Wanted {
             folder: dir.join("assets"),

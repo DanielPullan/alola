@@ -20,7 +20,6 @@ use super::report::Report;
 use crate::config::{is_truthy, url_path};
 use crate::content::{Page, page_url};
 use crate::date::{self, Zone};
-use crate::htaccess::Access;
 use crate::left_out::listed;
 use crate::php::{self, float_text};
 use crate::site::{PageResponse, Site, verdict};
@@ -154,7 +153,7 @@ pub(crate) fn answer(
     let top = site.files.top();
     let listed = listed.iter().map(|at| &site.pages[*at]);
     let open: Vec<&Page> = listed
-        .filter(|page| verdict(&top, page).access != Access::Closed)
+        .filter(|page| !site.files.is_shut(&verdict(&top, page)))
         .collect();
     let (body, told) = text(site, file, &links, &open);
     PageResponse {

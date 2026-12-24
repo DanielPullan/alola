@@ -296,10 +296,11 @@ impl Server {
             https: false,
         };
         let url = logged_path(uri.path());
+        let says_why = self.is_private && is_local_host(&request.host);
         match site.files.target(uri.path()) {
             Target::Page(path) => {
                 request.path = path;
-                self.page(site, url, request, self.page).await
+                self.page(site, url, request, says_why, self.page).await
             }
             Target::File(wanted) => {
                 let files = site.clone();
@@ -313,20 +314,26 @@ impl Server {
                 };
                 match tokio::task::spawn_blocking(open).await {
                     Ok(Ok(Some(file))) => send_file(file, headers),
-                    Ok(Ok(None)) => self.not_found(site, url, request).await,
+                    Ok(Ok(None)) => self.not_found(site, url, request, says_why).await,
                     Ok(Err(e)) if e.kind() == ErrorKind::PermissionDenied => {
-                        self.not_found(site, url, request).await
+                        self.not_found(site, url, request, says_why).await
                     }
                     _ => server_error(),
                 }
             }
-            Target::Nothing => self.not_found(site, url, request).await,
+            Target::Nothing => self.not_found(site, url, request, says_why).await,
         }
     }
 
-    async fn not_found(&self, site: Arc<Site>, url: String, request: PageRequest) -> Response {
+    async fn not_found(
+        &self,
+        site: Arc<Site>,
+        url: String,
+        request: PageRequest,
+        says_why: bool,
+    ) -> Response {
         let page: MakePage = |site, request, _| site.not_found(request.clone());
-        self.page(site, url, request, page).await
+        self.page(site, url, request, says_why, page).await
     }
 
     /// Tells one request at a time that it may make all pages of `site`, for as long
@@ -340,21 +347,25 @@ impl Server {
         }
     }
 
-    /// `url` is what the visitor asked for, for the log.
+    /// `url` is what the visitor asked for, for the log. `says_why` is whether the page
+    /// may say what is wrong.
     async fn page(
         &self,
         site: Arc<Site>,
         url: String,
         request: PageRequest,
+        says_why: bool,
         make: MakePage,
     ) -> Response {
         let (path, log) = (url.clone(), self.log.clone());
         let may_list = self.may_list(&site);
-        let says_why = self.is_private && is_local_host(&request.host);
         let work = move || {
             let mut page = make(&site, &request, &may_list);
             for warning in &page.warnings {
                 log.line(&path, &format!("warning: {warning}"));
+            }
+            if page.status == 404 {
+                log.lines("warning", &site.news());
             }
             if let Some(error) = &page.error {
                 log.line(&path, &format!("error {}: {error}", page.status));
@@ -657,6 +668,32 @@ mod tests {
         // The log has it each time.
         server.log.finish(Duration::from_secs(20));
         assert_eq!(kept.text().matches("content/bad.md:2").count(), 18);
+    }
+
+    #[tokio::test]
+    async fn an_htaccess_that_can_no_longer_be_read_is_logged_once() {
+        let root = tempfile::tempdir().unwrap();
+        let (server, kept) = server(root.path());
+        assert_eq!(get(&server, "/assets/a.txt").await.0.status(), 200);
+        // A folder can't be read as a file, whatever the rights are.
+        fs::create_dir(root.path().join("assets/.htaccess")).unwrap();
+        for _ in 0..3 {
+            assert_eq!(get(&server, "/assets/a.txt").await.0.status(), 404);
+        }
+        assert_eq!(get(&server, "/").await.0.status(), 200);
+        fs::create_dir(root.path().join(".htaccess")).unwrap();
+        for _ in 0..3 {
+            assert_eq!(get(&server, "/").await.0.status(), 404);
+        }
+        server.log.finish(Duration::from_secs(20));
+        let text = kept.text();
+        assert_eq!(text.lines().count(), 2, "{text}");
+        for start in [
+            "warning: assets/.htaccess: it can't be read, so everything in its folder is closed",
+            "warning: .htaccess: it can't be read, so the whole site is closed",
+        ] {
+            assert!(text.lines().any(|line| line.starts_with(start)), "{text}");
+        }
     }
 
     /// Other tests may panic as well at that time.

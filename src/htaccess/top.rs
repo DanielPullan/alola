@@ -13,8 +13,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use unicode_normalization::UnicodeNormalization;
+
 use super::pattern::Pattern;
-use super::{Access, Rules, directives, is_program, parts, read};
+use super::{Access, Rules, Unread, directives, is_program, parts, read, unread_warning};
 use crate::content::without_index;
 use crate::static_files::is_html;
 
@@ -116,6 +118,8 @@ pub(crate) struct Top {
     base: String,
     /// Lines that could close anything, as Alola can't tell what they do.
     pub(crate) unclear: Vec<String>,
+    /// What to log if the file is there and can't be read. Then it closes everything.
+    pub(crate) unread: Option<String>,
 }
 
 /// What the file says about one file or page.
@@ -124,6 +128,8 @@ pub(crate) struct Verdict {
     pub(crate) access: Access,
     /// The line that says so, if it is about addresses.
     pub(crate) line: Option<String>,
+    /// What to log if it is closed as an `.htaccess` can't be read.
+    pub(crate) unread: Option<String>,
 }
 
 #[derive(Debug)]
@@ -230,11 +236,17 @@ impl Known {
     /// What the file in the site's folder `root` says now. It is always the same
     /// folder.
     pub(crate) fn top(&self, root: &Path) -> Arc<Top> {
-        let Ok(text) = read(root) else {
-            return Arc::new(Top::of(root));
+        let lock = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let text = match read(root) {
+            Ok(text) => text.unwrap_or_default(),
+            Err(why) => {
+                // Many visitors at once are no reason to close all pages.
+                let last = lock().as_ref().map(|(_, top)| top.clone());
+                let last = last.filter(|_| matches!(why, Unread::Busy));
+                return last.unwrap_or_else(|| Arc::new(Top::without_text(why)));
+            }
         };
-        let text = text.unwrap_or_default();
-        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut known = lock();
         match &*known {
             Some((same, top)) if *same == text => top.clone(),
             _ => {
@@ -248,14 +260,35 @@ impl Known {
 
 impl Top {
     /// That of the site's folder `root`, if there is one.
+    #[cfg(test)]
     pub(crate) fn of(root: &Path) -> Top {
         match read(root) {
             Ok(text) => Top::new(root, &directives(&text.unwrap_or_default())),
-            Err(()) => Top {
+            Err(why) => Top::without_text(why),
+        }
+    }
+
+    fn without_text(why: Unread) -> Top {
+        match why {
+            Unread::Unknown => Top {
                 unclear: vec!["it can't be read".into()],
                 ..Top::default()
             },
+            Unread::Busy => Top::without_text(Unread::Refused("too many files are open".into())),
+            Unread::Refused(why) => Top {
+                unread: Some(unread_warning("", &why)),
+                ..Top::default()
+            },
         }
+    }
+
+    /// The verdict about everything, if the file can't be read.
+    fn closed_unread(&self) -> Option<Verdict> {
+        self.unread.is_some().then(|| Verdict {
+            access: Access::Closed,
+            line: None,
+            unread: self.unread.clone(),
+        })
     }
 
     fn new(root: &Path, lines: &[String]) -> Top {
@@ -360,6 +393,9 @@ impl Top {
 
     /// About the file with this path from the site's folder, with `/`.
     pub(crate) fn file(&self, path: &str) -> Verdict {
+        if let Some(closed) = self.closed_unread() {
+            return closed;
+        }
         let mut found = Verdict {
             access: self.names.file(path.rsplit('/').next().unwrap_or("")),
             ..Verdict::default()
@@ -409,6 +445,9 @@ impl Top {
 
     /// About the page with this id.
     pub(crate) fn page(&self, id: &str) -> Verdict {
+        if let Some(closed) = self.closed_unread() {
+            return closed;
+        }
         let addresses = |name: &str| match name {
             "" => vec![String::new()],
             name => vec![name.to_owned(), format!("{name}/")],
@@ -420,9 +459,19 @@ impl Top {
         let name = &own[0];
         for (end, _) in name.match_indices('/').chain([(name.len(), "")]) {
             let folder = &name[..end];
-            let access = Rules::of(&self.root.join(folder)).folder;
-            if !folder.is_empty() && access > found.access {
-                found.access = access;
+            if folder.is_empty() {
+                continue;
+            }
+            let rules = Rules::of(&self.root.join(folder));
+            if let Some(why) = rules.unread {
+                return Verdict {
+                    access: Access::Closed,
+                    line: None,
+                    unread: Some(unread_warning(&format!("{folder}/"), &why)),
+                };
+            }
+            if rules.folder > found.access {
+                found.access = rules.folder;
                 found.line = Some(format!("a line in {folder}/.htaccess"));
             }
         }
@@ -767,7 +816,7 @@ fn redirect(name: &str, given: &[&str]) -> Option<Option<Rule>> {
         if does == Does::Leaves && from == "/" && is_top {
             return Some(None);
         }
-        Test::Below(from.trim_matches('/').to_owned())
+        Test::Below(from.trim_matches('/').nfc().collect())
     };
     Some(Some(Rule {
         line: String::new(),
@@ -809,6 +858,7 @@ impl Rule {
                 )
             }
             Test::Below(folder) => {
+                let path: &str = &path.nfc().collect::<String>();
                 let is_it = top.addresses(path, None);
                 let is_it = is_it.iter().any(|path| is_under(path, folder));
                 // The site may be in a folder of its server.

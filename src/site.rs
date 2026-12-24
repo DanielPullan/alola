@@ -513,7 +513,9 @@ impl Site {
             return page;
         }
         if let Some(at) = shown.at
-            && verdict(&self.files.top(), &self.pages[at]).access == Access::Closed
+            && self
+                .files
+                .is_shut(&verdict(&self.files.top(), &self.pages[at]))
         {
             return self.not_found(req.clone());
         }
@@ -666,6 +668,16 @@ impl Site {
         file != MadeFile::TocStyle && self.root.join(file.name()).symlink_metadata().is_ok()
     }
 
+    /// What to log about each `.htaccess` that can't be read, once.
+    pub(crate) fn news(&self) -> Vec<String> {
+        self.files.news()
+    }
+
+    /// All that was logged about them.
+    pub(crate) fn said(&self) -> Vec<String> {
+        self.files.said()
+    }
+
     /// Whether the server sends a file for this address, without its base path.
     pub(crate) fn sends(&self, path: &str) -> bool {
         match self.files.target(path) {
@@ -790,7 +802,11 @@ impl Site {
         let to = self.redirects.get(old)?;
         let top = self.files.top();
         let is_closed = match to {
-            To::Page(at, _) => verdict(&top, &self.pages[*at]).access == Access::Closed,
+            To::Page(at, _) => {
+                let verdict = verdict(&top, &self.pages[*at]);
+                // An export has the page, so it has what leads there too.
+                self.files.is_shut(&verdict) && !(self.is_export && verdict.unread.is_some())
+            }
             // It could lead back here, and nobody knew before.
             To::Web(url) => own.and_then(|own| inside(url, own)).is_some_and(|path| {
                 asked(path).is_some_and(|name| self.redirects.get(&name).is_some())
@@ -1280,6 +1296,7 @@ fn closed_warnings(files: &StaticFiles, root: &Path, data: &SiteData) -> Vec<Str
     let mut pages = Vec::new();
     for page in data.pages.iter() {
         let verdict = verdict(&top, page);
+        files.is_shut(&verdict);
         match (verdict.access, verdict.line) {
             (Access::Closed, Some(line)) => pages.push((data.file_name(&page.id), line)),
             (Access::Unclear, _) if !found.iter().any(|(name, _)| name == ".htaccess") => {
@@ -1324,6 +1341,7 @@ fn closed_warnings(files: &StaticFiles, root: &Path, data: &SiteData) -> Vec<Str
             left_out::listed(&unclear)
         ));
     }
+    warnings.extend(files.news());
     warnings
 }
 

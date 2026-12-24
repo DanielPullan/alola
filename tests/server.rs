@@ -898,6 +898,157 @@ async fn rules_for_some_files_close_only_those() {
     assert!(warnings.contains("themes/default/.htaccess"), "{warnings}");
 }
 
+/// Web servers follow a link, and close the folder if they can't read the file.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_htaccess_that_cannot_be_read_closes_its_folder() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let site = folder(&[
+        ("rules/closed", "Require all denied"),
+        ("rules/open", "Options -Indexes"),
+        ("assets/a.png", "x"),
+        ("assets/large/.htaccess", ""),
+        ("assets/rights/.htaccess", "Options -Indexes"),
+        ("content/404.md", "NONE"),
+    ]);
+    let assets = site.path().join("assets");
+    for name in [
+        "closed", "open", "broken", "loop", "folder", "pipe", "large", "rights",
+    ] {
+        write(&assets, &format!("{name}/a.png"), "SECRET");
+    }
+    let file = |name: &str| assets.join(name).join(".htaccess");
+    symlink("../../rules/closed", file("closed")).unwrap();
+    symlink("../../rules/open", file("open")).unwrap();
+    symlink("nowhere", file("broken")).unwrap();
+    symlink(".htaccess", file("loop")).unwrap();
+    fs::create_dir(file("folder")).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(file("pipe"))
+        .status();
+    assert!(made.unwrap().success());
+    let large = fs::File::options().write(true).open(file("large"));
+    large.unwrap().set_len(4 * 1024 * 1024 + 1).unwrap();
+    fs::set_permissions(file("rights"), fs::Permissions::from_mode(0o000)).unwrap();
+    // Root can read everything.
+    let has_rights = fs::read(file("rights")).is_ok();
+
+    let app = open(site.path());
+    let warnings = Site::load(site.path()).unwrap().warnings;
+    for (name, status, is_unread) in [
+        ("closed", 404, false),
+        ("open", 200, false),
+        ("broken", 404, true),
+        ("loop", 404, true),
+        ("folder", 404, true),
+        ("pipe", 404, true),
+        ("large", 404, true),
+        ("rights", if has_rights { 200 } else { 404 }, !has_rights),
+    ] {
+        let got = fetch(&app, &format!("/assets/{name}/a.png")).await;
+        assert_eq!(got.status, status, "{name}");
+        let start = format!("assets/{name}/.htaccess: it can't be read, so everything in");
+        let count = warnings.iter().filter(|line| line.starts_with(&start));
+        assert_eq!(count.count(), usize::from(is_unread), "{warnings:?}");
+    }
+    assert_eq!(fetch(&app, "/assets/a.png").await.status, 200);
+
+    // The site's own closes the pages too, as in Pico.
+    symlink("rules/closed-by-name", site.path().join(".htaccess")).unwrap();
+    for url in ["/", "/assets/a.png"] {
+        assert_eq!(fetch(&app, url).await.status, 404, "{url}");
+    }
+    let rules = "RewriteRule ^assets/a - [F]";
+    write(site.path(), "rules/closed-by-name", rules);
+    assert_eq!(fetch(&app, "/").await.status, 200);
+    assert_eq!(fetch(&app, "/assets/a.png").await.status, 404);
+}
+
+/// An export doesn't read any `.htaccess`.
+#[test]
+fn an_htaccess_that_cannot_be_read_changes_no_export() {
+    let site = folder(&[
+        ("content/a.md", "Page"),
+        ("assets/a.png", "x"),
+        (
+            "config/a.yml",
+            "alola_plugins: Redirects\nalola_redirects: { old: a }",
+        ),
+        ("plugins/PicoRobots/PicoRobots.php", ""),
+    ]);
+    let list = || {
+        let out = tempfile::tempdir().unwrap();
+        let report = alola::export::build(site.path(), out.path(), None);
+        assert_eq!(report.error, None);
+        let mut files: Vec<_> = walk(out.path())
+            .iter()
+            .map(|path| path.strip_prefix(out.path()).unwrap().to_owned())
+            .collect();
+        files.sort();
+        files
+    };
+    let before = list();
+    fs::create_dir(site.path().join(".htaccess")).unwrap();
+    assert_eq!(list(), before);
+}
+
+/// Only some disks find a file under both names, such as those of a Mac.
+#[tokio::test]
+async fn a_rule_counts_however_the_name_is_written() {
+    let site = folder(&[
+        (
+            ".htaccess",
+            "RewriteRule ^assets/private/ - [F]\nRedirect 403 /assets/caf\u{e9}.png",
+        ),
+        ("assets/private/a.png", "SECRET"),
+        ("assets/cafe\u{301}.png", "SECRET"),
+        ("assets/Open/a.png", "x"),
+    ]);
+    let app = open(site.path());
+    for url in [
+        "/assets/private/a.png",
+        "/assets/PRIVATE/a.png",
+        "/assets/Private/A.PNG",
+        "/assets/caf%C3%A9.png",
+        "/assets/cafe%CC%81.png",
+        "/assets/CAFE%CC%81.png",
+    ] {
+        assert_eq!(fetch(&app, url).await.status, 404, "{url}");
+    }
+    // Nothing closes this one, so any name that leads to it does.
+    let is_found = !cfg!(windows) && site.path().join("assets/open/a.png").exists();
+    let status = if is_found { 200 } else { 404 };
+    assert_eq!(fetch(&app, "/assets/open/a.png").await.status, status);
+}
+
+#[tokio::test]
+async fn an_htaccess_above_a_served_folder_counts() {
+    let site = folder(&[
+        ("config/a.yml", "assets_dir: static/files"),
+        ("static/files/a.png", "x"),
+        ("static/files/a.csv", "SECRET"),
+        ("themes/default/style.css", "a {}"),
+    ]);
+    let app = open(site.path());
+    let rules = "<Files *.csv>\nDeny from all\n</Files>";
+    write(site.path(), "static/.htaccess", rules);
+    assert_eq!(fetch(&app, "/static/files/a.png").await.status, 200);
+    assert_eq!(fetch(&app, "/static/files/a.csv").await.status, 404);
+    write(site.path(), "static/.htaccess", "Require all denied");
+    assert_eq!(fetch(&app, "/static/files/a.png").await.status, 404);
+    assert_eq!(fetch(&app, "/themes/default/style.css").await.status, 200);
+    write(site.path(), "themes/.htaccess", "RewriteRule .* - [F]");
+    // Alola doesn't know what this line does.
+    assert_eq!(fetch(&app, "/themes/default/style.css").await.status, 200);
+    let warnings = Site::load(site.path()).unwrap().warnings.join("\n");
+    for wanted in [
+        "an .htaccess closes them: static/",
+        "to be private: themes/.htaccess",
+    ] {
+        assert!(warnings.contains(wanted), "{warnings}");
+    }
+}
+
 /// `alola build` leaves out the same files.
 #[tokio::test]
 async fn what_the_top_htaccess_closes_is_not_served() {

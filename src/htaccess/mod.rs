@@ -18,6 +18,9 @@ use pattern::Pattern;
 pub(crate) use pattern::READ;
 pub(crate) use top::{Known, Top, Verdict, by_folder};
 
+/// The longest `.htaccess` that is read, in bytes.
+const SIZE_LIMIT: u64 = 4 * 1024 * 1024;
+
 /// Directives of `.htaccess` that keep nothing private. Anything else might.
 const HARMLESS: [&str; 62] = [
     "acceptpathinfo",
@@ -89,7 +92,7 @@ const HARMLESS: [&str; 62] = [
 pub(crate) enum Access {
     #[default]
     Open,
-    /// It has something that Alola doesn't know, or it can't be read.
+    /// It has something that Alola doesn't know, or nobody can tell whether it is there.
     Unclear,
     Closed,
 }
@@ -101,18 +104,25 @@ pub(crate) struct Rules {
     pub(crate) folder: Access,
     /// About files with some names.
     files: Vec<(Pattern, Access)>,
+    /// Why the file can't be read, if it is there. Then it closes everything.
+    pub(crate) unread: Option<String>,
 }
 
 impl Rules {
     /// What the `.htaccess` in a folder says, if there is one.
     pub(crate) fn of(folder: &Path) -> Rules {
-        let unclear = Rules {
-            folder: Access::Unclear,
-            files: Vec::new(),
+        let all = |folder: Access, unread: Option<String>| Rules {
+            folder,
+            unread,
+            ..Rules::default()
         };
-        read(folder).map_or(unclear, |text| {
-            Rules::new(&directives(&text.unwrap_or_default()))
-        })
+        match read(folder) {
+            Ok(text) => Rules::new(&directives(&text.unwrap_or_default())),
+            Err(Unread::Unknown) => all(Access::Unclear, None),
+            Err(Unread::Refused(why)) => all(Access::Closed, Some(why)),
+            // The files in the folder can't be opened either.
+            Err(Unread::Busy) => all(Access::Closed, None),
+        }
     }
 
     /// Whether this line alone keeps more than some files from visitors, or may.
@@ -150,6 +160,7 @@ impl Rules {
         Rules {
             folder: self.folder.max(below.folder),
             files: files.cloned().collect(),
+            unread: None,
         }
     }
 
@@ -215,7 +226,7 @@ impl Rules {
         }
         let mut rules = Rules {
             folder,
-            files: Vec::new(),
+            ..Rules::default()
         };
         for (names, access) in files {
             match names {
@@ -326,18 +337,65 @@ pub fn above(root: &Path) -> Vec<String> {
     found.into_iter().map(text).collect()
 }
 
-/// The text of the `.htaccess` in a folder, if there is one. An error if it
-/// can't be read.
-fn read(folder: &Path) -> Result<Option<String>, ()> {
+/// Why there is no text.
+enum Unread {
+    /// Nobody can tell whether there is such a file.
+    Unknown,
+    /// It is there, but can't be read, for this reason.
+    Refused(String),
+    /// The server has too many files open, and may be able to read it soon.
+    Busy,
+}
+
+/// The text of the `.htaccess` in a folder, if there is one. A link is followed, as
+/// web servers do.
+fn read(folder: &Path) -> Result<Option<String>, Unread> {
     let file = folder.join(".htaccess");
-    match file.symlink_metadata() {
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Ok(meta) if meta.is_file() => match fs::read(&file) {
-            Ok(text) => Ok(Some(String::from_utf8_lossy(&text).into_owned())),
-            Err(_) => Err(()),
-        },
-        _ => Err(()),
+    if let Err(e) = file.symlink_metadata() {
+        return match e.kind() {
+            ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidFilename => Ok(None),
+            _ => Err(Unread::Unknown),
+        };
     }
+    let refused = |why: String| Err(Unread::Refused(why));
+    match file.metadata() {
+        Err(e) => refused(e.to_string()),
+        // Reading a named pipe would never end.
+        Ok(meta) if !meta.is_file() => refused("it isn't an ordinary file".into()),
+        Ok(meta) if meta.len() > SIZE_LIMIT => refused("it is larger than 4 MiB".into()),
+        Ok(_) => match fs::read(&file) {
+            Ok(text) => Ok(Some(String::from_utf8_lossy(&text).into_owned())),
+            // It may have gone by now.
+            Err(e) if e.kind() == ErrorKind::NotFound && file.symlink_metadata().is_err() => {
+                Ok(None)
+            }
+            Err(e) if has_no_room(&e) => Err(Unread::Busy),
+            Err(e) => refused(e.to_string()),
+        },
+    }
+}
+
+#[cfg(unix)]
+fn has_no_room(e: &std::io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(libc::EMFILE | libc::ENFILE))
+}
+
+#[cfg(not(unix))]
+fn has_no_room(_: &std::io::Error) -> bool {
+    false
+}
+
+/// What the log says about an `.htaccess` that can't be read. `folder` is its folder
+/// from that of the site, empty or with `/` at its end.
+pub(crate) fn unread_warning(folder: &str, why: &str) -> String {
+    let what = match folder {
+        "" => "the whole site is",
+        _ => "everything in its folder is",
+    };
+    format!(
+        "{folder}.htaccess: it can't be read, so {what} closed: {why} (hint: let the user that \
+         runs Alola read it, or mend or remove it)"
+    )
 }
 
 /// The names that a `<Files>` or `<FilesMatch>` is about, if that is clear.
