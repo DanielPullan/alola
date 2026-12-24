@@ -5,7 +5,7 @@ use std::future::poll_fn;
 use std::pin::Pin;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, TryLockError};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -66,6 +66,8 @@ pub struct App {
     ending: Notify,
     /// Nothing new begins: this program is about to end, or has only just begun.
     is_closed: AtomicBool,
+    /// Held by each call for as long as it takes, so that an update can wait for the last.
+    calls: RwLock<()>,
     pub updates: Updates,
     /// The newer version, once it is here.
     ready: Mutex<Option<Ready>>,
@@ -138,6 +140,7 @@ impl Servers {
             again: Secret::new()?,
             ending: Notify::new(),
             is_closed: AtomicBool::new(before.is_some()),
+            calls: RwLock::default(),
             updates,
             ready: Mutex::default(),
             swapped: Mutex::default(),
@@ -245,6 +248,10 @@ fn failed(trouble: &Trouble) -> Response {
     sent(status, JSON, trouble.to_json().to_string())
 }
 
+fn busy(error: &str) -> Trouble {
+    Trouble::new(409, error, "Try it again in a moment.").with("code", "busy")
+}
+
 enum Reply {
     Json(Value),
     Picture(&'static str, Vec<u8>),
@@ -311,15 +318,17 @@ async fn called(app: Arc<App>, parts: &Parts, body: Body) -> Result<Reply, Troub
     let its = app.clone();
     let work = move || {
         let _turn = turn;
-        its.call(&call)
+        let done = its.call(&call);
+        // From here, as nobody may be waiting for the answer any more.
+        if ends && done.is_ok() {
+            tokio::runtime::Handle::current().spawn(async move {
+                tokio::time::sleep(LAST_WORDS).await;
+                its.ending.notify_one();
+            });
+        }
+        done
     };
     let done = tokio::task::spawn_blocking(work).await;
-    if ends && matches!(done, Ok(Ok(_))) {
-        tokio::spawn(async move {
-            tokio::time::sleep(LAST_WORDS).await;
-            app.ending.notify_one();
-        });
-    }
     done.unwrap_or_else(|_| {
         let error = "Something went wrong in the app itself.";
         let hint = "Your text is still here. Try it again.";
@@ -515,27 +524,53 @@ impl App {
         self.is_closed.store(false, Ordering::SeqCst);
     }
 
+    /// The newer version. It is busy as long as one is being fetched.
+    fn ready(&self) -> Result<MutexGuard<'_, Option<Ready>>, Trouble> {
+        match self.ready.try_lock() {
+            Ok(ready) => Ok(ready),
+            Err(TryLockError::Poisoned(ready)) => Ok(ready.into_inner()),
+            Err(TryLockError::WouldBlock) => Err(busy("The new version is still on its way.")),
+        }
+    }
+
     /// Gets a newer version, if there is one, and checks it.
     fn get_update(&self) -> Result<Value, Trouble> {
-        let mut ready = self.ready.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut ready = self.ready()?;
         *ready = None;
-        *self.failed.lock().unwrap_or_else(PoisonError::into_inner) = None;
         *ready = self.updates.get()?;
+        *self.failed.lock().unwrap_or_else(PoisonError::into_inner) = None;
         let version = ready.as_ref().map(|ready| ready.version.to_string());
         Ok(json!({ "version": version }))
     }
 
     /// Puts it in the place of this one. The program then lets it go on.
     fn swap_update(&self) -> Result<Value, Trouble> {
-        self.end(false)?;
-        let mut ready = self.ready.lock().unwrap_or_else(PoisonError::into_inner);
-        let swapped = ready.take().map(Ready::swap).unwrap_or_else(|| {
-            let error = "The new version isn't here any more.";
-            Err(Trouble::new(409, error, "Press Update again."))
-        });
-        let swapped = swapped.inspect_err(|_| self.open_up())?;
+        let mut ready = self.ready()?;
+        if self.is_closed.load(Ordering::SeqCst) {
+            return Err(busy("Alola is ending or starting just now."));
+        }
+        let swapped = self
+            .swap_ready(&mut ready)
+            .inspect_err(|_| self.open_up())?;
         *self.swapped.lock().unwrap_or_else(PoisonError::into_inner) = Some(swapped);
         Ok(json!({}))
+    }
+
+    fn swap_ready(&self, ready: &mut Option<Ready>) -> Result<Swapped, Trouble> {
+        self.end(false)?;
+        // Nothing new begins now, and what has begun has to be over. A theme can take
+        // minutes, and the page can't wait for that without an answer.
+        let start = Instant::now();
+        while self.calls.try_write().is_err() {
+            if start.elapsed() > Duration::from_secs(2) {
+                return Err(busy("Something else is still under way."));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // One of those may have begun to publish.
+        self.end(false)?;
+        let gone = || busy("The new version isn't here any more.");
+        ready.take().ok_or_else(gone)?.swap()
     }
 
     /// Lets the newer version go on, once this program answers nobody. Without one there is
@@ -546,9 +581,6 @@ impl App {
             return Ok(None);
         };
         let sites = self.sites.read().unwrap_or_else(PoisonError::into_inner);
-        // What is still being written comes first, and nothing is written meanwhile.
-        let _settings: Vec<_> = sites.values().map(|site| site.changes_settings()).collect();
-        let _pages: Vec<_> = sites.values().map(|site| site.changes_pages()).collect();
         let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         let mut open: Vec<&Arc<Open>> = sites.values().collect();
         open.sort_by_key(|site| Some(&site.id) == last.as_ref());
@@ -563,6 +595,15 @@ impl App {
             *self.failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(trouble.clone());
         }
         started
+    }
+
+    /// Removes what the last update has left, unless one is under way.
+    pub fn clear(&self) {
+        if let Ok(_ready) = self.ready()
+            && !self.is_closed.load(Ordering::SeqCst)
+        {
+            self.updates.clear();
+        }
     }
 
     /// Looks for a newer version once a day, if the person hasn't said no.
@@ -582,7 +623,7 @@ impl App {
     /// has to end.
     pub fn finish(&self) {
         // Its folder goes with it.
-        drop(self.ready.lock().map(|mut ready| ready.take()));
+        drop(self.ready().map(|mut ready| ready.take()));
         let sites = self.sites.read().unwrap_or_else(PoisonError::into_inner);
         for site in sites.values() {
             std::mem::forget(site.changes_settings());
@@ -629,10 +670,20 @@ impl App {
     fn call(&self, call: &Call) -> Result<Reply, Trouble> {
         let made = match (call.method.as_str(), &*call.path) {
             ("POST", "/api/quit") => self.end(call.is("stop")?)?,
-            _ if self.is_closed.load(Ordering::SeqCst) => {
-                let error = "Alola is ending or starting just now.";
-                return Err(Trouble::new(503, error, "Try it again in a moment."));
-            }
+            ("POST", "/api/update/go") => self.swap_update()?,
+            _ => return self.call_open(call),
+        };
+        Ok(Reply::Json(made))
+    }
+
+    /// All that is only done as long as the app isn't closed.
+    fn call_open(&self, call: &Call) -> Result<Reply, Trouble> {
+        let _call = self.calls.read().unwrap_or_else(PoisonError::into_inner);
+        if self.is_closed.load(Ordering::SeqCst) {
+            let error = "Alola is ending or starting just now.";
+            return Err(Trouble::new(503, error, "Try it again in a moment."));
+        }
+        let made = match (call.method.as_str(), &*call.path) {
             ("GET", "/api/start") => self.start(call),
             ("PUT", "/api/app") if !call.body["looks"].is_null() => {
                 self.state.set_app("looks", call.is("looks")?)?;
@@ -643,7 +694,6 @@ impl App {
                 self.update()
             }
             ("POST", "/api/update") => self.get_update()?,
-            ("POST", "/api/update/go") => self.swap_update()?,
             ("PUT", "/api/app") => {
                 let mode = call.text("mode")?;
                 if !["", "light", "dark"].contains(&mode) {

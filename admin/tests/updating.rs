@@ -7,11 +7,13 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use alola::fetch::{Fetch, RELEASES, Wanted, sha256};
 use alola::update::Version;
+use alola_admin::api::Servers;
 use alola_admin::guard::Secret;
 use alola_admin::state::State;
 use alola_admin::updating::{Message, Updates};
@@ -82,6 +84,12 @@ fn places(folder: &Path) -> (PathBuf, PathBuf) {
     (program.clone(), program)
 }
 
+fn sign(app: &Path, id: &str) {
+    let mut sign = Command::new("codesign");
+    sign.args(["--force", "--sign", "-", "--identifier", id]);
+    assert!(sign.arg(app).output().unwrap().status.success());
+}
+
 /// The app with the real program. That of a Mac starts it itself here.
 fn make(folder: &Path, id: &str) -> PathBuf {
     let (place, program) = places(folder);
@@ -96,10 +104,7 @@ fn make(folder: &Path, id: &str) -> PathBuf {
              <key>LSUIElement</key><true/></dict></plist>"
         );
         fs::write(place.join("Contents/Info.plist"), about).unwrap();
-        let mut sign = Command::new("codesign");
-        sign.args(["--force", "--sign", "-", "--identifier", id])
-            .arg(&place);
-        assert!(sign.output().unwrap().status.success());
+        sign(&place, id);
     }
     place
 }
@@ -160,8 +165,8 @@ fn set_mode(file: &Path, mode: u32) {
 impl Old {
     fn is_as_before(&self) {
         assert_eq!(fs::read(&self.updates.program).unwrap(), b"old");
-        let all = fs::read_dir(self.folder.path()).unwrap().count();
-        assert_eq!(all, 1, "something was left behind");
+        let all = names(self.folder.path());
+        assert_eq!(all.len(), 1, "something was left behind: {all:?}");
     }
 
     fn refuses(&self) -> String {
@@ -417,4 +422,247 @@ fn it_looks_once_a_day_unless_told_not_to() {
     state.set_app("looks", false).unwrap();
     assert!(!old.updates.is_due(&state));
     assert_eq!(state.mode(), "dark");
+}
+
+fn names(folder: &Path) -> Vec<PathBuf> {
+    let all = fs::read_dir(folder).unwrap();
+    let mut all: Vec<_> = all.map(|entry| entry.unwrap().path()).collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn the_old_version_is_never_lost() {
+    let (_folder, state, _one) = state();
+    let (_listener, host) = free_port();
+    let message = Message {
+        host,
+        secret: Secret::new().unwrap(),
+        sites: Vec::new(),
+    };
+    let release = || release(NEW, ID, |_| {});
+    // The new one has gone from its place, as a virus scanner does it.
+    let gone = old(release());
+    let swapped = gone.updates.get().unwrap().unwrap().swap().unwrap();
+    let elsewhere = TempDir::new().unwrap();
+    fs::rename(&gone.place, elsewhere.path().join("new")).unwrap();
+    swapped
+        .hand_over(&state, &message, Duration::from_secs(5))
+        .unwrap_err();
+    gone.is_as_before();
+
+    // Nothing can be renamed any more. root always can.
+    #[cfg(unix)]
+    {
+        let stuck = old(release());
+        let swapped = stuck.updates.get().unwrap().unwrap().swap().unwrap();
+        set_mode(stuck.folder.path(), 0o555);
+        let can_write = fs::write(stuck.folder.path().join("try"), "").is_ok();
+        let trouble = swapped
+            .hand_over(&state, &message, Duration::from_secs(5))
+            .unwrap_err();
+        set_mode(stuck.folder.path(), 0o755);
+        if !can_write {
+            let ending = if MAC { "old.app" } else { "old" };
+            let left = stuck.place.with_extension(ending);
+            let program = match MAC {
+                true => left.join("Contents/MacOS/alola-admin"),
+                false => left.clone(),
+            };
+            assert_eq!(fs::read(program).unwrap(), b"old");
+            assert!(trouble.error.contains(&*alola::shown_path(&left)));
+            // So that it stays the one that it is.
+            assert!(stuck.updates.get().is_err());
+        }
+    }
+}
+
+#[test]
+fn what_an_update_has_left_goes() {
+    let (_folder, _state, _one) = state();
+    let mut old = old(Nobody);
+    let folder = old.folder.path();
+    let folder_of = |name: &str, hours: u64| {
+        let path = folder.join(name);
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("1"), "").unwrap();
+        // Windows gives no folder another time that easily.
+        #[cfg(unix)]
+        {
+            let time = std::time::SystemTime::now() - Duration::from_secs(hours * 60 * 60);
+            fs::File::open(&path).unwrap().set_modified(time).unwrap();
+        }
+        let _ = hours;
+        path
+    };
+    let (dead, alive) = (
+        folder_of(".alola-new-1-0", 2),
+        folder_of(".alola-new-2-0", 0),
+    );
+    let other = folder_of("other", 2);
+    let ending = match OS {
+        "macos" => "old.app",
+        "windows" => "old.exe",
+        _ => "old",
+    };
+    let left = old.place.with_extension(ending);
+    fs::write(&left, "").unwrap();
+    // Not while something else is in its place, as this may be the only good one.
+    old.updates.clear();
+    assert!(dead.exists() && left.exists());
+    make(old.folder.path(), ID);
+    old.updates.version = Version::read(NEW).unwrap();
+    old.updates.clear();
+    assert_eq!(dead.exists(), cfg!(windows));
+    assert!(alive.exists() && other.exists() && old.place.exists() && !left.exists());
+}
+
+/// Takes its time when it is told to.
+struct Slow(Release, Arc<AtomicU64>);
+
+impl Fetch for Slow {
+    fn get(&self, wanted: &[Wanted], folder: &Path) -> Result<()> {
+        self.0.get(wanted, folder)
+    }
+
+    fn leads_to(&self, url: &str) -> Result<String> {
+        std::thread::sleep(Duration::from_millis(self.1.load(Ordering::SeqCst)));
+        self.0.leads_to(url)
+    }
+}
+
+fn send(message: &Message, path: &str) -> TcpStream {
+    let mut stream = TcpStream::connect(&message.host).unwrap();
+    write!(
+        stream,
+        "POST {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nX-Alola-Admin: {}\r\nContent-Length: 2\r\n\r\n{{}}",
+        message.host,
+        message.secret.text()
+    )
+    .unwrap();
+    stream
+}
+
+#[test]
+fn the_swap_waits_for_nothing_long_and_needs_nobody_who_listens() {
+    let (_folder, state, _one) = state();
+    let slow = Arc::new(AtomicU64::new(0));
+    let old = old(Slow(release(NEW, ID, |_| {}), slow.clone()));
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let servers = Servers::with(state, old.updates, None);
+    let servers = runtime.block_on(servers).unwrap();
+    let app = servers.app.clone();
+    runtime.spawn(servers.run());
+    let page = Message {
+        host: app.guard.host.clone(),
+        secret: app.guard.secret.clone(),
+        sites: Vec::new(),
+    };
+    let program = places(old.folder.path()).1;
+    // Another window asks for the same, or the app is at something else that takes long.
+    for path in ["/api/update", "/api/update/look"] {
+        slow.store(0, Ordering::SeqCst);
+        assert!(ask(&page, "POST", "/api/update").0);
+        slow.store(5000, Ordering::SeqCst);
+        let mut other = send(&page, path);
+        std::thread::sleep(Duration::from_millis(300));
+        let start = Instant::now();
+        let (is_fine, said) = ask(&page, "POST", "/api/update/go");
+        assert!(!is_fine && said["code"] == "busy", "{path}: {said}");
+        assert!(start.elapsed() < Duration::from_secs(4));
+        assert!(ask(&page, "GET", "/api/start").0, "{path}: it is closed");
+        assert_eq!(fs::read(&program).unwrap(), b"old");
+        other.read_to_string(&mut String::new()).unwrap();
+    }
+    // The page goes away while it asks.
+    slow.store(1000, Ordering::SeqCst);
+    let other = send(&page, "/api/update/look");
+    std::thread::sleep(Duration::from_millis(300));
+    let go = send(&page, "/api/update/go");
+    std::thread::sleep(Duration::from_millis(200));
+    drop(go);
+    let told = async { tokio::time::timeout(Duration::from_secs(8), app.told_to_end()).await };
+    assert!(runtime.block_on(told).is_ok(), "nobody was told");
+    assert_ne!(fs::read(&program).unwrap(), b"old");
+    drop(other);
+}
+
+/// Says its version, takes the address and answers nothing. With another name, it is what
+/// starts the program and shows for ever that this has stopped.
+#[cfg(target_os = "macos")]
+const HANGS: &str = r#"
+#include <arpa/inet.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+int main(int n, char **v) {
+  if (n > 1 && !strcmp(v[1], "--version")) { puts("alola-admin VERSION"); return 0; }
+  alarm(90);
+  char path[2000], text[4000] = {0};
+  if (strstr(v[0], "/alola-admin")) {
+    snprintf(path, sizeof path, "%s/taking-over.json", getenv("ALOLA_ADMIN_STATE"));
+    FILE *file = fopen(path, "r");
+    if (!file) return 3;
+    fread(text, 1, sizeof text - 1, file);
+    struct sockaddr_in at = {0};
+    at.sin_family = AF_INET;
+    at.sin_port = htons(atoi(strstr(text, "127.0.0.1:") + 10));
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (bind(s, (void *)&at, sizeof at) || listen(s, 5)) return 4;
+  }
+  snprintf(path, sizeof path, "%s/process", getenv("ALOLA_ADMIN_STATE"));
+  FILE *file = fopen(path, "w");
+  fprintf(file, "%d", getpid());
+  fclose(file);
+  pause();
+}
+"#;
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_new_version_that_hangs_is_ended() {
+    // The first is given up after its time, and the second because its program isn't there.
+    for (is_alone, patience) in [(false, 6), (true, 50)] {
+        let (folder, state, _one) = state();
+        let (code, made) = (folder.path().join("a.c"), folder.path().join("a"));
+        fs::write(&code, HANGS.replace("VERSION", NEW)).unwrap();
+        let clang = Command::new("clang")
+            .arg("-o")
+            .arg(&made)
+            .arg(&code)
+            .status();
+        assert!(clang.unwrap().success());
+        let old = old(release(NEW, ID, |app| {
+            fs::copy(&made, app.join("Contents/MacOS/alola-admin")).unwrap();
+            if is_alone {
+                fs::copy(&made, app.join("Contents/MacOS/starter")).unwrap();
+                let file = app.join("Contents/Info.plist");
+                let about = fs::read_to_string(&file).unwrap();
+                fs::write(file, about.replace(">alola-admin<", ">starter<")).unwrap();
+            }
+            sign(app, ID);
+        }));
+        let swapped = old.updates.get().unwrap().unwrap().swap().unwrap();
+        let (listener, host) = free_port();
+        drop(listener);
+        let message = Message {
+            host,
+            secret: Secret::new().unwrap(),
+            sites: Vec::new(),
+        };
+        let start = Instant::now();
+        swapped
+            .hand_over(&state, &message, Duration::from_secs(patience))
+            .unwrap_err();
+        assert!(start.elapsed() < Duration::from_secs(30));
+        old.is_as_before();
+        let process = fs::read_to_string(folder.path().join("process")).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        let there = Command::new("ps").args(["-p", &process]).output().unwrap();
+        assert!(!there.status.success(), "{process} still runs");
+        TcpListener::bind(&message.host).unwrap();
+    }
 }

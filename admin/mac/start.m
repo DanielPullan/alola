@@ -86,11 +86,12 @@ static const NSUInteger MOST = 64 * 1024;
     return pipe;
 }
 
-/// The address that the program says. It has the secret, so it goes to the browser as an
+/// The last address that the program says. It has the secret, so it goes to the browser as an
 /// event, and never into the arguments of a program, which others on this computer can see.
 - (NSURL *)address {
     NSCharacterSet *blanks = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-    for (NSString *word in [_said componentsSeparatedByCharactersInSet:blanks]) {
+    NSArray<NSString *> *words = [_said componentsSeparatedByCharactersInSet:blanks];
+    for (NSString *word in words.reverseObjectEnumerator) {
         if ([word hasPrefix:@"http://127.0.0.1:"]) return [NSURL URLWithString:word];
     }
     return nil;

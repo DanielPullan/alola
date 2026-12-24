@@ -255,7 +255,7 @@ pub fn check_version(program: &Path, name: &str, version: Version, time: Duratio
 
 /// Puts `new` in the place of `program`, which goes `aside` and comes back if the new one
 /// can't take its place. Windows can't replace a program that runs, and can rename it.
-pub fn swap(
+fn swap(
     new: &Path,
     program: &Path,
     aside: &Path,

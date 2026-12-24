@@ -10,7 +10,7 @@ use alola_admin::reveal::start;
 use alola_admin::running::{self, Running};
 use alola_admin::state::State;
 use alola_admin::trouble::Trouble;
-use alola_admin::updating::{self, Message, Updates};
+use alola_admin::updating::{Message, Updates};
 use clap::Parser;
 
 /// How long to wait for what is being written once the program is told to stop.
@@ -75,13 +75,14 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
         // The system may ask the person about a folder first, and the old version waits only
         // until this one answers.
         let app = app.clone();
-        tokio::task::spawn_blocking(move || {
-            for site in &before.sites {
-                let _ = app.open(site);
+        tokio::spawn(async move {
+            for site in before.sites {
+                let its = app.clone();
+                // Whatever goes wrong with a site, the page gets an answer in the end.
+                let _ = tokio::task::spawn_blocking(move || its.open(&site)).await;
             }
             app.open_up();
         });
-        updating::clear();
     } else if let Some(folder) = &folder {
         app.open(folder)?;
     } else {
@@ -107,6 +108,8 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
     tokio::spawn(async move {
         // Later, as there is more to do at the start.
         tokio::time::sleep(Duration::from_secs(30)).await;
+        let app = looking.clone();
+        let _ = tokio::task::spawn_blocking(move || app.clear()).await;
         loop {
             let app = looking.clone();
             let _ = tokio::task::spawn_blocking(move || app.look_if_due()).await;
@@ -129,7 +132,11 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
             Ok(Ok(Some(new))) => return follow(new, stop).await,
             // The new version doesn't start, so this one goes on.
             _ => {
-                servers = Servers::again(app.clone()).await?;
+                servers = match Servers::again(app.clone()).await {
+                    Ok(servers) => servers,
+                    // Somebody else has the address, so it begins anew with another page.
+                    Err(_) => return Box::pin(run(cli)).await,
+                };
                 here = Running::say(&state, &app.guard.host, &app.again).ok();
                 app.open_up();
             }

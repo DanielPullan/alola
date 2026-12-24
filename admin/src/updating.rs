@@ -15,7 +15,9 @@ use alola::update::{self, Version};
 use alola::{real_path, shown_path};
 use serde_json::{Value, json};
 
-use crate::files::write_private;
+#[cfg(windows)]
+use crate::files::patiently;
+use crate::files::{sync_folder, write_private};
 use crate::guard::Secret;
 use crate::state::{State, now};
 use crate::trouble::Trouble;
@@ -120,6 +122,18 @@ impl Updates {
         }
     }
 
+    /// Removes what the last update has left, if the program that runs now is the one in its
+    /// place. Otherwise that may be the only good one.
+    pub fn clear(&self) {
+        let is_there = update::check_version(&self.program, PROGRAM, self.version, TIME).is_ok();
+        if let Ok(place) = self.place()
+            && is_there
+        {
+            remove(&beside(&place));
+            Private::clear(place.parent().unwrap_or(&place));
+        }
+    }
+
     /// Gets the newest version and checks it. Nothing of the program changes. `None` if there
     /// is no newer one.
     pub fn get(&self) -> Result<Option<Ready>, Trouble> {
@@ -128,6 +142,7 @@ impl Updates {
         if version <= self.version {
             return Ok(None);
         }
+        is_free(&beside(&place))?;
         let folder = place.parent().unwrap_or(&place);
         update::others_cannot_change(&[folder, &place])?;
         // Before the archive is fetched, as this fails where nothing can be written.
@@ -210,34 +225,117 @@ pub struct Ready {
 }
 
 impl Ready {
-    /// Puts it in the place of the old one, which is kept.
+    /// Puts it in the place of the old one, which is kept beside it.
     pub fn swap(self) -> Result<Swapped, Trouble> {
-        // Windows can't delete what still runs, so there it can't be in the private folder.
-        let aside = match cfg!(windows) {
-            true => aside(&self.place),
-            false => self.private.path().join("old"),
-        };
-        if cfg!(windows) && fs::remove_file(&aside).is_err() && aside.exists() {
-            let error = "The version from before the last update still runs.";
-            return Err(Trouble::new(422, error, "Start the computer again."));
-        }
-        let rename = |from: &Path, to: &Path| fs::rename(from, to);
-        update::swap(&self.new, &self.place, &aside, rename).map_err(|e| {
-            match e.downcast_ref::<io::Error>() {
-                Some(e) => not_allowed(&self.place, e),
-                None => e.into(),
-            }
-        })?;
+        let old = beside(&self.place);
+        is_free(&old)?;
+        // After a power cut, a program in its place that isn't whole would be the only one.
+        sync(&self.new);
+        put(&self.new, &self.place, &old).map_err(|e| not_allowed(&self.place, &e))?;
+        sync_folder(&self.place);
         Ok(Swapped {
             private: self.private,
             place: self.place,
-            aside,
+            old,
         })
     }
 }
 
-fn aside(program: &Path) -> PathBuf {
-    program.with_extension("old.exe")
+/// Where the old program is until the new one has shown that it works. Nothing else ever
+/// removes it from there.
+fn beside(place: &Path) -> PathBuf {
+    match place.extension() {
+        Some(ending) => place.with_extension(format!("old.{}", ending.display())),
+        None => place.with_extension("old"),
+    }
+}
+
+fn is_free(old: &Path) -> Result<(), Trouble> {
+    if old.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    let error = format!("The last update has left {}.", shown_path(old));
+    let hint = "The app removes it half a minute after its start. If it doesn't, get the new \
+                version yourself.";
+    Err(Trouble::new(409, error, hint))
+}
+
+/// All of a program is on the disk after this, where the system can do that.
+fn sync(place: &Path) {
+    if place.is_dir() {
+        for entry in fs::read_dir(place).into_iter().flatten().flatten() {
+            sync(&entry.path());
+        }
+    }
+    let file = fs::File::options()
+        .read(true)
+        .write(cfg!(windows))
+        .open(place);
+    let _ = file.and_then(|file| file.sync_all());
+}
+
+/// Both change places at once, so there is always a program.
+#[cfg(target_os = "macos")]
+fn exchange(one: &Path, other: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let text = |path: &Path| CString::new(path.as_os_str().as_bytes());
+    let (one, other) = (text(one)?, text(other)?);
+    // SAFETY: both are texts with an end, and it keeps neither.
+    match unsafe { libc::renamex_np(one.as_ptr(), other.as_ptr(), libc::RENAME_SWAP) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn put(new: &Path, place: &Path, old: &Path) -> io::Result<()> {
+    fs::rename(new, old)?;
+    exchange(old, place).inspect_err(|_| {
+        let _ = fs::rename(old, new);
+    })
+}
+
+/// The new one has gone to `bad` or nowhere after that.
+#[cfg(target_os = "macos")]
+fn put_back(place: &Path, old: &Path, bad: &Path) -> io::Result<()> {
+    match exchange(old, place) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => fs::rename(old, place),
+        done => done.map(|()| {
+            let _ = fs::rename(old, bad);
+        }),
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn put(new: &Path, place: &Path, old: &Path) -> io::Result<()> {
+    fs::hard_link(place, old)?;
+    fs::rename(new, place).inspect_err(|_| {
+        let _ = fs::remove_file(old);
+    })
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn put_back(place: &Path, old: &Path, _: &Path) -> io::Result<()> {
+    fs::rename(old, place)
+}
+
+/// Windows can't replace a program that runs, and can rename it.
+#[cfg(windows)]
+fn put(new: &Path, place: &Path, old: &Path) -> io::Result<()> {
+    patiently(|| fs::rename(place, old))?;
+    patiently(|| fs::rename(new, place)).inspect_err(|_| {
+        let _ = patiently(|| fs::rename(old, place));
+    })
+}
+
+#[cfg(windows)]
+fn put_back(place: &Path, old: &Path, bad: &Path) -> io::Result<()> {
+    match patiently(|| fs::rename(place, bad)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    patiently(|| fs::rename(old, place))
 }
 
 /// The new version is in its place, and the old one is still there.
@@ -245,7 +343,7 @@ fn aside(program: &Path) -> PathBuf {
 pub struct Swapped {
     private: Private,
     place: PathBuf,
-    aside: PathBuf,
+    old: PathBuf,
 }
 
 impl Swapped {
@@ -259,13 +357,22 @@ impl Swapped {
         patience: Duration,
     ) -> Result<Option<Child>, Trouble> {
         let started = self.start(state, message, patience);
-        if started.is_err() {
-            let _ = fs::remove_file(state.taking_over());
-            let failed = self.private.path().join("failed");
-            fs::rename(&self.place, failed)
-                .and_then(|()| fs::rename(&self.aside, &self.place))
-                .map_err(|e| Trouble::io("put the old version back to", &self.place, &e))?;
+        if started.is_ok() {
+            // On Windows it still runs, so the new one does this.
+            remove(&self.old);
+            return started;
         }
+        let _ = fs::remove_file(state.taking_over());
+        let bad = self.private.path().join("bad");
+        put_back(&self.place, &self.old, &bad).map_err(|e| {
+            let (old, place) = (shown_path(&self.old), shown_path(&self.place));
+            let error = format!("The new version didn't start, and the old one is now {old}: {e}.");
+            Trouble::new(
+                500,
+                error,
+                format!("Quit Alola and rename that to {place}."),
+            )
+        })?;
         started
     }
 
@@ -281,14 +388,20 @@ impl Swapped {
             Trouble::new(500, error, "Your texts are all there.")
         };
         message.write(state).map_err(|e| failed(format!(": {e}")))?;
+        #[cfg(target_os = "macos")]
+        let mut app = InApp::new(&self.place);
         let mut child = self
             .command()
             .and_then(|mut command| Ok(command.spawn()?))
             .map_err(|e| failed(format!(": {e:#}")))?;
         let start = Instant::now();
         while !running::is_there(&message.host, &message.secret) {
-            let ended = child.try_wait().ok().flatten();
-            if ended.is_some() || start.elapsed() > patience {
+            let is_over = child.try_wait().ok().flatten().is_some() || start.elapsed() > patience;
+            #[cfg(target_os = "macos")]
+            let is_over = is_over || app.has_ended();
+            if is_over {
+                #[cfg(target_os = "macos")]
+                app.kill();
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(failed(String::new()));
@@ -368,21 +481,78 @@ impl Message {
     }
 }
 
-/// Removes the old program, which Windows only allows once it has ended.
-pub fn clear() {
-    if !cfg!(windows) {
-        return;
-    }
-    let Ok(program) = std::env::current_exe() else {
-        return;
+fn remove(program: &Path) {
+    let _ = match program.is_dir() {
+        true => fs::remove_dir_all(program),
+        false => fs::remove_file(program),
     };
-    std::thread::spawn(move || {
-        for _ in 0..20 {
-            std::thread::sleep(Duration::from_secs(1));
-            match fs::remove_file(aside(&program)) {
-                Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {}
-                _ => return,
-            }
+}
+
+/// What the system starts for a Mac belongs to `open` and not to this program, so it is
+/// known by where it is.
+#[cfg(target_os = "macos")]
+struct InApp {
+    folder: PathBuf,
+    before: Vec<i32>,
+    /// Since when the app is there without its program.
+    alone: Option<Instant>,
+}
+
+#[cfg(target_os = "macos")]
+impl InApp {
+    fn new(app: &Path) -> InApp {
+        InApp {
+            folder: app.join("Contents/MacOS"),
+            before: InApp::all(),
+            alone: None,
         }
-    });
+    }
+
+    /// All that runs.
+    fn all() -> Vec<i32> {
+        let mut ids = vec![0_i32; 32 * 1024];
+        let size = i32::try_from(size_of_val(&*ids)).unwrap_or(0);
+        // SAFETY: it writes at most `size` bytes, which are there.
+        let count = unsafe { libc::proc_listallpids(ids.as_mut_ptr().cast(), size) };
+        ids.truncate(usize::try_from(count).unwrap_or(0));
+        ids
+    }
+
+    /// The programs of the app that weren't there before.
+    fn new_ones(&self) -> Vec<(i32, PathBuf)> {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+        let place = |id: i32| {
+            let mut text = [0_u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+            let size = libc::PROC_PIDPATHINFO_MAXSIZE as u32;
+            // SAFETY: as above.
+            let length = unsafe { libc::proc_pidpath(id, text.as_mut_ptr().cast(), size) };
+            let length = usize::try_from(length).ok().filter(|length| *length > 0)?;
+            Some((id, PathBuf::from(OsStr::from_bytes(&text[..length]))))
+        };
+        let ids = InApp::all().into_iter();
+        let all = ids.filter(|id| !self.before.contains(id)).filter_map(place);
+        all.filter(|(_, place)| place.starts_with(&self.folder))
+            .collect()
+    }
+
+    /// Whether the program has ended, or never came, and only what has started it is left, with a message
+    /// for the person.
+    fn has_ended(&mut self) -> bool {
+        let all = self.new_ones();
+        if all.is_empty() || all.iter().any(|(_, place)| place.ends_with(PROGRAM)) {
+            self.alone = None;
+            return false;
+        }
+        let since = self.alone.get_or_insert_with(Instant::now);
+        since.elapsed() > Duration::from_secs(10)
+    }
+
+    /// Ends all of it, so that it doesn't go on from a place that is about to go.
+    fn kill(&self) {
+        for (id, _) in self.new_ones() {
+            // SAFETY: it only sends a signal, to what this program has let start.
+            unsafe { libc::kill(id, libc::SIGKILL) };
+        }
+    }
 }

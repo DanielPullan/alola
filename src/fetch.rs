@@ -75,6 +75,9 @@ pub fn system_program(name: &str) -> Result<PathBuf> {
         .with_context(|| format!("this needs the program {name}, and the system has none"))
 }
 
+/// How the name of such a folder starts.
+const PRIVATE: &str = ".alola-new-";
+
 /// A new folder that only the user can look into. It is gone when this is dropped.
 #[derive(Debug)]
 pub struct Private(PathBuf);
@@ -88,12 +91,28 @@ impl Private {
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         let mut number = 0;
         loop {
-            let path = place.join(format!(".alola-new-{}-{number}", std::process::id()));
+            let path = place.join(format!("{PRIVATE}{}-{number}", std::process::id()));
             match builder.create(&path) {
                 Ok(()) => return Ok(Private(path)),
                 // An earlier one that couldn't be removed.
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists && number < 9 => number += 1,
                 Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// Removes what was left behind in the folder `place` when a program was stopped. A
+    /// download takes minutes, so nobody needs what is an hour old.
+    pub fn clear(place: &Path) {
+        for entry in fs::read_dir(place).into_iter().flatten().flatten() {
+            let is_ours = entry.file_name().to_string_lossy().starts_with(PRIVATE);
+            // The entry itself, and never what a link leads to.
+            let is_old = entry.metadata().is_ok_and(|about| {
+                let age = about.modified().ok().and_then(|time| time.elapsed().ok());
+                about.is_dir() && age.is_some_and(|age| age > Duration::from_secs(60 * 60))
+            });
+            if is_ours && is_old {
+                let _ = fs::remove_dir_all(entry.path());
             }
         }
     }

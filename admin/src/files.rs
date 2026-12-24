@@ -70,7 +70,7 @@ impl Drop for Beside {
 }
 
 /// Tries again for a while if another program has the file open.
-fn patiently<T>(work: impl Fn() -> io::Result<T>) -> io::Result<T> {
+pub fn patiently<T>(work: impl Fn() -> io::Result<T>) -> io::Result<T> {
     let start = Instant::now();
     loop {
         match work() {
@@ -88,7 +88,7 @@ fn is_in_use(error: &io::Error) -> bool {
 }
 
 /// So that the name is on the disk too. Not every system can do it.
-fn sync_folder(path: &Path) {
+pub fn sync_folder(path: &Path) {
     if cfg!(unix)
         && let Some(folder) = path.parent()
         && let Ok(folder) = File::open(folder)
