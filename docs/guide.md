@@ -692,7 +692,7 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 | `site_title`, `theme`, `theme_config`, `themes_url`, `assets_url` | As in Pico |
 | `date_format`, `timezone` | As in Pico. Without `timezone` it is UTC, whatever PHP was set to |
 | `pages_order_by`, `pages_order_by_meta`, `pages_order` | As in Pico |
-| `content_dir`, `content_ext`, `content_config` | As in Pico. A `content_dir` outside the site, such as `../notes`, is read too |
+| `content_dir`, `content_ext`, `content_config` | As in Pico. A `content_dir` outside the site, such as `../notes`, is read too, and `alola serve` says where it is |
 | `assets_dir` | As in Pico, but `alola serve` sends nothing from a folder outside the site |
 | `base_url` | As in Pico. `alola build` uses `--address` in its place |
 | `rewrite_url` | On unless it is `false`. Then pages are at `/?about`, and `/about` is a 404. No effect in `alola build` |

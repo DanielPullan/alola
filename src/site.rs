@@ -14,7 +14,7 @@ use minijinja::value::Value;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value as Json};
 
-use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out, url_path};
+use crate::config::{Config, is_truthy, leads_out, read_yaml_map, refuse_link_out, url_path};
 use crate::content::{
     ContentError, ContentTree, Converter, MarkdownOptions, MetaOptions, Page, PageFile, Refused,
     Resolution, YamlCount, build_pages, encoded_url, line_ends, page_url, safe_segments,
@@ -305,6 +305,14 @@ impl Site {
             warnings.extend(left_out::plugins(root, &cfg.raw));
             warnings.extend(left_out::files_in_root(root, &cfg));
             own_address.clone_from(&cfg.base_url);
+            if leads_out(&cfg.content_dir, root).unwrap_or(false) {
+                let real = real_path(&cfg.content_dir)?;
+                warnings.push(format!(
+                    "the pages come from {}, which is outside the site's folder: every page there \
+                     is public",
+                    shown(real)
+                ));
+            }
         }
         let stand_ins = StandIns::of(root, &cfg, &mut warnings);
         if cfg.raw["debug"].is_null() {
