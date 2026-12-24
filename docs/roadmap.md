@@ -48,7 +48,7 @@ What is there:
 - **More than Pico:** redirects, scheduled posts, smaller pictures, related posts and reading time, each only if a setting asks for it.
 - **Releases:** ready-made programs for Windows, macOS and Linux, on x86_64 and ARM, and the web page.
 - **GitHub Pages:** [a file](github-pages.yml) for the repository of a site, which puts it online after each change.
-- **The app:** [`alola-desk`](guide.md#writing-with-the-app), to write and publish on your own computer. It has the preview, themes and their options,
+- **The app:** [`alola-admin`](guide.md#writing-with-the-app), to write and publish on your own computer. It has the preview, themes and their options,
   pictures, drafts, a bin, and three ways to publish.
 - **Leaving Pico behind:** `alola convert` makes a clean copy of a site without Pico and PHP, and names the plugins that are lost.
 

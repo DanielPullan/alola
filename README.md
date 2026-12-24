@@ -60,7 +60,7 @@ On a public server it [needs nginx or Apache in front](#before-you-put-a-site-on
 
 ## The admin app
 
-Alola Desk is an admin panel that isn't on your website. It runs on your own computer and opens in your browser, and your web server only gets the
+Alola Admin is an admin panel that isn't on your website. It runs on your own computer and opens in your browser, and your web server only gets the
 finished site. So there is no login on your site that somebody could break into.
 
 **From nothing to a finished site:** a name, a post, a theme, and Publish.
@@ -102,7 +102,7 @@ you saved there, and never writes over it without asking.
 - **Photos that you add lose the place where they were taken.** Your own file stays as it was.
 - **It opens the Pico site that you have,** and changes nothing until you do.
 
-[Download the app](#download-the-app) for Mac, Windows or Linux. It is a file of its own, called `alola-desk`.
+[Download the app](#download-the-app) for Mac, Windows or Linux. It is a file of its own, called `alola-admin`.
 [The guide](docs/guide.md#writing-with-the-app) goes from the first start to the first publishing, and has
 [questions and answers](docs/guide.md#questions-and-answers).
 
@@ -131,18 +131,18 @@ their authors, and links to where you can get them.
 
 There are two downloads. Each works without the other, and you need nothing else: no Rust, no PHP and no libraries.
 
-- **To write in your browser and publish,** take [the app](#download-the-app), `alola-desk`
+- **To write in your browser and publish,** take [the app](#download-the-app), `alola-admin`
 - **For the live server, or to convert in a terminal,** take [the commands](#download-the-commands), `alola`
 
 ### Download the app
 
 | | Most computers | ARM |
 |---|---|---|
-| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-windows-arm64.zip) |
-| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-macos-x86_64.zip) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-macos-arm64.zip) |
-| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-linux-arm64.tar.gz) |
+| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-windows-arm64.zip) |
+| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-macos-x86_64.zip) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-macos-arm64.zip) |
+| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-linux-arm64.tar.gz) |
 
-Unpack it and double-click **Alola Desk**, or **alola-desk** on Windows. The app isn't signed, so a Mac or Windows warns you the first time.
+Unpack it and double-click **Alola Admin**, or **alola-admin** on Windows. The app isn't signed, so a Mac or Windows warns you the first time.
 [The guide](docs/guide.md#get-it-and-start-it) says what to choose then, and how to start it on Linux. On a Mac it needs macOS 11 or later.
 
 ### Download the commands
@@ -182,7 +182,7 @@ You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, ma
     git clone https://github.com/DanielPullan/alola
     cd alola
     cargo install --locked --path .      # alola
-    cargo install --locked --path desk   # the app, alola-desk
+    cargo install --locked --path admin   # the app, alola-admin
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 

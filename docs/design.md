@@ -44,7 +44,7 @@ says which rule it follows, why themes are translated, and how we know that the 
 | `src/windows.rs` | What Windows makes of names: devices, streams, short names and paths that start with `\\?\` |
 | `web/` | The web page that does the same in a browser |
 | `src/server.rs`, `src/static_files.rs`, `src/watch/` | The server, the files it sends as they are, and reading the site again after a change |
-| `desk/` | [The app](#the-app) `alola-desk`, a program of its own |
+| `admin/` | [The app](#the-app) `alola-admin`, a program of its own |
 | `xtask/` | Tools for working on Alola. Never part of the program |
 
 Markdown, YAML and dates are ports of the libraries that Pico and PHP use. Other libraries for these read many texts in
@@ -222,7 +222,7 @@ The [guide](guide.md#security-headers) says what the two levels do. Why they are
 
 ## The app
 
-`alola-desk` in `desk/` is for writing, choosing a theme and publishing. The [guide](guide.md#writing-with-the-app) says what it does, and
+`alola-admin` in `admin/` is for writing, choosing a theme and publishing. The [guide](guide.md#writing-with-the-app) says what it does, and
 [SECURITY.md](../SECURITY.md#the-app) what it protects from.
 
 - **A program on the writer's computer, not a page on the web server.** A page there needs a login and a program that can change the site, and
@@ -242,13 +242,13 @@ The [guide](guide.md#security-headers) says what the two levels do. Why they are
 
 | Part | What it does |
 |---|---|
-| `desk/src/guard.rs`, `desk/src/serve.rs` | Who gets an answer |
-| `desk/src/api.rs` | What the page can ask for |
-| `desk/src/preview.rs` | The preview, on its own address |
-| `desk/src/pictures.rs`, `desk/src/pictures/` | Take the place and other details out of pictures, and make them smaller |
-| `desk/src/publish/` | SFTP, Git and the folder |
-| `desk/ui/` | The page |
-| `desk/ui-test/` | Its tests in Chrome |
+| `admin/src/guard.rs`, `admin/src/serve.rs` | Who gets an answer |
+| `admin/src/api.rs` | What the page can ask for |
+| `admin/src/preview.rs` | The preview, on its own address |
+| `admin/src/pictures.rs`, `admin/src/pictures/` | Take the place and other details out of pictures, and make them smaller |
+| `admin/src/publish/` | SFTP, Git and the folder |
+| `admin/ui/` | The page |
+| `admin/ui-test/` | Its tests in Chrome |
 
 ## Windows
 

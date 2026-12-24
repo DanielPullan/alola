@@ -25,7 +25,7 @@ WEB = ROOT / "web" / "vendor" / "LICENSES.txt"
 
 # What people get. The list is the same for both, so it can name a crate that only
 # one of them has.
-PROGRAMS = ["alola", "alola-desk"]
+PROGRAMS = ["alola", "alola-admin"]
 
 # What programs are made for, with the options of cargo for each.
 TARGETS = {

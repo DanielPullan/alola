@@ -28,7 +28,7 @@ The new folder can't be inside the site. Alola doesn't change the files of your 
 The programs for Linux and Windows need nothing else to be installed. For a public site, take Linux if you can. It is what we
 test most.
 
-To write in your browser instead of in files, there is an app, `alola-desk`:
+To write in your browser instead of in files, there is an app, `alola-admin`:
 <https://github.com/DanielPullan/alola/blob/main/docs/guide.md#writing-with-the-app>
 
 ## On a Mac

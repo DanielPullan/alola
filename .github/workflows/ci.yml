@@ -41,8 +41,8 @@ jobs:
           package-manager-cache: false
       # The app, with the programs that the tests have just built: what the release does with
       # it, and the main steps in the Chrome that is already on the runner.
-      - run: python3 scripts/release.py check --app target/release/alola-desk
-      - run: node desk/ui-test/real.mjs target/release/alola target/release/alola-desk
+      - run: python3 scripts/release.py check --app target/release/alola-admin
+      - run: node admin/ui-test/real.mjs target/release/alola target/release/alola-admin
       # The program for the browser has to make the same files.
       - run: rustup target add wasm32-wasip1
       - run: web/build-engine.sh
@@ -70,7 +70,7 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - run: node desk/ui-test/run.mjs
+      - run: node admin/ui-test/run.mjs
 
   # What is different there: names, paths, links and line ends.
   windows:
@@ -87,13 +87,13 @@ jobs:
       - run: rustup default 1.89.0
       # One run shows all that is wrong. Without `--workspace`, as the tools in `xtask/` are for
       # Linux and macOS.
-      - run: cargo test --locked --release --no-fail-fast -p alola -p alola-desk
+      - run: cargo test --locked --release --no-fail-fast -p alola -p alola-admin
         env:
           ALOLA_OPTIMISED: "true"
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
       # Starts the app that the tests have built, and ends it.
-      - run: python scripts/release.py check --app target/release/alola-desk.exe
+      - run: python scripts/release.py check --app target/release/alola-admin.exe
       # Starts the program, and makes a small site with it.
       - run: cargo build --locked --release
       - run: python scripts/release.py check target/release/alola.exe

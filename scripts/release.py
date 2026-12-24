@@ -7,7 +7,7 @@ runs on a computer too. It needs Python 3.9, and cargo for `build`.
     release.py check PROGRAM          tries it on a small site
     release.py pack --target T --program PROGRAM --out DIR
     release.py build --app, check --app, pack --app
-                                      the same with the app for writing, alola-desk
+                                      the same with the app for writing, alola-admin
     release.py web --out DIR          packs the page in web/dist
     release.py sums --dir DIR         writes SHA256SUMS, if all archives are there
 
@@ -54,11 +54,11 @@ SYSTEMS = {
 }
 WEB = "web-page"
 
-# The app for writing. Its name for people is NAME in desk/src/lib.rs.
-APP = "alola-desk"
-APP_NAME = "Alola Desk"
+# The app for writing. Its name for people is NAME in admin/src/lib.rs.
+APP = "alola-admin"
+APP_NAME = "Alola Admin"
 # macOS keeps what a person has allowed under this, so it has to stay.
-APP_ID = "io.github.danielpullan.alola-desk"
+APP_ID = "io.github.danielpullan.alola-admin"
 # The oldest macOS that Rust's programs for Apple's chip run on.
 OLDEST_MACOS = "11.0"
 BOAT = "starter/assets/icon.svg"
@@ -98,8 +98,8 @@ def check_tag(tag):
     if tag is not None and tag != f"v{version()}":
         fail(f"the tag {tag!r} doesn't fit the version in Cargo.toml, which is {version()}. "
              f"Its tag is v{version()}")
-    if version("desk") != version():
-        fail(f"desk/Cargo.toml has the version {version('desk')}, and Cargo.toml has {version()}")
+    if version("admin") != version():
+        fail(f"admin/Cargo.toml has the version {version('admin')}, and Cargo.toml has {version()}")
 
 
 def sysroot():
@@ -140,7 +140,7 @@ def build_starter(target, out):
     """What a double click starts on a Mac. It is put beside the program."""
     command = ["clang", "-arch", "arm64" if target.startswith("aarch64") else "x86_64",
                f"-mmacosx-version-min={OLDEST_MACOS}", "-Os", "-fobjc-arc", "-Wall", "-Wextra",
-               "-Wno-unused-parameter", "-Wno-arc-retain-cycles", "-Werror", "-framework", "Cocoa", "-o", str(out), "desk/mac/start.m"]
+               "-Wno-unused-parameter", "-Wno-arc-retain-cycles", "-Werror", "-framework", "Cocoa", "-o", str(out), "admin/mac/start.m"]
     try:
         done = subprocess.run(command, cwd=ROOT, stdout=sys.stderr).returncode == 0
     except OSError as error:
@@ -217,7 +217,7 @@ def started(program, site, state):
         options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     app = subprocess.Popen(
         [str(program), "--no-browser", "--folder", str(site)], stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE, encoding="utf-8", env=dict(os.environ, ALOLA_DESK_STATE=str(state)), **options)
+        stdout=subprocess.PIPE, encoding="utf-8", env=dict(os.environ, ALOLA_ADMIN_STATE=str(state)), **options)
     lines = queue.Queue()
 
     def listen():
@@ -271,7 +271,7 @@ def check_app(program):
                 fail(f"{name} doesn't show its page")
             if ask(f"{address}/api/start")[0] != 403:
                 fail(f"{name} answers without the secret")
-            headers = {"X-Alola-Desk": secret}
+            headers = {"X-Alola-Admin": secret}
             status, said = ask(f"{address}/api/start", **headers)
             start = json.loads(said)
             if (status, start.get("version")) != (200, version()) or not start.get("open"):
@@ -305,7 +305,7 @@ def check_paths(content, name, advice):
     marks = [f"{folder.rstrip('/')}/" for folder in folders if folder.rstrip("/")]
     # The folder of the sources can be as short as /src, which is in the paths of
     # crates too. So look for what is in it.
-    marks += [f"{ROOT}/src/", f"{ROOT}/desk/", f"{ROOT}/target/", "/Users/", "/home/"]
+    marks += [f"{ROOT}/src/", f"{ROOT}/admin/", f"{ROOT}/target/", "/Users/", "/home/"]
     # Windows writes paths in both ways.
     marks += [mark.replace("/", "\\") for mark in marks]
     marks += [mark.replace("\\", "/") for mark in marks if "\\" in mark]
@@ -579,7 +579,7 @@ def signed(folder):
 
 
 def mac_app(target, program, licences):
-    """The files of the app for a Mac, below the folder `Alola Desk.app`."""
+    """The files of the app for a Mac, below the folder `Alola Admin.app`."""
     why = "To show and change the site that you open there."
     about = {
         "CFBundleDevelopmentRegion": "en-GB",
@@ -636,7 +636,7 @@ Categories=Office;Publishing;
 
 def pack_app(target, program, out, rust_copyright):
     system, kind, _ = SYSTEMS[target]
-    files = [("README.md", read(ROOT / "scripts" / "release-readme-desk.md"), 0o644)]
+    files = [("README.md", read(ROOT / "scripts" / "release-readme-admin.md"), 0o644)]
     if kind == "macos":
         files += mac_app(target, program, notices(rust_copyright))
     else:

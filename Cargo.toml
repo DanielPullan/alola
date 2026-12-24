@@ -1,7 +1,7 @@
 [workspace]
 # Not a default member, so that nothing it needs has a part in the program. Take
 # `--workspace` for both.
-members = ["desk", "xtask"]
+members = ["admin", "xtask"]
 
 [package]
 name = "alola"

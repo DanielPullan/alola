@@ -1,7 +1,7 @@
 // Makes the pictures of the app in this folder anew, from the real program and an example site:
 //
 //     cargo build --locked --release --workspace
-//     node docs/pictures/app.mjs target/release/alola-desk [NAME...]
+//     node docs/pictures/app.mjs target/release/alola-admin [NAME...]
 //
 // With names, such as `app-writing`, only those. It needs Node 22 or later and Chrome (set CHROME if it isn't found),
 // on a Mac or Linux.
@@ -12,8 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { browserIn } from './tools.mjs';
 
-const [desk, ...names] = process.argv.slice(2);
-if (!desk) throw new Error('Say where the program alola-desk is.');
+const [admin, ...names] = process.argv.slice(2);
+if (!admin) throw new Error('Say where the program alola-admin is.');
 const top = path.join(import.meta.dirname, '..', '..');
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'alola-pictures-')));
 const documents = path.join(home, 'Documents');
@@ -65,8 +65,8 @@ function writeMore() {
 }
 
 async function start() {
-  const env = { ...process.env, HOME: home, USERPROFILE: home, ALOLA_DESK_STATE: path.join(home, 'state') };
-  const proc = spawn(path.resolve(desk), ['--no-browser', '--folder', blog], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const env = { ...process.env, HOME: home, USERPROFILE: home, ALOLA_ADMIN_STATE: path.join(home, 'state') };
+  const proc = spawn(path.resolve(admin), ['--no-browser', '--folder', blog], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   let said = '';
   proc.stdout.on('data', part => { said += part; });
   for (let i = 0; !/#\w{64}/.test(said); i++) {

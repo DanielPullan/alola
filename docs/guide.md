@@ -133,7 +133,7 @@ and start it again afterwards.
 
 ## Writing with the app
 
-Alola Desk is a program for your own computer. It opens in your browser, and there you write, choose a theme, and publish. You need no
+Alola Admin is a program for your own computer. It opens in your browser, and there you write, choose a theme, and publish. You need no
 terminal after the start, and nothing of it runs on your web server: that only gets the finished site, or the changed files.
 
 <picture>
@@ -166,12 +166,12 @@ database. You can use the commands and any other editor on the same site, also w
 
 ### Get it and start it
 
-[Download the app](../README.md#download-the-app) for your computer. Its files are called `alola-desk`. Those called only `alola` are the commands,
+[Download the app](../README.md#download-the-app) for your computer. Its files are called `alola-admin`. Those called only `alola` are the commands,
 which you don't need for it.
 
 **On a Mac,** with macOS 11 or later:
 
-1. Open the zip if your browser hasn't done so. Drag **Alola Desk** into your folder Applications, and double-click it there.
+1. Open the zip if your browser hasn't done so. Drag **Alola Admin** into your folder Applications, and double-click it there.
 2. The first time, macOS warns you that Apple can't check the app for malicious software, as it isn't signed with an Apple developer's
    certificate. Choose "Done", not "Move to Bin".
 3. If you trust where it came from, open System Settings, then Privacy & Security, scroll down and choose "Open Anyway". The button is there for
@@ -183,14 +183,14 @@ Documents. It needs that if your site is there.
 **On Windows:**
 
 1. Click the zip with the right mouse button, choose "Extract All", and open the new folder.
-2. Double-click **alola-desk**.
+2. Double-click **alola-admin**.
 3. The first time, Windows may say "Windows protected your PC", as the program isn't signed. If you trust where it came from, choose "More info"
    and then "Run anyway".
 
 A window with a few lines of text opens too. Leave it open while you write: it is the app. If Windows says that Smart App Control has blocked the
 app, there is no way to allow only this one. Don't turn off Smart App Control for it.
 
-**On Linux,** unpack the archive, open a terminal in the new folder, and start it with `./alola-desk`. Leave that window open while you write: it is
+**On Linux,** unpack the archive, open a terminal in the new folder, and start it with `./alola-admin`. Leave that window open while you write: it is
 the app. The README in the archive has four lines that put it into the list of your apps.
 
 On all three, your browser opens with the app's page.
@@ -205,12 +205,12 @@ On all three, your browser opens with the app's page.
 
 **In a terminal,** you can also build it with [Rust](https://rustup.rs), in a copy of this repository, and start it by its name:
 
-    cargo install --locked --path desk
-    alola-desk
+    cargo install --locked --path admin
+    alola-admin
 
 It then says something like this:
 
-    Alola Desk is running. Its page is only for you:
+    Alola Admin is running. Its page is only for you:
 
         http://127.0.0.1:60491/#4f0c…
 
@@ -417,11 +417,11 @@ Safety copies, the bin, the originals of cleaned pictures, themes that you tried
 
 | On | Folder |
 |---|---|
-| Mac | `~/Library/Application Support/Alola Desk` |
-| Windows | `%LOCALAPPDATA%\Alola Desk` |
-| Linux | `~/.local/state/alola-desk` |
+| Mac | `~/Library/Application Support/Alola Admin` |
+| Windows | `%LOCALAPPDATA%\Alola Admin` |
+| Linux | `~/.local/state/alola-admin` |
 
-Only your user can read it on a Mac and Linux. It has no passwords and no keys. `ALOLA_DESK_STATE` names another folder, with its whole path.
+Only your user can read it on a Mac and Linux. It has no passwords and no keys. `ALOLA_ADMIN_STATE` names another folder, with its whole path.
 
 **This belongs to the place of your site's folder.** If you move or rename that folder, the app takes it for another site: the bin looks empty, and you
 say again where to publish. So save all texts, and take what you need out of the bin, before you move it.

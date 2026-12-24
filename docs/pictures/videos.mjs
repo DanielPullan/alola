@@ -1,4 +1,4 @@
-// Makes the two videos of the app for the README: node docs/pictures/videos.mjs target/release/alola-desk
+// Makes the two videos of the app for the README: node docs/pictures/videos.mjs target/release/alola-admin
 //
 // "new-site" makes a blog from nothing and publishes it. "own-editor" changes a post in another editor while the app is open.
 // The app is the real program, used by clicks and keys, and each step is a real screenshot. The pointer, the words below and
@@ -11,8 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { browserIn, kB, run } from './tools.mjs';
 
-const [desk] = process.argv.slice(2);
-if (!desk) throw new Error('Usage: node docs/pictures/videos.mjs target/release/alola-desk');
+const [admin] = process.argv.slice(2);
+if (!admin) throw new Error('Usage: node docs/pictures/videos.mjs target/release/alola-admin');
 const WIDTH = 1040, HEIGHT = 640, FOOT = 46, SCALE = 1.25, STEP = 80;
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 
@@ -41,7 +41,7 @@ async function film(dark) {
   fs.mkdirSync(out, { recursive: true });
   let app, browser, seen;
   try {
-    app = await run(desk, ['--no-browser'], { HOME: home, USERPROFILE: home, ALOLA_DESK_STATE: path.join(home, 'state') }, /#\w{64}/);
+    app = await run(admin, ['--no-browser'], { HOME: home, USERPROFILE: home, ALOLA_ADMIN_STATE: path.join(home, 'state') }, /#\w{64}/);
     browser = await browserIn(home, `--force-device-scale-factor=${SCALE}`);
     const p = await browser.page(), stage = await browser.page();
     const size = (page, width, height) => page.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });

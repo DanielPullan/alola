@@ -1,0 +1,38 @@
+[package]
+name = "alola-admin"
+version = "0.3.0"
+edition = "2024"
+description = "Write on your own computer and publish the finished site, with Alola"
+license = "MIT"
+publish = false
+
+[dependencies]
+alola = { path = ".." }
+anyhow = "1.0.105"
+# The preview is Alola's own server, which takes its site from one of these.
+arc-swap = "1.9.5"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# Random bytes of the system, for the secrets.
+getrandom = "0.4.4"
+# What axum itself serves with. It has no setting for how much a browser can send.
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["service", "tokio"] }
+# For pictures: the four kinds that browsers show and that are cleaned, on one thread.
+# gif and webp are needed to make large ones smaller.
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+memchr = "2.8.4"
+percent-encoding = "2.3.2"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = { version = "0.10.9", default-features = false }
+tokio = { version = "1.55.0", default-features = false, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+# For plain file names: é becomes e.
+unicode-normalization = "0.1.26"
+
+[target.'cfg(unix)'.dependencies]
+# To end a program together with those that it started.
+libc = "0.2.192"
+
+[dev-dependencies]
+tempfile = "3.27.0"

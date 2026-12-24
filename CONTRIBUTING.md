@@ -17,7 +17,7 @@ These are the checks of [CI](.github/workflows/ci.yml), which uses Rust 1.89.0:
     ALOLA_OPTIMISED=true CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
         cargo test --locked --release --workspace
 
-`--release` matters, as some tests measure time. `--workspace` takes in `desk/`, the app, and `xtask/`, the tools for working on Alola. Without
+`--release` matters, as some tests measure time. `--workspace` takes in `admin/`, the app, and `xtask/`, the tools for working on Alola. Without
 it, cargo only looks at the command `alola`. The tests need neither PHP nor Docker.
 
 The same program runs in the [web page](web/README.md), so CI checks that too. This needs Node 22 or later, Chrome, and
@@ -44,15 +44,15 @@ CI also tries what makes the [releases](#make-a-release):
     python3 scripts/test_release.py
     python3 scripts/test_notices.py
     python3 scripts/release.py check target/release/alola
-    python3 scripts/release.py check --app target/release/alola-desk
+    python3 scripts/release.py check --app target/release/alola-admin
 
-The [app](docs/guide.md#writing-with-the-app) is in `desk/`, and its page in `desk/ui/`. The page is plain JavaScript and CSS, which
+The [app](docs/guide.md#writing-with-the-app) is in `admin/`, and its page in `admin/ui/`. The page is plain JavaScript and CSS, which
 the program has in itself, so there is nothing to build but the program:
 
     cargo build --locked --release --workspace
-    cargo test --locked --release -p alola-desk
-    node desk/ui-test/run.mjs
-    node desk/ui-test/real.mjs target/release/alola target/release/alola-desk
+    cargo test --locked --release -p alola-admin
+    node admin/ui-test/run.mjs
+    node admin/ui-test/real.mjs target/release/alola target/release/alola-admin
 
 Both tests with `node` need Chrome, with its path in `CHROME` if they don't find it. CI runs both, in Chrome on Linux. `run.mjs`
 tries the page with answers that are made up, and a part of a name after it runs only those tests. `real.mjs` goes the main way with the real
@@ -60,14 +60,14 @@ programs, from a new blog to publishing. With `SHOTS=FOLDER` in front, both take
 
 To try the app without touching your own list of sites, give it another folder for its files:
 
-    ALOLA_DESK_STATE=/tmp/alola-desk target/release/alola-desk --no-browser
+    ALOLA_ADMIN_STATE=/tmp/alola-admin target/release/alola-admin --no-browser
 
 If the app looks different after your change, take the pictures of it anew. `live.mjs` takes the one of `alola serve`, and
 `videos.mjs` makes the two videos, for which it also needs `img2webp` of libwebp:
 
-    node docs/pictures/app.mjs target/release/alola-desk
+    node docs/pictures/app.mjs target/release/alola-admin
     node docs/pictures/live.mjs target/release/alola
-    node docs/pictures/videos.mjs target/release/alola-desk
+    node docs/pictures/videos.mjs target/release/alola-admin
 
 The folders for `--profile` must be new, never your own profile. On Linux, say where Chrome is: `--chrome FILE` for
 `browser.mjs`, and `--program FILE` for `ways-out.mjs`. If you change the page, run `ways-out.mjs` with
@@ -94,13 +94,13 @@ If a change is about what Pico does, add a case for it, and let real Pico give t
 ## Make a release
 
 This is for the owner. [The release workflow](.github/workflows/release.yml) builds the programs for Linux, macOS and
-Windows, the app `alola-desk` too, and the web page, tries them, and packs them with their licences and a file of checksums. It never publishes
+Windows, the app `alola-admin` too, and the web page, tries them, and packs them with their licences and a file of checksums. It never publishes
 anything. For a tag it also runs all of CI, and makes no draft if that fails.
 
 Before the repository is public, add a tag ruleset for `v*` in its settings, so that only the owner can set or move such
 a tag.
 
-1. Set the new version in `Cargo.toml` and `desk/Cargo.toml`, run `cargo build` so that `Cargo.lock` has it too, and get both into `main`. See
+1. Set the new version in `Cargo.toml` and `admin/Cargo.toml`, run `cargo build` so that `Cargo.lock` has it too, and get both into `main`. See
    that CI passes there.
 2. Try it by hand if you like: on GitHub, under Actions, start "Release" on `main`. It only builds. The archives are with
    the run, under `release`, for five days.
@@ -114,7 +114,7 @@ a tag.
 5. `README.md`, `docs/guide.md` and `docs/first-blog.md` have the version in their links and commands, and
    `docs/github-pages.yml` has it too. Change it there together with `Cargo.toml`; a test compares them. The links work once the release is published.
 
-The README in the archives is `scripts/release-readme.md`, `scripts/release-readme-desk.md` for the
+The README in the archives is `scripts/release-readme.md`, `scripts/release-readme-admin.md` for the
 app, and `scripts/release-readme-web.md` for the web page.
 
 If the run fails after the draft was made, delete the draft before you run it again. The macOS programs aren't signed with
@@ -126,10 +126,10 @@ To make an archive on your own computer, for the system it has (here a Mac with 
     python3 scripts/release.py check "$program"
     python3 scripts/release.py pack --target aarch64-apple-darwin --program "$program" --out target/dist
 
-With `--app` after each `build`, `check` and `pack`, it is the app. It has archives of its own, `alola-desk-VERSION-SYSTEM`, as
-`alola update` and links go by the names of the others. For a Mac, the script makes `Alola Desk.app`, which needs a Mac with
+With `--app` after each `build`, `check` and `pack`, it is the app. It has archives of its own, `alola-admin-VERSION-SYSTEM`, as
+`alola update` and links go by the names of the others. For a Mac, the script makes `Alola Admin.app`, which needs a Mac with
 Apple's command line tools (`xcode-select --install`). The boat on it is drawn from `starter/assets/icon.svg`, and what a double click
-starts is `desk/mac/start.m`. The script seals the app without a name ("ad hoc"), as macOS calls a download "damaged" without that.
+starts is `admin/mac/start.m`. The script seals the app without a name ("ad hoc"), as macOS calls a download "damaged" without that.
 
 ## Licences
 

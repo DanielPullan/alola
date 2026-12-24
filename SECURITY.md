@@ -18,7 +18,7 @@ than those they name, or get them from another place.
 
 ## The app
 
-`alola-desk` is a program for one person on their own computer. It isn't made to run on a server. The
+`alola-admin` is a program for one person on their own computer. It isn't made to run on a server. The
 [guide](docs/guide.md#writing-with-the-app) says what it does.
 
 **What it does against others:**
