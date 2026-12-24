@@ -142,7 +142,14 @@ terminal after the start, and nothing of it runs on your web server: that only g
 </picture>
 
 It works on the same files as the rest of Alola: Markdown in `content/`, settings in `config/config.yml`, themes in `themes/`. There is no
-database. You can use the commands and any other editor on the same site, also while the app is open.
+database. You can use the commands and any other editor on the same site, also while the app is open:
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="pictures/own-editor-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="pictures/own-editor-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/own-editor-dark.webp">
+  <img src="pictures/own-editor-light.webp" width="900" alt="A video. A post is open in the app. A dark window of a text editor comes up with the same post as a text file, a sentence is added and saved. Back in the app, a message says that another program changed the file, and the new sentence is in the text and on the finished page.">
+</picture>
 
 - [Get it and start it](#get-it-and-start-it)
 - [Open a site, or make one](#open-a-site-or-make-one)
@@ -257,6 +264,11 @@ JPEG, PNG, GIF and WebP work, up to 50 MB. SVG, BMP and TIFF are refused.
 other details, and very large ones. It cleans the ones you choose and keeps the originals [outside of the site](#where-the-app-keeps-its-own-files).
 
 ### The look
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-look-dark.webp">
+  <img src="pictures/app-look-light.webp" width="700" alt="The theme Silt with its options: a cottage and a boat at the mouth of a river">
+</picture>
 
 **Look** shows your theme, with its options for the whole site. Below are the others: 80 themes, 68 for Pico and 12 made for Alola.
 [Their pictures](themes.md) are in these docs too.
@@ -387,7 +399,8 @@ have to be kept up to date, and others can attack them. With finished pages, you
 Then `git pull` before you write, and publish when you are done. With SFTP, the app finds what the other one has published and
 [asks](#changed-by-hand), but it doesn't bring those texts to you.
 
-**Can I use my own editor as well?** Yes. The app sees changes of other programs. If the same page is open in both, it asks before it writes.
+**Can I use my own editor as well?** Yes, any one. When you come back to the app, it shows what you saved there. If you have unsaved text in the app too, it
+asks which one you want, and writes over nothing.
 
 **Can I use it from another computer, or on a phone?** Not over the network: the app only answers the computer it runs on. You can install it on
 another computer and share the site's folder with Git. There is no app for phones.

@@ -63,6 +63,25 @@ On a public server it [needs nginx or Apache in front](#before-you-put-a-site-on
 Alola Desk is an admin panel that isn't on your website. It runs on your own computer and opens in your browser, and your web server only gets the
 finished site. So there is no login on your site that somebody could break into.
 
+**From nothing to a finished site:** a name, a post, a theme, and Publish.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/pictures/new-site-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/new-site-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/new-site-dark.webp">
+  <img src="docs/pictures/new-site-light.webp" width="900" alt="A video of the app. Somebody names a new blog “Low tide”, writes a short post about a seal, sees the finished page beside the text, and marks the post as ready for readers. Then they try the theme Moonlight, use it, choose a folder, and publish the site into it.">
+</picture>
+
+**Use your own text editor whenever you like.** Your posts are plain Markdown files. Open them in any editor, also while the app is open: it shows what
+you saved there, and never writes over it without asking.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/pictures/own-editor-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/own-editor-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/own-editor-dark.webp">
+  <img src="docs/pictures/own-editor-light.webp" width="900" alt="A video. A post is open in the app. A dark window of a text editor comes up with the same post as a text file, a sentence is added and saved. Back in the app, a message says that another program changed the file, and the new sentence is in the text and on the finished page.">
+</picture>
+
 **See all your posts and pages.** What is above the water is only on your computer. What is below it is online.
 
 <picture>
@@ -77,14 +96,8 @@ finished site. So there is no login on your site that somebody could break into.
   <img src="docs/pictures/app-writing-light.webp" width="900" alt="Writing: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
 </picture>
 
-**Choose a theme and set its options.** You see your own site in it before you decide.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-look-dark.webp">
-  <img src="docs/pictures/app-look-light.webp" width="900" alt="The theme Silt with its options: a cottage and a boat at the mouth of a river">
-</picture>
-
-- **Your posts stay plain Markdown files** in a folder of yours. You can edit them with anything else too, and leave whenever you like.
+- **Your posts are in a folder of yours,** so you can leave whenever you like.
+- **80 themes:** 68 for Pico and 12 made for Alola. You see your own site in a theme before you decide.
 - **Three ways to publish:** by SFTP, with Git, such as to GitHub Pages, or into a folder that you upload yourself.
 - **Photos that you add lose the place where they were taken.** Your own file stays as it was.
 - **It opens the Pico site that you have,** and changes nothing until you do.

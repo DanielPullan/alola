@@ -11,8 +11,10 @@ There are two ways, and both make the same files, so you can change from one to 
 ## With the app
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-writing-dark.webp">
-  <img src="pictures/app-writing-light.webp" width="900" alt="The app: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="pictures/new-site-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="pictures/new-site-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/new-site-dark.webp">
+  <img src="pictures/new-site-light.webp" width="900" alt="A video of the app. Somebody names a new blog “Low tide”, writes a short post about a seal, sees the finished page beside the text, and marks the post as ready for readers. Then they try the theme Moonlight, use it, choose a folder, and publish the site into it.">
 </picture>
 
 1. **Get the program and start it.** It is called `alola-desk`, and
@@ -30,6 +32,8 @@ There are two ways, and both make the same files, so you can change from one to 
    [what each needs](guide.md#publish-your-site).
 
 The two posts that are there from the start say how to write one. Delete them when you have read them. They go into the bin, where you can get them back.
+
+You can also open your posts in any text editor, even while the app is open. They are text files in `content/blog`.
 
 To end the app, hold Ctrl and press C in the terminal, on a Mac too. The next time, it opens with your blog.
 
