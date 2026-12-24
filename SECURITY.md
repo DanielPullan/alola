@@ -36,8 +36,8 @@ than those they name, or get them from another place.
 
 **What it doesn't protect you from:**
 
-- **Other programs that you run,** and anybody who uses your account on the computer. They can read your files anyway, and the address in the
-  terminal has the secret in it.
+- **Other programs that you run,** and anybody who uses your account on the computer. They can read your files anyway, and the address of
+  the app's page has the secret in it.
 - **Add-ons in your browser** that may read all pages.
 - **What a theme does with the page that it shows.** Its scripts can send the text of the preview to another website, and it can load fonts and
   pictures from there. The Pico themes are other people's work, and we haven't reviewed them. The themes made for Alola load nothing from elsewhere.

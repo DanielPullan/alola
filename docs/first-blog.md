@@ -17,9 +17,10 @@ There are two ways, and both make the same files, so you can change from one to 
   <img src="pictures/new-site-light.webp" width="900" alt="A video of the app. Somebody names a new blog “Low tide”, writes a short post about a seal, sees the finished page beside the text, and marks the post as ready for readers. Then they try the theme Moonlight, use it, choose a folder, and publish the site into it.">
 </picture>
 
-1. **Get the program and start it.** It is called `alola-desk`, and
-   [the guide says where it is and how to start it](guide.md#get-it-and-start-it). Your browser opens with the app. Leave the terminal window
-   open while you write.
+1. **Get the app and start it.** [Download it](../README.md#download-the-app) for your computer, unpack it and double-click it. Your browser opens with
+   the app's page. The first time, a Mac or Windows warns you, as the app isn't signed.
+   [The guide says what to choose then](guide.md#get-it-and-start-it), and how to start it on Linux. If a window with a few lines of text
+   opens too, leave it open while you write.
 2. **Make a blog.** Type its name under "Make a new blog" and press **Make the blog**. It goes into your folder Documents.
 3. **Write a post.** Press **New post**, give it a title and write. Press **Preview** to see the page beside your text. Press **Save** when you
    like it.
@@ -35,7 +36,7 @@ The two posts that are there from the start say how to write one. Delete them wh
 
 You can also open your posts in any text editor, even while the app is open. They are text files in `content/blog`.
 
-To end the app, hold Ctrl and press C in the terminal, on a Mac too. The next time, it opens with your blog.
+Closing the page doesn't end the app. [The guide says how to end it](guide.md#get-it-and-start-it). The next time, it opens with your blog.
 
 [Writing with the app](guide.md#writing-with-the-app) has all the rest, and [questions and answers](guide.md#questions-and-answers).
 

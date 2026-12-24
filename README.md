@@ -102,7 +102,7 @@ you saved there, and never writes over it without asking.
 - **Photos that you add lose the place where they were taken.** Your own file stays as it was.
 - **It opens the Pico site that you have,** and changes nothing until you do.
 
-It is in the [releases](https://github.com/DanielPullan/alola/releases) from 0.4.0 on, as `alola-desk`.
+[Download the app](#download-the-app) for Mac, Windows or Linux. It is a file of its own, called `alola-desk`.
 [The guide](docs/guide.md#writing-with-the-app) goes from the first start to the first publishing, and has
 [questions and answers](docs/guide.md#questions-and-answers).
 
@@ -129,7 +129,25 @@ their authors, and links to where you can get them.
 
 ## Install
 
-The command `alola` is one program. You need nothing else: no Rust, no PHP and no libraries. **Download it for your computer:**
+There are two downloads. Each works without the other, and you need nothing else: no Rust, no PHP and no libraries.
+
+- **To write in your browser and publish,** take [the app](#download-the-app), `alola-desk`
+- **For the live server, or to convert in a terminal,** take [the commands](#download-the-commands), `alola`
+
+### Download the app
+
+| | Most computers | ARM |
+|---|---|---|
+| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-windows-arm64.zip) |
+| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-macos-x86_64.zip) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-macos-arm64.zip) |
+| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-linux-arm64.tar.gz) |
+
+Unpack it and double-click **Alola Desk**, or **alola-desk** on Windows. The app isn't signed, so a Mac or Windows warns you the first time.
+[The guide](docs/guide.md#get-it-and-start-it) says what to choose then, and how to start it on Linux. On a Mac it needs macOS 11 or later.
+
+### Download the commands
+
+`alola` is for a terminal, not for a double click:
 
 | | Most computers | ARM |
 |---|---|---|
@@ -140,7 +158,7 @@ The command `alola` is one program. You need nothing else: no Rust, no PHP and n
 Unpack it, open a terminal in the new folder, and start it with `./alola --help`, or `.\alola.exe --help` on Windows.
 [All releases](https://github.com/DanielPullan/alola/releases) also have the checksums and the web page.
 
-**The programs aren't signed**, so a Mac or Windows may refuse one that came through a browser. They don't if you get it in a
+**The commands aren't signed either**, so a Mac or Windows may refuse them if they came through a browser. They don't if you get them in a
 terminal, such as on a Mac with Apple's chip:
 
     curl -L https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-macos-arm64.tar.gz | tar -xz
@@ -174,7 +192,6 @@ You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, ma
 
 | Command | What it does |
 |---|---|
-| `alola-desk` | Opens [the app](docs/guide.md#writing-with-the-app), to write and publish in your browser |
 | `alola build` | Writes the whole site as files that any web host can send |
 | `alola serve` | Shows the site live from its folders. Edits are there after a second or two |
 | `alola convert` | Copies the site without Pico and PHP, so that you can go on writing without them |
