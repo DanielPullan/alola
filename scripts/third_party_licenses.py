@@ -23,6 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "THIRD-PARTY-LICENSES.txt"
 WEB = ROOT / "web" / "vendor" / "LICENSES.txt"
 
+# What people get. The list is the same for both, so it can name a crate that only
+# one of them has.
+PROGRAMS = ["alola", "alola-desk"]
+
 # What programs are made for, with the options of cargo for each.
 TARGETS = {
     "x86_64-unknown-linux-gnu": [],
@@ -203,7 +207,7 @@ def kind_of(text):
 
 
 def crates():
-    """The packages that go into the program: normal dependencies of alola."""
+    """The packages that go into the programs: normal dependencies of alola and its app."""
     found = {}
     for target, options in TARGETS.items():
         command = ["cargo", "metadata", "--offline", "--locked", "--format-version", "1"]
@@ -217,9 +221,9 @@ def crates():
         data = json.loads(run.stdout)
         packages = {package["id"]: package for package in data["packages"]}
         nodes = {node["id"]: node for node in data["resolve"]["nodes"]}
-        own = [i for i in data["workspace_members"] if packages[i]["name"] == "alola"]
-        if len(own) != 1:
-            fail("the package alola isn't in the workspace")
+        own = [i for i in data["workspace_members"] if packages[i]["name"] in PROGRAMS]
+        if len(own) != len(PROGRAMS):
+            fail(f"the workspace lacks one of {', '.join(PROGRAMS)}")
         waiting, seen = list(own), set(own)
         while waiting:
             for dep in nodes[waiting.pop()]["deps"]:

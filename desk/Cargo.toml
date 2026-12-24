@@ -15,11 +15,17 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # Random bytes of the system, for the secrets.
 getrandom = "0.4.4"
+# For pictures: the four kinds that browsers show and that are cleaned, on one thread.
+# gif and webp are needed to make large ones smaller.
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+memchr = "2.8.4"
 percent-encoding = "2.3.2"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = { version = "0.10.9", default-features = false }
 tokio = { version = "1.55.0", default-features = false, features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
+# For plain file names: é becomes e.
+unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 tempfile = "3.27.0"
