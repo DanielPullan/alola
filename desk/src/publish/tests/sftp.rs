@@ -1,7 +1,7 @@
 //! Against an `sshd` of our own, with its own keys, on this computer only.
 
 use std::cell::Cell;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::process::{Child, Stdio};
 use std::thread::sleep;
@@ -43,18 +43,25 @@ impl Server {
         make_key(&case.at("client"), "");
         fs::copy(case.at("client.pub"), case.at("allowed")).unwrap();
         write(&case.at("ssh_config"), "IdentityAgent none\n");
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        let mut server = Server {
-            sshd: Server::run(sshd, &case, port, options),
-            case,
-            port,
-        };
-        server.wait();
-        Some(server)
+        // Somebody else can take the free port before our server does.
+        let mut case = Some(case);
+        for _ in 0..20 {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            drop(listener);
+            let own = case.take().unwrap();
+            let sshd = Server::run(sshd, &own, port, options);
+            let mut server = Server {
+                sshd,
+                case: own,
+                port,
+            };
+            if server.listens() {
+                return Some(server);
+            }
+            case = Some(std::mem::replace(&mut server.case, Case::new()));
+        }
+        panic!("sshd found no free port");
     }
 
     fn run(sshd: &str, case: &Case, port: u16, options: &str) -> Child {
@@ -77,14 +84,22 @@ impl Server {
         command.spawn().unwrap()
     }
 
-    fn wait(&mut self) {
-        for _ in 0..100 {
-            if TcpStream::connect(("127.0.0.1", self.port)).is_ok() {
-                return;
+    /// Whether it is our server that listens there. `false` if its port was taken.
+    fn listens(&mut self) -> bool {
+        let line = format!("Server listening on 127.0.0.1 port {}", self.port);
+        let mut log = String::new();
+        for _ in 0..200 {
+            let ended = self.sshd.try_wait().unwrap().is_some();
+            log = fs::read_to_string(self.case.at("sshd.log")).unwrap();
+            if log.contains(&line) {
+                return true;
             }
+            if ended && log.contains("Address already in use") {
+                return false;
+            }
+            assert!(!ended, "sshd doesn't start: {log}");
             sleep(Duration::from_millis(50));
         }
-        let log = fs::read_to_string(self.case.at("sshd.log")).unwrap();
         panic!("sshd doesn't start: {log}");
     }
 
@@ -112,7 +127,12 @@ impl Server {
         let publisher = self.publisher_of(self.way(self.case.at("target").to_str().unwrap()));
         if !self.case.at("the app/own/known_hosts").exists() {
             let trouble = publisher.test().unwrap_err();
-            publisher.accept(&trouble.fingerprint.unwrap()).unwrap();
+            let print = trouble.fingerprint.as_ref();
+            let print = print.unwrap_or_else(|| {
+                let log = fs::read_to_string(self.case.at("sshd.log")).unwrap();
+                panic!("no fingerprint: {trouble:?}\n{log}");
+            });
+            publisher.accept(print).unwrap();
         }
         publisher
     }
@@ -214,8 +234,9 @@ fn a_server_that_says_nothing_is_given_up() {
     command
         .args(["-D", "-e", "-f"])
         .arg(server.case.at("silent_config"));
-    server.sshd = command.stderr(Stdio::null()).spawn().unwrap();
-    server.wait();
+    let log = File::create(server.case.at("sshd.log")).unwrap();
+    server.sshd = command.stderr(log).spawn().unwrap();
+    assert!(server.listens());
     let mut publisher = server.publisher();
     publisher.tools.silence = Duration::from_secs(2);
     let start = std::time::Instant::now();
@@ -374,7 +395,7 @@ fn a_server_is_only_trusted_after_its_fingerprint_was_accepted() {
     );
     let sshd = SSHD.iter().find(|path| Path::new(path).exists()).unwrap();
     server.sshd = Server::run(sshd, &server.case, server.port, "");
-    server.wait();
+    assert!(server.listens());
     let trouble = publisher.test().unwrap_err();
     assert_eq!(trouble.code, CHANGED_SERVER);
     let new = trouble.fingerprint.unwrap();

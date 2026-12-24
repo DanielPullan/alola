@@ -250,3 +250,17 @@ fn cleaning_stays_inside_the_site_and_the_copies_outside() {
         before
     );
 }
+
+#[test]
+fn what_is_too_large_to_clean_still_shows_and_says_so() {
+    let site = TempDir::new().unwrap();
+    let mut large = with_segments(&jpeg(8, 8), &[(0xE1, exif(1))]);
+    large.resize(LARGEST + 1, 0);
+    put(site.path(), "assets/large.jpg", &large);
+    let found = look(site.path()).unwrap();
+    assert!(found[0].holds.contains(&"place"), "{found:?}");
+    let kept = TempDir::new().unwrap();
+    let done = clean_in_place(site.path(), &["assets/large.jpg".into()], kept.path()).unwrap();
+    let trouble = done[0].cleaned.as_ref().unwrap_err();
+    assert_eq!(trouble.text, "This file is larger than 50 MB.");
+}

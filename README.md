@@ -46,6 +46,11 @@ Do you want to go on as before, and see each edit on the site at once? Then let 
     $ alola serve --root my-pico-site
     Serving my-pico-site on http://127.0.0.1:8080/
 
+<img src="docs/pictures/live-server.webp" width="900" alt="A terminal with alola serve, and the site that it serves in a browser: the diary of a mountain hut, with hills at dusk above the newest post">
+
+*A site made for Pico, with the theme [clean-blog](docs/themes.md) by Mohamed Safouan Besrour, from a design by Start Bootstrap. The newest post was
+added while Alola ran: the last line in the terminal says so.*
+
 - **Nothing has to be changed.** It reads the `content`, `config`, `themes` and `assets` that Pico reads, and writes nothing into them.
 - **The addresses stay the same**, so links to your site go on working.
 - **Edits are there after a second or two.** Change a file in any editor or copy it to the server, as you did with Pico.
@@ -57,6 +62,25 @@ On a public server it [needs nginx or Apache in front](#before-you-put-a-site-on
 
 Alola Desk is an admin panel that isn't on your website. It runs on your own computer and opens in your browser, and your web server only gets the
 finished site. So there is no login on your site that somebody could break into.
+
+**From nothing to a finished site:** a name, a post, a theme, and Publish.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/pictures/new-site-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/new-site-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/new-site-dark.webp">
+  <img src="docs/pictures/new-site-light.webp" width="900" alt="A video of the app. Somebody names a new blog “Low tide”, writes a short post about a seal, sees the finished page beside the text, and marks the post as ready for readers. Then they try the theme Moonlight, use it, choose a folder, and publish the site into it.">
+</picture>
+
+**Use your own text editor whenever you like.** Your posts are plain Markdown files. Open them in any editor, also while the app is open: it shows what
+you saved there, and never writes over it without asking.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/pictures/own-editor-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/own-editor-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/own-editor-dark.webp">
+  <img src="docs/pictures/own-editor-light.webp" width="900" alt="A video. A post is open in the app. A dark window of a text editor comes up with the same post as a text file, a sentence is added and saved. Back in the app, a message says that another program changed the file, and the new sentence is in the text and on the finished page.">
+</picture>
 
 **See all your posts and pages.** What is above the water is only on your computer. What is below it is online.
 
@@ -72,19 +96,13 @@ finished site. So there is no login on your site that somebody could break into.
   <img src="docs/pictures/app-writing-light.webp" width="900" alt="Writing: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
 </picture>
 
-**Choose a theme and set its options.** You see your own site in it before you decide.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-look-dark.webp">
-  <img src="docs/pictures/app-look-light.webp" width="900" alt="The theme Silt with its options: a cottage and a boat at the mouth of a river">
-</picture>
-
-- **Your posts stay plain Markdown files** in a folder of yours. You can edit them with anything else too, and leave whenever you like.
+- **Your posts are in a folder of yours,** so you can leave whenever you like.
+- **80 themes:** 68 for Pico and 12 made for Alola. You see your own site in a theme before you decide.
 - **Three ways to publish:** by SFTP, with Git, such as to GitHub Pages, or into a folder that you upload yourself.
 - **Photos that you add lose the place where they were taken.** Your own file stays as it was.
 - **It opens the Pico site that you have,** and changes nothing until you do.
 
-It is in the [releases](https://github.com/DanielPullan/alola/releases) from 0.4.0 on, as `alola-desk`.
+[Download the app](#download-the-app) for Mac, Windows or Linux. It is a file of its own, called `alola-desk`.
 [The guide](docs/guide.md#writing-with-the-app) goes from the first start to the first publishing, and has
 [questions and answers](docs/guide.md#questions-and-answers).
 
@@ -111,7 +129,25 @@ their authors, and links to where you can get them.
 
 ## Install
 
-The command `alola` is one program. You need nothing else: no Rust, no PHP and no libraries. **Download it for your computer:**
+There are two downloads. Each works without the other, and you need nothing else: no Rust, no PHP and no libraries.
+
+- **To write in your browser and publish,** take [the app](#download-the-app), `alola-desk`
+- **For the live server, or to convert in a terminal,** take [the commands](#download-the-commands), `alola`
+
+### Download the app
+
+| | Most computers | ARM |
+|---|---|---|
+| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-windows-arm64.zip) |
+| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-macos-x86_64.zip) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-macos-arm64.zip) |
+| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-desk-0.3.0-linux-arm64.tar.gz) |
+
+Unpack it and double-click **Alola Desk**, or **alola-desk** on Windows. The app isn't signed, so a Mac or Windows warns you the first time.
+[The guide](docs/guide.md#get-it-and-start-it) says what to choose then, and how to start it on Linux. On a Mac it needs macOS 11 or later.
+
+### Download the commands
+
+`alola` is for a terminal, not for a double click:
 
 | | Most computers | ARM |
 |---|---|---|
@@ -122,7 +158,7 @@ The command `alola` is one program. You need nothing else: no Rust, no PHP and n
 Unpack it, open a terminal in the new folder, and start it with `./alola --help`, or `.\alola.exe --help` on Windows.
 [All releases](https://github.com/DanielPullan/alola/releases) also have the checksums and the web page.
 
-**The programs aren't signed**, so a Mac or Windows may refuse one that came through a browser. They don't if you get it in a
+**The commands aren't signed either**, so a Mac or Windows may refuse them if they came through a browser. They don't if you get them in a
 terminal, such as on a Mac with Apple's chip:
 
     curl -L https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-macos-arm64.tar.gz | tar -xz
@@ -156,7 +192,6 @@ You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, ma
 
 | Command | What it does |
 |---|---|
-| `alola-desk` | Opens [the app](docs/guide.md#writing-with-the-app), to write and publish in your browser |
 | `alola build` | Writes the whole site as files that any web host can send |
 | `alola serve` | Shows the site live from its folders. Edits are there after a second or two |
 | `alola convert` | Copies the site without Pico and PHP, so that you can go on writing without them |

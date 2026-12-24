@@ -96,7 +96,7 @@ pub struct Cleaned {
 }
 
 /// The most that a picture's file can have.
-const MOST_INPUT: usize = 100_000_000;
+pub const LARGEST: usize = 50 * 1024 * 1024;
 
 /// How many pixels a picture can have. The largest phones make half of this.
 const MOST_PIXELS: u64 = 100_000_000;
@@ -118,6 +118,13 @@ const PRINT_COLOURS: &str = "it has colours for printing, so it can't be made sm
 fn too_many_pixels() -> Trouble {
     Trouble::new(
         "This picture has more than 100 million pixels.",
+        "Save a smaller one in a picture program.",
+    )
+}
+
+fn too_much() -> Trouble {
+    Trouble::new(
+        format!("This file is larger than {} MB.", LARGEST / (1024 * 1024)),
         "Save a smaller one in a picture program.",
     )
 }
@@ -212,11 +219,8 @@ fn clean_with(
 ) -> Result<Cleaned, Trouble> {
     // Whatever is in a file, the app goes on.
     let clean = || {
-        if bytes.len() > MOST_INPUT {
-            return Err(Trouble::new(
-                "This file is larger than 100 MB.",
-                "Save a smaller one in a picture program.",
-            ));
+        if bytes.len() > LARGEST {
+            return Err(too_much());
         }
         let (Some(family), Some(converter)) = (heif::family(bytes), converter) else {
             return clean_it(bytes, keep_size, false);

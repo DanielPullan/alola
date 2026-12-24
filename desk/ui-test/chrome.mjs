@@ -8,12 +8,12 @@ const PATHS = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/Mac
 export const wait = ms => new Promise(ok => setTimeout(ok, ms));
 export async function chrome() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'alola-desk-test-')), bin = PATHS.find(p => fs.existsSync(p)); if (!bin) throw new Error('No Chrome found. Set CHROME.');
-  const proc = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions', '--password-store=basic', '--use-mock-keychain', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion,MacWebContentsOcclusion', '--password-store=basic', '--use-mock-keychain', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: 'ignore' });
   const file = path.join(profile, 'DevToolsActivePort'); for (let i = 0; i < 100 && !(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('\n')); i++) await wait(100);
   const [port, where] = fs.readFileSync(file, 'utf8').split('\n'), ws = new WebSocket(`ws://127.0.0.1:${port}${where}`); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   let n = 0; const open = new Map(), on = new Map();
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { const [ok, no] = open.get(d.id); open.delete(d.id); if (d.error) no(new Error(d.error.message)); else ok(d.result); } else on.get(d.sessionId)?.(d); };
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { open.set(++n, [ok, no]); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
+  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { const id = ++n, late = setTimeout(() => { open.delete(id); no(new Error('No answer from Chrome to ' + method)); }, 60000); open.set(id, [v => { clearTimeout(late); ok(v); }, e => { clearTimeout(late); no(e); }]); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
   async function page() {
     const { browserContextId } = await send('Target.createBrowserContext'), { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId }), { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const p = { errors: [], asked: [], dialogs: 0, call: (m, a) => send(m, a, sessionId) };
@@ -25,8 +25,9 @@ export async function chrome() {
       if (d.method === 'Page.javascriptDialogOpening') { p.dialogs++; send('Page.handleJavaScriptDialog', { accept: true }, sessionId); }
     });
     for (const x of ['Page', 'Runtime', 'Log', 'Network']) await p.call(x + '.enable');
+    await p.call('Emulation.setFocusEmulationEnabled', { enabled: true }); // a hidden page gets slow timers, and no answer to a click
     p.eval = async code => { const r = await p.call('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
-    p.until = async (code, what = code, ms = 5000) => { const end = Date.now() + ms; let v; for (;;) { try { v = await p.eval(code); } catch (e) { v = undefined; if (Date.now() > end) throw e; } if (v) return v; if (Date.now() > end) throw new Error('Waited in vain for: ' + what + '\n  toast: ' + await p.eval('document.querySelector("#toast")?.textContent + " | " + document.querySelector("h1")?.textContent')); await wait(25); } };
+    p.until = async (code, what = code, ms = 15000) => { const end = Date.now() + ms; let v; for (;;) { try { v = await p.eval(code); } catch (e) { v = undefined; if (Date.now() > end) throw e; } if (v) return v; if (Date.now() > end) throw new Error('Waited in vain for: ' + what + '\n  toast: ' + await p.eval('document.querySelector("#toast")?.textContent + " | " + document.querySelector("h1")?.textContent')); await wait(25); } };
     p.goto = async url => { await p.call('Page.navigate', { url }); await p.until('document.readyState === "complete"'); };
     /* A real click with the mouse, on what a person would read: a selector, or "text=Save" */
     const find = s => s.startsWith('text=') ? `[...document.querySelectorAll('button,a,label,summary')].filter(e => e.checkVisibility() && (!document.querySelector('dialog[open]') || e.closest('dialog,#toast'))).find(e => e.textContent.trim() === ${JSON.stringify(s.slice(5))} || e.textContent.trim().startsWith(${JSON.stringify(s.slice(5))}))` : `document.querySelector(${JSON.stringify(s)})`;

@@ -142,7 +142,14 @@ terminal after the start, and nothing of it runs on your web server: that only g
 </picture>
 
 It works on the same files as the rest of Alola: Markdown in `content/`, settings in `config/config.yml`, themes in `themes/`. There is no
-database. You can use the commands and any other editor on the same site, also while the app is open.
+database. You can use the commands and any other editor on the same site, also while the app is open:
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="pictures/own-editor-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="pictures/own-editor-still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/own-editor-dark.webp">
+  <img src="pictures/own-editor-light.webp" width="900" alt="A video. A post is open in the app. A dark window of a text editor comes up with the same post as a text file, a sentence is added and saved. Back in the app, a message says that another program changed the file, and the new sentence is in the text and on the finished page.">
+</picture>
 
 - [Get it and start it](#get-it-and-start-it)
 - [Open a site, or make one](#open-a-site-or-make-one)
@@ -159,16 +166,47 @@ database. You can use the commands and any other editor on the same site, also w
 
 ### Get it and start it
 
-The program is called `alola-desk`. It is in the [releases](https://github.com/DanielPullan/alola/releases) from 0.4.0 on. You can also build
-it, with [Rust](https://rustup.rs), in a copy of this repository:
+[Download the app](../README.md#download-the-app) for your computer. Its files are called `alola-desk`. Those called only `alola` are the commands,
+which you don't need for it.
+
+**On a Mac,** with macOS 11 or later:
+
+1. Open the zip if your browser hasn't done so. Drag **Alola Desk** into your folder Applications, and double-click it there.
+2. The first time, macOS warns you that Apple can't check the app for malicious software, as it isn't signed with an Apple developer's
+   certificate. Choose "Done", not "Move to Bin".
+3. If you trust where it came from, open System Settings, then Privacy & Security, scroll down and choose "Open Anyway". The button is there for
+   about an hour after you tried to open the app. macOS asks once more, and for your password.
+
+From then on a double click is enough. The app's boat is in the Dock while it runs. macOS may ask whether the app can look into a folder, such as
+Documents. It needs that if your site is there.
+
+**On Windows:**
+
+1. Click the zip with the right mouse button, choose "Extract All", and open the new folder.
+2. Double-click **alola-desk**.
+3. The first time, Windows may say "Windows protected your PC", as the program isn't signed. If you trust where it came from, choose "More info"
+   and then "Run anyway".
+
+A window with a few lines of text opens too. Leave it open while you write: it is the app. If Windows says that Smart App Control has blocked the
+app, there is no way to allow only this one. Don't turn off Smart App Control for it.
+
+**On Linux,** unpack the archive, open a terminal in the new folder, and start it with `./alola-desk`. Leave that window open while you write: it is
+the app. The README in the archive has four lines that put it into the list of your apps.
+
+On all three, your browser opens with the app's page.
+
+- **If you closed the page,** click the boat in the Dock on a Mac. On Windows and Linux, copy the address from the window into your browser. It is a
+  new one after each start, so a bookmark doesn't work. Don't pass it on: whoever can use your computer and has it can use the app.
+- **To end the app,** click its boat in the Dock with the right mouse button and choose "Quit" on a Mac, or close its window on Windows and Linux. Closing the page alone doesn't end it.
+- **For a new version,** end the app, download it again, and put the new one in the place of the old one. Your sites and the app's settings stay. The
+  app doesn't look for new versions, and `alola update` only updates `alola`.
+
+**In a terminal,** you can also build it with [Rust](https://rustup.rs), in a copy of this repository, and start it by its name:
 
     cargo install --locked --path desk
-
-Start it in a terminal:
-
     alola-desk
 
-Your browser opens with the app, and the terminal says something like this:
+It then says something like this:
 
     Alola Desk is running. Its page is only for you:
 
@@ -176,10 +214,7 @@ Your browser opens with the app, and the terminal says something like this:
 
     Leave this window open while you write. Ctrl-C ends the app.
 
-- **If you closed the tab,** open the address from the terminal again. It is a new one after each start, so a bookmark doesn't work. Don't
-  pass it on: whoever can use your computer and has it can use the app.
-- **To end the app,** hold Ctrl and press C in the terminal, on a Mac too, or close that window. Closing the tab alone doesn't end it.
-- `--folder DIR` opens the site in that folder. `--no-browser` only prints the address.
+`--folder DIR` opens the site in that folder. `--no-browser` only prints the address.
 
 ### Open a site, or make one
 
@@ -195,6 +230,9 @@ After that, the app starts with the site that you had open last. The name of the
 The list of your posts and pages has a line of water across it. **Above the line is what is only on your computer:** drafts, posts that wait for
 their date, and what is new since you last published. **Below it is what readers see.** Alola knows that from what it has published itself, so
 before the first time it can't say what is online.
+
+If you publish [into a folder](#publish-your-site), the part below the line is called **In the folder** and not **Online**. Alola can't know whether you
+have uploaded what is in there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/app-list-dark.webp">
@@ -259,6 +297,11 @@ other details, and very large ones. It cleans the ones you choose and keeps the 
 
 ### The look
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-look-dark.webp">
+  <img src="pictures/app-look-light.webp" width="700" alt="The theme Silt with its options: a cottage and a boat at the mouth of a river">
+</picture>
+
 **Look** shows your theme, with its options for the whole site. Below are the others: 80 themes, 68 for Pico and 12 made for Alola.
 [Their pictures](themes.md) are in these docs too.
 
@@ -284,9 +327,18 @@ Each setting is saved into `config/config.yml` as you change it. Your comments a
   your site are listed, and aren't run.
 - **Light or dark** is for the app alone.
 
-[The strict setting](#the-strict-setting) makes browsers refuse scripts, styles, fonts and frames from other websites. The app keeps to it. You turn it
-on in `config/config.yml`, under `alola_security`. If a video or a font stops,
-[this helps](#my-fonts-a-video-or-a-button-stopped-working).
+**Security** has one switch, **Only what comes from your own site**. With it, your readers' browsers refuse scripts, styles, fonts and frames from other
+websites. Pictures aren't affected. It is [the strict setting](#the-strict-setting), `strict` under `alola_security`.
+
+- When you turn it on, the app first looks through your site. If nothing would stop, it is on at once.
+- If something would, you see a list of it, with the page or the file of the theme. Nothing has changed yet. Press **Allow** beside what you want to
+  keep, such as a video, and then **Turn it on**.
+- Some things can't be allowed, such as a script that stands in the page itself. The list says what to do about them. **Turn it on anyway** leaves
+  them stopped.
+- **See what is stopped** shows the list again later. **Allowed from elsewhere** has the websites that you allowed, and **Take out** removes one.
+
+It works on any web host. A few basic rules, such as that no other website can show yours in a frame, can only come from the web server. `alola serve`
+sends them by itself. For finished pages, [give your web host these lines](#for-plain-files).
 
 ### Nothing gets lost: safety copies and the bin
 
@@ -294,8 +346,9 @@ on in `config/config.yml`, under `alola_security`. If a video or a font stops,
   the text when you open the page again. Saving removes the copy.
 - **Changed by another program.** If the file has changed since you opened it, the app doesn't write over it. You see both texts, and keep
   yours, the other one, or both as two drafts. One that you don't keep goes into the bin.
-- **The bin.** What you delete goes into the bin, and **Put back** gets it out. Alola never empties it. A page that was online stays there until
-  you publish.
+- **The bin.** What you delete goes into the bin, and **Put back** gets it out. It is at the bottom of the list of your posts. Alola never
+  empties it. A page that was online stays online until you publish. Text that wasn't saved before its page went away is in the bin too, and
+  **Make the page again** brings it back.
 
 There is no list of older versions. [How to get an older text back](#questions-and-answers) is among the questions.
 
@@ -389,7 +442,8 @@ have to be kept up to date, and others can attack them. With finished pages, you
 Then `git pull` before you write, and publish when you are done. With SFTP, the app finds what the other one has published and
 [asks](#changed-by-hand), but it doesn't bring those texts to you.
 
-**Can I use my own editor as well?** Yes. The app sees changes of other programs. If the same page is open in both, it asks before it writes.
+**Can I use my own editor as well?** Yes, any one. When you come back to the app, it shows what you saved there. If you have unsaved text in the app too, it
+asks which one you want, and writes over nothing.
 
 **Can I use it from another computer, or on a phone?** Not over the network: the app only answers the computer it runs on. You can install it on
 another computer and share the site's folder with Git. There is no app for phones.
@@ -777,7 +831,7 @@ With it, scripts, style sheets, fonts and frames only come from your own site, a
 somebody sneaks into a page can do less. It is off until you turn it on, as most Pico themes load something from elsewhere. The
 themes made for Alola and the blog of `alola new` need nothing from elsewhere.
 
-First see what would stop working:
+In [the app](#the-settings-in-the-app) it is a switch, under Settings, Security. In a terminal, first see what would stop working:
 
     alola check --strict
 
@@ -1410,7 +1464,12 @@ without a warning. For `meta.image`, name it in `pico-theme.yml`: `meta: { Image
 
 ### My fonts, a video or a button stopped working
 
-Somebody may have turned on [the strict setting](#the-strict-setting). Look for `alola_security` with `strict: true` in the files in `config/`.
+Somebody may have turned on [the strict setting](#the-strict-setting).
+
+**In the app,** open Settings and go to Security. If **Only what comes from your own site** is on, press **See what is stopped**. Press **Allow** beside what
+you want to have back, and publish.
+
+**Without the app,** look for `alola_security` with `strict: true` in the files in `config/`.
 `alola check` then names what is stopped, in which file, and what to do.
 
 **To allow one thing,** add its website. `alola check` gives the line. For a YouTube video and Google's fonts:
@@ -1424,7 +1483,7 @@ Somebody may have turned on [the strict setting](#the-strict-setting). Look for 
 A button with `onclick`, or a script in the page itself, can't be allowed. Put the script into a file in `assets/`, load that with
 `<script src="%assets_url%/buttons.js" defer></script>`, and let it use `addEventListener`.
 
-**To turn it off,** write `strict: false`. With plain files, build and upload the site again, as the rules are in each page.
+**To turn it off,** use the switch in the app, or write `strict: false`. With plain files, build and upload the site again, as the rules are in each page.
 
 If `alola check` finds nothing, open the browser's console with F12 and load the page again. It names what it refused, and which header
 said so. That can be one that [your web server sends](#with-a-web-server-in-front).

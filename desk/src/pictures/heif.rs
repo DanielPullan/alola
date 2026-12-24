@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{MOST_INPUT, MOST_PIXELS, Trouble, jpeg, too_many_pixels};
+use super::{MOST_PIXELS, Trouble, jpeg, too_many_pixels};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Family {
@@ -128,7 +128,8 @@ impl Converter {
             tool,
             temp: std::env::temp_dir(),
             time: Duration::from_secs(30),
-            most: MOST_INPUT as u64,
+            // Its JPEG can be larger than what it was made from.
+            most: 100_000_000,
         }
     }
 

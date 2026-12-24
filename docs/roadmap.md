@@ -65,7 +65,7 @@ What is planned:
 ## Then: the app
 
 - Photos in HEIC on Windows. They work on Macs, and on Linux with a converter.
-- Its tests in the browser, in CI and in Firefox and Safari. Now they run by hand, in Chrome.
+- Its tests in the browser, in Firefox and Safari too. CI runs them in Chrome.
 
 It stays small. Not planned: sign-in and several users, use over the network, comments and forms, a database, FTP without encryption, and changing the
 code of themes.

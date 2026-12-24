@@ -40,7 +40,7 @@ const MB: usize = 1024 * 1024;
 /// The most that a call can send, in bytes, and that a picture can have. A page that can be
 /// opened can be sent back, also if each letter of it needs six in JSON.
 const LARGEST: usize = 6 * pages::LARGEST as usize + MB;
-const LARGEST_PICTURE: usize = 50 * MB;
+const LARGEST_PICTURE: usize = crate::pictures::LARGEST;
 
 const JSON: &str = "application/json";
 

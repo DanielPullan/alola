@@ -17,6 +17,7 @@ pub mod public_key;
 pub mod publish;
 pub mod publishing;
 pub mod readers;
+pub mod remarks;
 pub mod reveal;
 pub mod security;
 pub mod serve;

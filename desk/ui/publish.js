@@ -38,7 +38,7 @@ function row(r, done) {
     box.hidden = !open; b.setAttribute('aria-expanded', open); b.textContent = open ? w.hide : w.show;
   }) }, w.show);
   const leave = r.along && !done && button(w.leaveHere, tried(async () => { await setState(r.p, 'draft'); S.along.delete(r.p.file); go('publish'); }), 'q');
-  return h('li', h('span.k', { class: r.off ? 'off' : '' }, done && r.k === 'new' ? w.k.out : done && r.k === 'off' ? w.k.gone : w.k[r.k]), h('div', link, h('div.soft', r.t)), h('span', show, leave), box);
+  return h('li', h('span.k', { class: r.off ? 'off' : '' }, done && r.k === 'new' && S.way.way !== 'folder' ? w.k.out : done && r.k === 'off' ? w.k.gone : w.k[r.k]), h('div', link, h('div.soft', r.t)), h('span', show, leave), box);
 }
 
 /* ---------- Things to put right ---------- */
@@ -85,7 +85,7 @@ const pathOf = f => typeof f === 'string' ? f : f.file;
 function ready() {
   const list = rows(), bad = plan.problems.filter(x => x.grave), small = plan.problems.filter(x => !x.grave), files = ['new', 'changed', 'removed', 'by_hand'].flatMap(k => plan[k].map(f => plain(w.file[k], { path: pathOf(f) }))), y = S.way, address = siteAddress(), fold = y.way === 'folder';
   const loose = S.pages.filter(p => p.safety), drafts = S.pages.filter(p => p.state === 'draft' && !p.online), waits = S.pages.filter(p => p.state === 'scheduled' && !p.online);
-  const stays = [loose.length ? h('p.note.gap', plain(w.unsaved, { titles: loose.map(label).join(', ') })) : null, drafts.length + waits.length ? h('section.gap-l', h('h2.h-s', w.stays), h('ul.chg', [...drafts, ...waits].map(p => h('li', h('span.k.off', p.state === 'draft' ? w.draft : w.waits), h('div', h('a.linkish', { href: hrefOf(p.file) }, label(p)), p.state === 'scheduled' && h('div.soft', plain(w.until, { date: longDate(p.date) }))),
+  const stays = [loose.length ? h('p.note.gap', plain(w.unsaved, { titles: loose.map(label).join(', ') })) : null, drafts.length + waits.length ? h('section.gap-l', h('h2.h-s', w.stays), h('ul.chg', [...drafts, ...waits].map(p => h('li', h('span.k.off', p.state === 'draft' ? w.draft : w.waits), h('div', h('a.linkish', { href: hrefOf(p.file) }, label(p)), p.state === 'scheduled' && h('div.soft', plain(y.way !== 'git' && y.what !== 'site' ? w.untilAgain : w.until, { date: longDate(p.date) }))),
     h('span', p.state === 'draft' && button([w.along, h('span.vh', ': ' + label(p))], tried(async () => { const r = await setState(p, 'ready', p.date > today() ? today() : undefined); S.along.add(r.file); go('publish'); toast(w.goesAlong, { undo: tried(async () => { await setState({ file: r.file }, 'draft'); S.along.delete(r.file); go('publish'); }) }); }), 'q')))))) : null];
   const notes = plan.notes.length || plan.waiting ? h('section.gap-l', h('h2.h-s', w.notes), plan.waiting ? h('p.gap-s', w.waiting(plan.waiting)) : null, plan.notes.map(t => h('p.gap-s', t))) : null;
   if (!files.length && !plan.waiting) return [h1(w.upToDate), h('p.big-soft.pagelead.gap-s', w.nothing), fold ? button(w.openFolder, () => reveal('out')) : address && button(plain(w.open, { address: bare(address) }), () => openSite(address)), notes, stays];
@@ -128,7 +128,7 @@ function follow() {
     const old = r.state + r.step; Object.assign(r, a);
     if (a.state === 'running') timer = setTimeout(step, 300);
     else { r.phase = a.state === 'done' ? 'done' : a.state === 'failed' ? 'fail' : ''; if (['old_plan', 'by_hand', 'new_server', 'changed_server'].includes(a.trouble?.code)) r.phase = ''; r.at = Date.now() / 1000; if (!r.phase) return again(a.trouble); await loadPages().catch(() => {}); }
-    if (!location.hash.startsWith('#/publish')) { if (r.phase !== 'send') { S.run = null; refreshPub(); toast(r.phase === 'done' ? w.toastDone : w.toastFail); dispatchEvent(new Event('alola-published')); } return; }
+    if (!location.hash.startsWith('#/publish')) { if (r.phase !== 'send') { S.run = null; refreshPub(); toast(r.phase === 'done' ? S.way.way === 'folder' ? w.toastFolder : w.toastDone : w.toastFail); dispatchEvent(new Event('alola-published')); } return; }
     if (old !== r.state + r.step) go('publish'); else { const b = $('#bar'); if (b) { b.max = r.of || 1; b.value = r.done; } if ($('#cnt')) $('#cnt').textContent = plain(w.of, r); }
   };
   timer = setTimeout(step, 150);
