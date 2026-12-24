@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 /// The only places that anything comes from.
 pub(crate) const THEMES: &str = "https://raw.githubusercontent.com/";
-pub(crate) const RELEASES: &str = "https://github.com/DanielPullan/alola/releases/";
+pub const RELEASES: &str = "https://github.com/DanielPullan/alola/releases/";
 
 /// For all files of one call.
 const TIME: Duration = Duration::from_secs(10 * 60);
@@ -76,11 +76,12 @@ pub fn system_program(name: &str) -> Result<PathBuf> {
 }
 
 /// A new folder that only the user can look into. It is gone when this is dropped.
-pub(crate) struct Private(PathBuf);
+#[derive(Debug)]
+pub struct Private(PathBuf);
 
 impl Private {
     /// In the folder `place`, so that what is in it can be renamed to there.
-    pub(crate) fn inside(place: &Path) -> io::Result<Private> {
+    pub fn inside(place: &Path) -> io::Result<Private> {
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = DirBuilder::new();
         #[cfg(unix)]
@@ -97,7 +98,7 @@ impl Private {
         }
     }
 
-    pub(crate) fn path(&self) -> &Path {
+    pub fn path(&self) -> &Path {
         &self.0
     }
 }
@@ -160,7 +161,7 @@ fn leads_to(curl: &Path, url: &str, time: Duration) -> Result<String> {
 }
 
 /// Runs a program that says little, and stops it if it takes too long.
-pub(crate) fn run_within(command: &mut Command, input: &str, time: Duration) -> Result<Output> {
+pub fn run_within(command: &mut Command, input: &str, time: Duration) -> Result<Output> {
     command.stdin(Stdio::piped());
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = Running(command.spawn()?);

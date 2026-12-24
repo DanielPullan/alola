@@ -1,5 +1,6 @@
 //! `alola update`: puts the newest release in the place of this program. Alola only
-//! looks for one when somebody types this.
+//! looks for one when somebody types this. The app for writing updates itself with the same
+//! parts, in `admin/src/updating.rs`.
 
 use std::env::consts::{ARCH, OS};
 use std::fs::{self, File};
@@ -78,7 +79,7 @@ pub fn update(program: &Path, from: Version, fetch: &dyn Fetch) -> Result<Option
         return Ok(None);
     }
     // Old systems have a group for `/usr/local` whose members are as good as root.
-    owner::check(&[folder, program], owner::ALL)?;
+    others_cannot_change(&[folder, program])?;
     // Before the archive is fetched, as this fails where nothing can be written.
     let private = Private::inside(folder).map_err(|e| match e.kind() {
         io::ErrorKind::PermissionDenied => anyhow::anyhow!(not_allowed(program)),
@@ -92,14 +93,22 @@ pub fn update(program: &Path, from: Version, fetch: &dyn Fetch) -> Result<Option
     })?;
     keep_rights(&program.metadata()?, &File::open(&new)?)
         .context("can't give the new program its rights")?;
-    check_version(&new, to, TIME)?;
+    check_version(&new, "alola", to, TIME)?;
     check_stopped(fetch)?;
     let swapped = match cfg!(windows) {
-        true => swap_aside(&new, program, |from, to| fs::rename(from, to)),
+        true => {
+            let aside = program.with_extension("old.exe");
+            swap(&new, program, &aside, |from, to| fs::rename(from, to))
+        }
         false => fs::rename(&new, program).map_err(Into::into),
     };
     swapped.with_context(|| format!("cannot replace {}", shown(program)))?;
     Ok(Some(to))
+}
+
+/// An error if this program runs as root and others could make it change something else.
+pub fn others_cannot_change(paths: &[&Path]) -> Result<()> {
+    owner::check(paths, owner::ALL)
 }
 
 fn not_allowed(program: &Path) -> String {
@@ -117,7 +126,7 @@ fn not_allowed(program: &Path) -> String {
 }
 
 /// How to update a program that something else has installed.
-fn managed(program: &Path) -> Option<&'static str> {
+pub fn managed(program: &Path) -> Option<&'static str> {
     let path = format!("{}/", shown(program).to_lowercase());
     let is_in = |folders: &[&str]| folders.iter().any(|folder| path.contains(folder));
     let starts = |folders: &[&str]| folders.iter().any(|folder| path.starts_with(folder));
@@ -166,12 +175,28 @@ fn system(os: &str, arch: &str) -> Option<String> {
 
 /// Gets the program into the private folder.
 fn get(version: Version, private: &Path, fetch: &dyn Fetch) -> Result<PathBuf> {
+    let ending = if OS == "windows" { "zip" } else { "tar.gz" };
+    let file = format!("alola{}", std::env::consts::EXE_SUFFIX);
+    let program = unpacked("alola", version, ending, &file, private, fetch)?;
+    if !program.symlink_metadata()?.is_file() {
+        bail!("the archive has no program in it");
+    }
+    Ok(program)
+}
+
+/// Gets the archive for this system of one of the programs, and unpacks `part` of it, a file
+/// or a folder, into the private folder. It is no link.
+pub fn unpacked(
+    program: &str,
+    version: Version,
+    ending: &str,
+    part: &str,
+    private: &Path,
+    fetch: &dyn Fetch,
+) -> Result<PathBuf> {
     let system = system(OS, ARCH).context("there is no program for this system")?;
-    let name = format!("alola-{version}-{system}");
-    let archive = match OS {
-        "windows" => format!("{name}.zip"),
-        _ => format!("{name}.tar.gz"),
-    };
+    let name = format!("{program}-{version}-{system}");
+    let archive = format!("{name}.{ending}");
     let wanted = [("SHA256SUMS", SUMS_LIMIT), (&archive, ARCHIVE_LIMIT)];
     let wanted = wanted.map(|(file, most)| Wanted {
         url: format!("{RELEASES}download/v{version}/{file}"),
@@ -184,33 +209,26 @@ fn get(version: Version, private: &Path, fetch: &dyn Fetch) -> Result<PathBuf> {
         bail!("{archive} isn't the file that SHA256SUMS names");
     }
 
-    // Only this one file, in a folder with nothing else.
-    let program = format!("{name}/alola{}", std::env::consts::EXE_SUFFIX);
+    // Only this one part, in a folder with nothing else.
+    let part = format!("{name}/{part}");
     let folder = private.join("unpacked");
     fs::create_dir(&folder)?;
     let mut tar = Command::new(system_program("tar")?);
     // The files belong to this user, whoever the archive names.
-    tar.args(if OS == "windows" {
-        &["-x", "-o"][..]
-    } else {
-        &["-x", "-o", "-z"]
-    });
-    tar.args(["-f", "../1", &program]).current_dir(&folder);
+    tar.args(["-x", "-o"]);
+    if ending == "tar.gz" {
+        tar.arg("-z");
+    }
+    tar.args(["-f", "../1", &part]).current_dir(&folder);
     let output = run_within(&mut tar, "", TAR_TIME).context("cannot run tar")?;
     if !output.status.success() {
         bail!("tar can't unpack {archive}");
     }
-    let program = folder.join(program);
-    let is_file = |path: &Path| path.symlink_metadata().is_ok_and(|about| about.is_file());
-    if !is_file(&program)
-        || real_path(&program)?
-            != real_path(&folder)?
-                .join(&name)
-                .join(program.file_name().unwrap_or_default())
-    {
+    let place = folder.join(&part);
+    if real_path(&place).ok() != Some(real_path(&folder)?.join(&part)) {
         bail!("{archive} has no program in it");
     }
-    Ok(program)
+    Ok(place)
 }
 
 /// The hash that a list such as that of `sha256sum` has for a file.
@@ -224,37 +242,37 @@ fn hash_of<'a>(file: &str, sums: &'a str) -> Option<&'a str> {
     hashes.next().filter(|_| hashes.next().is_none())
 }
 
-/// Starts the new program, before it takes the place of the old one.
-fn check_version(program: &Path, version: Version, time: Duration) -> Result<()> {
+/// Starts the new program, called `name`, before it takes the place of the old one.
+pub fn check_version(program: &Path, name: &str, version: Version, time: Duration) -> Result<()> {
     let output = run_within(Command::new(program).arg("--version"), "", time);
     let output = output.context("the new program doesn't start, so the old one stays")?;
     let said = String::from_utf8_lossy(&output.stdout);
-    if !output.status.success() || said.trim_end() != format!("alola {version}") {
+    if !output.status.success() || said.trim_end() != format!("{name} {version}") {
         bail!("the new program doesn't work here, so the old one stays");
     }
     Ok(())
 }
 
-/// Windows can't replace a program that runs, and can rename it. So it goes aside, and
-/// comes back if the new one can't take its place.
-fn swap_aside(
+/// Puts `new` in the place of `program`, which goes `aside` and comes back if the new one
+/// can't take its place. Windows can't replace a program that runs, and can rename it.
+pub fn swap(
     new: &Path,
     program: &Path,
+    aside: &Path,
     rename: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> Result<()> {
-    let aside = program.with_extension("old.exe");
     // That of the last update.
-    match fs::remove_file(&aside) {
+    match fs::remove_file(aside) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => {
             let text = "it may still run: stop each `alola serve` first";
-            return Err(e).with_context(|| format!("cannot remove {}, as {text}", shown(&aside)));
+            return Err(e).with_context(|| format!("cannot remove {}, as {text}", shown(aside)));
         }
         _ => {}
     }
-    rename(program, &aside)?;
+    rename(program, aside)?;
     if let Err(e) = rename(new, program) {
-        rename(&aside, program)
-            .with_context(|| format!("the old program is now {}: rename it back", shown(&aside)))?;
+        rename(aside, program)
+            .with_context(|| format!("the old program is now {}: rename it back", shown(aside)))?;
         return Err(e.into());
     }
     Ok(())
@@ -345,7 +363,7 @@ mod tests {
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         let start = std::time::Instant::now();
         let version = Version::read("1.0.0").unwrap();
-        assert!(check_version(&program, version, Duration::from_millis(100)).is_err());
+        assert!(check_version(&program, "alola", version, Duration::from_millis(100)).is_err());
         assert!(start.elapsed() < Duration::from_secs(20));
     }
 
@@ -361,12 +379,14 @@ mod tests {
             true => Err(io::Error::other("no")),
             false => fs::rename(from, to),
         };
-        assert!(swap_aside(&path("new"), &path("alola.exe"), fails).is_err());
+        let (new, program) = (path("new"), path("alola.exe"));
+        let aside = path("alola.old.exe");
+        assert!(swap(&new, &program, &aside, fails).is_err());
         assert_eq!(read("alola.exe").as_deref(), Some("old"));
         assert_eq!(read("alola.old.exe"), None);
 
         let rename = |from: &Path, to: &Path| fs::rename(from, to);
-        swap_aside(&path("new"), &path("alola.exe"), rename).unwrap();
+        swap(&new, &program, &aside, rename).unwrap();
         assert_eq!(read("alola.exe").as_deref(), Some("new"));
         assert_eq!(read("alola.old.exe").as_deref(), Some("old"));
     }
