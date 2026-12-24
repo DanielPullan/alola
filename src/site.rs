@@ -26,6 +26,8 @@ use crate::htaccess::{Access, Top, Verdict};
 use crate::left_out;
 use crate::php;
 use crate::real_path::{link_targets, real_path, shown};
+#[cfg(feature = "server")]
+use crate::security;
 use crate::stand_ins::pagination::Pagination;
 use crate::stand_ins::redirects::{Redirects, To, asked, inside};
 use crate::stand_ins::search::{self, Search, Wanted};
@@ -234,10 +236,10 @@ impl Site {
         Site::load_with(root, &instead)
     }
 
-    /// Reads the site for an export. `address` takes the place of its
-    /// `base_url`. What isn't used of the site isn't among the warnings.
-    pub(crate) fn load_for_export(root: &Path, address: &str) -> Result<Site> {
-        Site::load_at(root, address, Timestamp::now())
+    /// Reads the site for an export, as if `instead` were on the disk. `address` takes the
+    /// place of its `base_url`. What isn't used of the site isn't among the warnings.
+    pub(crate) fn load_for_export(root: &Path, instead: &Instead, address: &str) -> Result<Site> {
+        Site::build(root, instead, None, Some(address), Timestamp::now())
     }
 
     /// The same as if it were read at the time `now`, as dates can depend on it.
@@ -318,6 +320,12 @@ impl Site {
     /// files and its settings. Some may not be there yet.
     pub(crate) fn theme_files(&self) -> &HashSet<PathBuf> {
         &self.theme_files
+    }
+
+    /// The folder of the theme.
+    #[cfg(not(target_os = "wasi"))]
+    pub(crate) fn theme_folder(&self) -> &Path {
+        &self.theme_source.dir
     }
 
     /// Whether something failed that may be over soon, such as reading a page
@@ -543,6 +551,18 @@ impl Site {
             site.warnings.extend(warning);
         }
         Ok(site)
+    }
+
+    /// The rules for browsers, for a file with this type.
+    #[cfg(feature = "server")]
+    pub(crate) fn policy(&self, content_type: &str) -> String {
+        let place = match content_type.starts_with("image/svg") {
+            true => security::Place::HeaderOfSvg,
+            false => security::Place::Header,
+        };
+        let own = [&self.own_address, &self.cfg.base_url];
+        let own: Vec<&str> = own.into_iter().flatten().map(String::as_str).collect();
+        self.cfg.security.policy(&own, place)
     }
 
     /// Makes the page a visitor asked for. It never fails: a page which

@@ -14,8 +14,8 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{
-    ALLOW, CONTENT_LENGTH, CONTENT_TYPE, HOST, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED,
-    LOCATION, RETRY_AFTER, X_CONTENT_TYPE_OPTIONS,
+    ALLOW, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HOST, IF_MODIFIED_SINCE,
+    IF_NONE_MATCH, LAST_MODIFIED, LOCATION, REFERRER_POLICY, RETRY_AFTER, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::Response;
@@ -28,6 +28,7 @@ use tokio::time::timeout;
 use tokio_util::io::ReaderStream;
 
 use crate::log::Log;
+use crate::security;
 use crate::site::{PageRequest, PageResponse, Site, is_local_host, public_error_page};
 use crate::static_files::{StaticFile, Target};
 use crate::watch::Prepared;
@@ -258,8 +259,11 @@ async fn answer(State(server): State<Server>, request: Request) -> Response {
     // The body is dropped, so it isn't read.
     let (parts, _) = request.into_parts();
     let is_head = parts.method == Method::HEAD;
+    // One for the page and the headers, as a new one can come in between.
+    let site = server.site.load_full();
     let mut response = if is_head || parts.method == Method::GET {
-        server.respond(&parts.uri, &parts.headers).await
+        let site = site.clone();
+        server.respond(site, &parts.uri, &parts.headers).await
     } else {
         let mut refused = plain(
             StatusCode::METHOD_NOT_ALLOWED,
@@ -269,9 +273,20 @@ async fn answer(State(server): State<Server>, request: Request) -> Response {
         refused.headers_mut().insert(ALLOW, allowed);
         refused
     };
-    let nosniff = HeaderValue::from_static("nosniff");
     let headers = response.headers_mut();
-    headers.insert(X_CONTENT_TYPE_OPTIONS, nosniff);
+    let kind = headers
+        .get(CONTENT_TYPE)
+        .and_then(|kind| kind.to_str().ok());
+    // Its names were checked when the settings were read.
+    if let Ok(policy) = HeaderValue::from_str(&site.policy(kind.unwrap_or(""))) {
+        headers.insert(CONTENT_SECURITY_POLICY, policy);
+    }
+    for (name, value) in [
+        (X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (REFERRER_POLICY, security::REFERRER_POLICY),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
     if is_head {
         *response.body_mut() = Body::empty();
     }
@@ -279,12 +294,16 @@ async fn answer(State(server): State<Server>, request: Request) -> Response {
 }
 
 impl Server {
-    async fn respond(&self, uri: &axum::http::Uri, headers: &HeaderMap) -> Response {
+    async fn respond(
+        &self,
+        site: Arc<Site>,
+        uri: &axum::http::Uri,
+        headers: &HeaderMap,
+    ) -> Response {
         let length = uri.path().len() + uri.query().map_or(0, str::len);
         if length > URL_LIMIT {
             return plain(StatusCode::URI_TOO_LONG, "This address is too long.");
         }
-        let site = self.site.load_full();
         let host = match headers.get(HOST) {
             Some(host) => host.to_str().unwrap_or_default(),
             None => uri.authority().map_or("", |authority| authority.as_str()),
@@ -470,6 +489,9 @@ fn send_file(found: StaticFile, request: &HeaderMap) -> Response {
     let mut response = if is_known {
         let mut response = Response::new(Body::empty());
         *response.status_mut() = StatusCode::NOT_MODIFIED;
+        // The browser renews the rules with it, and these depend on the type.
+        let kind = HeaderValue::from_static(found.content_type);
+        response.headers_mut().insert(CONTENT_TYPE, kind);
         response
     } else {
         // If the file shrinks now, the connection ends early, and the visitor

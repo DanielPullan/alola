@@ -18,6 +18,7 @@ mod php;
 pub mod post;
 pub mod private_names;
 mod real_path;
+pub mod security;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod site;

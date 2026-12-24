@@ -3,7 +3,7 @@
 {% set year = posts ? (posts|last).time|date('Y') : '' %}
 {% for entry in entries %}
   <li>
-    {% if entry.time %}<time datetime="{{ entry.time|date('Y-m-d') }}">{{ english ? entry.time|date(entry.time|date('Y') == year ? 'j F' : 'j F Y') : entry.date_formatted }}</time>{% endif %}
+    {% if entry.time %}<time datetime="{{ entry.time|date('Y-m-d') }}">{{ english and not dated ? entry.time|date(entry.time|date('Y') == year ? 'j F' : 'j F Y') : entry.date_formatted }}</time>{% endif %}
     <a href="{{ entry.url }}">{{ entry.title|default(entry.id) }}</a>
     {% if entry.description %}<p>{{ entry.description }}</p>{% endif %}
   </li>

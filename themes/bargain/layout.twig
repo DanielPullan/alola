@@ -1,5 +1,7 @@
 {# The frame of all pages. The other templates fill in the block "main". #}
 {% set theme = config.theme_config %}
+{# Whether the site says how it writes dates. Without the setting, Pico has this one. #}
+{% set dated = config.date_format != '%D %T' %}
 {% set lost = not current_page or current_page.id == '404' %}
 {% set section = lost ? '' : current_page.id|split('/')|first %}
 {% set price = theme.price ?: '£0.00' %}

@@ -216,3 +216,39 @@ fn large_config_files_are_bounded() {
         "{e}"
     );
 }
+
+#[test]
+fn themes_do_not_see_what_is_only_for_alola() {
+    let root = support::folder(&[
+        (
+            "config/a.yml",
+            "alola_security:\n    strict: true\n    fonts: [a.example]\n",
+        ),
+        (
+            "config/b.yml",
+            "alola_plugins: [PicoRobots]\nalola_security: {strict: false}\n",
+        ),
+    ]);
+    let (config, warnings) = Config::load(root.path()).unwrap();
+    assert!(config.security.strict);
+    assert_eq!(config.security.allowed[2], ["a.example"]);
+    assert_eq!(config.raw.get("alola_security"), None);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    for (setting, part) in [
+        ("alola_security: strict", "it holds other settings"),
+        ("alola_security: {strict: 'no'}", "strict is true or false"),
+        (
+            "alola_security: {video: a.example}",
+            "there is no \"video\" in it",
+        ),
+        (
+            "alola_security: {frames: '*'}",
+            "is not the name of a website",
+        ),
+        ("alola_security.strict: true", "alola_security.strict"),
+    ] {
+        let root = support::folder(&[("config/config.yml", setting)]);
+        let e = Config::load(root.path()).unwrap_err().to_string();
+        assert!(e.contains(part), "{setting}: {e}");
+    }
+}

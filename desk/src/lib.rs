@@ -18,6 +18,7 @@ pub mod publish;
 pub mod publishing;
 pub mod readers;
 pub mod reveal;
+pub mod security;
 pub mod serve;
 pub mod settings;
 pub mod sites;

@@ -6,7 +6,7 @@
   {% set size = post.id|content|striptags|replace({"\n": ' '})|split(' ')|filter(word => word|trim)|length %}
   {% set kind = signs.kind(post)|trim %}
   <li>
-    {% if post.date %}<time datetime="{{ post.time|date('Y-m-d') }}"><b>{{ post.time|date('j') }}</b> {{ post.time|date('M Y') }}</time>{% else %}<span></span>{% endif %}
+    {% if post.date %}<time datetime="{{ post.time|date('Y-m-d') }}">{% if dated %}{{ post.date_formatted }}{% else %}<b>{{ post.time|date('j') }}</b> {{ post.time|date('M Y') }}{% endif %}</time>{% else %}<span></span>{% endif %}
     {{ signs.sign(kind, signs.symbol(post)|trim) }}
     <div>
       <p class="kind">{{ signs.label(kind) }}</p>

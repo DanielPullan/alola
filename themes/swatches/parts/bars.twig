@@ -7,7 +7,7 @@
         <div class="bar">{% include 'parts/pic.twig' with {page: p} %}</div>
         <div class="what">
             <h2><a href="{{ p.url }}">{{ p.title ?: p.id }}</a></h2>
-            <p><b>{{ paints.name(p) }}</b>. {% if p.time %}<time datetime="{{ p.time|date('Y-m-d') }}">{{ p.time|date('j F Y') }}</time>. {% endif %}{{ p.meta.status ?: minutes ~ ' min read' }}.</p>
+            <p><b>{{ paints.name(p) }}</b>. {% if p.time %}<time datetime="{{ p.time|date('Y-m-d') }}">{{ dated ? p.date_formatted : p.time|date('j F Y') }}</time>. {% endif %}{{ p.meta.status ?: minutes ~ ' min read' }}.</p>
         </div>
     </li>
 {% endfor %}

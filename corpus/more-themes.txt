@@ -7,15 +7,15 @@
 # Each also needs its place in docs/themes.md, with its author and licence. Then
 # `cargo xtask theme-list` writes the list anew.
 
-bargain             https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/bargain
-desktop95           https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/desktop95
+bargain             https://github.com/DanielPullan/alola.git  8c18a663ef1084fc3b898542bf8d1636a4e2320b  themes/bargain
+desktop95           https://github.com/DanielPullan/alola.git  8c18a663ef1084fc3b898542bf8d1636a4e2320b  themes/desktop95
 headache            https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/headache
 heavy               https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/heavy
-lampblack           https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/lampblack
-livewire            https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/livewire
-moonlight           https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/moonlight
+lampblack           https://github.com/DanielPullan/alola.git  8c18a663ef1084fc3b898542bf8d1636a4e2320b  themes/lampblack
+livewire            https://github.com/DanielPullan/alola.git  8c18a663ef1084fc3b898542bf8d1636a4e2320b  themes/livewire
+moonlight           https://github.com/DanielPullan/alola.git  8c18a663ef1084fc3b898542bf8d1636a4e2320b  themes/moonlight
 small-improvements  https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/small-improvements
-swatches            https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/swatches
-databook            https://github.com/DanielPullan/alola.git  a1b8cda7273d48ae45e4cd82dd244eb1d246a9de  examples/techblog/themes/databook
+swatches            https://github.com/DanielPullan/alola.git  8c18a663ef1084fc3b898542bf8d1636a4e2320b  themes/swatches
+databook            https://github.com/DanielPullan/alola.git  8c18a663ef1084fc3b898542bf8d1636a4e2320b  examples/techblog/themes/databook
 pegboard            https://github.com/DanielPullan/alola.git  a1b8cda7273d48ae45e4cd82dd244eb1d246a9de  examples/portfolio/themes/pegboard
-silt                https://github.com/DanielPullan/alola.git  a1b8cda7273d48ae45e4cd82dd244eb1d246a9de  examples/journal/themes/silt
+silt                https://github.com/DanielPullan/alola.git  8c18a663ef1084fc3b898542bf8d1636a4e2320b  examples/journal/themes/silt

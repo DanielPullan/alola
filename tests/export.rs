@@ -2086,3 +2086,63 @@ fn a_list_is_printed_as_the_word_array_with_one_warning() {
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains("index.twig: a map (with boat, berths) is printed"));
 }
+
+/// With the strict setting each page has the rules in it, before all else. Without it, no
+/// page changes.
+#[test]
+fn strict_rules_stand_in_each_page() {
+    let head = "<!doctype html>\n<html lang=\"en\">\n<head>\n";
+    let index = format!("{head}<meta charset=\"utf-8\"><title>x</title></head>{{{{ content }}}}");
+    let start = |setting: &'static str| {
+        let files = [
+            ("themes/default/index.twig", &*index),
+            ("themes/default/part.twig", "<p>{{ content }}</p>"),
+            ("content/part.md", "---\nTemplate: part\n---\nx"),
+            ("content/new.md", "x"),
+            ("content/search.md", "x"),
+            ("assets/own.html", "<!doctype html><title>x</title>"),
+            (
+                "config/z.yml",
+                "alola_plugins: [Redirects, PicoSearch, PicoRobots]\nRedirects: {old: new}",
+            ),
+            ("config/config.yml", setting),
+        ];
+        Export::of(&files, Some("https://example.com/notes/"))
+    };
+    let rules = "<meta http-equiv=\"Content-Security-Policy\" content=\"\
+        script-src 'self' https://example.com; style-src 'self' https://example.com; \
+        font-src 'self' https://example.com data:; \
+        frame-src 'self' https://example.com www.video.example; style-src-attr 'unsafe-inline'; \
+        object-src 'none'; base-uri 'self' https://example.com\">";
+    let plain = start("alola_security: {frames: www.video.example}");
+    let strict = start("alola_security: {frames: www.video.example, strict: true}");
+    assert_eq!(plain.files(), strict.files());
+    for file in strict.files() {
+        let (old, new) = (plain.raw(&file), strict.raw(&file));
+        let has_rules =
+            file.ends_with(".html") && !["assets/own.html", "part/index.html"].contains(&&*file);
+        if !has_rules {
+            assert_eq!(old, new, "{file}");
+            continue;
+        }
+        assert!(!old.contains("http-equiv=\"Content"), "{file}");
+        assert_eq!(new.matches(rules).count(), 1, "{file}: {new}");
+        // All but the redirect say themselves that they are in UTF-8, still early enough.
+        assert_eq!(new.replacen(rules, "", 1), old, "{file}");
+        let before = new.split_once(rules).unwrap().0;
+        assert!(
+            !before.contains("<title>") && !before.contains("<script"),
+            "{file}"
+        );
+        let encoding = new.find("charset=\"utf-8\"").unwrap();
+        assert!(encoding < 1000, "{file}: {encoding}");
+    }
+    for file in [
+        "index.html",
+        "404.html",
+        "old/index.html",
+        "search/index.html",
+    ] {
+        assert!(strict.raw(file).contains(rules), "{file}");
+    }
+}

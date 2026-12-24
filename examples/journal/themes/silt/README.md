@@ -20,6 +20,8 @@ All of them are optional, and go under `theme_config` in `config/config.yml`.
 | `language` | The language you write in, such as `en` or `de` | `en` |
 | `icon` | A picture for the browser's tab | A small tide staff |
 
+Dates follow the setting `date_format` of the site. Without it, the theme writes them in its own way.
+
 ## Headers of a page
 
 | Header | What it does |

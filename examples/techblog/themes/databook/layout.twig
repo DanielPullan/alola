@@ -1,5 +1,7 @@
 {# The frame of every page. The others extend it and fill its block `main`, and can use all that is set here. #}
 {% set theme = config.theme_config|default({}) %}
+{# Whether the site says how it writes dates. Without the setting, Pico has this one. #}
+{% set dated = config.date_format != '%D %T' %}
 {# Pico has no current page where an address leads nowhere, so this is how the page 404 is told from others. #}
 {% set lost = not current_page or current_page.id == '404' %}
 {% set is_front = not lost and current_page.id == 'index' %}

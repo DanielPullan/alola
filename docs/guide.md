@@ -9,6 +9,7 @@ this doesn't explain them. If you don't, start with [Your first blog, step by st
 - [Running a site](#running-a-site)
 - [Checking a site](#checking-a-site)
 - [Publishing plain files](#publishing-plain-files)
+- [Security headers](#security-headers)
 - [Plugins](#plugins)
 - [Settings](#settings)
 - [Where it differs from Pico](#where-it-differs-from-pico)
@@ -24,6 +25,7 @@ Alola is an early version. Compare the pages with your old site before you switc
 | The site's sources, without Pico and PHP | `alola convert` |
 | A new post in a site | [`alola post`](#a-new-post) |
 | To know what is wrong in a site | [`alola check`](#checking-a-site) |
+| Browsers to refuse what doesn't come from your site | [the strict setting](#the-strict-setting) |
 | Another theme for a site | [`alola theme`](#another-theme) |
 | The newest version of Alola | [`alola update`](#updating) |
 
@@ -355,6 +357,8 @@ and `index.twig`:
 `{% extends "layout.twig" %}`, as in `themes/slipway/`. Good to know:
 
 - `{{ theme_url }}/style.css` and `{{ assets_url }}/a.png` are the addresses of files. `base_url` has no `/` at its end
+- `{{ page.date_formatted }}` is a date as the setting `date_format` writes it, and `{{ meta.date_formatted }}` that of the page being
+  shown. The filter `date` has a form of its own, and the setting doesn't count there
 - `{{ 'about'|link }}` is the address of a page. `'blog'|link` works for `content/blog/index.md`, and `'feed'|link` for the feed
 - `pages('blog')` gives the pages in that folder, without its own `index.md`. `|reverse` turns them round
 - the feed wants the site's order oldest first: `pages_order_by: date` with `pages_order: asc`
@@ -377,6 +381,8 @@ This makes all pages, writes none of them, and says what a visitor would find wr
 
 It finds links and pictures in the site that lead nowhere, pictures without an `alt`, pages without a title, dates that can't be read,
 templates that the theme lacks, and pages that can't be shown. What is wrong on several pages is said once, as it is most likely in the theme.
+
+`alola check --strict` also says what [the strict setting](#the-strict-setting) would stop, before you turn it on.
 
 It doesn't try links to other websites. It takes the site as `alola build` does, so it doesn't notice files outside `assets/` that
 [`alola serve` doesn't send](#what-your-web-server-has-to-send).
@@ -451,6 +457,110 @@ nginx:
     }
 
 In a subfolder, the error page is `/notes/404.html`.
+
+## Security headers
+
+A web server can tell browsers what to refuse. Alola knows two levels.
+
+**The first level** is for every site. `alola serve` sends it with each answer:
+
+| Header | What it does |
+|---|---|
+| `Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'` | Other websites can't show yours in a frame. No `<object>` and `<embed>`. A `<base>` can only lead to your own site |
+| `X-Content-Type-Options: nosniff` | Browsers take a file only for what it is |
+| `Referrer-Policy: strict-origin-when-cross-origin` | Other websites see that a visitor came from your site, but not from which page |
+
+If you have set `base_url`, that address counts as your own site too. None of the [themes that work](themes.md) loses anything. If a page of
+yours has an `<object>` or `<embed>`, `alola check` names it: use an `<iframe>` or a link.
+
+### The strict setting
+
+With it, scripts, style sheets, fonts and frames only come from your own site, and nothing runs that stands in the page itself. So text that
+somebody sneaks into a page can do less. It is off until you turn it on, as most Pico themes load something from elsewhere. The
+themes made for Alola and the blog of `alola new` need nothing from elsewhere.
+
+First see what would stop working:
+
+    alola check --strict
+
+It names the page or the file of the theme, with the line, and says what to do:
+
+    /film (content/film.md)
+      line 5: the strict setting stops the frame from www.youtube-nocookie.com: allow it with `frames: www.youtube-nocookie.com`, or link to it instead
+
+Then turn it on in `config/config.yml`, with the names that you want to allow:
+
+    alola_security:
+        strict: true
+        frames: [www.youtube-nocookie.com]
+        styles: [fonts.googleapis.com]
+        fonts: [fonts.gstatic.com]
+
+| Name | What it allows |
+|---|---|
+| `strict` | `true` turns it on, `false` or no line turns it off |
+| `scripts` | Scripts from these websites. Each can then do on your pages what it likes |
+| `styles` | Style sheets |
+| `fonts` | Fonts. Those that stand in your own style sheets are always allowed |
+| `frames` | Pages in an `<iframe>`, such as videos and maps |
+
+- A name is that of a website, without what comes after it. `*.example.com` stands for all names below `example.com`.
+- Pictures, films and sound can come from anywhere, and forms can go anywhere.
+- What stands in the page itself can't be allowed: `<script>` and `<style>` with text in them, `onclick` and the like, and links with
+  `javascript:`. Put it into a file. `style="…"` in a tag works, as tables in Markdown need it.
+- Alola's own additions work with it: the search in plain files, redirects, the table of contents and all other plugins.
+- `alola check` can't see what a script does once it runs. If it loads something from elsewhere, only the browser says so, in its console.
+
+### With a web server in front
+
+Don't send the same header twice. For `alola serve`, set nothing for these three in your web server, and all is well. If two
+`Content-Security-Policy` headers arrive, browsers follow both, so the stricter one wins each time. Nothing gets less safe, but you can't
+allow anything that way. To send one of your own instead, take Alola's away first. In nginx, in the `location` with `proxy_pass`:
+
+    proxy_hide_header Content-Security-Policy;
+    add_header Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://intranet.example.com" always;
+
+In Apache, `Header set` puts yours in its place. `Header always set` doesn't, and both would arrive:
+
+    Header set Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://intranet.example.com"
+
+Of two `Referrer-Policy` headers the last one counts, and two with `nosniff` say the same. An `X-Frame-Options` of your web server does no harm: browsers leave it aside, as the policy says who may frame the site.
+
+### For plain files
+
+`alola build` can't send headers. Your web host does, so tell it. nginx, inside `server`:
+
+    add_header Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+A `location` with an `add_header` of its own doesn't get these, so repeat them there.
+
+Apache, inside `<VirtualHost>` or in an `.htaccess`. It needs `mod_headers`:
+
+    Header always set Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+Hosts such as Netlify and Cloudflare Pages read a file `_headers` at the top. Put it into your site's folder, and `alola build` takes
+it along:
+
+    /*
+      Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'
+      X-Content-Type-Options: nosniff
+      Referrer-Policy: strict-origin-when-cross-origin
+
+**With the strict setting,** `alola build` writes the rules into each page as a `<meta>` tag. That works on any host, also on GitHub Pages,
+which sends no headers of yours. The lines above are still good, as a page can't say itself who may frame it.
+
+Two kinds of files don't have the tag: your own HTML files, which are copied as they are, and pages whose template has no `<html>`, `<head>`
+or `<body>`. For these the host has to send the strict rules. Put this in place of the first `Content-Security-Policy` above, in one line:
+
+    script-src 'self'; style-src 'self'; font-src 'self' data:; frame-src 'self'; style-src-attr 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'
+
+Add the names that you allow after the `'self'` of their kind, as `script-src` for `scripts`, `style-src` for `styles`, `font-src` for `fonts`
+and `frame-src` for `frames`. The page and the header both count, so a name has to be in both. An SVG with a `<style>` in it that is opened by itself
+loses its colours with this header; as a picture in a page it keeps them.
 
 ## Plugins
 
@@ -594,7 +704,8 @@ The same pages are found in the same order as with `alola serve`, but:
   `Category`, and without the comments beside them and the quotation marks around them. **Everybody can read the list**, and it has all other words of a page's file, also those of comments.
 - An old address such as `/search/words` only leads to the search with `--address`, and if the host shows `404.html`.
 - The script's own words are English. It needs JavaScript and a web server: files that are opened from a disk can't search, and the
-  page says so. With a `Content-Security-Policy`, `script-src 'self'; connect-src 'self'` is enough.
+  page says so. It works with [the strict setting](#the-strict-setting). In a `Content-Security-Policy` of your own, `script-src 'self';
+  connect-src 'self'` is enough.
 
 ### PicoExcerpt and PicoParsePagesContent
 
@@ -792,7 +903,8 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 | Setting | In Alola |
 |---|---|
 | `site_title`, `theme`, `theme_config`, `themes_url`, `assets_url` | As in Pico |
-| `date_format`, `timezone` | As in Pico. Without `timezone` it is UTC, whatever PHP was set to |
+| `date_format` | As in Pico: see [My dates look wrong](#my-dates-look-wrong) |
+| `timezone` | As in Pico. Without it, it is UTC, whatever PHP was set to |
 | `pages_order_by`, `pages_order_by_meta`, `pages_order` | As in Pico |
 | `content_dir`, `content_ext`, `content_config` | As in Pico. A `content_dir` outside the site, such as `../notes`, is read too, and `alola serve` says where it is |
 | `assets_dir` | As in Pico, but `alola serve` sends nothing from a folder outside the site |
@@ -802,6 +914,7 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 | `twig_config.strict_variables` | Only `false`. `true` is an error |
 | `twig_config.charset` | Only `utf-8` |
 | `alola_plugins` | Alola's own: see [Plugins](#plugins) |
+| `alola_security` | Alola's own: see [The strict setting](#the-strict-setting) |
 | `PicoDeprecated.enabled` | `false` treats an old theme as a new one, as in Pico |
 | `twig_config.cache`, `auto_reload`, `debug` | Ignored |
 | `debug` | Themes can read it. Otherwise ignored |
@@ -996,6 +1109,53 @@ You see the old templates until the new ones work. The line before it says what 
 
 **A header is empty in a template.** Your own headers keep their capitals: `Image: a.webp` is `meta.Image`, and `meta.image` is empty,
 without a warning. For `meta.image`, name it in `pico-theme.yml`: `meta: { Image: image }`.
+
+### My fonts, a video or a button stopped working
+
+Somebody may have turned on [the strict setting](#the-strict-setting). Look for `alola_security` with `strict: true` in the files in `config/`.
+`alola check` then names what is stopped, in which file, and what to do.
+
+**To allow one thing,** add its website. `alola check` gives the line. For a YouTube video and Google's fonts:
+
+    alola_security:
+        strict: true
+        frames: [www.youtube-nocookie.com]
+        styles: [fonts.googleapis.com]
+        fonts: [fonts.gstatic.com]
+
+A button with `onclick`, or a script in the page itself, can't be allowed. Put the script into a file in `assets/`, load that with
+`<script src="%assets_url%/buttons.js" defer></script>`, and let it use `addEventListener`.
+
+**To turn it off,** write `strict: false`. With plain files, build and upload the site again, as the rules are in each page.
+
+If `alola check` finds nothing, open the browser's console with F12 and load the page again. It names what it refused, and which header
+said so. That can be one that [your web server sends](#with-a-web-server-in-front).
+
+An `<object>` or `<embed>`, such as for a PDF, never works with `alola serve`. Use an `<iframe>` or a link.
+
+### My dates look wrong
+
+The setting `date_format` in `config/config.yml` says how dates look. Without it, Pico writes `12/24/26 00:00:00`, and so does Alola.
+
+| `date_format` | Gives |
+|---|---|
+| `"%d.%m.%Y"` | 24.12.2026 |
+| `"%d/%m/%Y"` | 24/12/2026 |
+| `"%-d %B %Y"` | 24 December 2026 |
+| `"%B %-d, %Y"` | December 24, 2026 |
+| `"%m/%d/%Y"` | 12/24/2026 |
+| `"%Y-%m-%d"` | 2026-12-24 |
+
+Keep the quotation marks. Names of months are always English. If the day itself is wrong, look at the `Date` of the page: write it like
+`2026-12-24`. A time close to midnight can fall on another day, so set `timezone` too, such as `timezone: Europe/London`.
+
+**The theme ignores my choice.** Some Pico themes write dates in a form of their own, and no setting changes that. You can see it in the
+theme's templates: `date_formatted` follows the setting, and `|date('…')` doesn't. In a copy of the theme, put `{{ page.date_formatted }}` where
+it has something like `{{ page.time|date('j F Y') }}`.
+
+The twelve themes made for Alola follow the setting wherever they write a whole date. If a site has no `date_format`, or `"%D %T"`, which
+is Pico's own, they keep their own form. If you got one of them before it did this, get it again: rename its folder in `themes/` and run
+`alola theme NAME`. What only looks like a date stays, such as the number of a paint in Swatches.
 
 ### Files and links
 

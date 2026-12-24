@@ -1,4 +1,4 @@
-{# Pages as versions, newest first. A version is the date, day first: 30.07.2025. `label` names the table. #}
+{# Pages as versions, newest first. A version is the date, day first unless the site says otherwise: 30.07.2025. `label` names the table. #}
 {% if cards %}
 <table class="log" aria-label="{{ label }}">
   <thead><tr><th scope="col">Version</th><th scope="col">Title</th><th scope="col" class="more">Size</th></tr></thead>
@@ -6,7 +6,7 @@
   {% for page in cards %}
     {% set size = page.id|content|striptags|replace({"\n": ' '})|split(' ')|filter(word => word|trim)|length %}
     <tr>
-      <td><code>{% if page.date %}<time datetime="{{ page.time|date('Y-m-d') }}">{{ page.time|date('d.m.Y') }}</time>{% else %}beta{% endif %}</code></td>
+      <td><code>{% if page.date %}<time datetime="{{ page.time|date('Y-m-d') }}">{{ dated ? page.date_formatted : page.time|date('d.m.Y') }}</time>{% else %}beta{% endif %}</code></td>
       <td><a href="{{ page.url }}">{{ page.title ?: page.id }}</a></td>
       <td class="more">{{ size }} {{ size == 1 ? 'word' : 'words' }}</td>
     </tr>

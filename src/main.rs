@@ -74,6 +74,10 @@ enum Command {
         /// The folder of the site
         #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
         root: PathBuf,
+        /// Also say what the strict setting of `alola_security` would stop, as if
+        /// it were on
+        #[arg(long)]
+        strict: bool,
     },
     /// List themes, or get one and use it
     ///
@@ -189,7 +193,7 @@ fn main() -> ExitCode {
             folder,
         } => post(&root, folder.as_deref(), &title),
         #[cfg(not(target_os = "wasi"))]
-        Command::Check { root } => return check(&root),
+        Command::Check { root, strict } => return check(&root, strict),
         #[cfg(not(target_os = "wasi"))]
         Command::Theme { name, root } => match name {
             Some(name) => theme(&root, &name),
@@ -211,8 +215,8 @@ fn failed(error: &anyhow::Error) -> ExitCode {
 
 /// Its status also says whether something was found, for scripts.
 #[cfg(not(target_os = "wasi"))]
-fn check(root: &Path) -> ExitCode {
-    match alola::export::check(root) {
+fn check(root: &Path, strict: bool) -> ExitCode {
+    match alola::export::check_with(root, &alola::site::Instead::default(), strict) {
         Ok(checked) => {
             print!("{checked}");
             match checked.is_clean() {
