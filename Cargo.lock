@@ -44,6 +44,7 @@ dependencies = [
  "clap",
  "getrandom",
  "image",
+ "libc",
  "memchr",
  "percent-encoding",
  "serde_json",

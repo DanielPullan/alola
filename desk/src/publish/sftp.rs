@@ -7,16 +7,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, ErrorKind, Read};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use super::plan::{Kind, Made, NEW, Place, Seen, There};
+use super::run::{Ran, Stop, run};
 use super::{
-    CHANGED_SERVER, NEW_SERVER, NOT_EMPTY, Sftp, Tested, Tools, Trouble, make_private, not_started,
-    program, setting, sum_of, write_whole,
+    CHANGED_SERVER, NEW_SERVER, NOT_EMPTY, Sftp, Tested, Tools, Trouble, make_private, program,
+    setting, sum_of, write_whole,
 };
 
 const COMMANDS: &str = "commands";
@@ -27,6 +28,10 @@ const KNOWN: &str = "known_hosts";
 /// What goes over one connection. It bounds what a run needs of the disk here.
 const FILES: usize = 200;
 const BYTES: u64 = 200 * 1024 * 1024;
+
+/// In bytes a second. A file that takes longer than this counts as stuck. A connection that is
+/// dead ends sooner, as `ssh` asks the server every 15 seconds.
+const SLOWEST: u64 = 4 * 1024;
 
 pub(super) struct Server<'a> {
     pub(super) way: &'a Sftp,
@@ -279,56 +284,49 @@ impl Server<'_> {
 
     /// Runs the commands one after another, and gives what each of them printed. It stops
     /// at the first that fails, but for those that start with a `-`. `each` hears how many
-    /// are done.
+    /// are done. `sizes` says how much each of them moves, if it does.
     fn run(
         &self,
         stage: &Stage,
         commands: &[String],
+        sizes: &[u64],
         each: &mut dyn FnMut(usize),
     ) -> Result<(Vec<Vec<String>>, String), Broken> {
         stage.write(COMMANDS, &(commands.join("\n") + "\n"))?;
         let mut sftp = program("sftp", self.tools);
         sftp.current_dir(&stage.0)
             .args(["-F", CONFIG, "-b", COMMANDS])
-            .args(["--", &self.address()])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = sftp.spawn().map_err(|e| not_started("sftp", &e))?;
-        let mut errors = child.stderr.take().expect("it is piped");
-        let errors = std::thread::spawn(move || {
-            let mut text = Vec::new();
-            let _ = errors.read_to_end(&mut text);
-            String::from_utf8_lossy(&text).into_owned()
-        });
+            .args(["--", &self.address()]);
         let mut printed: Vec<Vec<String>> = Vec::new();
-        let mut lines = BufReader::new(child.stdout.take().expect("it is piped"));
-        let mut line = Vec::new();
-        while lines
-            .read_until(b'\n', &mut line)
-            .is_ok_and(|length| length > 0)
-        {
-            let text = String::from_utf8_lossy(&line);
-            let text = text.trim_end_matches(['\r', '\n']);
-            // It prints each command before it starts with it.
-            if text.starts_with("sftp> ") {
-                if !printed.is_empty() {
-                    each(printed.len());
+        let mut rest = Vec::new();
+        let result = run(&mut sftp, "sftp", None, &self.tools.stop, &mut |part| {
+            rest.extend(part);
+            while let Some(end) = rest.iter().position(|byte| *byte == b'\n') {
+                let line: Vec<u8> = rest.drain(..=end).collect();
+                let text = String::from_utf8_lossy(&line);
+                let text = text.trim_end_matches(['\r', '\n']);
+                // It prints each command before it starts with it.
+                if text.starts_with("sftp> ") {
+                    if !printed.is_empty() {
+                        each(printed.len());
+                    }
+                    printed.push(Vec::new());
+                } else if let Some(last) = printed.last_mut() {
+                    last.push(text.to_owned());
                 }
-                printed.push(Vec::new());
-            } else if let Some(last) = printed.last_mut() {
-                last.push(text.to_owned());
             }
-            line.clear();
-        }
-        let result = child.wait();
-        let errors = errors.join().unwrap_or_default();
+            // It says nothing while a file is on its way.
+            let at = printed.len().saturating_sub(1);
+            let size = sizes.get(at).copied().unwrap_or(0);
+            self.tools.silence + Duration::from_secs(size / SLOWEST)
+        });
         let trouble = match result {
-            Ok(status) if status.success() && printed.len() == commands.len() => {
+            Ok(ran) if ran.is_good && printed.len() == commands.len() => {
                 each(commands.len());
-                return Ok((printed, errors));
+                return Ok((printed, ran.errors));
             }
-            Ok(_) => self.trouble(stage, &errors, printed.is_empty()),
-            Err(e) => not_started("sftp", &e),
+            Ok(ran) => self.trouble(stage, &ran.errors, printed.is_empty()),
+            Err(trouble) => trouble,
         };
         Err(Broken {
             done: printed.len().saturating_sub(1),
@@ -338,7 +336,7 @@ impl Server<'_> {
 
     /// Runs commands of which none has to do with a file that is being changed.
     fn ask(&self, commands: &[String]) -> Result<(Vec<Vec<String>>, String), Trouble> {
-        Ok(self.run(&self.stage(false)?, commands, &mut |_| {})?)
+        Ok(self.run(&self.stage(false)?, commands, &[], &mut |_| {})?)
     }
 
     /// What the messages of `sftp` and `ssh` mean.
@@ -346,7 +344,18 @@ impl Server<'_> {
         let mut trouble = explained(errors, &self.way.host, is_connecting);
         match trouble.code {
             NEW_SERVER | CHANGED_SERVER => match self.first_look() {
-                Ok((fingerprint, _)) => trouble.fingerprint = Some(fingerprint),
+                Ok((fingerprint, lines)) => {
+                    // A key of another kind is no new server either.
+                    let known = fs::read_to_string(self.own.join(KNOWN)).unwrap_or_default();
+                    let is_same = |a: &str, b: &str| a.split(' ').next() == b.split(' ').next();
+                    if known
+                        .lines()
+                        .any(|old| lines.lines().any(|new| is_same(old, new)))
+                    {
+                        trouble = changed_server(&self.way.host);
+                    }
+                    trouble.fingerprint = Some(fingerprint);
+                }
                 Err(other) => return other,
             },
             "sign_in" => {
@@ -374,8 +383,8 @@ impl Server<'_> {
         keygen
             .current_dir(&stage.0)
             .args(["-l", "-E", "sha256", "-f", KNOWN]);
-        let printed = keygen.output().map_err(|e| not_started("ssh-keygen", &e))?;
-        let printed = String::from_utf8_lossy(&printed.stdout).into_owned();
+        let printed = self.simply(&mut keygen, "ssh-keygen")?.out;
+        let printed = String::from_utf8_lossy(&printed).into_owned();
         // Such as `256 SHA256:… example.com (ED25519)`.
         let mut words = printed.split_whitespace();
         match words.find(|word| word.starts_with("SHA256:")) {
@@ -394,8 +403,13 @@ impl Server<'_> {
         let mut sftp = program("sftp", self.tools);
         sftp.current_dir(&stage.0)
             .args(["-F", CONFIG, "-b", COMMANDS, "--", &self.address()]);
-        let output = sftp.output().map_err(|e| not_started("sftp", &e))?;
-        Ok(String::from_utf8_lossy(&output.stderr).into_owned())
+        Ok(self.simply(&mut sftp, "sftp")?.errors)
+    }
+
+    fn simply(&self, command: &mut Command, name: &str) -> Result<Ran, Trouble> {
+        run(command, name, None, &self.tools.stop, &mut |_| {
+            self.tools.silence
+        })
     }
 
     pub(super) fn accept(&self, fingerprint: &str) -> Result<(), Trouble> {
@@ -433,7 +447,7 @@ impl Server<'_> {
         let mut ssh = program("ssh", self.tools);
         ssh.current_dir(&stage.0)
             .args(["-F", CONFIG, "-G", "--", &self.way.host]);
-        let printed = ssh.output().ok()?.stdout;
+        let printed = self.simply(&mut ssh, "ssh").ok()?.out;
         let printed = String::from_utf8_lossy(&printed).into_owned();
         let keys = printed
             .lines()
@@ -450,9 +464,8 @@ impl Server<'_> {
         let is_locked = |key: &&PathBuf| {
             let mut keygen = program("ssh-keygen", self.tools);
             keygen.args(["-y", "-P", "", "-f"]).arg(key);
-            keygen.output().is_ok_and(|output| {
-                String::from_utf8_lossy(&output.stderr).contains("incorrect passphrase")
-            })
+            let ran = self.simply(&mut keygen, "ssh-keygen");
+            ran.is_ok_and(|ran| ran.errors.contains("incorrect passphrase"))
         };
         let locked = keys.iter().find(is_locked)?;
         let add = match cfg!(target_os = "macos") {
@@ -495,17 +508,14 @@ impl Server<'_> {
         let seen = self.look(&BTreeSet::from([String::new()]))?;
         let stage = self.stage(false)?;
         stage.write("test", "")?;
-        let name = format!(
-            ".alola-desk-test-{}",
-            stage.0.file_name().unwrap_or_default().display()
-        );
+        let name = format!(".alola-desk-test-{}", super::random());
         let (one, two) = (self.path(&name), self.path(&(name.clone() + "-2")));
         let commands = [
             format!("put \"test\" {one}"),
             format!("rename {one} {two}"),
             format!("rm {two}"),
         ];
-        let result = self.run(&stage, &commands, &mut |_| {});
+        let result = self.run(&stage, &commands, &[], &mut |_| {});
         if let Err(broken) = result {
             if broken.done > 0 {
                 let _ = self.ask(&[format!("-rm {one}"), format!("-rm {two}")]);
@@ -526,17 +536,14 @@ impl Server<'_> {
     fn can_replace(&self) -> Result<bool, Trouble> {
         let stage = self.stage(false)?;
         stage.write("test", "")?;
-        let name = format!(
-            ".alola-desk-test-{}",
-            stage.0.file_name().unwrap_or_default().display()
-        );
+        let name = format!(".alola-desk-test-{}", super::random());
         let (one, two) = (self.path(&name), self.path(&(name.clone() + "-2")));
         let commands = [
             format!("put \"test\" {one}"),
             format!("put \"test\" {two}"),
             format!("rename {one} {two}"),
         ];
-        let result = self.run(&stage, &commands, &mut |_| {});
+        let result = self.run(&stage, &commands, &[], &mut |_| {});
         let _ = self.ask(&[format!("-rm {one}"), format!("-rm {two}")]);
         match result {
             Ok(_) => Ok(true),
@@ -553,6 +560,15 @@ fn at_home(path: &str) -> PathBuf {
         .map_or(PathBuf::from(path), |rest| home.join(rest))
 }
 
+fn changed_server(host: &str) -> Trouble {
+    Trouble::new(
+        CHANGED_SERVER,
+        format!("{host} isn't the server that you accepted: its key is another one."),
+        "Somebody may be between you and the server, or it was set up anew. Ask the people who run it \
+         before you do anything else.",
+    )
+}
+
 /// The usual causes, one by one.
 pub(super) fn explained(errors: &str, host: &str, is_connecting: bool) -> Trouble {
     let has = |part: &str| errors.to_lowercase().contains(part);
@@ -564,12 +580,7 @@ pub(super) fn explained(errors: &str, host: &str, is_connecting: bool) -> Troubl
     let new = |code, text: String, hint: &str| Trouble::new(code, text, hint);
     let again = "Publish again. It goes on where it stopped.";
     if has("identification has changed") || has("revoked host key") {
-        return new(
-            CHANGED_SERVER,
-            format!("{host} isn't the server that you accepted: its key is another one."),
-            "Somebody may be between you and the server, or it was set up anew. Ask the people who \
-             run it before you do anything else. Nothing was sent.",
-        );
+        return changed_server(host);
     }
     if has("host key is known") || has("host key verification failed") {
         return new(
@@ -606,7 +617,16 @@ pub(super) fn explained(errors: &str, host: &str, is_connecting: bool) -> Troubl
         return new(
             "open_key",
             "Other people on this computer can read your key, so it isn't used.".into(),
-            "Change the rights of the file, so that only you can read it: chmod 600 and its path.",
+            match cfg!(windows) {
+                true => {
+                    "In the properties of the file, under Security, leave only yourself. Or move it \
+                     into the folder .ssh of your user."
+                }
+                false => {
+                    "Change the rights of the file, so that only you can read it: chmod 600 and its \
+                     path."
+                }
+            },
         );
     }
     if has("invalid format") || has("error in libcrypto") {
@@ -838,13 +858,15 @@ impl Place for Server<'_> {
         Ok(seen)
     }
 
-    fn sums(&self, files: &[String]) -> Result<BTreeMap<String, String>, Trouble> {
+    fn sums(&self, files: &[String], seen: &Seen) -> Result<BTreeMap<String, String>, Trouble> {
         let mut sums = BTreeMap::new();
-        for files in parts(files, &|_| 0) {
+        let size = |path: &str| seen.get(path).map_or(0, |there| there.size);
+        for files in parts(files, &size) {
             let stage = self.stage(false)?;
             let commands = files.iter().enumerate();
             let commands = commands.map(|(at, path)| format!("get {} \"g{at}\"", self.path(path)));
-            self.run(&stage, &commands.collect::<Vec<_>>(), &mut |_| {})?;
+            let sizes: Vec<u64> = files.iter().map(|path| size(path)).collect();
+            self.run(&stage, &commands.collect::<Vec<_>>(), &sizes, &mut |_| {})?;
             for (at, path) in files.iter().enumerate() {
                 let sum = sum_of(&stage.0.join(format!("g{at}")));
                 let (sum, _) = sum.map_err(|e| Trouble::of_file(&format!("read {path}"), &e))?;
@@ -852,6 +874,16 @@ impl Place for Server<'_> {
             }
         }
         Ok(sums)
+    }
+
+    fn are_there(&self, paths: &[String]) -> Result<BTreeSet<String>, Trouble> {
+        let list = |path: &String| format!("-ls -lna {}", self.path(path));
+        let (printed, _) = self.ask(&paths.iter().map(list).collect::<Vec<_>>())?;
+        let there = paths
+            .iter()
+            .zip(printed)
+            .filter(|(_, lines)| !lines.is_empty());
+        Ok(there.map(|(path, _)| path.clone()).collect())
     }
 
     fn make_folders(&self, folders: &[String]) -> Result<(), Trouble> {
@@ -869,8 +901,9 @@ impl Place for Server<'_> {
         let mut before = 0;
         for files in parts(files, &|path| made.size(path)) {
             let stage = self.stage(false)?;
-            let mut commands = Vec::new();
+            let (mut commands, mut sizes) = (Vec::new(), Vec::new());
             for (at, path) in files.iter().enumerate() {
+                self.tools.stop.check()?;
                 let name = format!("f{at}");
                 let copy = File::create_new(stage.0.join(&name));
                 let mut copy = copy.map_err(|e| Trouble::of_file(&format!("copy {path}"), &e))?;
@@ -883,13 +916,15 @@ impl Place for Server<'_> {
                     result.map_err(|e| Trouble::of_file(&format!("copy {path}"), &e))?;
                 }
                 let beside = self.path(&format!("{path}{NEW}"));
+                sizes.push(made.size(path));
                 commands.push(format!("put -f \"{name}\" {beside}"));
                 if cfg!(windows) {
+                    sizes.push(0);
                     commands.push(format!("-chmod 644 {beside}"));
                 }
             }
             let each = commands.len() / files.len();
-            self.run(&stage, &commands, &mut |count| {
+            self.run(&stage, &commands, &sizes, &mut |count| {
                 if count % each == 0 {
                     done(before + count / each);
                 }
@@ -908,18 +943,26 @@ impl Place for Server<'_> {
             )
         };
         let commands: Vec<String> = files.iter().map(rename).collect();
-        let stage = self.stage(false)?;
-        let Err(broken) = self.run(&stage, &commands, done) else {
+        let tools = Tools {
+            stop: Stop::default(),
+            ..self.tools.clone()
+        };
+        let this = Server {
+            tools: &tools,
+            ..*self
+        };
+        let stage = this.stage(false)?;
+        let Err(broken) = this.run(&stage, &commands, &[], done) else {
             return Ok(());
         };
-        if !["server", "no_right"].contains(&broken.trouble.code) || self.can_replace()? {
+        if !["server", "no_right"].contains(&broken.trouble.code) || this.can_replace()? {
             return Err(broken.trouble);
         }
         // The old file goes first, and is missing for a moment. The new one is there in full.
         let rest = &files[broken.done..];
         let commands = rest.iter();
         let commands = commands.flat_map(|path| [format!("-rm {}", self.path(path)), rename(path)]);
-        self.run(&stage, &commands.collect::<Vec<_>>(), &mut |count| {
+        this.run(&stage, &commands.collect::<Vec<_>>(), &[], &mut |count| {
             if count % 2 == 0 {
                 done(broken.done + count / 2);
             }
@@ -927,10 +970,23 @@ impl Place for Server<'_> {
         Ok(())
     }
 
-    fn remove(&self, files: &[String], done: &mut dyn FnMut(usize)) -> Result<(), Trouble> {
+    fn remove(
+        &self,
+        files: &[String],
+        stop: &Stop,
+        done: &mut dyn FnMut(usize),
+    ) -> Result<(), Trouble> {
+        let tools = Tools {
+            stop: stop.clone(),
+            ..self.tools.clone()
+        };
+        let this = Server {
+            tools: &tools,
+            ..*self
+        };
         let remove = |path: &String| format!("rm {}", self.path(path));
         let commands: Vec<String> = files.iter().map(remove).collect();
-        self.run(&self.stage(false)?, &commands, done)?;
+        this.run(&this.stage(false)?, &commands, &[], done)?;
         Ok(())
     }
 

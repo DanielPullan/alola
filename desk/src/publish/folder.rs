@@ -7,14 +7,16 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use super::plan::{Kind, Made, NEW, Place, Seen, There};
+use super::run::Stop;
 use super::{Tested, Trouble, sum_of};
 
 pub(super) struct Folder {
     folder: PathBuf,
+    stop: Stop,
 }
 
 impl Folder {
-    pub(super) fn new(folder: &Path, site: &Path) -> Result<Folder, Trouble> {
+    pub(super) fn new(folder: &Path, site: &Path, stop: &Stop) -> Result<Folder, Trouble> {
         if !folder.is_absolute() {
             return Err(Trouble::new(
                 "settings",
@@ -47,7 +49,10 @@ impl Folder {
                 "Choose a folder beside it.",
             ));
         }
-        Ok(Folder { folder: real })
+        Ok(Folder {
+            folder: real,
+            stop: stop.clone(),
+        })
     }
 
     fn at(&self, path: &str) -> PathBuf {
@@ -67,7 +72,7 @@ impl Folder {
         {
             notes.push(super::NOT_EMPTY.to_owned());
         }
-        let name = self.at(&format!(".alola-desk-test-{}", std::process::id()));
+        let name = self.at(&format!(".alola-desk-test-{}", super::random()));
         File::create_new(&name).map_err(trouble)?;
         fs::remove_file(&name).map_err(trouble)?;
         Ok(Tested {
@@ -88,10 +93,12 @@ impl Folder {
 /// Does something with each file, and says after each how many are done.
 fn each(
     files: &[String],
+    stop: &Stop,
     done: &mut dyn FnMut(usize),
     mut work: impl FnMut(&str) -> Result<(), Trouble>,
 ) -> Result<(), Trouble> {
     for (at, path) in files.iter().enumerate() {
+        stop.check()?;
         work(path)?;
         done(at + 1);
     }
@@ -102,6 +109,7 @@ impl Place for Folder {
     fn look(&self, folders: &BTreeSet<String>) -> Result<Seen, Trouble> {
         let mut seen = Seen::new();
         for folder in folders {
+            self.stop.check()?;
             let place = self.at(folder);
             let trouble = |e| Trouble::of_file(&format!("read {}", place.display()), &e);
             // Not through a link. `in_the_way` finds it in the folder above.
@@ -134,8 +142,9 @@ impl Place for Folder {
         Ok(seen)
     }
 
-    fn sums(&self, files: &[String]) -> Result<BTreeMap<String, String>, Trouble> {
+    fn sums(&self, files: &[String], _: &Seen) -> Result<BTreeMap<String, String>, Trouble> {
         let sum = |path: &String| {
+            self.stop.check()?;
             let sum = sum_of(&self.at(path));
             let (sum, _) = sum.map_err(|e| Trouble::of_file(&format!("read {path}"), &e))?;
             Ok((path.clone(), sum))
@@ -143,8 +152,13 @@ impl Place for Folder {
         files.iter().map(sum).collect()
     }
 
+    fn are_there(&self, paths: &[String]) -> Result<BTreeSet<String>, Trouble> {
+        let is_there = |path: &&String| fs::symlink_metadata(self.at(path)).is_ok();
+        Ok(paths.iter().filter(is_there).cloned().collect())
+    }
+
     fn make_folders(&self, folders: &[String]) -> Result<(), Trouble> {
-        each(folders, &mut |_| {}, |path| {
+        each(folders, &self.stop, &mut |_| {}, |path| {
             let result = fs::create_dir(self.at(path));
             result.map_err(|e| Trouble::of_file(&format!("make the folder {path}"), &e))
         })
@@ -156,18 +170,23 @@ impl Place for Folder {
         files: &[String],
         done: &mut dyn FnMut(usize),
     ) -> Result<(), Trouble> {
-        each(files, done, |path| self.send_one(made, path))
+        each(files, &self.stop, done, |path| self.send_one(made, path))
     }
 
     fn swap(&self, files: &[String], done: &mut dyn FnMut(usize)) -> Result<(), Trouble> {
-        each(files, done, |path| {
+        each(files, &Stop::default(), done, |path| {
             let result = fs::rename(self.at(&format!("{path}{NEW}")), self.at(path));
             result.map_err(|e| Trouble::of_file(&format!("write {path}"), &e))
         })
     }
 
-    fn remove(&self, files: &[String], done: &mut dyn FnMut(usize)) -> Result<(), Trouble> {
-        each(files, done, |path| {
+    fn remove(
+        &self,
+        files: &[String],
+        stop: &Stop,
+        done: &mut dyn FnMut(usize),
+    ) -> Result<(), Trouble> {
+        each(files, stop, done, |path| {
             let result = fs::remove_file(self.at(path));
             result.map_err(|e| Trouble::of_file(&format!("remove {path}"), &e))
         })

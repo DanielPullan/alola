@@ -6,17 +6,21 @@
 //!
 //! The commit is made from an index of its own. So it has just what the plan showed, and
 //! only the site's folder, whatever else is staged. Nothing is ever forced, and only the
-//! branch that is checked out is pushed, to the one of the same name.
+//! branch that is checked out is pushed, to the one of the same name. Only `https` and `ssh`
+//! lead to a remote: a folder on this computer would run that repository's own hooks.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
 use super::list::List;
-use super::plan::is_key;
+use super::plan::{has_name_of_key, is_key, is_page};
+use super::run::{Ran, Stop, run};
 use super::{
     Done, Plan, Progress, Publisher, Tested, Trouble, Way, hex, make_private, not_started,
     old_plan, program, setting, some_of,
@@ -42,6 +46,18 @@ pub(super) struct Git<'a> {
     pub(super) of: &'a Publisher,
 }
 
+/// What a call of `git` has to do.
+#[derive(Clone, Copy, PartialEq)]
+enum Work {
+    /// Something on this computer, which can take long without a word.
+    Here,
+    /// The same, but it has to come to its end.
+    Commit,
+    Ask,
+    /// It tells how far it is, but the other side may think for long after that.
+    Push,
+}
+
 /// How the repository is.
 struct State {
     /// The way from its top to the site, with a `/` at the end, or empty.
@@ -54,6 +70,8 @@ struct State {
     /// The last commit here, if there is one.
     head: Option<String>,
     has_hooks: bool,
+    /// The files that `git` was told to leave alone here.
+    flagged: Vec<String>,
 }
 
 impl Git<'_> {
@@ -66,6 +84,8 @@ impl Git<'_> {
         git.current_dir(&self.of.site)
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_LITERAL_PATHSPECS", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("GIT_ALLOW_PROTOCOL", self.protocols())
             .arg("-c")
             .arg(format!("core.hooksPath={}", hooks.display()))
             .args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"])
@@ -73,46 +93,64 @@ impl Git<'_> {
                 "-c",
                 "user.useConfigOnly=true",
                 "-c",
+                "log.showRoot=true",
+                "-c",
                 "advice.pushFetchFirst=false",
             ]);
         git
     }
 
-    fn output(&self, git: &mut Command, input: Option<&str>) -> Result<Output, Trouble> {
-        git.stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        });
-        git.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = git.spawn().map_err(|e| not_started("git", &e))?;
-        if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
-            // If it ends before it reads this, its message says why.
-            let _ = pipe.write_all(input.as_bytes());
+    fn protocols(&self) -> &'static str {
+        #[cfg(test)]
+        if self.of.tools.has_local_remotes {
+            return "https:ssh:file";
         }
-        child.wait_with_output().map_err(|e| not_started("git", &e))
+        "https:ssh"
+    }
+
+    fn output(&self, git: &mut Command, input: Option<&str>, work: Work) -> Result<Ran, Trouble> {
+        let tools = &self.of.tools;
+        let (stop, times) = match work {
+            Work::Here => (tools.stop.clone(), 10),
+            Work::Commit => (Stop::default(), 10),
+            Work::Ask => (tools.stop.clone(), 1),
+            Work::Push => (tools.stop.clone(), 5),
+        };
+        let patience: Duration = tools.silence * times;
+        run(git, "git", input.map(str::to_owned), &stop, &mut |_| {
+            patience
+        })
     }
 
     /// What `git` prints, without the end of the line. `None` if it says no.
     fn asks(&self, args: &[&str]) -> Result<Option<String>, Trouble> {
-        let output = self.output(self.command().args(args), None)?;
-        let text = String::from_utf8_lossy(&output.stdout);
-        Ok(output
-            .status
-            .success()
+        let ran = self.output(self.command().args(args), None, Work::Here)?;
+        let text = String::from_utf8_lossy(&ran.out);
+        Ok(ran
+            .is_good
             .then(|| text.trim_end_matches(['\n', '\r']).to_owned()))
     }
 
-    fn does(&self, git: &mut Command, input: Option<&str>) -> Result<String, Trouble> {
-        let output = self.output(git, input)?;
-        if !output.status.success() {
-            return Err(explained(&String::from_utf8_lossy(&output.stderr)));
+    fn does(&self, git: &mut Command, input: Option<&str>, work: Work) -> Result<String, Trouble> {
+        let ran = self.output(git, input, work)?;
+        if !ran.is_good {
+            return Err(explained(&ran.errors));
         }
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        Ok(String::from_utf8_lossy(&ran.out).into_owned())
     }
 
     fn run(&self, args: &[&str]) -> Result<String, Trouble> {
-        self.does(self.command().args(args), None)
+        self.does(self.command().args(args), None, Work::Here)
+    }
+
+    /// The names that it prints with a zero after each.
+    fn names(&self, args: &[&str]) -> Result<Vec<String>, Trouble> {
+        let names = self.run(args)?;
+        let names = names.split('\0').map(|name| name.trim_start_matches('\n'));
+        Ok(names
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect())
     }
 
     fn state(&self) -> Result<State, Trouble> {
@@ -125,7 +163,7 @@ impl Git<'_> {
         let prefix = prefix.trim_end_matches(['\n', '\r']).to_owned();
         let top = self.run(&["rev-parse", "--show-toplevel"])?;
         let top = PathBuf::from(top.trim_end_matches(['\n', '\r']));
-        self.refuse_programs(&top)?;
+        self.refuse_programs()?;
 
         let stop = |what: &str| {
             Trouble::new(
@@ -188,8 +226,19 @@ impl Git<'_> {
                 "The app only pushes to a branch of the same name. Push this one with git yourself.",
             ));
         }
-        let address = self.run(&["remote", "get-url", "--push", &remote])?;
+        let address = self.run(&["remote", "get-url", "--push", "--all", &remote])?;
+        if address.lines().count() > 1 {
+            return Err(Trouble::new(
+                "git_state",
+                format!("The remote {remote} has more than one address to push to."),
+                "The app only pushes to one place. Leave one with git remote set-url, or push with git \
+                 yourself.",
+            ));
+        }
         let head = self.asks(&["rev-parse", "--quiet", "--verify", "HEAD^{commit}"])?;
+        self.refuse_repositories_inside(head.as_deref())?;
+        let flagged = self.flagged()?;
+        self.refuse_half_staged(&flagged)?;
         let hooks = self.run(&["rev-parse", "--git-common-dir"])?;
         let hooks = self.of.site.join(hooks.trim_end()).join("hooks");
         let hooks = fs::read_dir(hooks).into_iter().flatten().flatten();
@@ -204,12 +253,63 @@ impl Git<'_> {
             address: without_password(address.trim()),
             head,
             has_hooks,
+            flagged,
         })
     }
 
+    /// `git` would run the filters of one that is known as a submodule.
+    fn refuse_repositories_inside(&self, head: Option<&str>) -> Result<(), Trouble> {
+        let mut all = self.names(&["ls-files", "--stage", "-z", "--", ":(top)"])?;
+        if let Some(head) = head {
+            all.extend(self.names(&["ls-tree", "-r", "-z", "--full-tree", head])?);
+        }
+        let inside = all.iter().find(|line| line.starts_with("160000 "));
+        match inside.and_then(|line| line.split_once('\t')) {
+            Some((_, path)) => Err(inside_trouble(path)),
+            None => Ok(()),
+        }
+    }
+
+    fn flagged(&self) -> Result<Vec<String>, Trouble> {
+        let all = self.names(&["ls-files", "-v", "-z", "--full-name", "--", "."])?;
+        // Such as `S path`, or a small letter.
+        let is_flagged = |line: &&String| line.starts_with(|c: char| c == 'S' || c.is_lowercase());
+        let flagged = all.iter().filter(is_flagged);
+        Ok(flagged
+            .filter_map(|line| line.split_once(' '))
+            .map(|(_, path)| path.to_owned())
+            .collect())
+    }
+
+    /// The commit takes the files as they are. A staged text that is another one would be lost.
+    fn refuse_half_staged(&self, flagged: &[String]) -> Result<(), Trouble> {
+        let diff = [
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-ext-diff",
+            "--no-textconv",
+        ];
+        let staged = self.names(&[&diff[..], &["--cached", "--", "."]].concat())?;
+        if staged.is_empty() {
+            return Ok(());
+        }
+        let mut other = self.names(&[&diff[..], &["--", "."]].concat())?;
+        other.extend(flagged.iter().cloned());
+        match staged.iter().find(|path| other.contains(path)) {
+            Some(path) => Err(Trouble::new(
+                "git_state",
+                format!("{path} is staged in Git, and has been changed again since."),
+                "The app would lose the staged text. Stage the file once more with git add, or take it \
+                 out with git restore --staged.",
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// Settings that come with the repository, and not from the person, can start any
-    /// program. The usual ones have none of these.
-    fn refuse_programs(&self, top: &Path) -> Result<(), Trouble> {
+    /// program, or lead elsewhere. The usual ones have none of these.
+    fn refuse_programs(&self) -> Result<(), Trouble> {
         let all = self.run(&["config", "--includes", "--show-scope", "--null", "--list"])?;
         let mut parts = all.split('\0');
         while let (Some(scope), Some(line)) = (parts.next(), parts.next()) {
@@ -221,19 +321,28 @@ impl Git<'_> {
             let section = name.split('.').next().unwrap_or("");
             let last = name.rsplit('.').next().unwrap_or("");
             let is_program = match section {
-                "core" => ["sshcommand", "askpass", "gitproxy", "worktree"].contains(&last),
+                "core" => [
+                    "sshcommand",
+                    "askpass",
+                    "gitproxy",
+                    "worktree",
+                    "alternaterefscommand",
+                ]
+                .contains(&last),
                 "credential" => last == "helper" && !value.is_empty(),
                 "filter" => ["clean", "smudge", "process"].contains(&last),
                 "gpg" => last == "program" || last == "defaultkeycommand",
-                "remote" => ["uploadpack", "receivepack", "vcs", "proxy"].contains(&last),
+                "remote" => ["uploadpack", "receivepack", "vcs", "proxy", "mirror"].contains(&last),
                 "protocol" => last == "allow",
+                "http" => !["postbuffer", "version"].contains(&last),
+                "url" => true,
                 _ => false,
             };
             if is_program {
                 return Err(Trouble::new(
                     "git_programs",
                     format!(
-                        "The settings of this repository can start another program, by {name}. So the app leaves it alone."
+                        "The settings of this repository can start another program or lead elsewhere, by {name}. So the app leaves it alone."
                     ),
                     "If you made this setting yourself, move it to your own settings with git config \
                      --global. If not, ask where the folder comes from.",
@@ -245,16 +354,6 @@ impl Git<'_> {
                     "Only a part of the repository is checked out, so the rest would look deleted.",
                     "Check all of it out with: git sparse-checkout disable. Or publish with git \
                      yourself.",
-                ));
-            }
-        }
-        for folder in [top, &self.of.site] {
-            let text = fs::read(folder.join(".gitattributes")).unwrap_or_default();
-            if String::from_utf8_lossy(&text).contains("filter=lfs") {
-                return Err(Trouble::new(
-                    "git_lfs",
-                    "This repository keeps large files with Git LFS, which the app can't push.",
-                    "Commit and push with git yourself.",
                 ));
             }
         }
@@ -282,7 +381,7 @@ impl Git<'_> {
         let name = format!("refs/heads/{}", state.branch);
         let mut git = self.remote_command()?;
         git.args(["ls-remote", "--", &state.remote, &name]);
-        let found = self.does(&mut git, None)?;
+        let found = self.does(&mut git, None, Work::Ask)?;
         let found = found.lines().filter_map(|line| line.split_once('\t'));
         let Some((commit, _)) = found.into_iter().find(|(_, found)| *found == name) else {
             return Ok(None);
@@ -324,7 +423,13 @@ impl Git<'_> {
 
     fn push(&self, state: &State, commit: &str, is_test: bool) -> Result<(), Trouble> {
         let mut git = self.remote_command()?;
-        git.args(["push", "--porcelain", "--no-verify", "--no-follow-tags"]);
+        git.args([
+            "push",
+            "--porcelain",
+            "--progress",
+            "--no-verify",
+            "--no-follow-tags",
+        ]);
         git.arg("--recurse-submodules=no");
         if is_test {
             git.arg("--dry-run");
@@ -334,13 +439,13 @@ impl Git<'_> {
             &state.remote,
             &format!("{commit}:refs/heads/{}", state.branch),
         ]);
-        let output = self.output(&mut git, None)?;
-        if output.status.success() {
+        let ran = self.output(&mut git, None, Work::Push)?;
+        if ran.is_good {
             return Ok(());
         }
         // Why a branch is refused is in what it prints, not in the messages.
-        let mut text = String::from_utf8_lossy(&output.stderr).into_owned();
-        let printed = String::from_utf8_lossy(&output.stdout);
+        let mut text = ran.errors;
+        let printed = String::from_utf8_lossy(&ran.out);
         text.extend(
             printed
                 .lines()
@@ -352,18 +457,24 @@ impl Git<'_> {
 
     /// The tree that the next commit would have.
     fn tree(&self, state: &State) -> Result<String, Trouble> {
-        let index = self.of.own.join(format!("index-{}", std::process::id()));
+        let index = self.of.own.join(format!("index-{}", super::random()));
         let _ = fs::remove_file(&index);
-        let with_index = |args: &[&str]| {
+        let with_input = |args: &[&str], input: Option<&str>| {
             let mut git = self.command();
             git.env("GIT_INDEX_FILE", &index).args(args);
-            self.does(&mut git, None)
+            self.does(&mut git, input, Work::Here)
         };
+        let with_index = |args: &[&str]| with_input(args, None);
         let make = || {
             if let Some(head) = &state.head {
                 with_index(&["read-tree", head])?;
             }
-            with_index(&["add", "--all", "--", "."])?;
+            // This index doesn't know which files are to be left alone.
+            let left = state.flagged.iter();
+            let left = left.map(|path| format!("\0:(exclude,top,literal){path}"));
+            let paths = format!(".{}", left.collect::<String>());
+            let from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+            with_input(&["add", "--all", from[0], from[1]], Some(&paths))?;
             // The app's own file is outside the site, if the site is in a folder.
             let pages = fs::read_to_string(state.top.join(PAGES)).unwrap_or_default();
             let is_ours = [true, false]
@@ -376,7 +487,22 @@ impl Git<'_> {
         };
         let tree = make();
         let _ = fs::remove_file(&index);
-        Ok(tree?.trim().to_owned())
+        let tree = tree?.trim().to_owned();
+        let all = ":(top,glob)**/.gitattributes";
+        let own = self.run(&["rev-parse", "--git-path", "info/attributes"])?;
+        let own = fs::read(self.of.site.join(own.trim_end())).unwrap_or_default();
+        if String::from_utf8_lossy(&own).contains("filter=lfs")
+            || self
+                .asks(&["grep", "--quiet", "-F", "filter=lfs", &tree, "--", all])?
+                .is_some()
+        {
+            return Err(Trouble::new(
+                "git_lfs",
+                "This repository keeps large files with Git LFS, which the app can't push.",
+                "Commit and push with git yourself.",
+            ));
+        }
+        Ok(tree)
     }
 
     pub(super) fn plan(&self) -> Result<Plan, Trouble> {
@@ -395,6 +521,7 @@ impl Git<'_> {
                     self.command()
                         .args(["hash-object", "-t", "tree", "--stdin"]),
                     Some(""),
+                    Work::Here,
                 )?
                 .trim()
                 .to_owned(),
@@ -407,13 +534,7 @@ impl Git<'_> {
             let words: Vec<&str> = about.split(' ').collect();
             let place = state.top.join(path);
             if words.get(1) == Some(&"160000") {
-                return Err(Trouble::new(
-                    "git_inside",
-                    format!(
-                        "{path} is a Git repository of its own, so its files wouldn't go along."
-                    ),
-                    "Remove the hidden folder .git in it, if you don't need its history.",
-                ));
+                return Err(inside_trouble(path));
             }
             let name = path.rsplit('/').next().unwrap_or(path);
             if words.last() != Some(&"D")
@@ -437,10 +558,39 @@ impl Git<'_> {
                 plan.bytes += fs::metadata(&place).map_or(0, |about| about.len());
             }
         }
+        let mut waiting = Vec::new();
         if let Some(head) = &state.head {
             let range = there.map_or(head.clone(), |there| format!("{there}..{head}"));
             let count = self.run(&["rev-list", "--count", &range])?;
             plan.waiting = count.trim().parse().unwrap_or(0);
+            if plan.waiting > 0 {
+                waiting = self.look_at_waiting(&range)?;
+            }
+        }
+        let is_known = |name: &str| [".gitignore", ".gitattributes", ".github"].contains(&name);
+        let is_hidden = |path: &&String| {
+            path.split('/')
+                .any(|name| super::plan::is_hidden(name) && !is_known(name))
+        };
+        let hidden: BTreeSet<&String> = plan
+            .new
+            .iter()
+            .chain(&plan.changed)
+            .chain(&waiting)
+            .collect();
+        let hidden: Vec<String> = hidden.into_iter().filter(is_hidden).cloned().collect();
+        if !hidden.is_empty() {
+            plan.problems.push(format!(
+                "Hidden files go into the repository. If they are private, name them in the file \
+                 .gitignore: {}",
+                some_of(&hidden)
+            ));
+        }
+        if !state.flagged.is_empty() {
+            plan.problems.push(format!(
+                "You told Git to leave these files alone, so their changes don't go along: {}",
+                some_of(&state.flagged)
+            ));
         }
         let is_draft = |path: &&String| {
             path.ends_with(".md") && path.split('/').any(|name| name.starts_with('_'))
@@ -465,6 +615,42 @@ impl Git<'_> {
         }
         plan.id = hex(hash.finalize())[..32].to_owned();
         Ok(plan)
+    }
+
+    /// The files in the commits from before, which nobody has looked at yet. Stops if one is a
+    /// key, also if a later commit took it away.
+    fn look_at_waiting(&self, range: &str) -> Result<Vec<String>, Trouble> {
+        let log = [
+            "log",
+            "--format=",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            "--diff-filter=AM",
+        ];
+        let names = self.names(&[&log[..], &[range, "--"]].concat())?;
+        let text = [
+            "--text",
+            "--no-textconv",
+            "--no-ext-diff",
+            "-GPRIVATE KEY-----",
+        ];
+        let keys = self.names(&[&log[..], &text, &[range, "--"]].concat())?;
+        let name_of = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
+        let by_name = names.iter().find(|path| has_name_of_key(&name_of(path)));
+        let key = keys.iter().find(|path| !is_page(&name_of(path)));
+        match by_name.or(key) {
+            Some(path) => Err(Trouble::new(
+                "private",
+                format!(
+                    "{path} looks like a private key. It is in a commit that isn't on the remote yet, \
+                     and would be there for ever."
+                ),
+                "Removing the file isn't enough, it has to go out of the commit too. Ask somebody who \
+                 knows Git for help.",
+            )),
+            None => Ok(names),
+        }
     }
 
     pub(super) fn go(
@@ -544,21 +730,23 @@ impl Git<'_> {
             git.args(["-p", head]);
         }
         let commit = self
-            .does(&mut git, Some(&(message + "\n")))?
+            .does(&mut git, Some(&(message + "\n")), Work::Commit)?
             .trim()
             .to_owned();
         // Only if nobody else has made a commit since.
         let nothing = "0".repeat(commit.len());
         let old = state.head.as_deref().unwrap_or(&nothing);
         let name = format!("refs/heads/{}", state.branch);
-        self.run(&[
+        let mut git = self.command();
+        git.args([
             "update-ref",
             "-m",
             "commit: published by the app",
             &name,
             &commit,
             old,
-        ])?;
+        ]);
+        self.does(&mut git, None, Work::Commit)?;
         // So that `git status` knows these files. What is staged elsewhere stays.
         let mut paths = vec!["."];
         let pages = format!(":(top,literal){PAGES}");
@@ -572,7 +760,11 @@ impl Git<'_> {
             paths.push(&pages);
         }
         let mut git = self.command();
-        self.does(git.args(["reset", "--quiet", "--"]).args(paths), None)?;
+        self.does(
+            git.args(["reset", "--quiet", "--"]).args(paths),
+            None,
+            Work::Commit,
+        )?;
         Ok(commit)
     }
 
@@ -638,12 +830,21 @@ pub(super) fn without_password(address: &str) -> String {
     format!("{scheme}://{host}/{path}")
 }
 
+fn inside_trouble(path: &str) -> Trouble {
+    Trouble::new(
+        "git_inside",
+        format!("{path} is a Git repository of its own, so its files wouldn't go along."),
+        "If you don't need its history, remove the hidden folder .git in it, and enter: git rm --cached \
+         and its path. If you don't know Git, ask somebody who does.",
+    )
+}
+
 fn behind() -> Trouble {
     Trouble::new(
         "behind",
         "The remote has commits that aren't on this computer.",
-        "Get them first, in a terminal in the site's folder: git pull. The app never writes over \
-         them.",
+        "Get them first with git pull, in a terminal in the site's folder. If Git then speaks of a \
+         conflict, ask somebody who knows it. The app never writes over them.",
     )
 }
 
@@ -669,6 +870,14 @@ pub(super) fn explained(errors: &str) -> Trouble {
     }
     if has("xcode-select") || has("no developer tools") {
         return not_started("git", &std::io::ErrorKind::NotFound.into());
+    }
+    if has("transport '") && has("not allowed") {
+        return new(
+            "remote_kind",
+            "The app only pushes to addresses that begin with https:// or git@ and ssh://.",
+            "Change the address with git remote set-url. For a folder on this computer, choose the way \
+             with a folder.",
+        );
     }
     if has("not a git repository") {
         return new(

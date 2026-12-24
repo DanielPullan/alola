@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use alola::private_names::{folded, is_private_file, is_private_folder};
+
 use super::list::{List, Published, Sending};
+use super::run::Stop;
 use super::{
     BY_HAND, Done, Hand, Progress, Sources, Trouble, hex, old_plan, pour, some_of, sum_of,
 };
@@ -50,6 +53,10 @@ pub struct Plan {
     sums: BTreeMap<String, String>,
     /// The files that are up already, but not swapped in.
     ready: BTreeSet<String>,
+    /// The files that are there as they should be.
+    equal: BTreeSet<String>,
+    /// New files whose names lead to a file that has another name.
+    aliased: BTreeSet<String>,
     /// What a broken run left.
     leftovers: Vec<String>,
 }
@@ -121,17 +128,19 @@ struct Wanted {
 
 impl Made {
     /// The finished site, as plain files.
-    pub(super) fn files(folder: &Path) -> Result<Made, Trouble> {
+    pub(super) fn files(folder: &Path, stop: &Stop) -> Result<Made, Trouble> {
         let is_private = |path: &str| {
-            let (top, _) = path.split_once('/').unwrap_or(("", path));
-            let ends = |all: &[&str]| all.iter().any(|end| path.to_lowercase().ends_with(end));
+            let path = path.to_lowercase();
+            let (top, _) = path.split_once('/').unwrap_or(("", &path));
+            let ends = |all: &[&str]| all.iter().any(|end| path.ends_with(end));
             // `alola build` leaves them out. This is for the day when something is wrong.
-            path.split('/').any(|name| name == ".git")
-                || top == "content" && ends(&[".md"])
+            top == "content" && ends(&[".md"])
                 || top == "config" && ends(&[".yml", ".yaml"])
                 || top == "themes" && ends(&[".twig"])
         };
-        let made = Made::read(folder, &|_, _| true)?;
+        let why_not =
+            |_: &str, name: &str| is_hidden(name).then_some("hidden files aren't for visitors");
+        let made = Made::read(folder, &why_not, stop)?;
         if let Some(path) = made.files.keys().find(|path| is_private(path)) {
             return Err(Trouble::new(
                 "private",
@@ -150,14 +159,14 @@ impl Made {
     }
 
     /// The site itself, for `alola serve`. Without what only this computer needs.
-    pub(super) fn site(folder: &Path) -> Result<Made, Trouble> {
-        let is_wanted = |path: &str, name: &str| {
+    pub(super) fn site(folder: &Path, stop: &Stop) -> Result<Made, Trouble> {
+        let why_not = |path: &str, name: &str| {
             // Pico and its plugins are PHP, which Alola doesn't run.
             let is_picos = ["vendor", "node_modules", "auth.json"].contains(&path);
             let is_litter = ["desktop.ini", "thumbs.db"].contains(&&*name.to_lowercase());
-            !is_picos && !is_litter && (!name.starts_with('.') || name == ".htaccess")
+            (is_picos || is_litter || is_hidden(name)).then_some("")
         };
-        let mut made = Made::read(folder, &is_wanted)?;
+        let mut made = Made::read(folder, &why_not, stop)?;
         if !made.files.keys().any(|path| path.starts_with("content/")) {
             return Err(Trouble::new(
                 "empty",
@@ -171,14 +180,33 @@ impl Made {
         let drafts: Vec<String> = made.files.keys().filter(is_draft).cloned().collect();
         if !drafts.is_empty() {
             made.problems.push(format!(
-                "Drafts go to the server too, as the site itself is sent. Visitors can't open them: {}",
+                "Drafts go to the server too, as the site itself is sent. Only alola serve keeps them \
+                 from visitors, no other web server does: {}",
                 some_of(&drafts)
+            ));
+        }
+        let private: Vec<String> = made
+            .files
+            .keys()
+            .filter(|path| looks_private(path))
+            .cloned()
+            .collect();
+        if !private.is_empty() {
+            made.problems.push(format!(
+                "These files go to the server too, and look as if they were private. If they are, move \
+                 them out of the site: {}",
+                some_of(&private)
             ));
         }
         Ok(made)
     }
 
-    fn read(folder: &Path, is_wanted: &dyn Fn(&str, &str) -> bool) -> Result<Made, Trouble> {
+    /// `why_not` says why a file stays here. Without a word if that is empty.
+    fn read(
+        folder: &Path,
+        why_not: &dyn Fn(&str, &str) -> Option<&'static str>,
+        stop: &Stop,
+    ) -> Result<Made, Trouble> {
         let mut made = Made {
             folder: folder.to_owned(),
             ..Made::default()
@@ -189,6 +217,7 @@ impl Made {
             let place = made.folder.join(&above);
             let trouble = |e| Trouble::of_file(&format!("read {}", place.display()), &e);
             for entry in fs::read_dir(&place).map_err(trouble)? {
+                stop.check()?;
                 let entry = entry.map_err(trouble)?;
                 let kind = entry.file_type().map_err(trouble)?;
                 let name = entry.file_name();
@@ -200,11 +229,10 @@ impl Made {
                     continue;
                 };
                 let path = format!("{above}{name}");
-                if !is_wanted(&path, name) {
-                    continue;
-                }
-                if let Some(why) = why_unfit(&path) {
-                    left.push((path, why));
+                if let Some(why) = why_not(&path, name).or_else(|| why_unfit(&path)) {
+                    if !why.is_empty() {
+                        left.push((path, why));
+                    }
                 } else if kind.is_symlink() {
                     left.push((path, "it is a link to somewhere else"));
                 } else if kind.is_dir() {
@@ -263,18 +291,57 @@ fn why_unfit(path: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether a file is a key that nobody else may have.
-pub(super) fn is_key(path: &Path, name: &str) -> std::io::Result<bool> {
+pub(super) fn is_hidden(name: &str) -> bool {
+    name.starts_with('.') && name != ".htaccess"
+}
+
+/// Whether a file of the site itself has a name as private files have it. What each site
+/// has is none of those.
+fn looks_private(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
+    let top = path.split('/').next().unwrap_or("");
+    let ends = |all: &[&str]| all.iter().any(|end| name.ends_with(end));
+    let is_usual = ends(&[".md"])
+        || top == "config" && ends(&[".yml", ".yaml"])
+        || top == "themes" && ends(&[".twig", ".yml", ".yaml", ".json"])
+        || name == ".htaccess";
+    let mut folders = above(path).skip(1);
+    !is_usual && is_private_file(&name)
+        || folders.any(|folder| is_private_folder(folder.rsplit('/').next().unwrap_or("")))
+        || top != "config" && path.contains('/') && is_private_folder(top)
+}
+
+pub(super) fn has_name_of_key(name: &str) -> bool {
     let name = name.to_lowercase();
     let known = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
-    if known.contains(&&*name) || [".ppk", ".p12", ".pfx"].iter().any(|e| name.ends_with(e)) {
+    known.contains(&&*name) || [".ppk", ".p12", ".pfx"].iter().any(|e| name.ends_with(e))
+}
+
+/// Whether a file with this name is a text that may be about keys.
+pub(super) fn is_page(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let ends = [".md", ".html", ".htm", ".xml", ".json"];
+    ends.iter().any(|end| name.ends_with(end))
+}
+
+/// Whether a file is a key that nobody else may have.
+pub(super) fn is_key(path: &Path, name: &str) -> std::io::Result<bool> {
+    if has_name_of_key(name) {
         return Ok(true);
     }
     let mut start = Vec::new();
-    File::open(path)?.take(200).read_to_end(&mut start)?;
+    File::open(path)?.take(64 * 1024).read_to_end(&mut start)?;
     let start = String::from_utf8_lossy(&start);
-    let first = start.trim_start().lines().next().unwrap_or("");
-    Ok(first.starts_with("-----BEGIN") && first.contains("PRIVATE KEY"))
+    Ok(match is_page(name) {
+        // A post can show what a key looks like.
+        true => {
+            start.trim_start().starts_with("-----BEGIN") && {
+                let first = start.trim_start().lines().next().unwrap_or("");
+                first.contains("PRIVATE KEY")
+            }
+        }
+        false => start.contains("PRIVATE KEY-----"),
+    })
 }
 
 /// The folders that a file is in, the outermost first.
@@ -310,7 +377,11 @@ pub(super) trait Place {
     /// What is in these folders, of which `""` is the place itself and has to be there. Of
     /// one that isn't there, nothing is said.
     fn look(&self, folders: &BTreeSet<String>) -> Result<Seen, Trouble>;
-    fn sums(&self, files: &[String]) -> Result<BTreeMap<String, String>, Trouble>;
+    /// `sizes` has all of these files.
+    fn sums(&self, files: &[String], sizes: &Seen) -> Result<BTreeMap<String, String>, Trouble>;
+    /// Which of these paths lead to something. Some systems take two names for the same, and
+    /// `look` only gives the one that a file has.
+    fn are_there(&self, paths: &[String]) -> Result<BTreeSet<String>, Trouble>;
     fn make_folders(&self, folders: &[String]) -> Result<(), Trouble>;
     /// Puts each file beside its place, with `NEW` at the end.
     fn send(
@@ -319,15 +390,36 @@ pub(super) trait Place {
         files: &[String],
         done: &mut dyn FnMut(usize),
     ) -> Result<(), Trouble>;
-    /// Gives the new files their real names, in place of what is there.
+    /// Gives the new files their real names, in place of what is there. Nothing stops it.
     fn swap(&self, files: &[String], done: &mut dyn FnMut(usize)) -> Result<(), Trouble>;
-    fn remove(&self, files: &[String], done: &mut dyn FnMut(usize)) -> Result<(), Trouble>;
+    fn remove(
+        &self,
+        files: &[String],
+        stop: &Stop,
+        done: &mut dyn FnMut(usize),
+    ) -> Result<(), Trouble>;
     /// Only those that are empty.
     fn remove_folders(&self, folders: &[String]) -> Result<(), Trouble>;
     /// Whether two times that `look` gave can be the same.
     fn is_same_time(&self, one: &str, other: &str) -> bool {
         one == other
     }
+}
+
+/// What is in these folders, but for those that a link leads to, or another name.
+fn look(place: &dyn Place, folders: &BTreeSet<String>) -> Result<Seen, Trouble> {
+    let all = place.look(folders)?;
+    let is_folder = |path: String| all.get(&path).is_some_and(|it| it.kind == Kind::Folder);
+    let is_real = |(path, _): &(&String, &There)| above(path).all(is_folder);
+    let real = all.iter().filter(is_real);
+    Ok(real
+        .map(|(path, there)| (path.clone(), there.clone()))
+        .collect())
+}
+
+fn folders_of<'a>(paths: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
+    let top = std::iter::once(String::new());
+    paths.flat_map(|path| above(path)).chain(top).collect()
 }
 
 pub(super) fn plan(
@@ -337,12 +429,13 @@ pub(super) fn plan(
     target: String,
 ) -> Result<Plan, Trouble> {
     let ours: BTreeSet<&String> = last.files.keys().chain(last.sending.keys()).collect();
-    let mut folders = made.folders();
-    folders.extend(ours.iter().flat_map(|path| above(path)));
-    folders.insert(String::new());
-    let seen = place.look(&folders)?;
+    let seen = look(
+        place,
+        &folders_of(made.files.keys().chain(ours.iter().copied())),
+    )?;
     in_the_way(&made, &seen)?;
 
+    let is_file = |path: &str| seen.get(path).filter(|there| there.kind == Kind::File);
     let same_as_listed = |path: &str, there: &There| {
         last.files.get(path).is_some_and(|known| {
             known.size == there.size
@@ -350,117 +443,163 @@ pub(super) fn plan(
                 && place.is_same_time(&known.time, &there.time)
         })
     };
-    let is_file = |path: &str| seen.get(path).filter(|there| there.kind == Kind::File);
+    // Of another size, it can't be ours, however large it is.
+    let can_be_ours = |path: &str, size: u64| {
+        last.files.get(path).is_some_and(|known| known.size == size)
+            || last.sending.get(path).is_some_and(|sent| sent.size == size)
+    };
     // All that would be replaced or removed is read first, as a time alone proves little.
     let mut unsure = Vec::new();
+    let mut equal = BTreeSet::new();
+    let mut unfinished = BTreeSet::new();
     for (path, wanted) in &made.files {
         if let Some(there) = is_file(path) {
             let is_listed = last.files.get(path).map(|known| &known.sha256);
-            if is_listed != Some(&wanted.sha256) || !same_as_listed(path, there) {
+            if is_listed == Some(&wanted.sha256) && same_as_listed(path, there) {
+                equal.insert(path.clone());
+            } else if there.size == wanted.size || can_be_ours(path, there.size) {
                 unsure.push(path.clone());
             }
         }
+        let beside = format!("{path}{NEW}");
+        if !equal.contains(path)
+            && is_file(&beside).is_some_and(|there| there.size == wanted.size)
+            && let Some(sent) = last.sending.get(path)
+            && sent.is_up
+            && sent.sha256 == wanted.sha256
+        {
+            unfinished.insert(path.clone());
+            unsure.push(beside);
+        }
     }
     let gone = ours.iter().filter(|path| !made.files.contains_key(**path));
-    let gone: Vec<String> = gone
-        .filter(|path| is_file(path).is_some())
-        .map(|p| (*p).clone())
+    let gone: Vec<(&String, &There)> = gone
+        .filter_map(|path| is_file(path).map(|there| (*path, there)))
         .collect();
-    unsure.extend(gone.iter().cloned());
-    let sums = place.sums(&unsure)?;
+    let fitting = gone
+        .iter()
+        .filter(|(path, there)| can_be_ours(path, there.size));
+    unsure.extend(fitting.map(|(path, _)| (*path).clone()));
+    let sums = place.sums(&unsure, &seen)?;
 
-    let is_ours = |path: &str, sum: &str| {
+    let is_ours = |path: &str| {
+        let Some(sum) = sums.get(path) else {
+            return false;
+        };
         last.files
             .get(path)
-            .is_some_and(|known| known.sha256 == sum)
+            .is_some_and(|known| known.sha256 == *sum)
             || last
                 .sending
                 .get(path)
-                .is_some_and(|known| known.sha256 == sum)
+                .is_some_and(|sent| sent.sha256 == *sum)
     };
     let mut plan = Plan {
         problems: made.problems.clone(),
         target,
         ..Plan::default()
     };
-    // Names that some systems take for the same.
-    let mut folded: BTreeMap<String, Vec<&String>> = BTreeMap::new();
-    for path in seen.keys() {
-        folded.entry(path.to_lowercase()).or_default().push(path);
+    for (path, _) in gone {
+        let known = last.files.get(path);
+        let is_adopted = known.is_some_and(|known| known.is_adopted);
+        if is_ours(path) && !is_adopted {
+            plan.removed.push(path.clone());
+        } else if known.is_some() {
+            plan.by_hand.push(ByHand {
+                file: path.clone(),
+                is_removal: true,
+                is_strange: is_adopted,
+            });
+        }
+        // Else it was never swapped in, and something else is there now.
     }
+    plan.aliased = aliased(place, &made, &seen)?;
+    let removed: BTreeSet<String> = plan.removed.iter().map(|path| folded(path)).collect();
+    let mut by_hand = Vec::new();
     for (path, wanted) in &made.files {
-        let beside = format!("{path}{NEW}");
-        let strange = |file: &str| ByHand {
-            file: file.to_owned(),
-            is_removal: false,
-            is_strange: true,
+        let mut ask = |file: &str, is_strange| {
+            by_hand.push(ByHand {
+                file: file.to_owned(),
+                is_removal: false,
+                is_strange,
+            });
         };
-        match (is_file(path), sums.get(path)) {
-            (Some(_), None) => {
-                plan.same += 1;
-                continue;
-            }
-            (Some(_), Some(sum)) if *sum == wanted.sha256 => {
-                plan.same += 1;
-                continue;
-            }
-            (Some(_), Some(sum)) if is_ours(path, sum) => plan.changed.push(path.clone()),
-            (Some(_), Some(_)) => {
-                plan.by_hand.push(ByHand {
-                    is_strange: !last.files.contains_key(path),
-                    ..strange(path)
-                });
-            }
-            (None, _) => {
-                let others = folded.get(&path.to_lowercase()).into_iter().flatten();
-                let mut others = others
-                    .filter(|other| !ours.contains(**other) && !made.files.contains_key(**other));
-                match others.next() {
-                    Some(other) => plan.by_hand.push(strange(other)),
-                    None => plan.new.push(path.clone()),
-                }
-            }
+        let is_there = is_file(path).is_some();
+        if equal.contains(path) || sums.get(path) == Some(&wanted.sha256) {
+            equal.insert(path.clone());
+            continue;
+        }
+        let is_known = last.files.contains_key(path);
+        let is_free = if is_there {
+            is_ours(path)
+        } else {
+            // Our own old file with this name in another form goes first.
+            !plan.aliased.contains(path) || removed.contains(&folded(path))
+        };
+        if !is_free {
+            ask(path, !is_known);
         }
         plan.bytes += wanted.size;
-        if let Some(there) = is_file(&beside) {
-            match last.sending.get(path) {
-                None => {
-                    // The app didn't put it there, so it could be anything.
-                    plan.new.retain(|new| new != path);
-                    plan.changed.retain(|changed| changed != path);
-                    plan.by_hand.push(strange(&beside));
-                }
-                Some(sent) => {
-                    let is_whole = sent.is_up && there.size == wanted.size;
-                    let is_asked = plan.by_hand.last().is_some_and(|file| file.file == *path);
-                    if is_whole && sent.sha256 == wanted.sha256 && !is_asked {
-                        plan.ready.insert(path.clone());
-                    }
-                }
-            }
+        let beside = format!("{path}{NEW}");
+        if is_file(&beside).is_some() && !last.sending.contains_key(path) {
+            // The app didn't put it there, so it could be anything.
+            ask(&beside, true);
+            continue;
+        }
+        if !is_free {
+            continue;
+        }
+        if unfinished.contains(path) && sums.get(&beside) == Some(&wanted.sha256) {
+            plan.ready.insert(path.clone());
+        }
+        match is_there {
+            true => plan.changed.push(path.clone()),
+            false => plan.new.push(path.clone()),
         }
     }
-    for path in gone {
-        match sums.get(&path) {
-            Some(sum) if is_ours(&path, sum) => plan.removed.push(path),
-            _ if last.files.contains_key(&path) => plan.by_hand.push(ByHand {
-                file: path,
-                is_removal: true,
-                is_strange: false,
-            }),
-            // It was never swapped in, and something else is there now.
-            _ => {}
-        }
-    }
+    by_hand.append(&mut plan.by_hand);
+    plan.by_hand = by_hand;
+    plan.same = equal.len();
     let sent: BTreeSet<&String> = plan.new.iter().chain(&plan.changed).collect();
     let left = last.sending.keys().filter(|path| !sent.contains(path));
     let left = left.map(|path| format!("{path}{NEW}"));
     plan.leftovers = left.filter(|path| is_file(path).is_some()).collect();
     plan.seen = seen;
     plan.sums = sums;
+    plan.equal = equal;
     plan.made = made;
     plan.id = plan.sum();
     Ok(plan)
+}
+
+/// The new files whose names already lead to a file, which has another name: some systems
+/// don't tell `A` from `a`, or two forms of `é`. Stops if it is a folder.
+fn aliased(place: &dyn Place, made: &Made, seen: &Seen) -> Result<BTreeSet<String>, Trouble> {
+    let mut ask = BTreeSet::new();
+    for path in made.files.keys().filter(|path| !seen.contains_key(*path)) {
+        // Below a folder that isn't there, there is nothing.
+        let missing = above(path).find(|folder| !seen.contains_key(folder));
+        ask.insert(missing.unwrap_or(path.clone()));
+    }
+    let ask: Vec<String> = ask.into_iter().collect();
+    if ask.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let found = place.are_there(&ask)?;
+    let folder = found.iter().find(|path| !made.files.contains_key(*path));
+    if let Some(folder) = folder {
+        let other = seen.keys().find(|path| folded(path) == folded(folder));
+        let other = other.map_or("another name", |name| name);
+        return Err(Trouble::new(
+            "in_the_way",
+            format!("The site needs the folder {folder}, but there it is the same as {other}."),
+            format!(
+                "Rename that folder there to {folder} yourself, by way of a third name if need be. Or \
+                 give the one in your site its old name again."
+            ),
+        ));
+    }
+    Ok(found)
 }
 
 /// Stops if something is where a folder or file has to be, and isn't one.
@@ -513,12 +652,7 @@ impl Plan {
         if self.made.files.contains_key(file) {
             return Some(file.to_owned());
         }
-        if let Some(path) = file.strip_suffix(NEW) {
-            return Some(path.to_owned());
-        }
-        let folded = file.to_lowercase();
-        let mut files = self.made.files.keys();
-        files.find(|path| path.to_lowercase() == folded).cloned()
+        file.strip_suffix(NEW).map(str::to_owned)
     }
 }
 
@@ -541,6 +675,7 @@ pub(super) fn go(
     plan: &Plan,
     list: &mut List,
     hand: Hand,
+    stop: &Stop,
     step: &mut dyn FnMut(&Progress),
 ) -> Result<Done, Trouble> {
     if !plan.by_hand.is_empty() && hand == Hand::Stop {
@@ -548,7 +683,8 @@ pub(super) fn go(
         return Err(Trouble::new(
             BY_HAND,
             format!(
-                "Nothing was sent, as somebody else changed or made {}.",
+                "Nothing was sent, as this isn't as the app left it: {}. Somebody changed it by hand, \
+                 or published from another computer.",
                 some_of(&names)
             ),
             "Look at these files there. Then either replace them, or keep them as they are.",
@@ -566,39 +702,36 @@ pub(super) fn go(
     }
     send.sort_by(|a, b| (rank(a), a).cmp(&(rank(b), b)));
     send.dedup();
+    remove.sort();
     let sent: BTreeSet<&String> = send.iter().collect();
-    let asked: BTreeSet<&String> = plan.by_hand.iter().map(|file| &file.file).collect();
 
     // Only where something is going to change.
-    let touched = send.iter().chain(&remove).chain(&plan.leftovers);
-    let mut folders: BTreeSet<String> = touched.clone().flat_map(|path| above(path)).collect();
-    folders.insert(String::new());
-    let now = place.look(&folders)?;
+    let touched = || send.iter().chain(&remove).chain(&plan.leftovers);
+    let now = look(place, &folders_of(touched()))?;
     let beside: Vec<String> = send.iter().map(|path| format!("{path}{NEW}")).collect();
-    for path in touched.chain(&beside).chain(&folders) {
-        let is_folder = |there: &There| there.kind == Kind::Folder;
-        let (was, is) = (plan.seen.get(path), now.get(path));
-        // The time of a folder changes with what is in it.
-        if was != is && !(was.is_some_and(is_folder) && is.is_some_and(is_folder)) {
-            return Err(old_plan(&format!("{path} has changed there just now.")));
-        }
+    let folders = folders_of(touched());
+    if let Some(path) = different(&now, &plan.seen, touched().chain(&beside).chain(&folders)) {
+        return Err(old_plan(&format!("{path} has changed there just now.")));
     }
 
-    // What is there already is the app's from now on, and what is gone isn't any more.
+    // What is gone isn't the app's any more.
     list.files.retain(|path, _| plan.seen.contains_key(path));
-    for (path, wanted) in &plan.made.files {
-        if let Some(there) = plan.seen.get(path)
-            && !asked.contains(path)
-            && !sent.contains(path)
-        {
-            let file = Published {
-                sha256: wanted.sha256.clone(),
-                size: wanted.size,
-                time: there.time.clone(),
-            };
-            list.files.insert(path.clone(), file);
-            list.sending.remove(path);
-        }
+    for path in &plan.equal {
+        let (Some(there), Some(wanted)) = (plan.seen.get(path), plan.made.files.get(path)) else {
+            continue;
+        };
+        let was_sent = list.sending.remove(path);
+        let is_adopted = match list.files.get(path) {
+            Some(known) => known.is_adopted,
+            None => was_sent.is_none_or(|sent| sent.sha256 != wanted.sha256),
+        };
+        let file = Published {
+            sha256: wanted.sha256.clone(),
+            size: wanted.size,
+            time: there.time.clone(),
+            is_adopted,
+        };
+        list.files.insert(path.clone(), file);
     }
     for path in plan.changed.iter().chain(&plan.removed) {
         if let (Some(there), Some(sum)) = (plan.seen.get(path), plan.sums.get(path)) {
@@ -606,6 +739,7 @@ pub(super) fn go(
                 sha256: sum.clone(),
                 size: there.size,
                 time: there.time.clone(),
+                is_adopted: list.files.get(path).is_some_and(|known| known.is_adopted),
             };
             list.files.insert(path.clone(), file);
         }
@@ -636,7 +770,7 @@ pub(super) fn go(
     }
     list.save()?;
     if !plan.leftovers.is_empty() {
-        place.remove(&plan.leftovers, &mut |_| {})?;
+        place.remove(&plan.leftovers, stop, &mut |_| {})?;
     }
     let is_missing = |path: &String| !path.is_empty() && !now.contains_key(path);
     let send_folders: BTreeSet<String> = send.iter().flat_map(|path| above(path)).collect();
@@ -663,26 +797,52 @@ pub(super) fn go(
         result?;
     }
 
-    // Where `A.png` is `a.png`, removing the old one later would remove the new one.
-    let folded: BTreeSet<String> = send.iter().map(|path| path.to_lowercase()).collect();
-    let (first, later): (Vec<String>, Vec<String>) = remove
-        .iter()
-        .cloned()
-        .partition(|path| !path.is_ascii() || folded.contains(&path.to_lowercase()));
+    // Sending can take long, and somebody may have written there meanwhile.
+    if !send.is_empty() {
+        let now = look(place, &folders_of(touched()))?;
+        let mut changed = different(&now, &plan.seen, send.iter().chain(&remove));
+        if changed.is_none() {
+            changed = changed_inside(place, plan, &now, send.iter().chain(&remove))?;
+        }
+        if let Some(path) = changed {
+            return Err(old_plan(&format!("{path} has changed there just now.")));
+        }
+        let is_whole = |path: &&String| {
+            let there = now.get(&format!("{path}{NEW}"));
+            there.is_some_and(|there| there.size == plan.made.size(path))
+        };
+        if let Some(path) = send.iter().find(|path| !is_whole(path)) {
+            return Err(old_plan(&format!("{path} didn't arrive in full.")));
+        }
+        stop.check()?;
+    }
+
+    // Where two names can be one file, removing the old one later would remove the new one.
+    let is_first = !plan.aliased.is_empty();
+    let (mut first, later) = match is_first {
+        true => (remove.clone(), Vec::new()),
+        false => (Vec::new(), remove.clone()),
+    };
+    let replaced = plan.by_hand.iter().map(|file| &file.file);
+    let replaced = replaced.filter(|path| sent.contains(*path) && plan.aliased.contains(*path));
+    first.extend(replaced.cloned());
     let take_away =
-        |files: &[String], before: usize, list: &mut List, tell: &mut dyn FnMut(usize)| {
-            let result = place.remove(files, &mut |done| {
+        |files: &[String], stop: &Stop, list: &mut List, tell: &mut dyn FnMut(usize)| {
+            let result = place.remove(files, stop, &mut |done| {
                 if let Some(path) = done.checked_sub(1).map(|at| &files[at]) {
                     list.files.remove(path);
-                    list.sending.remove(path);
+                    if !sent.contains(path) {
+                        list.sending.remove(path);
+                    }
                 }
-                tell(before + done);
+                tell(done);
             });
             list.save()?;
             result
         };
     if !first.is_empty() {
-        take_away(&first, 0, list, &mut |_| {})?;
+        // From here to the end of the swap, nothing stops it.
+        take_away(&first, &Stop::default(), list, &mut |_| {})?;
     }
     let mut result = Ok(());
     if !send.is_empty() {
@@ -694,6 +854,7 @@ pub(super) fn go(
                     sha256: wanted.sha256.clone(),
                     size: wanted.size,
                     time: String::new(),
+                    is_adopted: list.files.get(path).is_some_and(|known| known.is_adopted),
                 };
                 list.files.insert(path.clone(), file);
                 list.sending.remove(path);
@@ -704,10 +865,30 @@ pub(super) fn go(
     list.save()?;
     result?;
     if !later.is_empty() {
-        let before = send.len() * 2 + first.len();
-        tell("removing", before, &later, 0);
-        take_away(&later, before, list, &mut |done| {
-            tell("removing", before, &later, done - before);
+        let before = send.len() * 2;
+        let mut finish = || {
+            let now = look(place, &folders_of(later.iter()))?;
+            let mut changed = different(&now, &plan.seen, later.iter());
+            if changed.is_none() {
+                changed = changed_inside(place, plan, &now, later.iter())?;
+            }
+            if let Some(path) = changed {
+                return Err(old_plan(&format!("{path} has changed there just now.")));
+            }
+            tell("removing", before, &later, 0);
+            take_away(&later, stop, list, &mut |done| {
+                tell("removing", before, &later, done);
+            })
+        };
+        finish().map_err(|trouble| match send.is_empty() {
+            true => trouble,
+            false => Trouble {
+                text: format!(
+                    "The new files are online, but not all old ones are gone. {}",
+                    trouble.text
+                ),
+                ..trouble
+            },
         })?;
     }
     let needed: BTreeSet<String> = list.files.keys().flat_map(|path| above(path)).collect();
@@ -755,4 +936,33 @@ pub(super) fn go(
             (sent, removed) => format!("Published. Files sent: {sent}, removed: {removed}."),
         },
     })
+}
+
+/// The first path that isn't as it was.
+fn different<'a>(
+    now: &Seen,
+    was: &Seen,
+    paths: impl Iterator<Item = &'a String>,
+) -> Option<&'a String> {
+    let is_folder = |there: &There| there.kind == Kind::Folder;
+    let mut paths = paths;
+    paths.find(|path| {
+        let (was, now) = (was.get(*path), now.get(*path));
+        // The time of a folder changes with what is in it.
+        was != now && !(was.is_some_and(is_folder) && now.is_some_and(is_folder))
+    })
+}
+
+/// The same for what is in the files, as a server may only tell the minute.
+fn changed_inside<'a>(
+    place: &dyn Place,
+    plan: &Plan,
+    now: &Seen,
+    paths: impl Iterator<Item = &'a String>,
+) -> Result<Option<&'a String>, Trouble> {
+    let paths: Vec<&String> = paths.filter(|path| plan.sums.contains_key(*path)).collect();
+    let names: Vec<String> = paths.iter().map(|path| (*path).clone()).collect();
+    let sums = place.sums(&names, now)?;
+    let mut paths = paths.into_iter();
+    Ok(paths.find(|path| sums.get(*path) != plan.sums.get(*path)))
 }
