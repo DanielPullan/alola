@@ -396,6 +396,8 @@ class Links(unittest.TestCase):
         self.assertEqual(named["README.md"], systems)
         self.assertLessEqual(named["docs/guide.md"], systems)
         self.assertLessEqual(named["docs/first-blog.md"], systems)
+        pages = (ROOT / "docs/github-pages.yml").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^  ALOLA: (.+)$", pages, re.M), [version])
 
 
 if __name__ == "__main__":

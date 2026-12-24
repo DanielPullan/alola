@@ -79,8 +79,8 @@ a tag.
 
    If the tag and `Cargo.toml` differ, the run stops.
 4. The run makes a draft release. Look at its notes and files, try a program, and publish it by hand.
-5. `README.md`, `docs/guide.md` and `docs/first-blog.md` have the version in their links and commands. Change it there together with `Cargo.toml`; a test
-   compares them. The links work once the release is published.
+5. `README.md`, `docs/guide.md` and `docs/first-blog.md` have the version in their links and commands, and
+   `docs/github-pages.yml` has it too. Change it there together with `Cargo.toml`; a test compares them. The links work once the release is published.
 
 The README in the archives is `scripts/release-readme.md`, and `scripts/release-readme-web.md` for the web page.
 

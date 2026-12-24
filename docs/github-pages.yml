@@ -1,0 +1,75 @@
+# Puts a site online with GitHub Pages, each time you change it.
+#
+# 1. Copy this file into the repository of your site, as .github/workflows/pages.yml.
+#    content/, config/ and themes/ are at the top of the repository. If they are in a folder, change SITE below.
+# 2. On GitHub, open Settings, then Pages, and choose "GitHub Actions" as the source.
+# 3. Push a change, or start "Put the site online" by hand under Actions.
+#
+# Everything in the folder of the site goes online, but for the settings, the Markdown files and drafts. So keep
+# nothing private in it.
+
+name: Put the site online
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # For posts with a date in the future (the plugin ScheduledPosts): make the site anew each morning, at 6:17 UTC.
+  # Take out the # of both lines.
+  # schedule:
+  #   - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+# One at a time. A newer change waits for its turn.
+concurrency:
+  group: pages
+
+env:
+  SITE: .
+  ALOLA: 0.2.2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Get Alola
+        working-directory: ${{ runner.temp }}
+        run: |
+          name=alola-$ALOLA-linux-x86_64
+          from=https://github.com/DanielPullan/alola/releases/download/v$ALOLA
+          curl -fsSL --retry 3 -O "$from/$name.tar.gz" -O "$from/SHA256SUMS"
+          sha256sum --check --ignore-missing SHA256SUMS
+          tar -xzf "$name.tar.gz"
+          mv "$name/alola" alola
+      - name: Make the site
+        env:
+          ADDRESS: ${{ steps.pages.outputs.base_url }}
+        run: '"$RUNNER_TEMP/alola" build --root "$SITE" --out "$RUNNER_TEMP/site" --address "$ADDRESS/"'
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

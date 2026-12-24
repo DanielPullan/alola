@@ -118,6 +118,9 @@ in it goes to your web host, in the way that host asks for. It needs no PHP and 
 Look through `my-site` before you upload it. It has everything that is in `my-blog`, but for drafts, so take out what shouldn't be
 public.
 
+If you use GitHub, it can do this step for you each time you change something, and host the blog for free: see
+[GitHub Pages](guide.md#publishing-plain-files) in the guide.
+
 The folder after `--out` has to be new or empty. So after your next post, give another name or delete the old folder first.
 
 ## Leave out the `./`

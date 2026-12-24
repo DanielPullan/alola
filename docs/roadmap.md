@@ -46,13 +46,13 @@ What is there:
 - **Other plugins:** Alola also does the work of Pagination, PicoTags, PicoSearch, PicoExcerpt, PicoParsePagesContent, PicoFilePrefixes,
   TableOfContents, PicoPagesImages, PicoPagesList, pico_categories_page and at_navigation.
 - **More than Pico:** redirects, scheduled posts, smaller pictures, related posts and reading time, each only if a setting asks for it.
+- **Releases:** ready-made programs for Windows, macOS and Linux, on x86_64 and ARM, and the web page.
+- **GitHub Pages:** [a file](github-pages.yml) for the repository of a site, which puts it online after each change.
 - **Leaving Pico behind:** `alola convert` makes a clean copy of a site without Pico and PHP, and names the plugins that are lost.
 
 What is planned:
 
 - A test of the page in Safari.
-- Release archives. They need `LICENSE` and `THIRD-PARTY-LICENSES.txt`, and `share/doc/rust/COPYRIGHT-library.html` of the
-  Rust compiler that built them.
 - The files that Alola makes itself: the theme's own `robots.twig` and `sitemap.twig`, which PicoRobots takes, and a feed whose
   type web hosts know. As `feed/index.html`, they send it as HTML.
 - Small gaps in the export:

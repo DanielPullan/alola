@@ -298,6 +298,19 @@ from a subfolder. Web servers redirect `/about` to `/about/`. Old addresses of t
 **404 pages.** `404.html` comes from `content/404.md`, or is a plain one if there is none. Many hosts take it by themselves; Apache and
 nginx have to be told. Only the one at the top is made, and not a `404.md` in a folder.
 
+**GitHub Pages**, if your site is in a repository on GitHub: [`github-pages.yml`](github-pages.yml) makes the site and puts it online
+each time you push a change to `main`. You need no server and no Alola on your computer.
+
+1. Copy the file into your repository as `.github/workflows/pages.yml`.
+2. On GitHub, open Settings, then Pages, and choose "GitHub Actions" as the source.
+3. Push a change. A minute or two later the site is at `https://YOUR-NAME.github.io/YOUR-REPOSITORY/`, or at your own address if
+   you have set one there. The file finds out the address by itself.
+
+On GitHub's free plan the repository has to be public, so anyone can read all of it, also drafts and older versions. Keep nothing
+private in it.
+
+For [posts with a date in the future](#scheduledposts), take out two `#` in the file, and the site is made anew each morning.
+
 **In a script,** `--report FILE` writes pages, skipped pages and notes as JSON. The status is 0 if there is an export, even if pages
 are missing, 1 if there is none, and 2 for a wrong command. `--out` won't write into a full folder, so build into a new one and
 swap.
