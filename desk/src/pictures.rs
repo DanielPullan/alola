@@ -5,15 +5,21 @@ use std::fmt;
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use image::codecs::gif::{GifDecoder, GifEncoder};
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
+use image::codecs::png::{PngDecoder, PngEncoder};
+use image::codecs::webp::{WebPDecoder, WebPEncoder};
 use image::imageops::FilterType;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder};
+use image::{DynamicImage, Frame, ImageDecoder, Limits};
 
 use meta::{Holds, words};
 
+mod gif;
 mod jpeg;
 mod meta;
+mod png;
+mod webp;
 #[cfg(test)]
 mod tests;
 
@@ -102,6 +108,13 @@ const STAYS_LARGE: &str = "it would take too much memory to make it smaller";
 const ONLY_GROWS: &str = "a smaller one would be a larger file, so it stays as it is";
 const PRINT_COLOURS: &str = "it has colours for printing, so it can't be made smaller";
 
+fn too_many_pixels() -> Trouble {
+    Trouble::new(
+        "This picture has more than 100 million pixels.",
+        "Save a smaller one in a picture program.",
+    )
+}
+
 fn broken() -> Trouble {
     Trouble::new(
         "This picture is broken or of a rare kind.",
@@ -144,6 +157,15 @@ fn kind_of(bytes: &[u8]) -> Result<Kind, Trouble> {
     let refused = |text: &str, hint: &str| Err(Trouble::new(text, hint));
     if bytes.starts_with(jpeg::START) {
         return Ok(Kind::Jpeg);
+    }
+    if bytes.starts_with(png::START) {
+        return Ok(Kind::Png);
+    }
+    if gif::is_start(bytes) {
+        return Ok(Kind::Gif);
+    }
+    if webp::is_start(bytes) {
+        return Ok(Kind::Webp);
     }
     if bytes.get(4..8) == Some(b"ftyp") {
         return match bytes.get(8..12) {
@@ -197,7 +219,9 @@ fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
     let kind = kind_of(bytes)?;
     let parsed = match kind {
         Kind::Jpeg => jpeg::parse(bytes)?,
-        _ => return Err(broken()),
+        Kind::Png => png::parse(bytes)?,
+        Kind::Gif => gif::parse(bytes)?,
+        Kind::Webp => webp::parse(bytes)?,
     };
     let (width, height) = (parsed.width, parsed.height);
     if width == 0 || height == 0 {
@@ -205,10 +229,7 @@ fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
     }
     // Before anything is unpacked.
     if u64::from(width) * u64::from(height) > MOST_PIXELS {
-        return Err(Trouble::new(
-            "This picture has more than 100 million pixels.",
-            "Save a smaller one in a picture program.",
-        ));
+        return Err(too_many_pixels());
     }
     let turn = parsed.turn;
     let before = shown(width, height, turn);
@@ -276,7 +297,10 @@ fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
         if turn != 1 {
             match kind {
                 Kind::Jpeg => jpeg::add_orientation(&mut out, turn),
-                _ => {}
+                Kind::Png => png::add_orientation(&mut out, turn),
+                Kind::Webp => webp::add_orientation(&mut out, turn, width, height),
+                // A GIF has no way to say it.
+                Kind::Gif => {}
             }
         }
         out
@@ -315,7 +339,11 @@ fn decode(kind: Kind, bytes: &[u8]) -> Result<Option<DynamicImage>, Trouble> {
     let bytes = Cursor::new(bytes);
     match kind {
         Kind::Jpeg => unpack(JpegDecoder::new(bytes).map_err(|_| broken())?),
-        _ => Err(broken()),
+        Kind::Png => {
+            unpack(PngDecoder::with_limits(bytes, Limits::default()).map_err(|_| broken())?)
+        }
+        Kind::Gif => unpack(GifDecoder::new(bytes).map_err(|_| broken())?),
+        Kind::Webp => unpack(WebPDecoder::new(bytes).map_err(|_| broken())?),
     }
 }
 
@@ -334,7 +362,30 @@ fn encode(
                 .map_err(|_| broken())?;
             jpeg::add_colours(&mut out, colours);
         }
-        _ => return Err(broken()),
+        Kind::Png => {
+            picture
+                .write_with_encoder(PngEncoder::new(&mut out))
+                .map_err(|_| broken())?;
+            png::add_colours(&mut out, colours);
+        }
+        Kind::Gif => {
+            let frame = Frame::new(picture.to_rgba8());
+            GifEncoder::new_with_speed(&mut out, 10)
+                .encode_frame(frame)
+                .map_err(|_| broken())?;
+            gif::add_colours(&mut out, colours);
+        }
+        Kind::Webp => {
+            // The encoder takes only these two.
+            let picture = match picture.color().has_alpha() {
+                true => DynamicImage::ImageRgba8(picture.to_rgba8()),
+                false => DynamicImage::ImageRgb8(picture.to_rgb8()),
+            };
+            picture
+                .write_with_encoder(WebPEncoder::new_lossless(&mut out))
+                .map_err(|_| broken())?;
+            webp::add_colours(&mut out, colours, picture.width(), picture.height());
+        }
     }
     Ok(out)
 }

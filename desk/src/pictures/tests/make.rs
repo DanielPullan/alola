@@ -1,5 +1,10 @@
 //! Small pictures with private details in them, made by hand.
 
+use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
+use image::codecs::png::PngEncoder;
+use image::codecs::webp::WebPEncoder;
+use image::{AnimationDecoder, Frame};
+
 use super::*;
 
 pub const COMMENT: &str = "SECRET-COMMENT";
@@ -193,4 +198,188 @@ pub fn icc_profile(len: usize) -> Vec<u8> {
     let mut icc: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
     icc[16..20].copy_from_slice(b"RGB ");
     icc
+}
+
+pub fn only_orientation(turn: u8) -> Vec<u8> {
+    super::super::meta::only_orientation(turn)
+}
+
+pub fn png(picture: &RgbImage, icc: Option<Vec<u8>>) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = PngEncoder::new(&mut out);
+    if let Some(icc) = icc {
+        encoder.set_icc_profile(icc).unwrap();
+    }
+    picture.write_with_encoder(encoder).unwrap();
+    out
+}
+
+fn crc(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
+        }
+    }
+    !crc
+}
+
+pub fn png_chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let named = [name.as_slice(), data].concat();
+    [
+        (data.len() as u32).to_be_bytes().as_slice(),
+        &named,
+        &crc(&named).to_be_bytes(),
+    ]
+    .concat()
+}
+
+/// With these chunks after the first one.
+pub fn with_chunks(png: &[u8], chunks: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut out = png[..33].to_vec();
+    for (name, data) in chunks {
+        out.extend(png_chunk(name, data));
+    }
+    out.extend(&png[33..]);
+    out
+}
+
+pub fn chunk(png: &[u8], wanted: &[u8; 4]) -> Option<Vec<u8>> {
+    let mut at = 8;
+    while at + 12 <= png.len() {
+        let length = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
+        if &png[at + 4..at + 8] == wanted {
+            return Some(png[at + 8..at + 8 + length].to_vec());
+        }
+        at += 12 + length;
+    }
+    None
+}
+
+/// Two frames of 64 x 48.
+pub fn apng() -> Vec<u8> {
+    let first = png(&quarters(64, 48), None);
+    let frame = |number: u32| {
+        let mut data: Vec<u8> = [number, 64, 48, 0, 0].iter().flat_map(|n| n.to_be_bytes()).collect();
+        data.extend([0, 1, 0, 10, 0, 0]);
+        data
+    };
+    let data = chunk(&first, b"IDAT").unwrap();
+    let mut out = first[..33].to_vec();
+    out.extend(png_chunk(b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]));
+    out.extend(png_chunk(b"fcTL", &frame(0)));
+    out.extend(png_chunk(b"IDAT", &data));
+    out.extend(png_chunk(b"fcTL", &frame(1)));
+    out.extend(png_chunk(b"fdAT", &[&2u32.to_be_bytes()[..], &data].concat()));
+    out.extend(png_chunk(b"IEND", &[]));
+    out
+}
+
+pub fn gif(picture: &RgbImage, frames: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = GifEncoder::new_with_speed(&mut out, 10);
+    if frames > 1 {
+        encoder.set_repeat(Repeat::Infinite).unwrap();
+    }
+    let rgba = DynamicImage::ImageRgb8(picture.clone()).to_rgba8();
+    for _ in 0..frames {
+        encoder.encode_frame(Frame::new(rgba.clone())).unwrap();
+    }
+    drop(encoder);
+    out
+}
+
+/// How long the table of colours at the top is.
+pub fn gif_colours(gif: &[u8]) -> usize {
+    match gif[10] & 0x80 {
+        0 => 0,
+        _ => 3 << ((gif[10] & 7) + 1),
+    }
+}
+
+pub fn gif_frames(gif: &[u8]) -> usize {
+    GifDecoder::new(Cursor::new(gif)).unwrap().into_frames().collect_frames().unwrap().len()
+}
+
+pub fn webp(picture: &RgbImage) -> Vec<u8> {
+    let mut out = Vec::new();
+    picture.write_with_encoder(WebPEncoder::new_lossless(&mut out)).unwrap();
+    out
+}
+
+fn riff(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = [name.as_slice(), &(data.len() as u32).to_le_bytes(), data].concat();
+    if data.len() % 2 == 1 {
+        out.push(0);
+    }
+    out
+}
+
+fn riff_file(chunks: &[u8]) -> Vec<u8> {
+    let size = (chunks.len() as u32 + 4).to_le_bytes();
+    [b"RIFF".as_slice(), &size, b"WEBP", chunks].concat()
+}
+
+pub fn riff_chunk(webp: &[u8], wanted: &[u8; 4]) -> Option<Vec<u8>> {
+    let mut at = 12;
+    while at + 8 <= webp.len() {
+        let length = u32::from_le_bytes(webp[at + 4..at + 8].try_into().unwrap()) as usize;
+        if &webp[at..at + 4] == wanted {
+            return Some(webp[at + 8..at + 8 + length].to_vec());
+        }
+        at += 8 + length + length % 2;
+    }
+    None
+}
+
+fn extended(flags: u8, width: u32, height: u32) -> Vec<u8> {
+    let mut data = vec![flags, 0, 0, 0];
+    data.extend(&(width - 1).to_le_bytes()[..3]);
+    data.extend(&(height - 1).to_le_bytes()[..3]);
+    riff(b"VP8X", &data)
+}
+
+/// The same picture with a header for more, a profile and more chunks.
+pub fn webp_with(webp: &[u8], icc: Option<&[u8]>, more: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut flags = 0;
+    let mut rest = &webp[12..];
+    let (width, height) = image::load_from_memory(webp)
+        .map(|p| (p.width(), p.height()))
+        .unwrap_or((64, 48));
+    if &rest[..4] == b"VP8X" {
+        flags = rest[8];
+        rest = &rest[18..];
+    }
+    let mut chunks = Vec::new();
+    if let Some(icc) = icc {
+        flags |= 0x20;
+        chunks.extend(riff(b"ICCP", icc));
+    }
+    chunks.extend(rest);
+    for (name, data) in more {
+        flags |= match *name {
+            b"EXIF" => 0x08,
+            b"XMP " => 0x04,
+            _ => 0,
+        };
+        chunks.extend(riff(name, data));
+    }
+    riff_file(&[extended(flags, width, height), chunks].concat())
+}
+
+/// Two frames of 64 x 48, each with `inside` after its picture.
+pub fn moving_webp(inside: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let still = webp(&quarters(64, 48));
+    let mut chunks = extended(0x02, 64, 48);
+    chunks.extend(riff(b"ANIM", &[0; 6]));
+    for _ in 0..2 {
+        let mut frame = vec![0, 0, 0, 0, 0, 0, 63, 0, 0, 47, 0, 0, 100, 0, 0, 0];
+        frame.extend(&still[12..]);
+        for (name, data) in inside {
+            frame.extend(riff(name, data));
+        }
+        chunks.extend(riff(b"ANMF", &frame));
+    }
+    riff_file(&chunks)
 }
