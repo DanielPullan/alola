@@ -58,6 +58,30 @@ impl Trouble {
     }
 }
 
+impl From<crate::pictures::Trouble> for Trouble {
+    fn from(trouble: crate::pictures::Trouble) -> Trouble {
+        Trouble::new(422, trouble.text, trouble.hint)
+    }
+}
+
+impl From<crate::publish::Trouble> for Trouble {
+    fn from(trouble: crate::publish::Trouble) -> Trouble {
+        use crate::publish::{BY_HAND, CHANGED_SERVER, NEW_SERVER, OLD_PLAN};
+        // These need an answer, and then it goes on.
+        let is_question = [BY_HAND, CHANGED_SERVER, NEW_SERVER, OLD_PLAN, "busy"];
+        let status = if is_question.contains(&trouble.code) {
+            409
+        } else {
+            422
+        };
+        let all = Trouble::new(status, trouble.text, trouble.hint).with("code", trouble.code);
+        match trouble.fingerprint {
+            Some(fingerprint) => all.with("fingerprint", fingerprint),
+            None => all,
+        }
+    }
+}
+
 /// Messages of Alola have their hint in brackets.
 impl From<anyhow::Error> for Trouble {
     fn from(error: anyhow::Error) -> Trouble {

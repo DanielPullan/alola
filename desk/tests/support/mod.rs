@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use alola_desk::pages;
 use alola_desk::sites::Open;
@@ -14,7 +15,7 @@ use tempfile::TempDir;
 pub struct Fixture {
     /// Its folder `site` has the site, and `state` is the app's.
     pub folder: TempDir,
-    pub site: Open,
+    pub site: Arc<Open>,
 }
 
 pub const THEME: &[(&str, &str)] = &[
@@ -40,7 +41,10 @@ pub fn fixture(files: &[(&str, &str)]) -> Fixture {
     }
     let state = State::at(folder.path().join("state")).unwrap();
     let site = Open::open(&state, root.to_str().unwrap()).unwrap();
-    Fixture { folder, site }
+    Fixture {
+        folder,
+        site: Arc::new(site),
+    }
 }
 
 impl Fixture {

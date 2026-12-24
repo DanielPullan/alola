@@ -1,6 +1,6 @@
 //! The pages of a site: reading, saving, naming, and what happens to them.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -15,6 +15,8 @@ use serde_json::{Map, Value, json};
 use crate::files::{self, hash, with_line_ends};
 use crate::headers::{self, Stuck, fields, set};
 use crate::offers::{self, Offers};
+use crate::publish::Sources;
+use crate::publishing;
 use crate::sites::Open;
 use crate::state::{Binned, seconds};
 use crate::trouble::{Trouble, odd_request};
@@ -31,7 +33,7 @@ pub struct Content<'a> {
     pub folder: PathBuf,
     pub config: Config,
     is_scheduling: bool,
-    published: BTreeMap<String, String>,
+    published: Sources,
     offers: Offers,
 }
 
@@ -61,7 +63,7 @@ impl<'a> Content<'a> {
             |(name, on): &(&str, Option<Because>)| *name == SCHEDULED && on.is_some();
         Ok(Content {
             is_scheduling: plugins.iter().any(is_scheduling),
-            published: site.state.published(),
+            published: publishing::published(site),
             offers: offers::offers(&config.theme, &site.root.join("themes").join(&config.theme)),
             site,
             folder,
@@ -784,19 +786,14 @@ pub fn drop_safety(site: &Open, file: &str) -> Result<Value, Trouble> {
     Ok(json!({}))
 }
 
-/// To be called after a publishing: from now on, the pages as they are at this moment are
-/// those that readers have. `pages` are what was published, from `texts_now`.
-pub fn set_published(site: &Open, pages: &BTreeMap<String, String>) -> Result<(), Trouble> {
-    site.state.set_published(pages)
-}
-
-/// The pages that readers get if the site is published now, each with the hash of its text.
-/// To be asked before the site is made for it.
-pub fn texts_now(site: &Open) -> Result<BTreeMap<String, String>, Trouble> {
+/// The pages that readers get if the site is published now, each with the hash of its file.
+/// To be asked before the site is made for it: a page that changes in between then counts
+/// as changed. `with_scheduled` is for a server that shows those by itself in time.
+pub fn sources(site: &Open, with_scheduled: bool) -> Result<Sources, Trouble> {
     let content = Content::of(site)?;
     let all = content.all()?.into_iter().filter(|(file, _, page)| {
         let state = content.standing(file, page).state;
-        !["draft", "scheduled", "part"].contains(&state)
+        !["draft", "part"].contains(&state) && (with_scheduled || state != "scheduled")
     });
     let all = all.map(|(file, _, page)| (file, hash(page.raw_content.as_bytes())));
     Ok(all.collect())

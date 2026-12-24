@@ -9,6 +9,7 @@ use alola::site::{Instead, Site};
 use alola::{is_odd_here, real_path};
 use serde_json::{Value, json};
 
+use crate::publishing::Publishing;
 use crate::state::{SiteState, State, site_id};
 use crate::trouble::Trouble;
 
@@ -21,6 +22,7 @@ pub struct Open {
     pub state: SiteState,
     pages: Mutex<()>,
     settings: Mutex<()>,
+    pub publishing: Mutex<Publishing>,
 }
 
 impl Open {
@@ -64,6 +66,7 @@ impl Open {
             id,
             pages: Mutex::default(),
             settings: Mutex::default(),
+            publishing: Mutex::default(),
             root: root.clone(),
         };
         crate::pages::Content::of(&open)?;

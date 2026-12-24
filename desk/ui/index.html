@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Alola Desk</title>
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<!-- Only to try the calls. The real page takes its place. -->
+<p id="said" role="status"></p>
+<form id="open"><label><span id="folder-word"></span> <input id="folder"></label> <button id="open-word"></button></form>
+<ul id="pages"></ul>
+<textarea id="text" rows="20" aria-label="Text" hidden></textarea>
+<p id="buttons" hidden><button id="save"></button> <button id="preview"></button></p>
+<iframe id="frame" title="Preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" hidden></iframe>
+</body>
+</html>

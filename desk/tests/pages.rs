@@ -2,8 +2,6 @@
 
 mod support;
 
-use std::collections::BTreeMap;
-
 use alola_desk::files::hash;
 use alola_desk::pages::{self, *};
 use alola_desk::trouble::Trouble;
@@ -41,6 +39,19 @@ fn a_save_changes_only_what_was_written() {
         names.iter().all(|name| !name.contains("alola-new")),
         "{names:?}"
     );
+}
+
+#[test]
+fn a_mark_at_the_start_stays() {
+    let site = fixture(&[("content/bom.md", "\u{feff}---\r\nTitle: B\r\n---\r\nText")]);
+    let seen = site.seen("bom.md");
+    let whole = |site: &Fixture| hash(site.text("content/bom.md").as_bytes());
+    assert_eq!(seen, whole(&site));
+    let new = "---\nTitle: B\n---\nMore";
+    let saved = save(&site.site, "bom.md", new, Some(&seen)).unwrap();
+    let wanted = "\u{feff}---\r\nTitle: B\r\n---\r\nMore";
+    assert_eq!(site.text("content/bom.md"), wanted);
+    assert_eq!(saved["seen"], whole(&site));
 }
 
 #[test]
@@ -402,27 +413,6 @@ fn what_is_in_the_bin_comes_back() {
     for id in ["", ".", "..", "../bin", "/", "1/../2"] {
         refused(put_back(&site.site, id), 404);
     }
-}
-
-#[test]
-fn what_readers_have_shows() {
-    let site = fixture(&[
-        ("content/blog/one.md", POST),
-        ("content/_draft.md", "x"),
-        ("content/old.md", "---\nHidden: true\n---\n"),
-    ]);
-    assert_eq!(site.state("blog/one.md"), "not_online");
-    let now = texts_now(&site.site).unwrap();
-    let names: Vec<&String> = now.keys().collect();
-    assert_eq!(names, ["blog/one.md", "index.md", "old.md"]);
-    set_published(&site.site, &now).unwrap();
-    assert_eq!(site.state("blog/one.md"), "online");
-    site.write("content/blog/one.md", "---\nTitle: x\n---\n");
-    assert_eq!(site.state("blog/one.md"), "changed");
-    assert_eq!(site.state("old.md"), "archived");
-    assert_eq!(site.state("_draft.md"), "draft");
-    set_published(&site.site, &BTreeMap::new()).unwrap();
-    assert_eq!(site.state("blog/one.md"), "not_online");
 }
 
 #[test]

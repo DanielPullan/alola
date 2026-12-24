@@ -1,7 +1,6 @@
 //! The app's own folder: recent sites, texts that aren't saved, the bin, and what was
 //! published. Nothing of it is in the folder of a site.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
@@ -19,7 +18,6 @@ pub const FOLDER: &str = "ALOLA_DESK_STATE";
 const RECENT: usize = 12;
 
 const RECENT_FILE: &str = "recent.json";
-const PUBLISHED_FILE: &str = "published.json";
 
 #[derive(Debug, Clone)]
 pub struct State {
@@ -182,6 +180,16 @@ impl SiteState {
         self.drop_safety(from)
     }
 
+    /// Where pictures go as they were before they were cleaned.
+    pub fn originals(&self) -> PathBuf {
+        self.folder.join("originals")
+    }
+
+    /// For the lists of what was published, and the site while it is made.
+    pub fn publish(&self) -> PathBuf {
+        self.folder.join("publish")
+    }
+
     fn bin(&self) -> PathBuf {
         self.folder.join("bin")
     }
@@ -252,18 +260,5 @@ impl SiteState {
         if self.binned(id).is_some() {
             let _ = fs::remove_dir_all(self.bin().join(id));
         }
-    }
-
-    /// The pages of the last publishing, each with the hash of its text.
-    pub fn published(&self) -> BTreeMap<String, String> {
-        let all = self.read(PUBLISHED_FILE).unwrap_or_default();
-        let all = all.as_object().cloned().unwrap_or_default();
-        all.into_iter()
-            .filter_map(|(file, hash)| Some((file, hash.as_str()?.to_owned())))
-            .collect()
-    }
-
-    pub fn set_published(&self, pages: &BTreeMap<String, String>) -> Result<(), Trouble> {
-        self.write(PUBLISHED_FILE, &json!(pages))
     }
 }
