@@ -44,7 +44,7 @@ For a Pico site that you have, name its folder after `--root`.
 | `alola theme` | Lists [themes that work](docs/themes.md), or gets one and uses it |
 | `alola update` | Replaces the program with the newest release |
 
-- **Your theme goes on working.** Of 76 public themes, Pico itself can show 67. Alola made the same HTML for all of those, wherever it could be compared.
+- **Your theme goes on working.** Alola was compared with the real Pico, page by page, and made the same HTML wherever that could be compared. [The numbers](docs/details.md)
   [See the themes](docs/themes.md), with pictures and their authors.
 - **The work of fourteen plugins is built in**, such as search, tags, pagination, the sitemap and the feed. Each is
   [one line in the settings](docs/guide.md#plugins). Search works in plain files too.
@@ -63,7 +63,7 @@ Three whole sites to try, and to copy from. Each folder says how it is made.
 
 ### Themes
 
-[**Twelve themes made for Alola, and 68 Pico themes that work with it**](docs/themes.md), each with a picture. The Pico themes have
+[**80 themes to choose from: 68 for Pico, and 12 made for Alola**](docs/themes.md), each with a picture. The Pico themes have
 their authors, and links to where you can get them.
 
 | `desktop95`, made for Alola | `moonlight`, made for Alola | `swatches`, made for Alola |

@@ -454,7 +454,8 @@ fn the_command_lists_and_changes() {
         text.starts_with("The site now has the theme it's\n"),
         "{text}"
     );
-    assert!(text.contains(" theme 'old'\n"), "{text}");
+    let old = if cfg!(windows) { "\"old\"" } else { "'old'" };
+    assert!(text.contains(&format!(" theme {old}\n")), "{text}");
     let output = alola(root.path(), &["theme", "nothing-like-it"]);
     assert_eq!(output.status.code(), Some(1));
 }

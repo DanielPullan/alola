@@ -63,6 +63,15 @@ test('PHP files that are left out are named, few and many', () => {
   }
 });
 
+test('pages that Pico shows as an error are named before the rest', () => {
+  for (const [names, files] of [['the theme has no template "sketch.twig", so this page is', 'content/later.md'], ['the theme has no template "sketch.twig" or "sketch.html", so these pages are', 'content/a.md, content/b.md']]) {
+    const [first] = sortNotes([], [note('old.pdf isn\'t there, but it is linked from index'), note(`${names} shown with index.twig, where Pico shows an error: ${files}`)]);
+    assert.equal(first.heading, 'Pages that Pico doesn’t show');
+    assert.match(first.items[0].text, /^The theme has no template “sketch”\. .* everybody can read/);
+    assert.ok(first.items[0].text.includes(files));
+  }
+});
+
 test('links on the disk are named', () => {
   assert.match(group('Files left out').items[0].text, /links to other places on the disk.* the zip: old, assets\/a\.png$/);
 });
