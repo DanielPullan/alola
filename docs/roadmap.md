@@ -66,7 +66,6 @@ What is planned:
 
 - Photos in HEIC on Windows. They work on Macs, and on Linux with a converter.
 - Its tests in the browser, in CI and in Firefox and Safari. Now they run by hand, in Chrome.
-- Signed programs, so that a Mac and Windows start them without a warning.
 
 It stays small. Not planned: sign-in and several users, use over the network, comments and forms, a database, FTP without encryption, and changing the
 code of themes.

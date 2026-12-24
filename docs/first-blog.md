@@ -82,14 +82,14 @@ places and doesn't find it. [Further down](#leave-out-the-) is a way to do witho
 
 There is now a folder `my-blog`, with everything in it:
 
-You can open this folder with [the app](#with-the-app) too.
-
 | Folder | What is in it |
 |---|---|
 | `content` | Your pages and posts, as text files. This is where you spend your time |
 | `config` | One file, with the blog's name, its menu and its settings |
 | `themes` | How it looks |
 | `assets` | Pictures |
+
+You can open this folder with [the app](#with-the-app) too.
 
 ## 3. See it
 
