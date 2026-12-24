@@ -94,8 +94,9 @@ fn cannot(path: &Path) -> String {
     format!("cannot write {}", shown(path))
 }
 
-/// The settings in a text. `None` if it holds something else.
-fn settings(text: &str) -> Option<Map<String, Value>> {
+/// The settings in a text, or the headers in the front matter of a page. `None` if it
+/// holds something else.
+pub fn settings(text: &str) -> Option<Map<String, Value>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     match yaml::parse(text, usize::MAX, &mut Count::default())
         .ok()?
@@ -209,7 +210,7 @@ fn new_file(path: &Path) -> io::Result<File> {
 
 /// Gives a new file the rights, the owner and the group of the old one. It is an error if
 /// that can't be done and somebody could no longer read it, such as a web server.
-pub(crate) fn keep_rights(old: &fs::Metadata, new: &File) -> io::Result<()> {
+pub fn keep_rights(old: &fs::Metadata, new: &File) -> io::Result<()> {
     take_rights(old, 0o7777, new)
 }
 

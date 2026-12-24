@@ -40,6 +40,22 @@ pub struct Made {
 
 /// Makes a post in `folder`, which is a path in the site's `content/`.
 pub fn make(root: &Path, folder: Option<&Path>, title: &str) -> Result<Made> {
+    write(root, folder, title, None, ("", "Write here.\n"))
+}
+
+/// The same, but its name starts with `_`, so nobody sees it yet, and it has no text.
+/// Without a `template`, it gets the one that the other posts have.
+pub fn make_draft(root: &Path, folder: &Path, title: &str, template: Option<&str>) -> Result<Made> {
+    write(root, Some(folder), title, template, ("_", ""))
+}
+
+fn write(
+    root: &Path,
+    folder: Option<&Path>,
+    title: &str,
+    template: Option<&str>,
+    (before_name, words): (&str, &str),
+) -> Result<Made> {
     let title = one_line(title);
     let Some(name) = file_name(&title) else {
         bail!(
@@ -54,22 +70,26 @@ pub fn make(root: &Path, folder: Option<&Path>, title: &str) -> Result<Made> {
         None => usual_folder(&site)?,
     };
     let place = content.join(&folder);
-    let name = format!("{name}{}", site.cfg.content_ext);
-    if let Some(other) = already_there(&place, &name, &site.cfg.content_ext)? {
-        bail!(
-            "there is already {} (hint: take another title, or go on in that file)",
-            for_reader(&other)
-        );
+    let ext = &site.cfg.content_ext;
+    let file = format!("{before_name}{name}{ext}");
+    // A draft gets the other name one day.
+    for name in [&format!("{name}{ext}"), &file] {
+        if let Some(other) = already_there(&place, name, ext)? {
+            bail!(
+                "there is already {} (hint: take another title, or go on in that file)",
+                for_reader(&other)
+            );
+        }
     }
 
     let zone = date::time_zone(&site.cfg.timezone).unwrap_or(TimeZone::UTC);
     let today = zone.to_datetime(Timestamp::now()).date();
     let mut text = format!("---\nTitle: {}\nDate: {today}\n", yaml::text(&title));
-    if let Some(template) = same_template(&site, &folder) {
+    if let Some(template) = template.or_else(|| same_template(&site, &folder)) {
         text += &format!("Template: {}\n", yaml::text(template));
     }
-    text += "---\n\nWrite here.\n";
-    let path = place.join(&name);
+    text += &format!("---\n\n{words}");
+    let path = place.join(&file);
     let cannot = || format!("cannot write {}", for_reader(&path));
     // This never opens a file that is there.
     let mut file = fs::File::create_new(&path).with_context(cannot)?;
@@ -103,7 +123,7 @@ fn one_line(title: &str) -> String {
 }
 
 /// The name for a file, without its ending. `None` if nothing of the title is left.
-fn file_name(title: &str) -> Option<String> {
+pub fn file_name(title: &str) -> Option<String> {
     let mut name = String::new();
     for c in title.to_lowercase().nfc() {
         if let Some(letters) = plain_letters(c) {
@@ -229,7 +249,7 @@ fn usual_folder(site: &Site) -> Result<PathBuf> {
 
 /// What is there already with this name, also if only capitals differ, as some systems
 /// take them for the same. A folder can have the address too.
-fn already_there(folder: &Path, name: &str, ext: &str) -> Result<Option<PathBuf>> {
+pub fn already_there(folder: &Path, name: &str, ext: &str) -> Result<Option<PathBuf>> {
     let cannot = || format!("cannot read {}", for_reader(folder));
     let (file, id) = (folded(name), folded(name.strip_suffix(ext).unwrap_or(name)));
     for entry in fs::read_dir(folder).with_context(cannot)? {

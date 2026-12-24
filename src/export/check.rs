@@ -41,6 +41,16 @@ pub struct Checked {
 }
 
 impl Checked {
+    /// How many pages the site has.
+    pub fn pages(&self) -> usize {
+        self.pages
+    }
+
+    /// Each page, or file, with a line for each fault.
+    pub fn groups(&self) -> &[(String, Vec<String>)] {
+        &self.groups
+    }
+
     pub fn is_clean(&self) -> bool {
         self.groups.is_empty()
     }

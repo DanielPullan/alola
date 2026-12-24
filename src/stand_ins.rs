@@ -132,6 +132,11 @@ impl MadeFile {
     }
 }
 
+/// The names that the setting `alola_plugins` can have.
+pub fn all_plugins() -> impl Iterator<Item = &'static str> {
+    ALL.into_iter().chain(OWN)
+}
+
 /// Whether Alola knows what this plugin does, and does it.
 pub(crate) fn is_known(plugin: &str) -> bool {
     ALL.contains(&plugin)

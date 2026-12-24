@@ -61,7 +61,7 @@ pub fn sha256(from: &mut impl Read) -> io::Result<String> {
 
 /// A program of the system. One in the current folder is never taken, nor one beside
 /// Alola, as that can be a folder for downloads.
-pub(crate) fn system_program(name: &str) -> Result<PathBuf> {
+pub fn system_program(name: &str) -> Result<PathBuf> {
     let found = if cfg!(windows) {
         let system = std::env::var_os("SystemRoot").map(PathBuf::from);
         system.map(|system| system.join("System32").join(format!("{name}.exe")))

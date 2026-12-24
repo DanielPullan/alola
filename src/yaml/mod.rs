@@ -316,7 +316,7 @@ fn unite(map: &mut Map<String, Value>, more: Value) -> Result<(), String> {
 const BLANKS: [char; 6] = [' ', '\t', '\n', '\r', '\0', '\u{b}'];
 
 /// A text as a value in YAML, in quotes if it needs them.
-pub(crate) fn text(text: &str) -> String {
+pub fn text(text: &str) -> String {
     let is_plain = text.starts_with(char::is_alphanumeric)
         && !text.contains([':', '#', '"', '\\'])
         // This finds what would be a number, a date or the like.

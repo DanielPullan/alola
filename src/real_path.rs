@@ -8,12 +8,12 @@ use crate::windows;
 
 /// The place without links and `..`. It fails if nothing is there.
 #[cfg(not(target_os = "wasi"))]
-pub(crate) fn real_path(path: &Path) -> io::Result<PathBuf> {
+pub fn real_path(path: &Path) -> io::Result<PathBuf> {
     path.canonicalize().map(windows::usual)
 }
 
 /// A path for messages, pages and reports. It has `/` on Windows too.
-pub(crate) fn shown(path: impl AsRef<Path>) -> String {
+pub fn shown(path: impl AsRef<Path>) -> String {
     let path = path.as_ref().display().to_string();
     match cfg!(windows) {
         true => path.replace('\\', "/"),
@@ -46,7 +46,7 @@ pub(crate) fn link_targets(path: &Path) -> Vec<PathBuf> {
 /// WASI can't tell, so this goes by the names. A link could lead anywhere, so
 /// there may be none on the way.
 #[cfg(target_os = "wasi")]
-pub(crate) fn real_path(path: &Path) -> io::Result<PathBuf> {
+pub fn real_path(path: &Path) -> io::Result<PathBuf> {
     use std::path::Component;
 
     let mut real = PathBuf::from("/");

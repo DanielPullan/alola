@@ -274,3 +274,29 @@ fn wrong_commands_get_a_hint() {
     let error = self::error(empty.path(), &["A"]);
     assert!(error.contains("has no site"), "{error}");
 }
+
+#[test]
+fn a_draft_has_its_name_and_no_text() {
+    let root = blog(&[]);
+    let draft = |title: &str, template: Option<&str>| {
+        alola::post::make_draft(root.path(), Path::new("blog"), title, template)
+    };
+    let made = draft("A thought", None).unwrap();
+    assert!(
+        made.file.ends_with("content/blog/_a-thought.md"),
+        "{}",
+        made.file
+    );
+    assert_eq!(made.address, None);
+    let text = fs::read_to_string(root.path().join("content/blog/_a-thought.md")).unwrap();
+    assert!(text.starts_with("---\nTitle: A thought\nDate: 2"), "{text}");
+    assert!(text.ends_with("\nTemplate: post\n---\n\n"), "{text}");
+    draft("Another", Some("wide")).unwrap();
+    let text = fs::read_to_string(root.path().join("content/blog/_another.md")).unwrap();
+    assert!(text.contains("\nTemplate: wide\n"), "{text}");
+    // Neither the name of a draft nor that of a post is taken twice.
+    for title in ["A thought", "Old"] {
+        let error = draft(title, None).err().unwrap().to_string();
+        assert!(error.contains("there is already"), "{error}");
+    }
+}

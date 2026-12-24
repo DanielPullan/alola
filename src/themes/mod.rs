@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 pub use list::{Theme, ThemeFile, all, read};
-pub(crate) use setting::keep_rights;
+pub use setting::{keep_rights, settings};
 
 use crate::config::{Config, config_files};
 use crate::fetch::{Fetch, Private, Wanted, check_stopped, sha256};
@@ -181,8 +181,8 @@ fn is_plain(name: &str) -> bool {
     !name.starts_with('.') && !name.trim().is_empty() && windows::is_plain_name(name)
 }
 
-/// The themes that the site has.
-fn folders(place: &Path) -> Vec<String> {
+/// The themes that the site has. `place` is its folder `themes`.
+pub fn folders(place: &Path) -> Vec<String> {
     let entries = fs::read_dir(place).into_iter().flatten().flatten();
     let entries = entries.filter(|entry| entry.path().is_dir());
     let names = entries.filter_map(|entry| entry.file_name().into_string().ok());
