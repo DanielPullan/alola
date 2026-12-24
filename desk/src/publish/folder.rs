@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use super::plan::{Kind, Made, NEW, Place, Seen, There};
+use super::plan::{Going, Kind, Made, Place, Seen, There};
 use super::run::Stop;
 use super::{Tested, Trouble, sum_of};
 
@@ -81,21 +81,22 @@ impl Folder {
         })
     }
 
-    fn send_one(&self, made: &Made, path: &str) -> Result<(), Trouble> {
+    fn send_one(&self, made: &Made, going: &Going) -> Result<(), Trouble> {
+        let path = &going.path;
         let trouble = |e| Trouble::of_file(&format!("write {path}"), &e);
-        let beside = self.at(&format!("{path}{NEW}"));
-        let mut file = File::create(&beside).map_err(trouble)?;
+        let beside = self.at(&going.beside);
+        let mut file = File::create_new(&beside).map_err(trouble)?;
         made.copy(path, &mut file)?;
         file.sync_all().map_err(trouble)
     }
 }
 
 /// Does something with each file, and says after each how many are done.
-fn each(
-    files: &[String],
+fn each<T>(
+    files: &[T],
     stop: &Stop,
     done: &mut dyn FnMut(usize),
-    mut work: impl FnMut(&str) -> Result<(), Trouble>,
+    mut work: impl FnMut(&T) -> Result<(), Trouble>,
 ) -> Result<(), Trouble> {
     for (at, path) in files.iter().enumerate() {
         stop.check()?;
@@ -167,17 +168,22 @@ impl Place for Folder {
     fn send(
         &self,
         made: &Made,
-        files: &[String],
+        files: &[Going],
         done: &mut dyn FnMut(usize),
     ) -> Result<(), Trouble> {
-        each(files, &self.stop, done, |path| self.send_one(made, path))
+        each(files, &self.stop, done, |going| self.send_one(made, going))
     }
 
-    fn swap(&self, files: &[String], done: &mut dyn FnMut(usize)) -> Result<(), Trouble> {
-        each(files, &Stop::default(), done, |path| {
-            let result = fs::rename(self.at(&format!("{path}{NEW}")), self.at(path));
-            result.map_err(|e| Trouble::of_file(&format!("write {path}"), &e))
+    fn swap(&self, files: &[Going], done: &mut dyn FnMut(usize)) -> Result<(), Trouble> {
+        each(files, &Stop::default(), done, |going| {
+            let result = fs::rename(self.at(&going.beside), self.at(&going.path));
+            result.map_err(|e| Trouble::of_file(&format!("write {}", going.path), &e))
         })
+    }
+
+    fn rename_folder(&self, from: &str, to: &str) -> Result<(), Trouble> {
+        let result = fs::rename(self.at(from), self.at(to));
+        result.map_err(|e| Trouble::of_file(&format!("rename the folder {from}"), &e))
     }
 
     fn remove(

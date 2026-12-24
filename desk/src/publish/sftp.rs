@@ -13,7 +13,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use super::plan::{Kind, Made, NEW, Place, Seen, There};
+use super::plan::{Going, Kind, Made, Place, Seen, There};
 use super::run::{Ran, Stop, run};
 use super::{
     CHANGED_SERVER, NEW_SERVER, NOT_EMPTY, Sftp, Tested, Tools, Trouble, make_private, program,
@@ -778,7 +778,7 @@ fn unescaped(name: &str) -> String {
 }
 
 /// Files for one connection each.
-fn parts<'a>(files: &'a [String], size: &dyn Fn(&str) -> u64) -> Vec<&'a [String]> {
+fn parts<'a, T>(files: &'a [T], size: &dyn Fn(&T) -> u64) -> Vec<&'a [T]> {
     let mut parts = Vec::new();
     let (mut start, mut bytes) = (0, 0);
     for (at, path) in files.iter().enumerate() {
@@ -860,12 +860,12 @@ impl Place for Server<'_> {
 
     fn sums(&self, files: &[String], seen: &Seen) -> Result<BTreeMap<String, String>, Trouble> {
         let mut sums = BTreeMap::new();
-        let size = |path: &str| seen.get(path).map_or(0, |there| there.size);
+        let size = |path: &String| seen.get(path).map_or(0, |there| there.size);
         for files in parts(files, &size) {
             let stage = self.stage(false)?;
             let commands = files.iter().enumerate();
             let commands = commands.map(|(at, path)| format!("get {} \"g{at}\"", self.path(path)));
-            let sizes: Vec<u64> = files.iter().map(|path| size(path)).collect();
+            let sizes: Vec<u64> = files.iter().map(size).collect();
             self.run(&stage, &commands.collect::<Vec<_>>(), &sizes, &mut |_| {})?;
             for (at, path) in files.iter().enumerate() {
                 let sum = sum_of(&stage.0.join(format!("g{at}")));
@@ -895,14 +895,15 @@ impl Place for Server<'_> {
     fn send(
         &self,
         made: &Made,
-        files: &[String],
+        files: &[Going],
         done: &mut dyn FnMut(usize),
     ) -> Result<(), Trouble> {
         let mut before = 0;
-        for files in parts(files, &|path| made.size(path)) {
+        for files in parts(files, &|going| made.size(&going.path)) {
             let stage = self.stage(false)?;
             let (mut commands, mut sizes) = (Vec::new(), Vec::new());
-            for (at, path) in files.iter().enumerate() {
+            for (at, going) in files.iter().enumerate() {
+                let path = &going.path;
                 self.tools.stop.check()?;
                 let name = format!("f{at}");
                 let copy = File::create_new(stage.0.join(&name));
@@ -915,7 +916,7 @@ impl Place for Server<'_> {
                     let result = copy.set_permissions(rights);
                     result.map_err(|e| Trouble::of_file(&format!("copy {path}"), &e))?;
                 }
-                let beside = self.path(&format!("{path}{NEW}"));
+                let beside = self.path(&going.beside);
                 sizes.push(made.size(path));
                 commands.push(format!("put -f \"{name}\" {beside}"));
                 if cfg!(windows) {
@@ -934,12 +935,12 @@ impl Place for Server<'_> {
         Ok(())
     }
 
-    fn swap(&self, files: &[String], done: &mut dyn FnMut(usize)) -> Result<(), Trouble> {
-        let rename = |path: &String| {
+    fn swap(&self, files: &[Going], done: &mut dyn FnMut(usize)) -> Result<(), Trouble> {
+        let rename = |going: &Going| {
             format!(
                 "rename {} {}",
-                self.path(&format!("{path}{NEW}")),
-                self.path(path)
+                self.path(&going.beside),
+                self.path(&going.path)
             )
         };
         let commands: Vec<String> = files.iter().map(rename).collect();
@@ -961,12 +962,26 @@ impl Place for Server<'_> {
         // The old file goes first, and is missing for a moment. The new one is there in full.
         let rest = &files[broken.done..];
         let commands = rest.iter();
-        let commands = commands.flat_map(|path| [format!("-rm {}", self.path(path)), rename(path)]);
+        let commands =
+            commands.flat_map(|going| [format!("-rm {}", self.path(&going.path)), rename(going)]);
         this.run(&stage, &commands.collect::<Vec<_>>(), &[], &mut |count| {
             if count % 2 == 0 {
                 done(broken.done + count / 2);
             }
         })?;
+        Ok(())
+    }
+
+    fn rename_folder(&self, from: &str, to: &str) -> Result<(), Trouble> {
+        let tools = Tools {
+            stop: Stop::default(),
+            ..self.tools.clone()
+        };
+        let this = Server {
+            tools: &tools,
+            ..*self
+        };
+        this.ask(&[format!("rename {} {}", self.path(from), self.path(to))])?;
         Ok(())
     }
 
