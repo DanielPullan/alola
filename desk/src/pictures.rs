@@ -13,10 +13,13 @@ use image::imageops::FilterType;
 use image::metadata::Orientation;
 use image::{DynamicImage, Frame, ImageDecoder, Limits};
 
+use heif::Converter;
+pub use heif::takes_heic;
 use meta::{Holds, words};
 pub use site::{Done, Found, Placed, clean_in_place, look, place};
 
 mod gif;
+mod heif;
 mod jpeg;
 mod meta;
 mod png;
@@ -88,6 +91,8 @@ pub struct Cleaned {
     pub removed: Vec<&'static str>,
     /// Why a large picture stayed as large as it was, when the full size wasn't asked for.
     pub note: Option<&'static str>,
+    /// It was a HEIC or AVIF, which the computer's converter made into a JPEG.
+    pub converted: bool,
 }
 
 /// The most that a picture's file can have.
@@ -169,21 +174,8 @@ fn kind_of(bytes: &[u8]) -> Result<Kind, Trouble> {
     if webp::is_start(bytes) {
         return Ok(Kind::Webp);
     }
-    if bytes.get(4..8) == Some(b"ftyp") {
-        return match bytes.get(8..12) {
-            Some(b"avif" | b"avis") => refused(
-                "This is an AVIF picture, which some browsers don't show.",
-                "Save it as JPEG or PNG in a picture program, then add that.",
-            ),
-            Some(b"heic" | b"heix" | b"hevc" | b"hevx" | b"heim" | b"heis" | b"mif1" | b"msf1") => {
-                refused(
-                    "This is a HEIC picture from a phone, which most browsers don't show.",
-                    "On an iPhone, choose Settings, Camera, Formats, Most Compatible for new \
-                     photos. For this one, open it in Photos on a computer and export it as JPEG.",
-                )
-            }
-            _ => refused("This isn't a picture that Alola can use.", KINDS),
-        };
+    if let Some(family) = heif::family(bytes) {
+        return Err(heif::refused(family));
     }
     let start = &bytes[..bytes.len().min(1000)];
     let start = start.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(start);
@@ -206,19 +198,43 @@ fn kind_of(bytes: &[u8]) -> Result<Kind, Trouble> {
 const KINDS: &str = "Save it as JPEG, PNG, GIF or WebP, then add that.";
 
 /// Takes the private details out, turns it the right way up and, unless `keep_size`,
-/// makes it no larger than [`LONG_SIDE`].
+/// makes it no larger than [`LONG_SIDE`]. HEIC and AVIF become JPEG where the computer
+/// has a converter.
 pub fn clean(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
-    // Whatever is in a file, the app goes on.
-    catch_unwind(AssertUnwindSafe(|| clean_it(bytes, keep_size))).unwrap_or_else(|_| Err(broken()))
+    let converter = heif::family(bytes).and_then(|_| Converter::find());
+    clean_with(bytes, keep_size, converter.as_ref())
 }
 
-fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
-    if bytes.len() > MOST_INPUT {
-        return Err(Trouble::new(
-            "This file is larger than 100 MB.",
-            "Save a smaller one in a picture program.",
-        ));
-    }
+fn clean_with(
+    bytes: &[u8],
+    keep_size: bool,
+    converter: Option<&Converter>,
+) -> Result<Cleaned, Trouble> {
+    // Whatever is in a file, the app goes on.
+    let clean = || {
+        if bytes.len() > MOST_INPUT {
+            return Err(Trouble::new(
+                "This file is larger than 100 MB.",
+                "Save a smaller one in a picture program.",
+            ));
+        }
+        let (Some(family), Some(converter)) = (heif::family(bytes), converter) else {
+            return clean_it(bytes, keep_size, false);
+        };
+        let jpeg = converter.convert(bytes, family)?;
+        let cleaned =
+            clean_it(&jpeg, keep_size, converter.turns()).map_err(|_| heif::refused(family))?;
+        Ok(Cleaned {
+            size_before: bytes.len() as u64,
+            converted: true,
+            ..cleaned
+        })
+    };
+    catch_unwind(AssertUnwindSafe(clean)).unwrap_or_else(|_| Err(broken()))
+}
+
+/// `is_upright` is for a picture that was turned already, whatever it says itself.
+fn clean_it(bytes: &[u8], keep_size: bool, is_upright: bool) -> Result<Cleaned, Trouble> {
     let kind = kind_of(bytes)?;
     let parsed = match kind {
         Kind::Jpeg => jpeg::parse(bytes)?,
@@ -234,7 +250,7 @@ fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
     if u64::from(width) * u64::from(height) > MOST_PIXELS {
         return Err(too_many_pixels());
     }
-    let turn = parsed.turn;
+    let turn = if is_upright { 1 } else { parsed.turn };
     let before = shown(width, height, turn);
     let long = width.max(height);
     let wants_smaller = !keep_size && long > LONG_SIDE;
@@ -317,6 +333,7 @@ fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
         after,
         removed: words(&parsed.holds),
         note,
+        converted: false,
     })
 }
 

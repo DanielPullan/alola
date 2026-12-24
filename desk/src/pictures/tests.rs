@@ -391,4 +391,5 @@ fn damaged_and_random_files_never_stop_the_app() {
     }
 }
 
+mod heif;
 mod site;
