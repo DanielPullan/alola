@@ -69,6 +69,8 @@ export const label = p => p.id === 'index' ? W.list.front : p.title || W.list.no
 export const pageOf = file => S.pages.find(p => p.file === file);
 export const allTags = () => [...new Set(S.pages.filter(p => p.kind === 'post').flatMap(p => p.tags))].sort((a, b) => a.localeCompare(b));
 export const published = () => !!S.publishedOn || S.pages.some(p => p.online);
+/* Published into a folder only: whether that is online, only the person knows */
+export const inFolder = () => S.way?.way === 'folder';
 export const byDate = (a, b) => (b.date || '').localeCompare(a.date || '');
 export const changeCount = () => S.pages.filter(waitsFor).length + S.gone.length + S.waits.length;
 /* Before the first Publish, pages that fill themselves aren't counted, as nobody wrote them */
@@ -81,7 +83,7 @@ export function stateOf(p) {
   if (p.state === 'scheduled') return ['scheduled', plain(w.scheduled, { date: longDate(p.date) }), p.online];
   if (p.state === 'archived') return ['archived', p.online && p.waits ? w.leaves : w.archived, p.online && p.waits];
   if (p.missed) return ['scheduled', plain(w.due, { date: longDate(p.date) }), true];
-  return p.state === 'changed' ? ['changed', w.changed, true] : p.state === 'not_online' ? ['ready', published() ? w.ready : '', true] : ['live', w.live, false];
+  return p.state === 'changed' ? ['changed', inFolder() ? w.changedFolder : w.changed, true] : p.state === 'not_online' ? ['ready', published() ? w.ready : '', true] : ['live', w.live, false];
 }
 
 export async function loadPages() {
@@ -98,7 +100,7 @@ export const settingsWait = () => !!pending || !!running;
 export async function loadSettings(fresh) { if (fresh || !S.settings) S.settings = await get('settings'); return S.settings; }
 export const plugin = name => S.settings?.plugins?.find(p => p.name === name);
 /* What belongs to one name each is put together, so that nothing sent before is sent again or lost */
-const DEEP = ['theme_config', 'config', 'plugins', 'header'];
+const DEEP = ['security', 'theme_config', 'config', 'plugins', 'header'];
 function merge(a, b) {
   const out = { ...a };
   for (const [k, v] of Object.entries(b || {})) out[k] = k === 'header' ? Object.fromEntries([...new Set([...Object.keys(a?.header || {}), ...Object.keys(v)])].map(f => [f, { ...a?.header?.[f], ...v[f] }])) : DEEP.includes(k) ? { ...a?.[k], ...v } : v;

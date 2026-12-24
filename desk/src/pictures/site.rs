@@ -12,7 +12,7 @@ use unicode_normalization::UnicodeNormalization;
 use super::heif::{self, Family};
 use super::meta::{self, Holds, Private, words};
 use super::{
-    Cleaned, Kind, MOST_INPUT, Parsed, Trouble, broken, clean, gif, jpeg, kind_of, png, shown, webp,
+    Cleaned, Kind, LARGEST, Parsed, Trouble, clean, gif, jpeg, kind_of, png, shown, too_much, webp,
 };
 
 /// A long side from which a picture is far too large.
@@ -248,11 +248,15 @@ pub fn look(root: &Path) -> Result<Vec<Found>, Trouble> {
     Ok(found)
 }
 
+/// More than can be cleaned, as a picture that is too large for that may still say where
+/// it was taken.
+const MOST_LOOKED_AT: u64 = 100_000_000;
+
 /// Reads of a picture only what says what is in it.
 fn peek(path: &Path, file: String, in_assets: bool) -> Option<Found> {
     let mut reader = BufReader::new(File::open(path).ok()?);
     let size = reader.get_ref().metadata().ok()?.len();
-    if size > MOST_INPUT as u64 {
+    if size > MOST_LOOKED_AT {
         return None;
     }
     let mut start = Vec::new();
@@ -361,8 +365,9 @@ fn peek_jpeg(reader: &mut BufReader<File>, size: u64) -> Option<Parsed> {
         .ok()?;
     let mut tail = Vec::new();
     reader.read_to_end(&mut tail).ok()?;
-    let used = tail.iter().rposition(|byte| !matches!(byte, 0 | 0xFF))?;
-    if !tail[..=used].ends_with(&[0xFF, 0xD9]) {
+    // Some programs leave a lot of zeros there.
+    let used = tail.iter().rposition(|byte| !matches!(byte, 0 | 0xFF));
+    if used.is_some_and(|used| !tail[..=used].ends_with(&[0xFF, 0xD9])) {
         parsed.holds.insert(Private::Extra);
     }
     Some(parsed)
@@ -516,8 +521,8 @@ fn keep(keep_in: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
 fn clean_one(root: &Path, file: &str, keep_in: &Path) -> Result<Cleaned, Trouble> {
     let path = own_file(root, file)?;
     let found = fs::metadata(&path).map_err(not_written)?;
-    if found.len() > MOST_INPUT as u64 {
-        return Err(broken());
+    if found.len() > LARGEST as u64 {
+        return Err(too_much());
     }
     let original = fs::read(&path).map_err(not_written)?;
     if heif::family(&original).is_some() {

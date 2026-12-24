@@ -1,7 +1,7 @@
 /* 4. Look, and trying a theme */
 import { $, h, plain, put } from './dom.js';
 import { W } from './words.js';
-import { S, byDate, label, loadPages, loadSettings, loadThemes, near, setSetting, shorten, themeNow, themeOf } from './state.js';
+import { flushSettings, S, byDate, label, loadPages, loadSettings, loadThemes, near, setSetting, shorten, themeNow, themeOf } from './state.js';
 import { picture, post } from './api.js';
 import { back, button, go, h1, page, refreshPub, toast, trouble, tried } from './parts.js';
 import { chooseFolder } from './start.js';
@@ -67,9 +67,10 @@ export async function tryView(name) {
   which.value = S.tryPage;
   const use = own ? null : button(plain(x.use, { theme: t.title }), tried(async () => {
     use.disabled = true; const old = themeNow();
-    try { await post('theme', { name }); } finally { use.disabled = false; }
+    /* The answer to a setting on its way would bring the old theme back */
+    try { await flushSettings(); await post('theme', { name }); } finally { use.disabled = false; }
     await loadSettings(true); S.site.theme = name; await loadThemes(true); go('look');
-    toast([plain(w.isYours, { theme: t.title }), plain(w.unused, { theme: themeOf(old).title })].join(' '), { undo: tried(async () => { await post('theme', { name: old }); await loadSettings(true); S.site.theme = old; go('look'); }) });
+    toast([plain(w.isYours, { theme: t.title }), plain(w.unused, { theme: themeOf(old).title })].join(' '), { undo: tried(async () => { await flushSettings(); await post('theme', { name: old }); await loadSettings(true); S.site.theme = old; go('look'); }) });
   }), 'b save');
   return [h('div.try', h('header.top', back('#/look', own ? x.look : x.stop), h('div', h1(plain(own ? x.own : x.trying, { theme: t.title })), h('p.hint', own ? x.after : x.unchanged, !own && t.pico && '. ' + x.strange)),
     h('div.acts', h('button.b.small#prevt', { type: 'button', 'aria-label': x.previous, onclick: () => to(-1) }, x.prev1), h('button.b.small#nextt', { type: 'button', 'aria-label': x.next, onclick: () => to(1) }, x.next1)),

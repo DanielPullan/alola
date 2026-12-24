@@ -18,6 +18,7 @@ use crate::publish::{
     Way, add_pages_file,
 };
 use crate::readers::Now;
+use crate::remarks::{Titles, remarks};
 use crate::sites::Open;
 use crate::trouble::{Trouble, odd_request};
 
@@ -361,7 +362,7 @@ pub fn plan(site: &Arc<Open>) -> Result<Value, Trouble> {
     let address = settings(site)["address"].as_str().map(str::to_owned);
     let address = address.or_else(|| content.config.base_url.clone());
     let mut now = Now::of(site, &content, pages, address.as_deref());
-    let mut remarks: Vec<Value> = Vec::new();
+    let mut told = Vec::new();
     let made = match publisher.needs_build() {
         false => None,
         true => {
@@ -378,21 +379,9 @@ pub fn plan(site: &Arc<Open>) -> Result<Value, Trouble> {
                     now.pages
                         .remove(file.strip_prefix("content/").unwrap_or(file));
                 }
-                let is_to_come = page
-                    .file
-                    .as_ref()
-                    .is_some_and(|file| now.waits(file.strip_prefix("content/").unwrap_or(file)));
-                // The page of the app has a list of those itself.
-                if !is_to_come {
-                    remarks.push(page.text.clone().into());
-                }
             }
-            // The hints are for the terminal.
-            let words = |text: &str| text.replace("give it with --address", "put it into Settings");
-            remarks.extend(report.notes.iter().map(|note| match &note.file {
-                Some(file) => format!("{file}: {}", words(&note.text)).into(),
-                None => words(&note.text).into(),
-            }));
+            let titles = Titles::of(&crate::pages::list(site)?["pages"]);
+            told = remarks(&report, &titles, |file| now.waits(file));
             Some(made)
         }
     };
@@ -400,7 +389,7 @@ pub fn plan(site: &Arc<Open>) -> Result<Value, Trouble> {
     plan.sources = hashes(&now.pages);
     let mut all = plan.to_json();
     if let Value::Array(problems) = &mut all["problems"] {
-        problems.extend(remarks);
+        problems.extend(told.into_iter().map(Value::from));
     }
     if plan.is_empty() {
         // Readers have just this already, such as after a change that shows nowhere.

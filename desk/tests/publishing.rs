@@ -412,3 +412,39 @@ fn the_page_gets_the_public_key_and_never_the_private_one() {
     assert_eq!(now["public_key"], "ssh-ed25519 AAAA me");
     assert!(!now.to_string().contains("secret"));
 }
+
+#[test]
+fn what_to_know_is_in_words_and_names_the_page() {
+    let site = blog(&[
+        (
+            "content/index.md",
+            "---\nTitle: Home\n---\n[x](assets/gone.pdf)",
+        ),
+        ("content/_draft.md", "---\nTitle: Not yet\n---\nx"),
+        ("content/_other.md", "x"),
+        (
+            "content/later.md",
+            "---\nTitle: Later\nDate: 2999-01-01\n---\nx",
+        ),
+        ("content/about.md", "---\nTitle: About us\n---\nx"),
+        ("assets/x.txt", "x"),
+        ("about/index.html", "mine"),
+    ]);
+    let all = text_of(&json!(plan(&site.site).unwrap()["problems"].to_string()));
+    for no in [
+        "Pico",
+        "`",
+        "starts with",
+        "export",
+        "Not yet",
+        "_other",
+        "Later",
+        "later",
+    ] {
+        assert!(!all.contains(no), "{no}: {all}");
+    }
+    assert!(
+        all.contains("“About us” isn't published, as another page"),
+        "{all}"
+    );
+}

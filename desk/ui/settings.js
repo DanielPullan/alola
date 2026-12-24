@@ -5,6 +5,7 @@ import { DATES, S, byDate, dateAs, loadPages, loadSettings, loadThemes, setSetti
 import { get, post, send } from './api.js';
 import { back, button, cancel, dialog, field, go, h1, page, refreshPub, reveal, say, siteAddress, toast, trouble, why } from './parts.js';
 import { chooseFolder } from './start.js';
+import { securityPart } from './security.js';
 
 const w = W.settings;
 const failed = e => { if (e.status === 409) { toast(w.reread, { stay: true }); go('settings'); } else trouble(e); };
@@ -31,6 +32,7 @@ export async function settingsView() {
       field('s4', w.language, select('s4', lang, [...(lang ? [] : [['', '']]), ...Object.entries(w.languages), ...(lang && !w.languages[lang] ? [[lang, languageName(lang)]] : [])], v => change({ theme_config: { language: v || null } })), w.languageHelp))),
     h('section.set', h('h2', w.menu), h('div', h('p.hint.below', w.menuHelp), menuField())),
     h('section.set', h('h2', w.extras), h('div', extras())),
+    h('section.set', h('h2', W.security.title), h('div', securityPart(failed, saved))),
     h('section.set', h('h2', w.pictures), h('div', h('p.below', w.picturesHelp), h('a.b.small', { href: '#/pictures' }, W.mypics.title))),
     h('section.set', h('h2', w.where), h('div', h('p.below', wayReady() ? wayLine() : w.notSet), h('a.b.small', { href: '#/where' }, wayReady() ? w.change : w.setUp))),
     h('section.set', h('h2', w.app), h('div', field('s5', w.mode, h('select#s5', { value: S.app.mode || '', onchange: e => { setMode(e.target.value); send('app', { mode: e.target.value }).catch(trouble); } }, w.modes.map(([k, t]) => h('option', { value: k }, t)))),

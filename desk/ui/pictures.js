@@ -45,7 +45,7 @@ export async function takeFile(file, o) {
   o ||= current; if (!file || !o) return;
   const fail = t => { const e = $('#picerr'); if (dlg.open && e) e.textContent = t; else toast(t, { stay: true }); };
   if (!file.type.startsWith('image/')) return fail(w.notOne);
-  if (file.size > 50e6) return fail(w.tooBig);
+  if (file.size > 50 * 1024 * 1024) return fail(w.tooBig);
   if (dlg.open && $('#picerr')) $('#picerr').textContent = w.adding; else toast(w.adding, { stay: true });
   let r; try { r = await upload(file); } catch (e) { return fail(e.message ? why(e) : w.cant); }
   put($('#toast')); forgetPictures();
