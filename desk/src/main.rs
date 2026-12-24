@@ -61,7 +61,7 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
          Leave this window open while you write. Ctrl-C ends the app."
     );
     if !cli.no_browser
-        && let Err(e) = open_browser(&address)
+        && let Err(e) = open_browser(&app.address_once()?)
     {
         println!("The browser didn't open ({e:#}). Copy the address into it.");
     }

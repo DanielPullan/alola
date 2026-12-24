@@ -16,8 +16,9 @@ use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
-use crate::guard::{Guard, Secret, is_call, only};
+use crate::guard::{Code, Guard, Secret, is_call, only};
 use crate::preview::Previews;
+use crate::serve::serve;
 use crate::sites::{self, Open};
 use crate::state::State;
 use crate::trouble::{Trouble, odd_request};
@@ -26,10 +27,17 @@ use crate::{embedded, faults, library, pages, pictures, publishing, reveal, sett
 /// Names the site that a call is about, as two windows can have two of them.
 pub const SITE: &str = "x-alola-site";
 
+/// Tells one window from another, as two can have the same page.
+const WINDOW: &str = "x-alola-window";
+
+/// Has the code that the browser was opened with.
+const CODE: &str = "x-alola-code";
+
 const MB: usize = 1024 * 1024;
 
-/// The most that a call can send, in bytes, and that a picture can have.
-const LARGEST: usize = 2 * MB;
+/// The most that a call can send, in bytes, and that a picture can have. A page that can be
+/// opened can be sent back, also if each letter of it needs six in JSON.
+const LARGEST: usize = 6 * pages::LARGEST as usize + MB;
 const LARGEST_PICTURE: usize = 50 * MB;
 
 const JSON: &str = "application/json";
@@ -42,6 +50,8 @@ pub struct App {
     sites: RwLock<HashMap<String, Arc<Open>>>,
     /// The one that was opened last.
     last: Mutex<Option<String>>,
+    /// For the browser that the program opens.
+    code: Mutex<Option<Code>>,
     /// Pictures take much memory, so only one call at a time has any.
     pictures: Arc<Semaphore>,
 }
@@ -74,6 +84,7 @@ impl Servers {
             state,
             sites: RwLock::default(),
             last: Mutex::default(),
+            code: Mutex::default(),
             pictures: Arc::new(Semaphore::new(1)),
         });
         Ok(Servers { app, listeners })
@@ -85,8 +96,8 @@ impl Servers {
         let router = Router::new().fallback(answer).with_state(self.app.clone());
         let previews = self.app.previews.clone().router();
         tokio::select! {
-            ended = async { axum::serve(own, router).await } => ended,
-            ended = async { axum::serve(preview, previews).await } => ended,
+            ended = async { serve(own, router).await } => ended,
+            ended = async { serve(preview, previews).await } => ended,
         }
     }
 }
@@ -101,6 +112,21 @@ async fn answer(Of(app): Of<Arc<App>>, request: Request) -> Response {
             Ok(Reply::Picture(kind, bytes)) => sent(StatusCode::OK, kind, bytes),
             Err(trouble) => failed(&trouble),
         },
+        Ok(()) if path == "/proof" && parts.method == Method::GET => {
+            let query = read_query(parts.uri.query().unwrap_or(""));
+            let number = query.get("n").map_or("", String::as_str);
+            sent(
+                StatusCode::OK,
+                "text/plain",
+                app.guard.secret.proof(&app.guard.host, number),
+            )
+        }
+        Ok(()) if path == "/code" && parts.method == Method::POST => {
+            match app.swap(only(&parts.headers, CODE).unwrap_or("")) {
+                Ok(secret) => sent(StatusCode::OK, "text/plain", secret),
+                Err(trouble) => failed(&trouble),
+            }
+        }
         // Nothing in the page itself is private.
         Ok(()) => match embedded::page(path) {
             Some((kind, bytes)) if parts.method == Method::GET => sent(StatusCode::OK, kind, bytes),
@@ -121,6 +147,8 @@ async fn answer(Of(app): Of<Arc<App>>, request: Request) -> Response {
     for (name, value) in [
         ("cache-control", "no-store"),
         ("cross-origin-opener-policy", "same-origin"),
+        // The preview is on the same computer, and shares no process with this.
+        ("origin-agent-cluster", "?1"),
         ("cross-origin-resource-policy", "same-origin"),
         ("referrer-policy", "no-referrer"),
         ("x-content-type-options", "nosniff"),
@@ -169,6 +197,7 @@ async fn called(app: Arc<App>, parts: &Parts, body: Body) -> Result<Reply, Troub
         path: path.to_owned(),
         query: read_query(parts.uri.query().unwrap_or("")),
         site: only(&parts.headers, SITE).map(str::to_owned),
+        window: only(&parts.headers, WINDOW).map(str::to_owned),
         picture: if is_picture { bytes } else { Vec::new() },
         body: json,
     };
@@ -216,6 +245,7 @@ struct Call {
     path: String,
     query: HashMap<String, String>,
     site: Option<String>,
+    window: Option<String>,
     picture: Vec<u8>,
     body: Value,
 }
@@ -265,6 +295,27 @@ impl App {
     /// The address to open, with the secret.
     pub fn address(&self) -> String {
         format!("http://{}/#{}", self.guard.host, self.guard.secret.text())
+    }
+
+    /// The address for the browser that the program opens. It works once, and for a minute.
+    pub fn address_once(&self) -> Result<String, Trouble> {
+        let code = Code::new()?;
+        let address = format!("http://{}/#once-{}", self.guard.host, code.text());
+        *self.code.lock().unwrap_or_else(PoisonError::into_inner) = Some(code);
+        Ok(address)
+    }
+
+    /// Gives the secret for the code, which is used up by that.
+    fn swap(&self, given: &str) -> Result<String, Trouble> {
+        let mut code = self.code.lock().unwrap_or_else(PoisonError::into_inner);
+        match code.take_if(|code| code.is(given)) {
+            Some(_) => Ok(self.guard.secret.text().to_owned()),
+            None => {
+                let error = "This address worked once, for a minute.";
+                let hint = "Open the address that the program shows in its own window.";
+                Err(Trouble::new(403, error, hint))
+            }
+        }
     }
 
     pub fn open(&self, folder: &str) -> Result<Value, Trouble> {
@@ -365,12 +416,13 @@ impl App {
             Trouble::new(410, error, "Open it again. Text that wasn't saved is kept.")
         })?;
         let seen = call.maybe("seen");
+        let window = call.window.as_deref();
         let made = match (call.method.as_str(), &*call.path) {
             ("GET", "/api/pages") => pages::list(site),
             ("GET", "/api/find") => pages::find(site, call.asked("words")?),
             ("GET", "/api/page") => pages::get(site, call.asked("file")?),
             ("PUT", "/api/page") => {
-                pages::save(site, call.text("file")?, call.text("text")?, seen?)
+                pages::save(site, call.text("file")?, call.text("text")?, seen?, window)
             }
             ("POST", "/api/page/fields") => {
                 let other = call.maybe("other")?;
@@ -398,9 +450,9 @@ impl App {
                 pages::keep_in_bin(site, call.text("file")?, call.text("text")?)
             }
             ("PUT", "/api/safety") => {
-                pages::keep_safety(site, call.text("file")?, call.text("text")?, seen?)
+                pages::keep_safety(site, call.text("file")?, call.text("text")?, seen?, window)
             }
-            ("DELETE", "/api/safety") => pages::drop_safety(site, call.asked("file")?),
+            ("DELETE", "/api/safety") => pages::drop_safety(site, call.asked("file")?, window),
             ("PUT", "/api/preview") => self.previews.put(site, &call.body),
             ("GET", "/api/themes") => themes::list(site),
             ("POST", "/api/theme") => themes::use_theme(site, call.text("name")?),

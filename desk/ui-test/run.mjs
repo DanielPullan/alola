@@ -215,6 +215,23 @@ test('without the secret, or with an old one, the page says so', async (p, T) =>
   await p.eval('sessionStorage.clear()'); await p.goto(T.origin + '/?x'); await p.until(`${h1} === 'Open Alola from your computer'`); await p.goto(T.origin + '/?y#wrong'); await p.until(`${h1} === 'Open Alola from your computer'`); p.errors.length = 0;
 });
 
+test('the code in the address works once', async (p, T) => {
+  T.code = 'abc'; await p.eval('sessionStorage.clear()'); await p.goto(T.origin + '/?a#once-abc'); await p.until(`${text}.includes('Carry on writing')`); assert.ok(!(await p.eval('location.href')).includes('once')); assert.equal(T.code, '');
+  await p.eval('sessionStorage.clear()'); await p.goto(T.origin + '/?b#once-abc'); await p.until(`${h1} === 'Open Alola from your computer'`); p.errors.length = 0;
+});
+test('whoever listens there after the program has ended gets no text and no secret', async (p, T) => {
+  await openFog(p); await wait(600); T.wrongProof = true; T.calls.length = 0; await typeAtEnd(p, ' MY WORDS'); await p.until("document.querySelector('#stopped').textContent.includes('older') || document.querySelector('#stopped').textContent.includes('again')"); assert.deepEqual(T.calls, []);
+  T.wrongProof = false; await p.key('s', { mod: CMD }); await p.until("document.querySelector('#where').textContent.startsWith('Saved')"); assert.ok(T.files.get(FOG).text.endsWith('MY WORDS')); assert.equal(await p.eval("document.querySelector('#stopped').textContent"), '');
+});
+test('writing: a name that is taken is no change by another program', async (p, T) => {
+  await openFog(p); T.failNext = ['POST page/state', 409, 'There is a page or folder three-days-of-fog.md already.', 'Choose another name.']; await p.click('#stb'); await p.click('text=Ready for readers'); await p.key('Escape'); await p.key('s', { mod: CMD });
+  await p.until("document.querySelector('#band').textContent.includes('already')"); assert.ok(!(await p.eval("document.querySelector('#band').textContent")).includes('Another program'));
+});
+test('bin: what was not saved goes along and comes back with Undo', async (p, T) => {
+  await openFog(p); await typeAtEnd(p, ' HALF \ud83d'); await p.click('.end .icon'); await p.click('text=Move to the bin'); await p.until("document.querySelector('#toast').textContent.includes('is in the bin')"); assert.ok(!T.files.has(FOG)); await p.click('text=Undo');
+  await p.until("document.querySelector('#band')?.textContent.includes('weren’t saved')"); assert.ok(T.safety.get(FOG).text.includes(' HALF')); assert.ok(T.safety.get(FOG).text.isWellFormed());
+});
+
 /* ---------- Run ---------- */
 let bad = 0, count = 0; const began = Date.now();
 for (const [name, f] of Object.entries(quick)) { if (!name.includes(only)) continue; count++; try { await f(); console.log('ok   ' + name); } catch (e) { bad++; console.log('FAIL ' + name + '\n' + e.message); } }

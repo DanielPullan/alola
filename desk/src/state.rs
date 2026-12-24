@@ -22,6 +22,9 @@ const RECENT_FILE: &str = "recent.json";
 /// What the person chose for the app itself.
 const APP_FILE: &str = "app.json";
 
+/// Beside a page in the bin: what wasn't saved of it.
+const UNSAVED: &str = "unsaved.json";
+
 #[derive(Debug, Clone)]
 pub struct State {
     folder: PathBuf,
@@ -141,6 +144,36 @@ pub struct Safety {
     /// The hash of the file that it began with.
     pub seen: Option<String>,
     pub time: u64,
+    /// The window that wrote it, as two can have the same page.
+    pub by: Option<String>,
+}
+
+impl Safety {
+    fn read(value: &Value) -> Option<Safety> {
+        let maybe = |name: &str| value[name].as_str().map(str::to_owned);
+        Some(Safety {
+            text: maybe("text")?,
+            seen: maybe("seen"),
+            time: value["time"].as_u64().unwrap_or(0),
+            by: maybe("by"),
+        })
+    }
+
+    fn to_json(&self, file: &str) -> Value {
+        json!({
+            "file": file, "text": self.text, "seen": self.seen, "time": self.time, "by": self.by,
+        })
+    }
+
+    fn is_from(&self, window: Option<&str>) -> bool {
+        window.is_some() && self.by.as_deref() == window
+    }
+}
+
+/// Whether two texts are the same, apart from their line ends.
+pub fn is_same(one: &str, other: &str) -> bool {
+    let plain = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
+    one == other || plain(one) == plain(other)
 }
 
 /// Something in the bin.
@@ -165,29 +198,70 @@ impl SiteState {
         write_json(&self.folder.join(name), value)
     }
 
+    /// The folder with the texts that aren't saved.
+    pub fn unsaved(&self) -> PathBuf {
+        self.folder.join("unsaved")
+    }
+
     fn safety_file(&self, file: &str) -> PathBuf {
-        let name = format!("{}.json", hash(file.as_bytes()));
-        self.folder.join("unsaved").join(name)
+        self.unsaved()
+            .join(format!("{}.json", hash(file.as_bytes())))
     }
 
     pub fn safety(&self, file: &str) -> Option<Safety> {
-        let value = read_json(&self.safety_file(file))?;
-        Some(Safety {
-            text: value["text"].as_str()?.to_owned(),
-            seen: value["seen"].as_str().map(str::to_owned),
-            time: value["time"].as_u64().unwrap_or(0),
-        })
+        Safety::read(&read_json(&self.safety_file(file))?)
     }
 
-    pub fn keep_safety(&self, file: &str, text: &str, seen: Option<&str>) -> Result<(), Trouble> {
-        let value = json!({ "file": file, "text": text, "seen": seen, "time": now() });
-        write_json(&self.safety_file(file), &value)
+    /// Keeps a text that isn't saved. `window` is the one that has it. What another window
+    /// has kept goes into the bin first.
+    pub fn keep_safety(
+        &self,
+        file: &str,
+        text: &str,
+        seen: Option<&str>,
+        window: Option<&str>,
+    ) -> Result<(), Trouble> {
+        let new = Safety {
+            text: text.to_owned(),
+            seen: seen.map(str::to_owned),
+            time: now(),
+            by: window.map(str::to_owned),
+        };
+        self.put_safety(file, &new)
     }
 
-    /// The last one that was put aside stays beside it, as a wrong click is quick.
-    pub fn drop_safety(&self, file: &str) -> Result<(), Trouble> {
+    /// The same for one that comes from another place.
+    pub fn put_safety(&self, file: &str, new: &Safety) -> Result<(), Trouble> {
+        if let Some(old) = self.safety(file)
+            && !is_same(&old.text, &new.text)
+            && !old.is_from(new.by.as_deref())
+        {
+            self.keep(file, &old.text)?;
+        }
+        write_json(&self.safety_file(file), &new.to_json(file))
+    }
+
+    /// For a page whose file has the text `saved` now. A copy with another text goes into the
+    /// bin, unless it is an older one of the same window.
+    pub fn drop_safety(
+        &self,
+        file: &str,
+        saved: &str,
+        window: Option<&str>,
+    ) -> Result<(), Trouble> {
+        if let Some(old) = self.safety(file)
+            && !is_same(&old.text, saved)
+            && !old.is_from(window)
+        {
+            self.keep(file, &old.text)?;
+        }
+        self.remove_safety(file)
+    }
+
+    /// For one that is safe in another place.
+    pub fn remove_safety(&self, file: &str) -> Result<(), Trouble> {
         let path = self.safety_file(file);
-        match fs::rename(&path, path.with_extension("old")) {
+        match fs::remove_file(&path) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => {
                 Err(Trouble::io("put aside", &path, &e))
             }
@@ -200,8 +274,42 @@ impl SiteState {
         let Some(safety) = self.safety(from) else {
             return Ok(());
         };
-        self.keep_safety(to, &safety.text, safety.seen.as_deref())?;
-        self.drop_safety(from)
+        self.put_safety(to, &safety)?;
+        self.remove_safety(from)
+    }
+
+    /// All of them, each with the file that it is for.
+    pub fn all_unsaved(&self) -> Vec<(String, Safety)> {
+        let entries = fs::read_dir(self.unsaved()).into_iter().flatten().flatten();
+        let all = entries.filter_map(|entry| {
+            let value = read_json(&entry.path())?;
+            let file = value["file"].as_str()?.to_owned();
+            // Not one that is still being written.
+            (self.safety_file(&file) == entry.path()).then_some(())?;
+            Some((file, Safety::read(&value)?))
+        });
+        all.collect()
+    }
+
+    /// Puts what a file of the app that was never finished holds into the bin, if it is
+    /// nowhere else.
+    pub fn rescue_safety(&self, path: &Path) -> Result<(), Trouble> {
+        let value = read_json(path).unwrap_or_default();
+        match (value["file"].as_str(), Safety::read(&value)) {
+            (Some(file), Some(safety)) if !self.has_text(&safety.text) => {
+                self.keep(file, &safety.text).map(|_| ())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether a text is in the bin, or one of those that aren't saved.
+    pub fn has_text(&self, text: &str) -> bool {
+        let is_it = |bytes: Vec<u8>| is_same(&String::from_utf8_lossy(&bytes), text);
+        let mut unsaved = self.all_unsaved().into_iter();
+        let mut thrown = self.thrown().into_iter();
+        unsaved.any(|(_, safety)| is_same(&safety.text, text))
+            || thrown.any(|old| fs::read(self.bin().join(old.id).join("page")).is_ok_and(is_it))
     }
 
     /// Where pictures go as they were before they were cleaned.
@@ -258,9 +366,20 @@ impl SiteState {
         Ok((binned, folder))
     }
 
-    /// Moves a file into the bin.
-    pub fn throw(&self, path: &Path, file: &str, title: &str) -> Result<Binned, Trouble> {
+    /// Moves a file into the bin, with what wasn't saved of it.
+    pub fn throw(
+        &self,
+        path: &Path,
+        file: &str,
+        title: &str,
+        unsaved: Option<&Safety>,
+    ) -> Result<Binned, Trouble> {
         let (binned, folder) = self.new_in_bin(file, title, false)?;
+        if let Some(unsaved) = unsaved {
+            write_json(&folder.join(UNSAVED), &unsaved.to_json(file)).inspect_err(|_| {
+                let _ = fs::remove_dir_all(&folder);
+            })?;
+        }
         if let Err(e) = files::move_away(path, &folder.join("page")) {
             if path.exists() {
                 let _ = fs::remove_dir_all(&folder);
@@ -272,7 +391,8 @@ impl SiteState {
 
     /// Puts a text into the bin that is in no file. One that is in there already for this
     /// file isn't put there twice.
-    pub fn keep(&self, file: &str, title: &str, text: &str) -> Result<Binned, Trouble> {
+    pub fn keep(&self, file: &str, text: &str) -> Result<Binned, Trouble> {
+        let title = &crate::headers::fields(text).title;
         let mut same = self.thrown().into_iter().filter(|old| old.file == file);
         let is_it = |old: &Binned| {
             fs::read(self.bin().join(&old.id).join("page")).is_ok_and(|old| old == text.as_bytes())
@@ -317,6 +437,12 @@ impl SiteState {
     /// Something in the bin, with the place of its file.
     pub fn find_thrown(&self, id: &str) -> Option<(Binned, PathBuf)> {
         Some((self.binned(id)?, self.bin().join(id).join("page")))
+    }
+
+    /// What wasn't saved of something in the bin.
+    pub fn unsaved_of(&self, id: &str) -> Option<Safety> {
+        self.binned(id)?;
+        Safety::read(&read_json(&self.bin().join(id).join(UNSAVED))?)
     }
 
     /// For what is back in its place.

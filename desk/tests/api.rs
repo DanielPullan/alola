@@ -293,19 +293,19 @@ fn the_page_holds_nothing_private_and_runs_only_its_own_scripts() {
 #[test]
 fn what_is_too_large_is_refused() {
     let desk = Desk::new(&[]);
-    let text = "x".repeat(2 * 1024 * 1024);
+    let text = "x".repeat(25 * 1024 * 1024);
     let page = json!({"file": "index.md", "text": text, "seen": null});
     let answer = desk.json("PUT", "/api/page", page);
     assert_eq!(answer.status, 413);
     // Also if nobody says how much it is.
     let head = format!(
         "PUT /api/page HTTP/1.1\r\nHost: {}\r\nX-Alola-Desk: {}\r\nConnection: close\r\n\
-         Transfer-Encoding: chunked\r\n\r\n300000\r\n",
+         Transfer-Encoding: chunked\r\n\r\n1a00000\r\n",
         desk.app, desk.secret
     );
     let mut stream = TcpStream::connect(&desk.app).unwrap();
     stream.write_all(head.as_bytes()).unwrap();
-    let _ = stream.write_all(&vec![b'x'; 0x300000]);
+    let _ = stream.write_all(&vec![b'x'; 0x1a00000]);
     let mut start = [0; 12];
     stream.read_exact(&mut start).unwrap();
     assert_eq!(&start, b"HTTP/1.1 413");
@@ -837,4 +837,87 @@ fn a_look_at_another_theme_changes_no_site() {
     let page = desk.look(&text_of(&shown["url"]));
     assert!(page.text().starts_with("moon "), "{}", page.text());
     assert_eq!(all_in(&root), before);
+}
+
+#[test]
+fn many_cookies_keep_nobody_out() {
+    let desk = Desk::new(&[]);
+    // As a theme can set them, for all ports of this computer.
+    let cookies: Vec<String> = (0..180)
+        .map(|n| format!("{n}={}", "x".repeat(4090)))
+        .collect();
+    let cookies = cookies.join("; ");
+    let shown = desk.ok("PUT", "/api/preview", json!({"file": "index.md"}));
+    let shown = text_of(&shown["url"]);
+    let path = shown.split_once(&desk.preview).unwrap().1;
+    for (host, path) in [(&desk.app, "/"), (&desk.preview, path)] {
+        let headers = [("Host", &**host), ("Cookie", &*cookies)];
+        let answer = send(host, "GET", path, &headers, b"");
+        assert_eq!(answer.status, 200, "{path}");
+        assert_eq!(answer.header("Origin-Agent-Cluster").unwrap(), "?1");
+    }
+}
+
+#[test]
+fn the_page_can_tell_whether_it_is_the_app() {
+    let desk = Desk::new(&[]);
+    let host = [("Host", &*desk.app)];
+    let ask = |n: &str| send(&desk.app, "GET", &format!("/proof?n={n}"), &host, b"").text();
+    let secret = alola_desk::guard::Secret::new().unwrap();
+    assert_eq!(ask("5").len(), 64);
+    assert_ne!(ask("5"), ask("6"));
+    assert_ne!(ask("5"), secret.proof(&desk.app, "5"));
+    assert!(!ask("5").contains(&desk.secret));
+    for headers in [
+        [("Host", "evil.example"), ("Accept", "*/*")],
+        [("Host", &desk.app), ("Origin", "http://evil.example")],
+    ] {
+        let answer = send(&desk.app, "GET", "/proof?n=5", &headers, b"");
+        assert_eq!(answer.status, 403);
+    }
+}
+
+#[test]
+fn the_browser_gets_a_code_that_works_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let state = State::at(folder.path().join("state")).unwrap();
+    let servers = runtime.block_on(Servers::new(state)).unwrap();
+    let app = servers.app.clone();
+    runtime.spawn(servers.run());
+    let (host, secret) = (app.guard.host.clone(), app.guard.secret.text());
+    let swap = |code: &str, origin: &str| {
+        let headers = [("Host", &*host), ("Origin", origin), ("X-Alola-Code", code)];
+        send(&host, "POST", "/code", &headers, b"")
+    };
+    let own = format!("http://{host}");
+    // Without a code there is nothing to get.
+    assert_eq!(swap("", &own).status, 403);
+    let address = app.address_once().unwrap();
+    assert!(!address.contains(secret));
+    let code = address.split_once("#once-").unwrap().1;
+    assert_eq!(swap("x", &own).status, 403);
+    assert_eq!(swap(code, "http://evil.example").status, 403);
+    let answer = swap(code, &own);
+    assert_eq!((answer.status, &*answer.text()), (200, secret));
+    assert_eq!(swap(code, &own).status, 403);
+}
+
+#[test]
+fn a_page_that_opens_can_be_saved() {
+    let most = 4 * 1024 * 1024;
+    // Each of these needs six letters in JSON.
+    let text = "\u{1}".repeat(most - 1);
+    let desk = Desk::new(&[("content/big.md", &text)]);
+    let page = desk.ok("GET", "/api/page?file=big.md", Value::Null);
+    let new = format!("{}!", text_of(&page["text"]));
+    let body = json!({"file": "big.md", "text": new, "seen": page["seen"]});
+    desk.ok("PUT", "/api/safety", body.clone());
+    let saved = desk.ok("PUT", "/api/page", body);
+    let again = desk.ok("GET", "/api/page?file=big.md", Value::Null);
+    assert_eq!(text_of(&again["text"]), new);
+    // One that couldn't be opened again isn't written.
+    let body = json!({"file": "big.md", "text": format!("{new}!"), "seen": saved["seen"]});
+    assert_eq!(desk.json("PUT", "/api/page", body.clone()).status, 413);
+    assert_eq!(desk.json("PUT", "/api/safety", body).status, 413);
 }

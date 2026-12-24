@@ -12,6 +12,9 @@ use sha2::{Digest, Sha256};
 /// How long another program may have a file open, which on Windows stops all changes.
 const PATIENCE: Duration = Duration::from_secs(2);
 
+/// How the name of a file starts that isn't finished. The number of the program follows.
+pub const NEW: &str = ".alola-new-";
+
 /// The SHA-256 of a text, in hex.
 pub fn hash(bytes: &[u8]) -> String {
     let hash = Sha256::digest(bytes);
@@ -35,7 +38,7 @@ impl Beside {
         options.write(true).create_new(true);
         loop {
             let number = NUMBER.fetch_add(1, Ordering::Relaxed);
-            let path = folder.join(format!(".alola-new-{}-{number}", std::process::id()));
+            let path = folder.join(format!("{NEW}{}-{number}", std::process::id()));
             let mut file = match options.open(&path) {
                 // One that was left behind.
                 Err(e) if e.kind() == ErrorKind::AlreadyExists && number < 10_000 => continue,
@@ -235,28 +238,87 @@ pub fn with_line_ends(old: &str, new: &str) -> String {
     }
     let bare = new.trim_start_matches('\u{feff}');
     let new_lines = lines(bare);
-    // Those at the start and at the end that are the same keep their own.
-    let same = |(a, b): &(&(&str, &str), &(&str, &str))| a.0 == b.0;
-    let most = old.len().min(new_lines.len());
-    let first = old.iter().zip(&new_lines).take_while(same).count();
-    let last = old.iter().rev().zip(new_lines.iter().rev());
-    let last = last.take_while(same).count().min(most - first);
+    let own = own_lines(&old, &new_lines);
     let mut text = new[..new.len() - bare.len()].to_owned();
-    for (at, (line, end)) in new_lines.iter().enumerate() {
-        let from_end = new_lines.len() - at;
-        let own = match at {
-            at if at < first => old[at].1,
-            _ if from_end <= last => old[old.len() - from_end].1,
-            _ => usual,
-        };
+    for ((line, end), own) in new_lines.iter().zip(own) {
         text += line;
-        text += match (end.is_empty(), own.is_empty()) {
-            (true, _) => "",
-            (_, true) => usual,
-            _ => own,
+        text += match own.map_or("", |at| old[at].1) {
+            _ if end.is_empty() => "",
+            "" => usual,
+            own => own,
         };
     }
     format!("{mark}{text}")
+}
+
+/// The most lines, those before times those after a change, that are compared one by one.
+const MOST_COMPARED: usize = 9_000_000;
+
+/// For each new line the old one that it was, also if its words have changed.
+fn own_lines(old: &[(&str, &str)], new: &[(&str, &str)]) -> Vec<Option<usize>> {
+    let same = |a: usize, b: usize| old[a].0 == new[b].0;
+    let most = old.len().min(new.len());
+    let first = (0..most).take_while(|at| same(*at, *at)).count();
+    let from_end = |at: usize| (old.len() - 1 - at, new.len() - 1 - at);
+    let last = (0..most - first)
+        .take_while(|at| {
+            let (a, b) = from_end(*at);
+            same(a, b)
+        })
+        .count();
+    let mut own = vec![None; new.len()];
+    (0..first).for_each(|at| own[at] = Some(at));
+    (0..last).for_each(|at| {
+        let (a, b) = from_end(at);
+        own[b] = Some(a);
+    });
+    let (rows, columns) = (old.len() - first - last, new.len() - first - last);
+    // How many lines stay from here to the end, for each two places.
+    let is_small = rows.saturating_mul(columns) <= MOST_COMPARED;
+    let mut stay = vec![
+        0_u32;
+        if is_small {
+            (rows + 1) * (columns + 1)
+        } else {
+            0
+        }
+    ];
+    let at = |a: usize, b: usize| a * (columns + 1) + b;
+    let mut pairs = Vec::new();
+    if is_small {
+        for a in (0..rows).rev() {
+            for b in (0..columns).rev() {
+                stay[at(a, b)] = match same(first + a, first + b) {
+                    true => stay[at(a + 1, b + 1)] + 1,
+                    false => stay[at(a + 1, b)].max(stay[at(a, b + 1)]),
+                };
+            }
+        }
+        let (mut a, mut b) = (0, 0);
+        while a < rows && b < columns {
+            if same(first + a, first + b) {
+                pairs.push((a, b));
+                (a, b) = (a + 1, b + 1);
+            } else if stay[at(a + 1, b)] >= stay[at(a, b + 1)] {
+                a += 1;
+            } else {
+                b += 1;
+            }
+        }
+    }
+    pairs.push((rows, columns));
+    let (mut a, mut b) = (0, 0);
+    for (next_a, next_b) in pairs {
+        // As many lines as before, so each is the one that was there.
+        if next_a - a == next_b - b {
+            (0..next_b - b).for_each(|at| own[first + b + at] = Some(first + a + at));
+        }
+        if next_b < columns {
+            own[first + next_b] = Some(first + next_a);
+        }
+        (a, b) = (next_a + 1, next_b + 1);
+    }
+    own
 }
 
 /// Each line with its end.
@@ -289,6 +351,18 @@ mod tests {
             ("a\r\nb", "x\r\ny\nz", "x\r\ny\nz"),
             ("a\r\nb", "", ""),
             ("a\r\na\na\r\n", "a\n", "a\r\n"),
+            // Lines between two changes keep theirs.
+            (
+                "a\r\nb\nc\rd\r\ne\n",
+                "A\nb\nc\nd\nE\n",
+                "A\r\nb\nc\rd\r\nE\n",
+            ),
+            ("a\r\nb\nc\rd\r\ne\n", "A\n+\nb\nc\nE\n", "A\n+\nb\nc\rE\n"),
+            (
+                "a\nb\r\nc\n",
+                "x\na\ny\nb\nz\nc\n!",
+                "x\na\ny\nb\r\nz\nc\n!",
+            ),
         ] {
             assert_eq!(with_line_ends(old, new), wanted, "{old:?} {new:?}");
         }

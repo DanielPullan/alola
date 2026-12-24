@@ -411,3 +411,19 @@ fn lists_change_and_all_else_stays() {
         assert!(text.ends_with(end), "{text}");
     }
 }
+
+#[test]
+fn all_settings_go_back_if_one_file_cannot_be_written() {
+    let site = themed(
+        "3colors",
+        &[("content/_meta.md", "---\ncolor1: red\n---\n")],
+    );
+    let part = site.site.root.join("content/_meta.md");
+    let mut rights = part.metadata().unwrap().permissions();
+    rights.set_readonly(true);
+    std::fs::set_permissions(&part, rights).unwrap();
+    let before = site.all();
+    let set = json!({"title": "New", "header": {"_meta.md": {"color1": "blue"}}});
+    change(&site, set).unwrap_err();
+    assert_eq!(site.all(), before);
+}

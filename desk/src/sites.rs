@@ -74,6 +74,7 @@ impl Open {
             root: root.clone(),
         };
         let content = crate::pages::Content::of(&open)?;
+        crate::leftovers::clear(&open, &content);
         state.add_recent(&alola::shown_path(&root), &content.config.site_title)?;
         Ok(open)
     }

@@ -12,6 +12,7 @@ use alola::{is_plain_name, shown_path};
 use serde_json::{Map, Value, json};
 
 use crate::embedded::THEME_PICTURES;
+use crate::files::NEW;
 use crate::offers::{self, Store};
 use crate::pages::Content;
 use crate::plugins::templates;
@@ -259,7 +260,7 @@ pub fn add(site: &Open, folder: &str) -> Result<Value, Trouble> {
     }
     fs::create_dir_all(&place).map_err(|e| Trouble::io("make", &place, &e))?;
     // With a dot, so that nobody takes it for a theme until all of it is there.
-    let new = place.join(format!(".alola-new-{}", std::process::id()));
+    let new = place.join(format!("{NEW}{}", std::process::id()));
     let _ = fs::remove_dir_all(&new);
     fs::create_dir(&new).map_err(|e| Trouble::io("make", &new, &e))?;
     let new = Gone(new);

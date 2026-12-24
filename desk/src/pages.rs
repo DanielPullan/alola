@@ -18,11 +18,11 @@ use crate::offers::{self, Offers};
 use crate::publish::Sources;
 use crate::readers::{Readers, public_name};
 use crate::sites::Open;
-use crate::state::{Binned, Safety, seconds};
+use crate::state::{Binned, Safety, is_same, seconds};
 use crate::trouble::{Trouble, odd_request};
 
 /// As much as Alola reads of a page.
-const LARGEST: u64 = 4 * 1024 * 1024;
+pub const LARGEST: u64 = 4 * 1024 * 1024;
 
 const SCHEDULED: &str = "ScheduledPosts";
 
@@ -269,6 +269,7 @@ impl<'a> Content<'a> {
         if new == old {
             return Ok(());
         }
+        fits(new)?;
         let is_still_it = || {
             let now = self.read(file, path)?;
             match now == old {
@@ -295,6 +296,17 @@ impl<'a> Content<'a> {
             "problem": standing.problem,
             "modified": modified(path),
         })
+    }
+}
+
+/// What is saved here can be opened here again.
+fn fits(text: &str) -> Result<(), Trouble> {
+    match text.len() as u64 > LARGEST {
+        true => {
+            let error = format!("This text is larger than {} MB.", LARGEST / 1024 / 1024);
+            Err(Trouble::new(413, error, "Split it into two pages."))
+        }
+        false => Ok(()),
     }
 }
 
@@ -417,7 +429,7 @@ pub fn list(site: &Open) -> Result<Value, Trouble> {
         "site_waits": readers.site_waits(site, &content),
         "gone": gone.collect::<Vec<_>>(),
         "published_on": readers.when,
-        "in_bin": site.state.thrown().len(),
+        "in_bin": site.state.thrown().len() + content.lost().len(),
     }))
 }
 
@@ -438,11 +450,31 @@ fn fills_itself(file: &str, page: &Page) -> bool {
 impl Content<'_> {
     /// The safety copy of a page, if it says something else than the file.
     fn unsaved(&self, file: &str, text: &str) -> Option<Safety> {
-        let plain = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
         let safety = self.site.state.safety(file)?;
-        (plain(&safety.text) != plain(text)).then_some(safety)
+        (!is_same(&safety.text, text)).then_some(safety)
+    }
+
+    /// Texts that aren't saved, and whose file another program has renamed or deleted. They
+    /// stand in the bin.
+    fn lost(&self) -> Vec<(Binned, Safety)> {
+        let all = self.site.state.all_unsaved().into_iter();
+        let all = all.filter(|(file, _)| self.names(file).is_ok() && self.existing(file).is_err());
+        let all = all.map(|(file, safety)| {
+            let binned = Binned {
+                id: format!("{LOST}{}", hash(file.as_bytes())),
+                title: fields(&safety.text).title,
+                time: safety.time,
+                is_text: true,
+                file,
+            };
+            (binned, safety)
+        });
+        all.collect()
     }
 }
+
+/// How the name of such a text starts, in the list of the bin.
+const LOST: &str = "unsaved-";
 
 /// How much of a text is shown around what was found, in letters.
 const BEFORE: usize = 40;
@@ -567,17 +599,24 @@ fn parts(text: &str) -> Value {
 
 /// Saves a text. `seen` is the hash of the file as the person knows it, and `None` if there
 /// was none.
-pub fn save(site: &Open, file: &str, text: &str, seen: Option<&str>) -> Result<Value, Trouble> {
+/// `window` is the one that asks.
+pub fn save(
+    site: &Open,
+    file: &str,
+    text: &str,
+    seen: Option<&str>,
+    window: Option<&str>,
+) -> Result<Value, Trouble> {
     let _changes = site.changes_pages();
     let content = Content::of(site)?;
     let saved = save_now(&content, file, text, seen);
     match &saved {
         Ok(_) => {
             // The text is safe by now, so this is no reason to say that it isn't.
-            let _ = site.state.drop_safety(file);
+            let _ = site.state.drop_safety(file, text, window);
         }
-        Err(_) if content.names(file).is_ok() => {
-            let _ = site.state.keep_safety(file, text, seen);
+        Err(_) if content.names(file).is_ok() && fits(text).is_ok() => {
+            let _ = site.state.keep_safety(file, text, seen, window);
         }
         Err(_) => {}
     }
@@ -597,6 +636,7 @@ fn save_now(
             Ok(content.done(file, &path))
         }
         Err(trouble) if trouble.status == 404 && seen.is_none() => {
+            fits(text)?;
             let path = content.free(file, false)?;
             files::place_new(&path, text.as_bytes(), None).map_err(|e| match e.kind() {
                 ErrorKind::AlreadyExists => taken(&path),
@@ -791,7 +831,13 @@ pub fn change_state(
     let new = with_fields(&content.offers, &old, &values);
     let new = new.map_err(|stuck| cannot_change(stuck.line))?;
     content.write(file, &path, &old, &new)?;
-    content.rename(file, &path, &new_file, &new_path)?;
+    if let Err(trouble) = content.rename(file, &path, &new_file, &new_path) {
+        // Neither the one nor the other, if nobody has written there since.
+        if path.exists() {
+            let _ = content.write(file, &path, &new, &old);
+        }
+        return Err(trouble);
+    }
     let mut done = content.done(&new_file, &new_path);
     let page = content.page(&new_file, &new_path);
     let is_to_come = page.is_to_come(&content.config.timezone) == Ok(true);
@@ -824,7 +870,9 @@ impl Content<'_> {
             ErrorKind::AlreadyExists => taken(new),
             _ => Trouble::io("rename", path, &e),
         })?;
-        self.site.state.move_safety(from, to)
+        // If it stays behind, it stands in the bin.
+        let _ = self.site.state.move_safety(from, to);
+        Ok(())
     }
 }
 
@@ -872,6 +920,8 @@ fn binned_json(content: &Content, binned: &Binned) -> Value {
         "file": binned.file,
         "title": binned.title,
         "when": binned.time,
+        // It isn't thrown away: its file has gone.
+        "unsaved": binned.id.starts_with(LOST),
         "online": !is_there && content.readers.hash(&binned.file).is_some(),
     })
 }
@@ -883,8 +933,10 @@ pub fn throw(site: &Open, file: &str, seen: Option<&str>) -> Result<Value, Troub
         return Err(is_needed(file));
     }
     let (path, text) = content.read_seen(file, seen)?;
-    let binned = site.state.throw(&path, file, &fields(&text).title)?;
-    let _ = site.state.drop_safety(file);
+    let title = fields(&text).title;
+    let unsaved = content.unsaved(file, &text);
+    let binned = site.state.throw(&path, file, &title, unsaved.as_ref())?;
+    let _ = site.state.remove_safety(file);
     Ok(json!({ "id": binned.id }))
 }
 
@@ -892,14 +944,17 @@ pub fn throw(site: &Open, file: &str, seen: Option<&str>) -> Result<Value, Troub
 /// person didn't choose.
 pub fn keep_in_bin(site: &Open, file: &str, text: &str) -> Result<Value, Trouble> {
     Content::of(site)?.check_name(file)?;
-    let binned = site.state.keep(file, &fields(text).title, text)?;
+    let binned = site.state.keep(file, text)?;
     Ok(json!({ "id": binned.id }))
 }
 
 pub fn thrown(site: &Open) -> Result<Value, Trouble> {
     let content = Content::of(site)?;
-    let all = site.state.thrown();
-    let all = all.iter().map(|binned| binned_json(&content, binned));
+    let lost = content.lost();
+    let thrown = site.state.thrown();
+    let mut all: Vec<&Binned> = lost.iter().map(|(lost, _)| lost).chain(&thrown).collect();
+    all.sort_by_key(|binned| std::cmp::Reverse(binned.time));
+    let all = all.into_iter().map(|binned| binned_json(&content, binned));
     Ok(json!({
         "folder": shown_path(site.state.bin()),
         "files": all.collect::<Vec<_>>(),
@@ -910,17 +965,28 @@ pub fn thrown(site: &Open) -> Result<Value, Trouble> {
 pub fn put_back(site: &Open, id: &str) -> Result<Value, Trouble> {
     let _changes = site.changes_pages();
     let content = Content::of(site)?;
-    let (binned, from) = site.state.find_thrown(id).ok_or_else(|| {
+    let gone = || {
         let error = "This isn't in the bin any more.";
         Trouble::new(404, error, "Load the list again.")
-    })?;
-    let cannot = |e: std::io::Error| Trouble::io("take out of the bin", &from, &e);
-    let bytes = fs::read(&from).map_err(cannot)?;
-    // A text that never was a file has only those of the app's own folder.
-    let rights = match binned.is_text {
-        true => None,
-        false => Some(from.metadata().map_err(cannot)?.permissions()),
     };
+    let is_lost = id.starts_with(LOST);
+    let (binned, from, bytes, rights) = if is_lost {
+        let lost = content.lost().into_iter().find(|(lost, _)| lost.id == id);
+        let (binned, safety) = lost.ok_or_else(gone)?;
+        let from = PathBuf::from(&binned.file);
+        (binned, from, safety.text.into_bytes(), None)
+    } else {
+        let (binned, from) = site.state.find_thrown(id).ok_or_else(gone)?;
+        let cannot = |e: std::io::Error| Trouble::io("take out of the bin", &from, &e);
+        let bytes = fs::read(&from).map_err(cannot)?;
+        // A text that never was a file has only those of the app's own folder.
+        let rights = match binned.is_text {
+            true => None,
+            false => Some(from.metadata().map_err(cannot)?.permissions()),
+        };
+        (binned, from, bytes, rights)
+    };
+    let cannot = |e: std::io::Error| Trouble::io("take out of the bin", &from, &e);
     let folder = folder_of(&binned.file);
     let bare = binned.file.strip_suffix(content.ext());
     let bare = bare.ok_or_else(|| not_a_page(&binned.file))?;
@@ -938,7 +1004,16 @@ pub fn put_back(site: &Open, id: &str) -> Result<Value, Trouble> {
         };
         match files::place_new(&path, &bytes, rights.clone()) {
             Ok(()) => {
-                site.state.forget_thrown(id);
+                if is_lost {
+                    let _ = site.state.remove_safety(&binned.file);
+                } else {
+                    let unsaved = site.state.unsaved_of(id);
+                    let back = unsaved.map_or(Ok(()), |old| site.state.put_safety(&file, &old));
+                    // What isn't safe elsewhere stays in the bin.
+                    if back.is_ok() {
+                        site.state.forget_thrown(id);
+                    }
+                }
                 return Ok(content.done(&file, &path));
             }
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
@@ -948,19 +1023,29 @@ pub fn put_back(site: &Open, id: &str) -> Result<Value, Trouble> {
     Err(taken(Path::new(&binned.file)))
 }
 
+/// Keeps a text that isn't saved. `window` is the one that has it.
 pub fn keep_safety(
     site: &Open,
     file: &str,
     text: &str,
     seen: Option<&str>,
+    window: Option<&str>,
 ) -> Result<Value, Trouble> {
+    let _changes = site.changes_pages();
     Content::of(site)?.check_name(file)?;
-    site.state.keep_safety(file, text, seen)?;
+    fits(text)?;
+    site.state.keep_safety(file, text, seen, window)?;
     Ok(json!({}))
 }
 
-pub fn drop_safety(site: &Open, file: &str) -> Result<Value, Trouble> {
-    site.state.drop_safety(file)?;
+pub fn drop_safety(site: &Open, file: &str, window: Option<&str>) -> Result<Value, Trouble> {
+    let _changes = site.changes_pages();
+    let content = Content::of(site)?;
+    let text = content
+        .existing(file)
+        .and_then(|path| content.read(file, &path));
+    let text = text.unwrap_or_default();
+    site.state.drop_safety(file, &text, window)?;
     Ok(json!({}))
 }
 

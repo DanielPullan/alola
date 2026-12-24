@@ -3,7 +3,7 @@
 // By hand: node server.mjs, then open the address that it prints.
 import http from 'node:http';
 import fs from 'node:fs';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 const UI = new URL('../ui/', import.meta.url), TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8' };
 const sha = t => createHash('sha256').update(t).digest('hex'), now = () => Date.now() / 1000, esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -101,10 +101,10 @@ export async function start({ site: given, latency = 0 } = {}) {
     'POST page/new': b => { const f = free(b.folder, slug(b.title || '') || 'untitled'), h = { Title: b.title || '', ...(b.template === 'post' ? { Date: day(), Template: 'post' } : {}) }; if (!b.title) delete h.Title; return write(f, page(h, '')); },
     'POST page/state': b => { const x = check(b.file, b.seen); let f = b.file; const plain = f.replace(/(^|\/)_([^/]*)$/, '$1$2'); T.files.delete(f); f = b.to === 'draft' ? plain.replace(/([^/]*)$/, '_$1') : plain; return write(f, change(x.text, { Hidden: b.to === 'archived' ? true : null, ...(b.date ? { Date: b.date } : {}) })); },
     'POST page/rename': b => { const x = check(b.file, b.seen), f = b.file.replace(/(^|\/)(_?)[^/]*$/, (_, a, d) => a + d + b.name + '.md'); if (T.files.has(f)) throw new Bad(409, 'Another one has that name.'); T.files.delete(b.file); return write(f, x.text); },
-    'POST page/bin': b => { const x = check(b.file, b.seen); T.files.delete(b.file); T.safety.delete(b.file); return api['POST bin/keep']({ file: b.file, text: x.text }); },
+    'POST page/bin': b => { const x = check(b.file, b.seen); const s = T.safety.get(b.file), r = api['POST bin/keep']({ file: b.file, text: x.text }); T.files.delete(b.file); T.safety.delete(b.file); if (s && s.text !== x.text) T.bin[0].safety = s; return r; },
     'POST bin/keep': b => { const i = randomBytes(6).toString('hex'); let title = b.file; try { title = shape(b.text).fields.title || ''; } catch { /* a broken head */ } T.bin.unshift({ id: i, file: b.file, title: String(title), when: now(), text: b.text }); return { id: i }; },
     'GET bin': () => ({ folder: '/Users/me/Library/Application Support/Alola Desk/bin', files: T.bin.map(({ text, ...b }) => ({ ...b, online: !!T.published?.pages.has(id(b.file)) && !T.files.has(b.file) })) }),
-    'POST bin/back': b => { const i = T.bin.findIndex(x => x.id === b.id); if (i < 0) throw new Bad(404, 'It isn’t in the bin.'); const [x] = T.bin.splice(i, 1), f = T.files.has(x.file) ? free(x.file.slice(0, Math.max(0, x.file.lastIndexOf('/'))), id(x.file).split('/').pop()) : x.file; return write(f, x.text); },
+    'POST bin/back': b => { const i = T.bin.findIndex(x => x.id === b.id); if (i < 0) throw new Bad(404, 'It isn’t in the bin.'); const [x] = T.bin.splice(i, 1), f = T.files.has(x.file) ? free(x.file.slice(0, Math.max(0, x.file.lastIndexOf('/'))), id(x.file).split('/').pop()) : x.file; if (x.safety) T.safety.set(f, x.safety); return write(f, x.text); },
     'PUT safety': b => { pageAt(b.file); T.safety.set(b.file, { text: b.text, seen: b.seen, at: now() }); return {}; }, 'DELETE safety': (b, q) => { T.safety.delete(q.get('file')); return {}; },
     'PUT preview': b => { const n = randomBytes(4).toString('hex'); T.preview = { ...b, text: b.text ?? pageAt(b.file).text, theme: b.theme || T.theme }; return { url: `http://127.0.0.1:${T.pPort}/${pSecret}/${n}/${id(b.file)}`, warnings: T.warnings || [] }; },
     'GET themes': () => ({ themes: THEMES.map(([name, title, line, , pico]) => ({ name, title, line, pico: !!pico, here: name === T.theme || !pico, picture: name === 'skull' ? null : '/api/theme/picture?name=' + name, own_dates: name === 'clean-blog' })) }),
@@ -137,6 +137,8 @@ export async function start({ site: given, latency = 0 } = {}) {
     const out = (status, type, body) => { r.writeHead(status, { 'Content-Type': type, 'Content-Security-Policy': csp(), 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }); r.end(body); }, json = (s, o) => out(s, 'application/json', JSON.stringify(o));
     const u = new URL(q.url, 'http://127.0.0.1'), host = `127.0.0.1:${T.port}`;
     if (q.headers.host !== host || (q.headers.origin && q.headers.origin !== 'http://' + host)) return json(403, { error: 'No.' });
+    if (u.pathname === '/proof') return out(200, 'text/plain', T.wrongProof ? 'x' : createHmac('sha256', secret).update(host + '\n' + u.searchParams.get('n')).digest('hex'));
+    if (u.pathname === '/code' && q.method === 'POST') { const right = T.code && q.headers['x-alola-code'] === T.code; if (right) T.code = ''; return right ? out(200, 'text/plain', secret) : json(403, { error: 'No.' }); }
     if (!u.pathname.startsWith('/api/')) { const f = u.pathname === '/' ? 'index.html' : u.pathname.slice(1); if (!/^[\w-]+\.(html|css|js)$/.test(f) || !fs.existsSync(new URL(f, UI))) return out(404, 'text/plain', 'Not here'); return out(200, TYPES[f.split('.').pop()], fs.readFileSync(new URL(f, UI))); }
     if (q.headers['x-alola-desk'] !== secret) return json(403, { error: 'No.' });
     const parts = []; for await (const c of q) parts.push(c); const raw = Buffer.concat(parts), key = `${q.method} ${u.pathname.slice(5)}`; T.calls.push(key); if (latency) await new Promise(x => setTimeout(x, latency));
