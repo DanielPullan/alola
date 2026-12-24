@@ -166,6 +166,12 @@ impl Converter {
         None
     }
 
+    /// Whether it turns the pixels itself. libheif always does, and in Debian 12 its
+    /// JPEG still says that it has to be turned.
+    pub(super) fn turns(&self) -> bool {
+        matches!(self.tool, Tool::Heif)
+    }
+
     /// A JPEG of the picture. Nothing of it stays on the disk.
     pub(super) fn convert(&self, bytes: &[u8], family: Family) -> Result<Vec<u8>, Trouble> {
         match size(bytes) {

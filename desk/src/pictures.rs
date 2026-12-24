@@ -219,10 +219,11 @@ fn clean_with(
             ));
         }
         let (Some(family), Some(converter)) = (heif::family(bytes), converter) else {
-            return clean_it(bytes, keep_size);
+            return clean_it(bytes, keep_size, false);
         };
         let jpeg = converter.convert(bytes, family)?;
-        let cleaned = clean_it(&jpeg, keep_size).map_err(|_| heif::refused(family))?;
+        let cleaned =
+            clean_it(&jpeg, keep_size, converter.turns()).map_err(|_| heif::refused(family))?;
         Ok(Cleaned {
             size_before: bytes.len() as u64,
             converted: true,
@@ -232,7 +233,8 @@ fn clean_with(
     catch_unwind(AssertUnwindSafe(clean)).unwrap_or_else(|_| Err(broken()))
 }
 
-fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
+/// `is_upright` is for a picture that was turned already, whatever it says itself.
+fn clean_it(bytes: &[u8], keep_size: bool, is_upright: bool) -> Result<Cleaned, Trouble> {
     let kind = kind_of(bytes)?;
     let parsed = match kind {
         Kind::Jpeg => jpeg::parse(bytes)?,
@@ -248,7 +250,7 @@ fn clean_it(bytes: &[u8], keep_size: bool) -> Result<Cleaned, Trouble> {
     if u64::from(width) * u64::from(height) > MOST_PIXELS {
         return Err(too_many_pixels());
     }
-    let turn = parsed.turn;
+    let turn = if is_upright { 1 } else { parsed.turn };
     let before = shown(width, height, turn);
     let long = width.max(height);
     let wants_smaller = !keep_size && long > LONG_SIDE;

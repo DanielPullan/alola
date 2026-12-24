@@ -26,7 +26,7 @@ pub fn heic(brand: &[u8; 4], width: u32, height: u32) -> Vec<u8> {
 mod stand_in {
     use std::time::{Duration, Instant};
 
-    use super::super::super::heif::Converter;
+    use super::super::super::heif::{Converter, Tool};
     use super::*;
 
     struct StandIn {
@@ -92,6 +92,22 @@ mod stand_in {
         assert!(seen.starts_with("drwx------"), "{seen}");
         assert!(seen.contains("\nin.heic\n"), "{seen}");
         assert!(seen.contains("-q 90 "), "{seen}");
+    }
+
+    #[test]
+    fn a_picture_that_the_converter_turned_is_not_turned_again() {
+        // As in Debian 12: the pixels are turned, and the JPEG still says to turn them.
+        let mut one = stand_in("");
+        let turned = with_segments(&jpeg(48, 64), &[(0xE1, exif(6))]);
+        fs::write(one.dir.path().join("result.jpg"), turned).unwrap();
+        let script = format!("cp {} \"$4\"", one.result());
+        fs::write(one.dir.path().join("script"), script).unwrap();
+        assert_eq!(one.clean().unwrap().after, (48, 64));
+        // sips leaves the pixels as they are.
+        one.converter.tool = Tool::Sips;
+        let script = format!("cp {} out.jpg", one.result());
+        fs::write(one.dir.path().join("script"), script).unwrap();
+        assert_eq!(one.clean().unwrap().after, (64, 48));
     }
 
     #[test]
