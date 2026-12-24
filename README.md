@@ -138,9 +138,9 @@ There are two downloads. Each works without the other, and you need nothing else
 
 | | Most computers | ARM |
 |---|---|---|
-| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-windows-arm64.zip) |
-| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-macos-x86_64.zip) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-macos-arm64.zip) |
-| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-admin-0.3.0-linux-arm64.tar.gz) |
+| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-admin-0.4.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-admin-0.4.0-windows-arm64.zip) |
+| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-admin-0.4.0-macos-x86_64.zip) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-admin-0.4.0-macos-arm64.zip) |
+| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-admin-0.4.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-admin-0.4.0-linux-arm64.tar.gz) |
 
 Unpack it and double-click **Alola Admin**, or **alola-admin** on Windows. The app isn't signed, so a Mac or Windows warns you the first time.
 [The guide](docs/guide.md#get-it-and-start-it) says what to choose then, and how to start it on Linux. On a Mac it needs macOS 11 or later.
@@ -151,9 +151,9 @@ Unpack it and double-click **Alola Admin**, or **alola-admin** on Windows. The a
 
 | | Most computers | ARM |
 |---|---|---|
-| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-windows-arm64.zip) |
-| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-macos-x86_64.tar.gz) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-macos-arm64.tar.gz) |
-| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-linux-arm64.tar.gz) |
+| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-windows-arm64.zip) |
+| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-macos-x86_64.tar.gz) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-macos-arm64.tar.gz) |
+| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-linux-arm64.tar.gz) |
 
 Unpack it, open a terminal in the new folder, and start it with `./alola --help`, or `.\alola.exe --help` on Windows.
 [All releases](https://github.com/DanielPullan/alola/releases) also have the checksums and the web page.
@@ -161,15 +161,15 @@ Unpack it, open a terminal in the new folder, and start it with `./alola --help`
 **The commands aren't signed either**, so a Mac or Windows may refuse them if they came through a browser. They don't if you get them in a
 terminal, such as on a Mac with Apple's chip:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-macos-arm64.tar.gz | tar -xz
-    cd alola-0.3.0-macos-arm64
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-macos-arm64.tar.gz | tar -xz
+    cd alola-0.4.0-macos-arm64
     ./alola new my-blog
 
 or in PowerShell:
 
-    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.3.0/alola-0.3.0-windows-x86_64.zip -OutFile alola.zip
+    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.4.0/alola-0.4.0-windows-x86_64.zip -OutFile alola.zip
     Expand-Archive alola.zip .
-    cd alola-0.3.0-windows-x86_64
+    cd alola-0.4.0-windows-x86_64
     .\alola.exe new my-blog
 
 The [guide](docs/guide.md#install) says what to do if a browser's download is refused, and how to check the checksum.
