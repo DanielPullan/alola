@@ -20,7 +20,8 @@ use super::translate::{
 #[cfg(target_family = "wasm")]
 use super::twig_api::value::stop_clock;
 use super::twig_api::value::{
-    Php, charge, escape, fail, is_array, item, list, note, php, start_clock, text, truth, values,
+    Php, charge, escape, fail, is_array, item, list, note, php, printed, start_clock, text, truth,
+    values,
 };
 use super::twig_api::{self, Args, Helper, function};
 use crate::config::leads_out;
@@ -269,7 +270,7 @@ impl ThemeEnv {
     /// `autoescape: false`.
     pub(crate) fn set_escapes(&mut self, escapes: bool) {
         self.env
-            .set_formatter(move |out, _, value| print(out, value, escapes));
+            .set_formatter(move |out, state, value| print(out, state, value, escapes));
     }
 
     /// The first template, by name, which reads one of these variables.
@@ -635,7 +636,7 @@ fn environment(escapes: bool) -> Environment<'static> {
     env.set_undefined_behavior(UndefinedBehavior::Chainable);
     // Always on. Otherwise what `set` and macros give isn't marked as safe.
     env.set_auto_escape_callback(|_| AutoEscape::Html);
-    env.set_formatter(move |out, _, value| print(out, value, escapes));
+    env.set_formatter(move |out, state, value| print(out, state, value, escapes));
     env.set_fuel(Some(FUEL));
     env.set_recursion_limit(RECURSION_LIMIT);
     env.set_path_join_callback(|name, _| match normal_name(name) {
@@ -657,18 +658,13 @@ fn environment(escapes: bool) -> Environment<'static> {
 }
 
 /// Prints a value as Twig does.
-fn print(out: &mut Output, value: &Value, escapes: bool) -> Result<(), Error> {
-    let printed = match php(value) {
+fn print(out: &mut Output, state: &State, value: &Value, escapes: bool) -> Result<(), Error> {
+    let shown = match php(value) {
         Php::Null | Php::Bool(false) => return Ok(()),
-        Php::Array => {
-            return Err(fail(
-                "a list or map can't be printed; print one of its values, or use `join`",
-            ));
-        }
         Php::Text(plain) if escapes => escape(plain)?.into(),
-        _ => text(value)?,
+        _ => printed(state, value)?,
     };
-    out.write_str(&printed).map_err(Error::from)
+    out.write_str(&shown).map_err(Error::from)
 }
 
 /// `name` without `.`, `..` and double slashes, as in Twig's loader. `None`

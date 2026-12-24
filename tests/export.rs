@@ -2043,3 +2043,31 @@ fn named_pipes_do_not_stop_an_export() {
         assert!(error.is_ok(), "{name} stops it");
     }
 }
+
+#[test]
+fn a_list_is_printed_as_the_word_array_with_one_warning() {
+    let export = Export::of(
+        &[
+            (
+                "content/index.md",
+                "---\ncontact:\n    boat: Tern\n    berths: 4\n---\n",
+            ),
+            ("content/about.md", "---\ncontact: a@example.com\n---\n"),
+            (
+                "content/more.md",
+                "---\ncontact:\n    boat: Petrel\n    berths: 2\n---\n",
+            ),
+            ("themes/default/index.twig", "<p>{{ meta.contact }}</p>"),
+        ],
+        None,
+    );
+    assert_eq!(export.text("index.html"), "<p>Array</p>");
+    assert_eq!(export.text("about/index.html"), "<p>a@example.com</p>");
+    let notes = export.notes("other");
+    let warnings: Vec<_> = notes
+        .lines()
+        .filter(|note| note.contains("Array"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("index.twig: a map (with boat, berths) is printed"));
+}

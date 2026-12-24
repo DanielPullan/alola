@@ -116,15 +116,16 @@ smaller versions of large photos, related posts, and reading time. The [guide](g
 - **Links in `content/`.** Linked files and folders are skipped, with a warning.
 - **More than one site.** Each site needs a program of its own.
 
-**How it does with real themes.** 40 public themes were tried against real Pico 2.1.4, on a small sample site.
-Pico can show 36 of them. 29 pass, which means the same HTML on every page with every template used. The other 7:
+**How it does with real themes.** 76 public themes were tried against real Pico 2.1.4, on a small sample site.
+Pico can show 67 of them. 59 pass, which means the same HTML on every page with every template used. [Themes that work](themes.md)
+has pictures of them. The other 8:
 
-- 4 have no difference either, but not all of them could be compared: two have a template that was never used, and two
+- 5 have no difference either, but not all of them could be compared: three have templates that were never used, and two
   show something random.
-- 2 have a search template that needs a plugin. Pico can't show it without that either. All their other pages are the same.
-- 1 stops on every page, with an error, as it prints a list from our sample site.
+- 3 have a page that needs a plugin, for a search or a contact form. Pico can't show it without that either. All their
+  other pages are the same.
 
-This is about HTML on one small site of ours. 10 of the 29 never show the text of its pages, but only what is around it.
+This is about HTML on one small site of ours. 15 of the 59 never show the text of its pages, but only what is around it.
 The pages were compared as the engine makes them, for `alola serve`. What `alola build` and the web page write, with other
 links, wasn't compared with Pico. Nobody has compared how the pages look. Three addresses are left out, as Alola differs
 there on purpose: `/404`, `/_private` and `/_drafts/plan`. The style sheets, scripts and pictures that the pages link to in

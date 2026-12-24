@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use minijinja::Error;
-use minijinja::value::Value;
+use minijinja::value::{Value, ValueKind};
 use serde_json::{Map, Value as Json};
 
 use super::filter_var;
@@ -21,6 +21,9 @@ use crate::php::to_text;
 use crate::real_path::shown;
 use crate::stand_ins::search::Wanted;
 use crate::stand_ins::{Extras, tags};
+
+/// In the warning about a list or map which a template prints.
+pub(crate) const PRINTS_ARRAY: &str = "is printed here, which shows the word `Array`";
 
 /// Where a folder is on the web.
 #[derive(Debug)]
@@ -295,6 +298,26 @@ impl Request {
 
     fn warnings(&self) -> MutexGuard<'_, Vec<String>> {
         self.warnings.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Says once that a template prints a list or map, as it is seldom meant.
+    pub(crate) fn warn_of_array(&self, template: &str, value: &Value) {
+        let names: Vec<_> = match value.kind() {
+            ValueKind::Map => value.try_iter().into_iter().flatten().take(4).collect(),
+            _ => Vec::new(),
+        };
+        let names: Vec<_> = names.iter().filter_map(Value::as_str).collect();
+        let what = match names.as_slice() {
+            [] => "a list".to_owned(),
+            names => format!("a map (with {})", names.join(", ")),
+        };
+        let warning = format!(
+            "{template}: {what} {PRINTS_ARRAY}, as in Pico; print one of its values, or use `join`"
+        );
+        let mut warnings = self.warnings();
+        if !warnings.contains(&warning) {
+            warnings.push(warning);
+        }
     }
 
     pub(crate) fn take_warnings(&self) -> Vec<String> {

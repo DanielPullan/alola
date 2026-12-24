@@ -211,7 +211,7 @@ and YAML that belong to it.
 
 - **Cases.** `corpus/` has texts for Twig, Markdown, YAML and dates, with the answers that the real programs gave. The
   normal tests compare Alola with these files, so they need neither PHP nor Docker.
-- **Themes.** `cargo xtask corpus` shows a sample site with 40 public themes in both programs, and compares the pages as
+- **Themes.** `cargo xtask corpus` shows a sample site with 76 public themes in both programs, and compares the pages as
   a browser would read them. A theme passes only if every page is the same and every template was used. It also checks the
   files that the pages link to, by Pico's `.htaccess`.
 - **Random texts.** `cargo xtask twig-fuzz` and `cargo xtask markdown-fuzz` make random templates and texts, and

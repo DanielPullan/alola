@@ -125,7 +125,7 @@ const PAGES: &[(&str, &str)] = &[
     ("content/quiet.md", "---\nRobots: NOINDEX,nofollow\n---\nx"),
     ("content/no.md", "---\nSitemap: false\n---\nx"),
     ("content/über uns.md", "x"),
-    ("themes/default/fails.twig", "{{ [1] }}{{ 1 % 0 }}"),
+    ("themes/default/fails.twig", "{{ [1]|upper }}{{ 1 % 0 }}"),
 ];
 
 #[test]

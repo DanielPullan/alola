@@ -64,10 +64,14 @@ fn printing() {
             "1 2.5 0.3 0.33333333333333 1.0E+30",
         ),
         ("{{ html ~ \"&'/\" ~ '\"' }}", "&lt;b&gt;&amp;&#039;/&quot;"),
-        ("{{ list }}", "!can't be printed"),
-        ("{{ pages }}", "!can't be printed"),
-        ("{{ current_page }}", "!can't be printed"),
-        ("{{ list ~ 'a' }}", "!can't be used as text"),
+        (
+            "{{ list }}|{{ list|e }}|{{ list|raw }}",
+            "Array|Array|Array",
+        ),
+        ("{{ pages }}", "Array"),
+        ("{{ current_page }}", "Array"),
+        ("{{ list ~ 'a' }}", "Arraya"),
+        ("{{ [[1], 2]|join(',') }}", "Array,2"),
         ("{{ list|upper }}", "!can't be used as text"),
     ]);
 }
@@ -415,7 +419,7 @@ fn splitting_and_joining() {
             "{{ 5|join(',') }}{{ 'x'|join(',') }}{{ []|join(',') }}{{ map|join('/') }}",
             "5xv1/v2",
         ),
-        ("{{ [[1]]|join }}", "!can't be used as text"),
+        ("{{ [[1]]|join }}", "Array"),
         // The only item comes back as it was.
         (
             "{% set s %}<i>{% endset %}{{ [s]|join(',', ' and ') }}{{ [s]|join(',') }}",
@@ -1155,7 +1159,7 @@ fn macros_that_fail() {
         assert!(!got.contains("twig_"), "{got}");
     }
     // A macro stays on its line, also if it is there before.
-    let early = "{{ _self.m() }}\n{% macro m() %}\n{{ [1] }}{% endmacro %}";
+    let early = "{{ _self.m() }}\n{% macro m() %}\n{{ [1]|upper }}{% endmacro %}";
     let got = render_at(small_site(), "/", &[("a", early)], true);
     assert!(got.starts_with("a:3: "), "{got}");
 }

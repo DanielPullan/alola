@@ -4,16 +4,14 @@ What isn't done yet, in the order in which it should come.
 
 ## Next: Twig that is still missing
 
-What the comparison with real Pico shows, by how many of 36 themes it stops or changes
+What the comparison with real Pico shows, by how many of 67 themes it stops or changes
 (`corpus/README.md` has the score):
 
-- A list where a text is wanted. Pico prints `Array`, and Alola gives an error for the page. 1 theme, `astral-pico`, on all
-  its pages: it shows the whole site on one page, and prints `page.meta.contact`, which is a list in our sample site. With
-  an address there, as the theme wants it, the error doesn't come.
+- Nothing at the moment. Themes that Pico itself can't show without a plugin aren't counted.
 
 Also seen, but not in these counts:
 
-- `embed`: 1 theme, which is not one of the 36, as Pico can't show it without a plugin.
+- `embed`: 1 theme, which is not one of the 67, as Pico can't show it without a plugin.
 
 Known before:
 

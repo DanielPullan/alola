@@ -244,6 +244,18 @@ pub(crate) fn text(value: &Value) -> Result<Cow<'_, str>, Error> {
     })
 }
 
+/// The text of a value which is printed or joined to another. PHP makes the
+/// word `Array` of a list or map there, and so does this, with a warning.
+pub(crate) fn printed<'a>(state: &State, value: &'a Value) -> Result<Cow<'a, str>, Error> {
+    if !matches!(php(value), Php::Array) {
+        return text(value);
+    }
+    if let Ok(request) = pico_api::request() {
+        request.warn_of_array(state.name(), value);
+    }
+    Ok("Array".into())
+}
+
 /// The number a value is in a sum.
 pub(crate) fn number(value: &Value) -> Result<Num, Error> {
     note_text(value);

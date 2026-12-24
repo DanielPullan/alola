@@ -1,12 +1,12 @@
 {
   "only_theme": null,
   "core": {
-    "pass": 29,
-    "total": 36,
-    "partly_tested": 4,
-    "not_scored": 4,
-    "pages_same": 1583,
-    "pages_total": 1630,
+    "pass": 59,
+    "total": 67,
+    "partly_tested": 5,
+    "not_scored": 9,
+    "pages_same": 3060,
+    "pages_total": 3066,
     "pages_random": 50,
     "markdown_only": 0,
     "refused": [],
@@ -20,13 +20,19 @@
       "NotePaper",
       "launch",
       "pico_mondrian",
-      "pico-theme-webfolio"
+      "pico-theme-webfolio",
+      "launcher",
+      "story",
+      "pico-theme-historia",
+      "pico-one-theme",
+      "cuteblog",
+      "pena"
     ],
-    "files_there": 337,
-    "files_pages": 0,
-    "files_missing_in_both": 43,
-    "files_folders": 24,
-    "files_different": 1
+    "files_there": 598,
+    "files_pages": 2,
+    "files_missing_in_both": 232,
+    "files_folders": 39,
+    "files_different": 10
   },
   "pico": {
     "pico": "2.1.4",
@@ -639,21 +645,23 @@
     },
     {
       "name": "astral-pico",
-      "status": "translate_error",
-      "detail": "/: themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`",
+      "status": "pass",
+      "detail": "",
       "commit": "aedeb8e854c1df996afc358d9b1c4389efa2023d",
       "own": false,
-      "notes": [],
+      "notes": [
+        "44 pages show the error of the broken sample page, whose wording is not compared"
+      ],
       "unused_templates": [],
       "pages": {
         "total": 45,
-        "same": 0,
-        "different": 45,
+        "same": 45,
+        "different": 0,
         "random": 0
       },
       "own_text": {
-        "pages": 0,
-        "shown": 0,
+        "pages": 44,
+        "shown": 13,
         "markdown_shown": 0
       },
       "files": {
@@ -664,417 +672,9 @@
         "folders": [],
         "different": []
       },
-      "kinds": {
-        "alola_error": 45
-      },
+      "kinds": {},
       "differences_not_listed": 0,
-      "differences": [
-        {
-          "page": "/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/about/",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/unlisted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/both",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/guides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/guides/index",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/guides/first",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/guides/second",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/guides/deep/tides",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/named-template",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/caf%C3%A9",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/summer%20trip",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/%E5%B3%B6",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/?about",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/?guides/first&lang=en",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/about?lang=%3Cb%3E%26",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/guides/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/guides/deep",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/guides/deep/nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/?nowhere",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/broken",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "as on all other pages"
-          ]
-        },
-        {
-          "page": "/front-matter/comment",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/front-matter/windows",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/front-matter/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/front-matter/empty",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/front-matter/case",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/front-matter/rule",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/dates",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/dates/day",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/dates/time",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/dates/zone",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/dates/quoted",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/dates/words",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/dates/none",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/markdown",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/markdown/text",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/markdown/lists",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/markdown/links",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/markdown/code",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/markdown/tables",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/markdown/html",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        },
-        {
-          "page": "/markdown/extra",
-          "kind": "alola_error",
-          "place": "",
-          "pico": [],
-          "alola": [
-            "themes/astral-pico/index.twig:118: a list or map can't be printed; print one of its values, or use `join`"
-          ]
-        }
-      ]
+      "differences": []
     },
     {
       "name": "freelancer-pico",
@@ -1220,9 +820,7 @@
       "commit": "1ebc947e1ee892cb0f08d95274ae1c69c6d6e833",
       "own": false,
       "notes": [],
-      "unused_templates": [
-        "search.twig"
-      ],
+      "unused_templates": [],
       "pages": {
         "total": 48,
         "same": 47,
@@ -3557,6 +3155,3548 @@
           "place": "",
           "pico": [
             "error 500: Twig\\Error\\SyntaxError: Unknown \"shorturl\" filter."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "pico_portfolio",
+      "status": "pass",
+      "detail": "",
+      "commit": "d2e3b7f2de6ee9e74ce771a2500524a982b38049",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 4,
+        "there": 3,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/pico_portfolio",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "ethereal",
+      "status": "pass",
+      "detail": "",
+      "commit": "900d521f60b3105c8edf94ab8ce2b2012e0c3b01",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 16,
+        "there": 14,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/ethereal/assets/css/%23corner"
+        ],
+        "folders": [
+          "/themes/ethereal"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "launcher",
+      "status": "pass",
+      "detail": "",
+      "commit": "b23eb206adccb07fb964acd5296b20d95e590264",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 17,
+        "there": 17,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "story",
+      "status": "pass",
+      "detail": "",
+      "commit": "0fbaf317df2a995882bd09630f2ec86e495562aa",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 16,
+        "there": 16,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-theme-historia",
+      "status": "pass",
+      "detail": "",
+      "commit": "f314a773f835666c970dfaecc4ed538ddf30eed5",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 48,
+        "same": 48,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 16,
+        "there": 16,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "ovase-pico-theme",
+      "status": "pass",
+      "detail": "",
+      "commit": "fb35b2d0fa5ff9e5d3964cf87fa008dd4ee489f3",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 9,
+        "there": 8,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/ovase-pico-theme"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "qrm",
+      "status": "pass",
+      "detail": "",
+      "commit": "25008cf90d1cab7e33b68f047fd47e1a8ac2d9ac",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 50,
+        "same": 50,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 12,
+        "there": 7,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/fonts/glyphicons-halflings-regular.eot",
+          "/themes/fonts/glyphicons-halflings-regular.svg",
+          "/themes/fonts/glyphicons-halflings-regular.ttf",
+          "/themes/fonts/glyphicons-halflings-regular.woff"
+        ],
+        "folders": [
+          "/themes/qrm"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "Pico-Theme_Basic",
+      "status": "pass",
+      "detail": "",
+      "commit": "5eff7a8dbb9a1698ebcdbfde12e74350114c6d2d",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 10,
+        "there": 8,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/Pico-Theme_Basic/index.css"
+        ],
+        "folders": [
+          "/themes/Pico-Theme_Basic"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "Pico-Theme_Stickey",
+      "status": "pass",
+      "detail": "",
+      "commit": "bcc6b42b9f7a683c7337708e6debd9ce759e647a",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 5,
+        "there": 1,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/Pico-Theme_Stickey/bower_components/Honoka/dist/css/bootstrap.min.css",
+          "/themes/Pico-Theme_Stickey/bower_components/Honoka/dist/js/bootstrap.min.js",
+          "/themes/Pico-Theme_Stickey/index.css"
+        ],
+        "folders": [
+          "/themes/Pico-Theme_Stickey"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico_uikit",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165.",
+      "commit": "f59ca9b70340fc9fbb767345c83fc8541be8967b",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 1,
+        "different": 44,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 44
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"\" (looked into: /sites/pico_uikit/themes/pico_uikit) in \"index.html\" at line 165."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "anatole-pico-theme",
+      "status": "pass",
+      "detail": "",
+      "commit": "72d819be2bd29b71806d9cc574c70d548fa94797",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 5,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/anatole-pico-theme/avatar.png",
+          "/themes/anatole-pico-theme/favicon.ico"
+        ],
+        "folders": [
+          "/themes/anatole-pico-theme"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-blog-theme",
+      "status": "pass",
+      "detail": "",
+      "commit": "42d31b0c8b7736fdea83b70a2b7a6e1ba4d74832",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 10,
+        "there": 9,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/pico-blog-theme"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "picostrap",
+      "status": "pass",
+      "detail": "",
+      "commit": "204a03a9e0bce18b529bc7d8da18656b53437d13",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 5,
+        "there": 1,
+        "pages": 0,
+        "missing_in_both": [
+          "/javascript/jQuerySnippet.js",
+          "/javascript/lib/animatescroll/animatescroll.js",
+          "/themes/picostrap/style.css"
+        ],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/picostrap",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-one-theme",
+      "status": "diff",
+      "detail": "/about: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"contact\" function. Did you mean \"constant\"?",
+      "commit": "0704870aa01076fb6f3d016df1a1e6d56d5150cd",
+      "own": false,
+      "notes": [],
+      "unused_templates": [
+        "parts/about.twig",
+        "parts/contact.twig",
+        "parts/custom.twig",
+        "parts/deals.twig",
+        "parts/footer.twig",
+        "parts/go_back.twig",
+        "parts/header.twig",
+        "parts/services.twig",
+        "parts/start.twig"
+      ],
+      "pages": {
+        "total": 45,
+        "same": 41,
+        "different": 4,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 40,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 37,
+        "there": 12,
+        "pages": 0,
+        "missing_in_both": [
+          "/apple-touch-icon.png",
+          "/dates/apple-touch-icon.png",
+          "/dates/favicon_192x192.png",
+          "/dates/favicon_32x32.png",
+          "/dates/favicon_512x512.png",
+          "/favicon_192x192.png",
+          "/favicon_32x32.png",
+          "/favicon_512x512.png",
+          "/front-matter/apple-touch-icon.png",
+          "/front-matter/favicon_192x192.png",
+          "/front-matter/favicon_32x32.png",
+          "/front-matter/favicon_512x512.png",
+          "/guides/apple-touch-icon.png",
+          "/guides/deep/apple-touch-icon.png",
+          "/guides/deep/favicon_192x192.png",
+          "/guides/deep/favicon_32x32.png",
+          "/guides/deep/favicon_512x512.png",
+          "/guides/favicon_192x192.png",
+          "/guides/favicon_32x32.png",
+          "/guides/favicon_512x512.png",
+          "/manifest.json",
+          "/markdown/apple-touch-icon.png",
+          "/markdown/favicon_192x192.png",
+          "/markdown/favicon_32x32.png",
+          "/markdown/favicon_512x512.png"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 4
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"contact\" function. Did you mean \"constant\"?"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"contact\" function. Did you mean \"constant\"?"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"contact\" function. Did you mean \"constant\"?"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"contact\" function. Did you mean \"constant\"?"
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "pico-grunt-themeing",
+      "status": "pass",
+      "detail": "",
+      "commit": "dbdf7aa2c9921457f335a7f6f373b0d1766240f2",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 11,
+        "there": 4,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/pico-grunt-themeing/css/webfont/cubano-regular-webfont.eot",
+          "/themes/pico-grunt-themeing/css/webfont/cubano-regular-webfont.svg",
+          "/themes/pico-grunt-themeing/css/webfont/cubano-regular-webfont.ttf",
+          "/themes/pico-grunt-themeing/css/webfont/cubano-regular-webfont.woff",
+          "/themes/pico-grunt-themeing/favicon.ico",
+          "/themes/pico-grunt-themeing/img/logo.png"
+        ],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/pico-grunt-themeing",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico_theme_jqm",
+      "status": "pass",
+      "detail": "",
+      "commit": "9913901d13e2be88419f21b928a0412be0fe245f",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 49,
+        "there": 4,
+        "pages": 0,
+        "missing_in_both": [
+          "/global_css/websymbols/websymbols-regular-webfont.eot",
+          "/global_css/websymbols/websymbols-regular-webfont.svg",
+          "/global_css/websymbols/websymbols-regular-webfont.ttf",
+          "/global_css/websymbols/websymbols-regular-webfont.woff",
+          "/global_images/icons/basic/megaphone_32.png",
+          "/global_images/icons/basic/settings_32.png",
+          "/global_images/icons/dellipack/building.png",
+          "/global_images/icons/dellipack/interact.png",
+          "/global_images/icons/dellipack/monitor.png",
+          "/global_images/icons/dellipack/people.png",
+          "/global_images/icons/dellipack/school.png",
+          "/global_images/icons/dellipack/vault.png",
+          "/global_images/icons/dellipack/world.png",
+          "/global_images/icons/location.png",
+          "/global_images/icons/silk/bell.png",
+          "/global_images/icons/silk/book_open.png",
+          "/global_images/icons/silk/bricks.png",
+          "/global_images/icons/silk/calendar.png",
+          "/global_images/icons/silk/calendar_add.png",
+          "/global_images/icons/silk/calendar_view_day.png",
+          "/global_images/icons/silk/car.png",
+          "/global_images/icons/silk/cog.png",
+          "/global_images/icons/silk/coins.png",
+          "/global_images/icons/silk/comment.png",
+          "/global_images/icons/silk/comments.png",
+          "/global_images/icons/silk/cross.png",
+          "/global_images/icons/silk/date.png",
+          "/global_images/icons/silk/exclamation.png",
+          "/global_images/icons/silk/film_go.png",
+          "/global_images/icons/silk/group.png",
+          "/global_images/icons/silk/house.png",
+          "/global_images/icons/silk/information.png",
+          "/global_images/icons/silk/lightbulb.png",
+          "/global_images/icons/silk/lorry.png",
+          "/global_images/icons/silk/money.png",
+          "/global_images/icons/silk/note.png",
+          "/global_images/icons/silk/pencil.png",
+          "/global_images/icons/silk/pencil_add.png",
+          "/global_images/icons/silk/phone_add.png",
+          "/global_images/icons/silk/plugin.png",
+          "/global_images/icons/silk/report.png",
+          "/global_images/icons/silk/tick.png",
+          "/global_images/icons/silk/wrench.png",
+          "/global_images/icons/silk/zoom.png"
+        ],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/pico_theme_jqm",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "boney",
+      "status": "pass",
+      "detail": "",
+      "commit": "e0b520542fe389b50f45df1928768c6a020f48a3",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 34,
+        "there": 5,
+        "pages": 0,
+        "missing_in_both": [
+          "/about/images/apple-touch-icon-114x114.png",
+          "/about/images/apple-touch-icon-72x72.png",
+          "/about/images/apple-touch-icon.png",
+          "/about/images/favicon.ico",
+          "/dates/images/apple-touch-icon-114x114.png",
+          "/dates/images/apple-touch-icon-72x72.png",
+          "/dates/images/apple-touch-icon.png",
+          "/dates/images/favicon.ico",
+          "/front-matter/images/apple-touch-icon-114x114.png",
+          "/front-matter/images/apple-touch-icon-72x72.png",
+          "/front-matter/images/apple-touch-icon.png",
+          "/front-matter/images/favicon.ico",
+          "/guides/deep/images/apple-touch-icon-114x114.png",
+          "/guides/deep/images/apple-touch-icon-72x72.png",
+          "/guides/deep/images/apple-touch-icon.png",
+          "/guides/deep/images/favicon.ico",
+          "/guides/images/apple-touch-icon-114x114.png",
+          "/guides/images/apple-touch-icon-72x72.png",
+          "/guides/images/apple-touch-icon.png",
+          "/guides/images/favicon.ico",
+          "/images/apple-touch-icon-114x114.png",
+          "/images/apple-touch-icon-72x72.png",
+          "/images/apple-touch-icon.png",
+          "/images/favicon.ico",
+          "/markdown/images/apple-touch-icon-114x114.png",
+          "/markdown/images/apple-touch-icon-72x72.png",
+          "/markdown/images/apple-touch-icon.png",
+          "/markdown/images/favicon.ico"
+        ],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/boney",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-jonbeckett",
+      "status": "pass",
+      "detail": "",
+      "commit": "7f0f8359e496fd0196f97792d18c6342eab40cc6",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 50,
+        "same": 50,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 13,
+        "there": 12,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/pico-jonbeckett"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico_bootstrap",
+      "status": "pass",
+      "detail": "",
+      "commit": "390e860d7cae02e1a31df4e673a41a35f56b2728",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 15,
+        "there": 9,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/pico_bootstrap/fonts/glyphicons-halflings-regular.eot",
+          "/themes/pico_bootstrap/fonts/glyphicons-halflings-regular.svg",
+          "/themes/pico_bootstrap/fonts/glyphicons-halflings-regular.ttf",
+          "/themes/pico_bootstrap/fonts/glyphicons-halflings-regular.woff",
+          "/themes/pico_bootstrap/fonts/glyphicons-halflings-regular.woff2"
+        ],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/pico_bootstrap",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-theme-travel",
+      "status": "pass",
+      "detail": "",
+      "commit": "ecde210b17ec6c28c63ce2e7394b0b74002fb0db",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 42,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 18,
+        "there": 7,
+        "pages": 0,
+        "missing_in_both": [
+          "/images/code_bg.png",
+          "/images/email.png",
+          "/images/noise.png",
+          "/images/rss.png",
+          "/images/search.png",
+          "/themes/pico-theme-travel/assets/css/body-bg.png",
+          "/themes/pico-theme-travel/assets/css/custom/_coderay.css",
+          "/themes/pico-theme-travel/assets/img/line-tile.png",
+          "/themes/pico-theme-travel/assets/img/noise.png",
+          "/themes/pico-theme-travel/assets/js/javascripts/modernizr-2.0.js",
+          "/themes/pico-theme-travel/assets/js/javascripts/octopress.js"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "is-pstu-theme",
+      "status": "pass",
+      "detail": "",
+      "commit": "1de92a19a7785f6636153b5b9b6daf8a792b1db3",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 51,
+        "same": 51,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 49,
+        "there": 36,
+        "pages": 0,
+        "missing_in_both": [
+          "/assets/favicon-16x16.png",
+          "/assets/favicon-32x32.png",
+          "/assets/favicon-96x96.png",
+          "/assets/favicon.ico",
+          "/assets/logo.png",
+          "/themes/is-pstu-theme/fonts/montserrat-cyrillic-ext-italic-modium-italic.woff2",
+          "/themes/is-pstu-theme/images/sort_asc.png",
+          "/themes/is-pstu-theme/images/sort_asc_disabled.png",
+          "/themes/is-pstu-theme/images/sort_both.png",
+          "/themes/is-pstu-theme/images/sort_desc.png",
+          "/themes/is-pstu-theme/images/sort_desc_disabled.png",
+          "/themes/is-pstu-theme/styles/fonts/montserrat-cyrillic-normal-italic.woff2"
+        ],
+        "folders": [
+          "/themes/is-pstu-theme"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "cuteblog",
+      "status": "pass",
+      "detail": "",
+      "commit": "cd07a528e25c216ef9b58f0328160d1a030a1b9b",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 46,
+        "same": 46,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 3,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [
+          "/img/cuteblogthumb.jpg"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pena",
+      "status": "pass",
+      "detail": "",
+      "commit": "93c72bd7a79275127628accc8deaaf76712faa78",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 47,
+        "same": 47,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 2,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "picocms-theme-bootstrap",
+      "status": "pass",
+      "detail": "",
+      "commit": "5a93dec61ac32a8670d2d8e1babdb9ec4dff0a36",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 52,
+        "same": 52,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 9,
+        "there": 3,
+        "pages": 1,
+        "missing_in_both": [
+          "/bootstrap/3.3.7/css/bootstrap.min.css",
+          "/bootstrap/3.3.7/js/bootstrap.min.js",
+          "/favicon.png",
+          "/jquery/jquery-3.1.0.min.js"
+        ],
+        "folders": [
+          "/themes/picocms-theme-bootstrap"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "boot4-brochure",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4.",
+      "commit": "170dfbecfb2cff3a012639cefcdc7fde8dbe5df6",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 1,
+        "different": 44,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 44
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\LoaderError: Unable to find template \"includes/head.twig\" (looked into: /sites/boot4-brochure/themes/boot4-brochure) in \"index.twig\" at line 4."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "pico_momh",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter.",
+      "commit": "8419b6e9ca2f3315a59185f4ccb80a74ba02338e",
+      "own": false,
+      "notes": [],
+      "unused_templates": [
+        "includes/pagination.twig",
+        "index.twig",
+        "tags.twig"
+      ],
+      "pages": {
+        "total": 49,
+        "same": 4,
+        "different": 45,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 31,
+        "there": 23,
+        "pages": 0,
+        "missing_in_both": [
+          "/android-chrome-192x192.png",
+          "/apple-touch-icon.png",
+          "/favicon-16x16.png",
+          "/favicon-194x194.png",
+          "/favicon-32x32.png",
+          "/favicon.ico",
+          "/safari-pinned-tab.svg",
+          "/site.webmanifest"
+        ],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 45
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-tags",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"excerpt\" filter."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "picocms-gallery",
+      "status": "pass",
+      "detail": "",
+      "commit": "8f5e056ac4fa7f307aa788ae315d3e752107e41b",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 3,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/picocms-gallery"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "bootstrap_pico",
+      "status": "pass",
+      "detail": "",
+      "commit": "67eb88fce9fc4c3ad010de5e81c626f2deddeeae",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 30,
+        "there": 4,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/bootstrap_pico/assets/css/bootstrap-responsive.css",
+          "/themes/bootstrap_pico/assets/css/docs.css",
+          "/themes/bootstrap_pico/assets/ico/apple-touch-icon-114-precomposed.png",
+          "/themes/bootstrap_pico/assets/ico/apple-touch-icon-144-precomposed.png",
+          "/themes/bootstrap_pico/assets/ico/apple-touch-icon-57-precomposed.png",
+          "/themes/bootstrap_pico/assets/ico/apple-touch-icon-72-precomposed.png",
+          "/themes/bootstrap_pico/assets/ico/favicon.png",
+          "/themes/bootstrap_pico/assets/js/application.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-affix.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-alert.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-button.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-carousel.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-collapse.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-dropdown.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-modal.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-popover.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-scrollspy.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-tab.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-tooltip.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-transition.js",
+          "/themes/bootstrap_pico/assets/js/bootstrap-typeahead.js",
+          "/themes/bootstrap_pico/assets/js/google-code-prettify/prettify.css",
+          "/themes/bootstrap_pico/assets/js/google-code-prettify/prettify.js",
+          "/themes/bootstrap_pico/assets/js/holder/holder.js",
+          "/themes/bootstrap_pico/assets/js/jquery.js"
+        ],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/bootstrap_pico",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "3colors",
+      "status": "pass",
+      "detail": "",
+      "commit": "04c5a51741c728a528e60301726851539ac9446e",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 3,
+        "there": 2,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [
+          "/themes/3colors"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "solarizedLightBlog",
+      "status": "pass",
+      "detail": "",
+      "commit": "802a557a2353299788dbbabb91c00b0d4fc52179",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 48,
+        "same": 48,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 22,
+        "there": 18,
+        "pages": 1,
+        "missing_in_both": [
+          "/plugins/mcb_TableOfContent/print.css",
+          "/plugins/mcb_TableOfContent/style.css"
+        ],
+        "folders": [
+          "/themes/solarizedLightBlog"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "slider",
+      "status": "pass",
+      "detail": "",
+      "commit": "cdeb1cf21b8bbf2c15eab80781a92fa26b299211",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 15,
+        "there": 7,
+        "pages": 0,
+        "missing_in_both": [
+          "/about/assets/img/",
+          "/assets/img/",
+          "/dates/assets/img/",
+          "/front-matter/assets/img/",
+          "/guides/assets/img/",
+          "/guides/deep/assets/img/",
+          "/markdown/assets/img/"
+        ],
+        "folders": [
+          "/themes/slider"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pinqo",
+      "status": "pass",
+      "detail": "",
+      "commit": "e06a1027bd4a0e4d247e78c50a719b8f20d1f18c",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 49,
+        "same": 49,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 5,
+        "there": 3,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/pinqo/scripts/modernizr-2.6.1.min.js"
+        ],
+        "folders": [
+          "/themes/pinqo"
+        ],
+        "different": []
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "pico-uncluttered",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function.",
+      "commit": "55e2c73451135f6a8307b90585e3f4bc32a033e6",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 1,
+        "different": 44,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 0,
+        "shown": 0,
+        "markdown_shown": 0
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 44
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: Twig\\Error\\SyntaxError: Unknown \"breadcrumbs\" function."
+          ],
+          "alola": []
+        }
+      ]
+    },
+    {
+      "name": "bootstrap-sharpmachine",
+      "status": "partly_tested",
+      "detail": "",
+      "commit": "264dfb73d05633957cc3b8c977f824f3dc854c12",
+      "own": false,
+      "notes": [],
+      "unused_templates": [
+        "docs/components.html",
+        "docs/css.html",
+        "docs/examples/blog/index.html",
+        "docs/examples/carousel/index.html",
+        "docs/examples/cover/index.html",
+        "docs/examples/dashboard/index.html",
+        "docs/examples/grid/index.html",
+        "docs/examples/jumbotron/index.html",
+        "docs/examples/jumbotron-narrow/index.html",
+        "docs/examples/justified-nav/index.html",
+        "docs/examples/navbar/index.html",
+        "docs/examples/navbar-fixed-top/index.html",
+        "docs/examples/navbar-static-top/index.html",
+        "docs/examples/non-responsive/index.html",
+        "docs/examples/offcanvas/index.html",
+        "docs/examples/signin/index.html",
+        "docs/examples/starter-template/index.html",
+        "docs/examples/sticky-footer/index.html",
+        "docs/examples/sticky-footer-navbar/index.html",
+        "docs/examples/theme/index.html",
+        "docs/javascript.html"
+      ],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 26,
+        "there": 21,
+        "pages": 0,
+        "missing_in_both": [
+          "/themes/bootstrap-sharpmachine/js/plugins-min.js",
+          "/themes/bootstrap-sharpmachine/js/scripts-min.js",
+          "/themes/bootstrap-sharpmachine/js/vendor/hashgrid.js",
+          "/themes/bootstrap-sharpmachine/js/vendor/selectivizr-min.js"
+        ],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/bootstrap-sharpmachine",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "Excavating",
+      "status": "pass",
+      "detail": "",
+      "commit": "20b0f43046cf4cd01c3ac74ca5e0a5b72a6c41e0",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 45,
+        "same": 45,
+        "different": 0,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 7,
+        "there": 6,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": [
+          {
+            "file": "/themes/Excavating",
+            "named_in": "/",
+            "pico": "status 200",
+            "alola": "status 404"
+          }
+        ]
+      },
+      "kinds": {},
+      "differences_not_listed": 0,
+      "differences": []
+    },
+    {
+      "name": "cabros",
+      "status": "not_scored",
+      "detail": "/: Pico has an error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found",
+      "commit": "c08d8c243033bae9b0db587f473215bf2a17f0e5",
+      "own": false,
+      "notes": [],
+      "unused_templates": [],
+      "pages": {
+        "total": 49,
+        "same": 1,
+        "different": 48,
+        "random": 0
+      },
+      "own_text": {
+        "pages": 44,
+        "shown": 44,
+        "markdown_shown": 7
+      },
+      "files": {
+        "linked": 0,
+        "there": 0,
+        "pages": 0,
+        "missing_in_both": [],
+        "folders": [],
+        "different": []
+      },
+      "kinds": {
+        "pico_error": 48
+      },
+      "differences_not_listed": 0,
+      "differences": [
+        {
+          "page": "/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about/",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/unlisted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/both",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/index",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/first",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/second",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/tides",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/named-template",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/caf%C3%A9",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/summer%20trip",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/%E5%B3%B6",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?about",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?guides/first&lang=en",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/about?lang=%3Cb%3E%26",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/guides/deep/nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/?nowhere",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/comment",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/windows",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/empty",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/case",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/front-matter/rule",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/day",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/time",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/zone",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/quoted",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/words",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/dates/none",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/text",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/lists",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/links",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/code",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/tables",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/html",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/markdown/extra",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-content",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-home",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-i18n",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
+          ],
+          "alola": []
+        },
+        {
+          "page": "/corpus-templates/template-navigation",
+          "kind": "pico_error",
+          "place": "",
+          "pico": [
+            "error 500: RuntimeException: Unable to load PicoDeprecated compatibility plugin 'PicoThemeApi4CompatPlugin': Class not found"
           ],
           "alola": []
         }

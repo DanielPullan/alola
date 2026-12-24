@@ -40,8 +40,8 @@ For a Pico site that you have, name its folder after `--root`.
 | `alola convert` | Copies the site without Pico and PHP, so that you can go on writing without them |
 | `alola new` | Makes a small blog that is ready to write in |
 
-- **Your theme goes on working.** Of 40 public themes, Pico itself can show 36, and 29 of those gave the same HTML on every page.
-  [The other seven](docs/details.md#what-isnt-there-yet) are explained.
+- **Your theme goes on working.** Of 76 public themes, Pico itself can show 67. Alola made the same HTML for all of those, wherever it could be compared.
+  [See the themes](docs/themes.md), with pictures and their authors.
 - **The work of fourteen plugins is built in**, such as search, tags, pagination, the sitemap and the feed. Each is
   [one line in the settings](docs/guide.md#plugins). Search works in plain files too.
 - **A few things that Pico doesn't have**: redirects, posts that wait for their date, smaller pictures, related posts and reading time.
@@ -57,6 +57,14 @@ Three whole sites to try, and to copy from. Each folder says how it is made.
 |---|---|---|
 | <img src="docs/pictures/journal.png" alt="Slack Water: a boat in a creek, a tide staff and a cottage"> | <img src="docs/pictures/portfolio.png" alt="Ida Quennock will have a go: painted tools on a yellow pegboard"> | <img src="docs/pictures/techblog.png" alt="The Shed Databook: a red cover like that of an old book of parts"> |
 
+### Themes
+
+[**68 Pico themes that work with Alola**](docs/themes.md), each with a picture, its author and a link to where you can get it.
+
+| `NotePaper` by Maya McDougall | `cuteblog` by Mesin Kasir | `dimension` by Mohamed Safouan Besrour, from a design by HTML5 UP |
+|---|---|---|
+| <a href="docs/themes.md"><img src="docs/pictures/themes/NotePaper.jpg" alt="The theme NotePaper, by Maya McDougall"></a> | <a href="docs/themes.md"><img src="docs/pictures/themes/cuteblog.jpg" alt="The theme cuteblog, by Mesin Kasir"></a> | <a href="docs/themes.md"><img src="docs/pictures/themes/dimension.jpg" alt="The theme dimension, by Mohamed Safouan Besrour"></a> |
+
 ## Made with AI
 
 Alola was written with AI tools. If that's not for you, we'd rather be upfront about it.
@@ -67,9 +75,9 @@ Alola is one program. You need nothing else: no Rust, no PHP and no libraries. *
 
 | | Most computers | ARM |
 |---|---|---|
-| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-windows-arm64.zip) |
-| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-macos-x86_64.tar.gz) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-macos-arm64.tar.gz) |
-| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-linux-arm64.tar.gz) |
+| **Windows** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-windows-x86_64.zip) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-windows-arm64.zip) |
+| **Mac** | [Intel](https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-macos-x86_64.tar.gz) | [Apple's chip, M1 and later](https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-macos-arm64.tar.gz) |
+| **Linux** | [x86_64](https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-linux-x86_64.tar.gz) | [ARM](https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-linux-arm64.tar.gz) |
 
 Unpack it, open a terminal in the new folder, and start it with `./alola --help`, or `.\alola.exe --help` on Windows.
 [All releases](https://github.com/DanielPullan/alola/releases) also have the checksums and the web page.
@@ -77,15 +85,15 @@ Unpack it, open a terminal in the new folder, and start it with `./alola --help`
 **The programs aren't signed**, so a Mac or Windows may refuse one that came through a browser. They don't if you get it in a
 terminal, such as on a Mac with Apple's chip:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-macos-arm64.tar.gz | tar -xz
-    cd alola-0.2.1-macos-arm64
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-macos-arm64.tar.gz | tar -xz
+    cd alola-0.2.2-macos-arm64
     ./alola new my-blog
 
 or in PowerShell:
 
-    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-windows-x86_64.zip -OutFile alola.zip
+    Invoke-WebRequest https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-windows-x86_64.zip -OutFile alola.zip
     Expand-Archive alola.zip .
-    cd alola-0.2.1-windows-x86_64
+    cd alola-0.2.2-windows-x86_64
     .\alola.exe new my-blog
 
 The [guide](docs/guide.md#install) says what to do if a browser's download is refused, and how to check the checksum.
@@ -112,6 +120,7 @@ You need [Rust](https://rustup.rs). It is tested with version 1.89, on Linux, ma
 ## Read more
 
 - [The guide](docs/guide.md): moving a site, plugins, settings, and what to do when something is wrong
+- [Themes that work](docs/themes.md), with pictures
 - [In detail](docs/details.md): what is copied, what is missing, and old themes
 - [How it works](docs/design.md), and [what isn't done yet](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md), and [reporting a security problem](SECURITY.md)

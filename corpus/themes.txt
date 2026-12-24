@@ -17,6 +17,9 @@
 # the most stars, those with the same number by name. How well Alola does was not
 # known then, and none was taken out for doing badly. Themes that are copies of
 # another one here, collections, and whole sites were left out.
+#
+# On 24 December 2026 GitHub was searched again, with more words, and all others
+# that had a theme in them were added, by the same rules. They are at the end.
 
 # Pico's own default theme, version 2.1.4
 default  https://github.com/picocms/pico-theme.git  d4ec8df28356f1e034a97d37327b9aecb3129eed
@@ -63,3 +66,41 @@ piconic  https://github.com/mesinkasir/piconic.git  44f6807db42a31f0f0248d45355c
 pico-pure  https://github.com/narcis-radu/pico-pure.git  3a60101a04087369c291c6e2222100b24474fd32
 skull  https://github.com/bananana/skull.git  5bb9bdca472365a34160c3b224ab716d8cca7aeb
 yoctophoto  https://github.com/xionluhnis/yoctophoto.git  674a8b54a22e238cd030153a07812dd3aa2953cd
+
+# More, on 24 December 2026
+pico_portfolio  https://github.com/6stringbeliever/pico_portfolio.git  d2e3b7f2de6ee9e74ce771a2500524a982b38049  themes/pico_portfolio
+ethereal  https://github.com/BesrourMS/ethereal.git  900d521f60b3105c8edf94ab8ce2b2012e0c3b01  ethereal
+launcher  https://github.com/BesrourMS/launcher.git  b23eb206adccb07fb964acd5296b20d95e590264  launcher
+story  https://github.com/BesrourMS/story.git  0fbaf317df2a995882bd09630f2ec86e495562aa  story
+pico-theme-historia  https://github.com/Croydon/pico-theme-historia.git  f314a773f835666c970dfaecc4ed538ddf30eed5
+ovase-pico-theme  https://github.com/Ovase/ovase-pico-theme.git  fb35b2d0fa5ff9e5d3964cf87fa008dd4ee489f3
+qrm  https://github.com/MotusanGroup/qrm.git  25008cf90d1cab7e33b68f047fd47e1a8ac2d9ac
+Pico-Theme_Basic  https://github.com/Pico-Development-JP/Pico-Theme_Basic.git  5eff7a8dbb9a1698ebcdbfde12e74350114c6d2d
+Pico-Theme_Stickey  https://github.com/Pico-Development-JP/Pico-Theme_Stickey.git  bcc6b42b9f7a683c7337708e6debd9ce759e647a
+pico_uikit  https://github.com/XemmeXServices/pico_uikit.git  f59ca9b70340fc9fbb767345c83fc8541be8967b  themes/uikit
+anatole-pico-theme  https://github.com/breadcat/anatole-pico-theme.git  72d819be2bd29b71806d9cc574c70d548fa94797
+pico-blog-theme  https://github.com/cutterkom/pico-blog-theme.git  42d31b0c8b7736fdea83b70a2b7a6e1ba4d74832  default-blog
+picostrap  https://github.com/ellinikonblue/pico-theme.git  204a03a9e0bce18b529bc7d8da18656b53437d13  picostrap
+pico-one-theme  https://github.com/j0nem/pico-one-theme.git  0704870aa01076fb6f3d016df1a1e6d56d5150cd
+pico-grunt-themeing  https://github.com/james2doyle/pico-grunt-themeing.git  dbdf7aa2c9921457f335a7f6f373b0d1766240f2
+pico_theme_jqm  https://github.com/jamesjnadeau/pico_theme_jqm_1.3.2.git  9913901d13e2be88419f21b928a0412be0fe245f
+boney  https://github.com/jgabrielsen/Boney.git  e0b520542fe389b50f45df1928768c6a020f48a3  boney
+pico-jonbeckett  https://github.com/jonbeckett/pico-jonbeckett.git  7f0f8359e496fd0196f97792d18c6342eab40cc6  theme/pico-jonbeckett
+pico_bootstrap  https://github.com/julindra/pico_bootstrap.git  390e860d7cae02e1a31df4e673a41a35f56b2728  pico_bootstrap
+pico-theme-travel  https://github.com/ktkr3d/pico-theme-travel.git  ecde210b17ec6c28c63ce2e7394b0b74002fb0db
+is-pstu-theme  https://github.com/mar-pstu/is-pstu-theme.git  1de92a19a7785f6636153b5b9b6daf8a792b1db3
+cuteblog  https://github.com/mesinkasir/cuteblog-pico.git  cd07a528e25c216ef9b58f0328160d1a030a1b9b  cuteblog
+pena  https://github.com/mesinkasir/picopena.git  93c72bd7a79275127628accc8deaaf76712faa78  pena
+picocms-theme-bootstrap  https://github.com/mikevo/picocms-theme-bootstrap.git  5a93dec61ac32a8670d2d8e1babdb9ec4dff0a36
+boot4-brochure  https://github.com/mohc/bootstrap4-brochure-site-pico-theme.git  170dfbecfb2cff3a012639cefcdc7fde8dbe5df6  themes/boot4-brochure
+pico_momh  https://github.com/muranava/pico_momh.git  8419b6e9ca2f3315a59185f4ccb80a74ba02338e
+picocms-gallery  https://github.com/northivanastan/picocms-gallery.git  8f5e056ac4fa7f307aa788ae315d3e752107e41b
+bootstrap_pico  https://github.com/pschmitt/bootstrap_pico.git  67eb88fce9fc4c3ad010de5e81c626f2deddeeae
+3colors  https://github.com/psic/PicoCMS-3colors-Theme.git  04c5a51741c728a528e60301726851539ac9446e  3colors
+solarizedLightBlog  https://github.com/psic/PicoCMS-blog-solarized-light-theme.git  802a557a2353299788dbbabb91c00b0d4fc52179  solarizedLightBlog
+slider  https://github.com/psic/PicoCMS-slider-theme.git  cdeb1cf21b8bbf2c15eab80781a92fa26b299211  slider
+pinqo  https://github.com/quivop/pico-fic.git  e06a1027bd4a0e4d247e78c50a719b8f20d1f18c  themes/pinqo
+pico-uncluttered  https://github.com/randomchars42/pico-uncluttered.git  55e2c73451135f6a8307b90585e3f4bc32a033e6
+bootstrap-sharpmachine  https://github.com/sharpmachine/pico-bootstrap.git  264dfb73d05633957cc3b8c977f824f3dc854c12  themes/bootstrap
+Excavating  https://github.com/tonybolanyo/Excavating.git  20b0f43046cf4cd01c3ac74ca5e0a5b72a6c41e0
+cabros  https://github.com/komete4/Pico.git  c08d8c243033bae9b0db587f473215bf2a17f0e5  themes/cabros

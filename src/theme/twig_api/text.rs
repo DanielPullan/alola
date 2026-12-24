@@ -9,25 +9,28 @@ use minijinja::{Error, State};
 use percent_encoding::utf8_percent_encode;
 
 use super::value::{
-    Builder, Php, charge, check_count, escape, fail, is_array, list, note, php, text, whole,
+    Builder, Php, charge, check_count, escape, fail, is_array, list, note, php, printed, text,
+    whole,
 };
 use super::{Args, Helper, filter, function};
 use crate::content::URL_ENCODED;
 use crate::theme::translate::ESCAPES;
 
 pub(super) const HELPERS: &[Helper] = &[
-    function("twig_concat", &[], |_, args| {
+    function("twig_concat", &[], |state, args| {
         let mut out = Builder::default();
         for part in args.all() {
-            out.push(&text(part)?)?;
+            out.push(&printed(state, part)?)?;
         }
         Ok(out.0.into())
     }),
-    filter("safe", &[], |_, args| Ok(safe(text(args.get(0))?.into()))),
-    filter("twig_escape", &[], |_, args| {
+    filter("safe", &[], |state, args| {
+        Ok(safe(printed(state, args.get(0))?.into()))
+    }),
+    filter("twig_escape", &[], |state, args| {
         Ok(match php(args.get(0)) {
             Php::Safe(_) => args.get(0).clone(),
-            _ => safe(escape(&text(args.get(0))?)?),
+            _ => safe(escape(&printed(state, args.get(0))?)?),
         })
     }),
     filter("escape", &["strategy"], twig_escape_filter),

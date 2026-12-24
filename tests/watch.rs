@@ -810,7 +810,7 @@ fn a_theme_which_mends_the_site_is_taken() {
             ],
         ),
         // It only fails when a page is made.
-        ("{{ [1] }}", vec![(index, hidden)]),
+        ("{{ [1]|upper }}", vec![(index, hidden)]),
     ] {
         let root = folder(&[(index, old)]);
         let site = Site::load(root.path()).unwrap();

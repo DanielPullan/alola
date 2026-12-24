@@ -260,7 +260,10 @@ fn a_theme_that_alola_refuses() {
 #[test]
 fn a_page_that_only_alola_cannot_make() {
     let world = World::new();
-    let theme = world.theme("t", "{% if meta.title %}{{ [1] }}{% endif %}{{ content }}");
+    let theme = world.theme(
+        "t",
+        "{% if meta.title %}{{ [1]|upper }}{% endif %}{{ content }}",
+    );
     let mut pages = good();
     (pages[0].2, pages[2].2) = ("<h1>Home</h1>", "<p>Gone</p>");
     let pico = world.recorded("t", &pages);
@@ -322,7 +325,7 @@ fn an_answer_that_was_not_recorded_is_an_error() {
 fn without_pico_there_is_no_score() {
     let world = World::new();
     let good = world.theme("t", TEMPLATE);
-    let bad = world.theme("bad", "{{ [1] }}");
+    let bad = world.theme("bad", "{{ [1]|upper }}");
     let corpus = world.corpus();
     let (text, is_fine) = corpus.alola_only(&[good]).unwrap();
     assert!(is_fine, "{text}");
@@ -663,7 +666,7 @@ fn a_random_page_is_counted_apart() {
         "{table}"
     );
     // An error stays one.
-    let json = run(&(random + "{{ [1] }}"), &good()).json();
+    let json = run(&(random + "{{ [1]|upper }}"), &good()).json();
     assert_eq!(json["themes"][0]["status"], "translate_error");
     assert_eq!(json["themes"][0]["pages"]["random"], 0);
     // Without `random` it is a difference like any other.
@@ -858,7 +861,7 @@ fn an_empty_page_from_pico_is_an_error() {
 #[test]
 fn an_empty_page_is_not_to_blame_if_alola_fails() {
     let world = World::new();
-    let theme = world.theme("t", "{{ [1] }}");
+    let theme = world.theme("t", "{{ [1]|upper }}");
     let pages = good().map(|(url, status, _)| (url, status, ""));
     let pico = world.recorded("t", &pages);
     let report = world.corpus().run(&[theme], &pico).unwrap();

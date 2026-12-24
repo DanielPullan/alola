@@ -6,7 +6,7 @@ use minijinja::{Error, State};
 use super::compare::{is_empty, key_of, twig_range};
 use super::value::{
     Builder, Php, array, check_count, entries, fail, is_array, item, key, list, note_keys,
-    null_if_missing, number, php, renumbered, text, truth, values, whole,
+    null_if_missing, number, php, printed, renumbered, text, truth, values, whole,
 };
 use super::{Args, Helper, arrows, filter, function};
 use crate::php::Num;
@@ -130,7 +130,7 @@ fn one(value: &Value, start: i64) -> Result<Value, Error> {
     Ok(item.map_or(Value::from(false), |(_, value)| value))
 }
 
-fn join(_: &State, args: &Args) -> Result<Value, Error> {
+fn join(state: &State, args: &Args) -> Result<Value, Error> {
     let items = match php(args.get(0)) {
         Php::Array => values(args.get(0)),
         Php::Null => Vec::new(),
@@ -159,7 +159,7 @@ fn join(_: &State, args: &Args) -> Result<Value, Error> {
                 _ => out.push(&glue)?,
             }
         }
-        out.push(&text(value)?)?;
+        out.push(&printed(state, value)?)?;
     }
     Ok(out.0.into())
 }

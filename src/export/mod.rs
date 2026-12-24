@@ -32,6 +32,7 @@ use crate::real_path::{real_path, shown};
 use crate::site::Site;
 use crate::stand_ins::{MadeFile, SMALLER_PICTURES};
 use crate::static_files::{Wanted, is_html, open_own, read_file};
+use crate::theme::request::PRINTS_ARRAY;
 #[cfg(not(target_os = "wasi"))]
 pub use convert::{Converted, convert};
 use folder::{OutFolder, UNFIT, Written};
@@ -461,7 +462,11 @@ fn write_page(
     for warning in made.warnings {
         let warning = without_root(&warning, &site.root);
         if all.warnings.insert(warning.clone()) {
-            report.note_at("markdown", &warning);
+            let kind = match warning.contains(PRINTS_ARRAY) {
+                true => "other",
+                false => "markdown",
+            };
+            report.note_at(kind, &warning);
         }
     }
     let body = match made.body {

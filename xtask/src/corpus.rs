@@ -478,8 +478,8 @@ impl Corpus {
             let is_used = || -> Result<bool> {
                 let file = folder.join(name);
                 let text = fs::read(&file)?;
-                // A list can't be printed.
-                fs::write(&file, "{{ [1] }}")?;
+                // Pico prints a list as `Array`, but a filter for text can't take one.
+                fs::write(&file, "{{ [1]|upper }}")?;
                 let site = Site::load(&probe.0)?;
                 fs::write(&file, text)?;
                 let fails = |page: &&SamplePage| site.handle(&request(&page.url)).error.is_some();

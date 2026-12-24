@@ -372,7 +372,7 @@ fn a_theme_with_a_missing_part_does_not_differ_in_markdown_only() {
 #[test]
 fn a_theme_that_pico_only_shows_a_template_of_has_no_score() {
     let world = World::new();
-    let files = [("index.twig", "{{ [1] }}"), ("feed.twig", "<p>x</p>")];
+    let files = [("index.twig", "{{ [1]|upper }}"), ("feed.twig", "<p>x</p>")];
     let report = world.run("t", &files, &files);
     let json = report.json();
     let status = &json["themes"][0]["status"];
@@ -446,7 +446,7 @@ fn an_empty_template_page_is_compared_all_the_same() {
 #[test]
 fn a_page_that_pico_can_not_make_hides_no_broken_theme() {
     let world = World::new();
-    let bad = ("bad.twig", "{{ [1] }}");
+    let bad = ("bad.twig", "{{ [1]|upper }}");
     let report = world.run("t", &[bad], &[bad, ("index.twig", "{{ a")]);
     let json = report.json();
     assert_eq!(json["themes"][0]["kinds"]["pico_error"], 1);

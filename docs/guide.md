@@ -60,11 +60,11 @@ Pages with `Hidden: true` are made, as Pico shows them to anyone who has the add
 Get the program for your system from the [releases](https://github.com/DanielPullan/alola/releases), or as in the
 [README](../README.md#install). It is one file and needs no PHP, no Rust and no libraries. On a server with Linux:
 
-    curl -L https://github.com/DanielPullan/alola/releases/download/v0.2.1/alola-0.2.1-linux-x86_64.tar.gz | tar -xz
-    sudo install alola-0.2.1-linux-x86_64/alola /usr/local/bin/
+    curl -L https://github.com/DanielPullan/alola/releases/download/v0.2.2/alola-0.2.2-linux-x86_64.tar.gz | tar -xz
+    sudo install alola-0.2.2-linux-x86_64/alola /usr/local/bin/
 
     $ alola --version
-    alola 0.2.1
+    alola 0.2.2
 
 **To check what you got**, put the archive and `SHA256SUMS` of the release into one folder. On Linux, and with `shasum -a 256` in place of
 `sha256sum` on a Mac:
@@ -692,8 +692,9 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 
 ## Where it differs from Pico
 
-The rule is: the same page as Pico 2.1.4, or an error with file and line. Of 40 public themes, real Pico could show 36, and 29 of
-those pass a check for the same HTML on every page. The [details](details.md#what-isnt-there-yet) has the other seven.
+The rule is: the same page as Pico 2.1.4, or an error with file and line. Of 76 public themes, real Pico could show 67, and 59 of
+those pass a check for the same HTML on every page. The [details](details.md#what-isnt-there-yet) has the other eight, and
+[Themes that work](themes.md) shows them.
 
 ### Twig
 
@@ -708,7 +709,6 @@ Templates are translated from Twig 1.x. What isn't supported stops the pages tha
 | Functions `constant`, `dump`, `template_from_string`; the test `constant` | |
 | `matches` | `in`, `starts with`, `ends with` |
 | `json_encode` with options | `json_encode` alone |
-| `{{ list }}`, where Pico prints `Array` | One of its values, or `join` |
 | `{% set x = include('a.twig') %}`, the same with `block()` and `parent()` | `{% set x %}{% include 'a.twig' %}{% endset %}` |
 | `{% include 'a.twig' with vars %}` | A map written out: `with {name: value}`. With `only` after it, a variable works |
 | `{% with {…} only %}` | Without `only`, or a file with `include … only` |
