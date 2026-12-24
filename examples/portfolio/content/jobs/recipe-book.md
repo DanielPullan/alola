@@ -1,7 +1,7 @@
 ---
 Title: A recipe book with the back off
 Description: Sewing eighty years of puddings together again.
-Template: job
+Template: post
 place: 4
 tool: needle
 short: The recipe book

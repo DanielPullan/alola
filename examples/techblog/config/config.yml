@@ -7,7 +7,16 @@ pages_order: asc
 # Alola makes robots.txt and sitemap.xml itself, as this plugin of Pico does. In an export they need --address.
 alola_plugins: [PicoRobots]
 
+# What the theme reads. It has all its settings in themes/databook/README.md.
 theme_config:
+    # The sheets are in content/sheets/. Without this, the theme looks in content/blog/.
+    posts: sheets
+    oldest_first: true
+    language: en-GB
+    icon: "%assets_url%/chip.svg"
+    # This site has no feed to link to
+    feed: false
+    footer: No parts are for sale. An example site for Alola.
     menu:
         - { page: index, name: Selection guide }
         - { page: errata, name: Errata }

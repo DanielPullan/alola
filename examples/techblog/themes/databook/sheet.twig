@@ -1,36 +1,21 @@
-{% extends 'index.twig' %}
-{% block sheet %}
-<article>
-  <div class="plate">
-    <h1>{{ meta.title }}</h1>
-    <p class="number">{{ meta.part }}</p>
-    <p class="does">{{ meta.description }}</p>
-  </div>
-  <dl class="facts">
-    <div><dt>Status</dt><dd{% if meta.status == 'Withdrawn' %} class="struck"{% endif %}>{{ meta.status }}</dd></div>
-    <div><dt>Supply</dt><dd>{{ meta.supply }}</dd></div>
-    <div><dt>Revision</dt><dd>{{ meta.revision }}</dd></div>
-    <div><dt>Date</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.time|date('j M Y') }}</time></dd></div>
-  </dl>
-  <div class="glance">
-    <section>
-      <h2>Features</h2>
-      <ul>{% for feature in meta.features %}<li>{{ feature }}</li>{% endfor %}</ul>
-    </section>
-    <section>
-      <h2>Limits</h2>
-      <table>
-        <thead><tr><th scope="col">Of</th><th scope="col">Min.</th><th scope="col">Max.</th><th scope="col">Unit</th></tr></thead>
-        <tbody>
-        {# Each line in the header is a list of four: name, least, most and unit. #}
-        {% for limit in meta.limits %}
-          <tr><td>{{ limit[0] }}</td><td>{{ limit[1] }}</td><td>{{ limit[2] }}</td><td>{{ limit[3] }}</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </section>
-  </div>
-  {# The style sheet numbers the headings. #}
-  <div class="print numbered">{{ content }}</div>
-</article>
-{% endblock %}
+{# What a data sheet says of a page if its header doesn’t. Each of these is a macro that wants the page. What a macro gives is
+   escaped already, so the templates print it with `raw`. #}
+
+{# The number of the part: two letters from its address, then the month and the day of its date. #}
+{% macro part(page) %}
+{% if page.meta.part %}{{ page.meta.part }}{% else %}
+{% set address = page.id|replace({'/index': ''})|split('/')|last %}
+{% set words = address|split('-')|filter(word => word and word|slice(0, 1) not in ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']) %}
+{{ (words|length > 1 ? words[0]|slice(0, 1) ~ words[1]|slice(0, 1) : (words|first|default('xx') ~ 'x')|slice(0, 2))|upper }}-{{ page.time ? page.time|date('md') : '0000' }}
+{% endif %}
+{% endmacro %}
+
+{# What it runs on: the time of a reader. 1200 letters take a minute. #}
+{% macro supply(page) %}
+{% if page.meta.supply %}{{ page.meta.supply }}{% else %}{{ max(1, (page.id|content|striptags|length / 1200)|round) }} min{% endif %}
+{% endmacro %}
+
+{# The newest is still on the bench. #}
+{% macro status(page, newest) %}
+{{ page.meta.status ?: (newest and page.id == newest.id ? 'Preliminary' : 'In service') }}
+{% endmacro %}

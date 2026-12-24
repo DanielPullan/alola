@@ -24,6 +24,7 @@ body { --side: clamp(1rem, 4vw, 4rem); overflow-x: clip; }
 .cover { border-image: conic-gradient(var(--band) 0 0) fill 0 / 0 / 0 100vw 0 0; } .glance { border-image: conic-gradient(var(--tint) 0 0) fill 0 / 0 / 0 100vw 0 0; }
 .masthead { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; justify-content: space-between; padding: .8rem var(--side); border-bottom: 5px solid var(--ink); }
 .masthead p { margin: 0; font-weight: 700; }
+.masthead p { overflow-wrap: anywhere; }
 .masthead nav { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
 .masthead a { text-decoration: none; padding: .15rem 0; }
 .masthead nav a:hover, .masthead [aria-current] { text-decoration: underline; text-decoration-color: var(--part); text-decoration-thickness: 3px; }
@@ -82,11 +83,24 @@ pre code { font-size: .875rem; }
 .footnotes ol { padding-left: 1.25rem; }
 sup { line-height: 0; }
 
+/* What the words of any page may have. */
+.print h1, .wide h1 { margin: 0 0 .5rem; } .print h3 { margin: 2rem 0 .5rem; font-size: 1.0625rem; } .print > ol { margin: 0 0 1.1rem; }
+.print blockquote { margin: 0 0 1.1rem; padding: .8rem 1.1rem; border: 1px solid var(--rule); } .print blockquote p:last-child, .wide blockquote p:last-child { margin: 0; }
+.print > hr { width: 100%; margin: 2rem 0; border: 0; border-top: 1px solid var(--rule); }
+.wide { padding-top: 1.5rem; } .wide img { max-width: 100%; height: auto; }
+.tags { max-width: 34rem; margin-top: 1.5rem; } .tags td { font-size: 1.125rem; }
+.more { margin: 1.2rem 0 0; font-weight: 700; }
+.search { display: flex; flex-wrap: wrap; gap: .5rem; max-width: 40rem; padding-top: 1rem; } .search label { flex: 1 0 100%; color: var(--soft); }
+.search input, .search button { font: inherit; color: inherit; padding: .55rem .9rem; border: 2px solid var(--ink); border-radius: 0; background: var(--page); }
+.search input { flex: 1 1 12rem; min-width: 0; -webkit-appearance: none; } .search button { background: var(--ink); color: var(--page); font-weight: 700; cursor: pointer; }
+
 /* The front page. */
 .cover { margin: 0 calc(-1 * var(--side)); padding: clamp(3rem, 12vw, 9rem) var(--side) 1.25rem; background: var(--band); color: #fff; }
-.cover h1 { font-size: clamp(3.25rem, 13vw, 10.5rem); line-height: .85; letter-spacing: -.055em; max-width: 6em; margin-left: -.05em; }
-.cover p { margin: 1.5rem 0 0; font-weight: 700; }
+.cover .sign { font-size: clamp(3.25rem, 13vw, 10.5rem); line-height: .85; letter-spacing: -.055em; max-width: 6em; margin-left: -.05em; }
+.cover p:not(.sign) { margin: 1.5rem 0 0; font-weight: 700; }
+.cover .sign { margin-top: 0; margin-bottom: 0; line-height: .85; font-weight: 700; text-wrap: balance; } .cover .long { font-size: clamp(2.6rem, 8.5vw, 7rem); line-height: .92; max-width: 11em; }
 .over { font-size: 1.75rem; margin: 2.5rem 0 .75rem; }
+.choose .long { white-space: normal; }
 .choose span { display: block; color: var(--soft); }
 .choose a { font-weight: 700; font-size: 1.125rem; }
 .choose tr:hover td { background: var(--tint); }
@@ -113,6 +127,7 @@ sup { line-height: 0; }
   /* Headings stand in a margin of their own, so that they are quick to find. */
   .print { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2rem; }
   .print > * { grid-column: 2; }
+  .print > h1 { grid-column: 1 / -1; max-width: none; margin-bottom: 1rem; }
   .print > h2, .print > h2:first-child { grid-column: 1; margin: 2rem 0 0; }
   .print > h2 + * { margin-top: 2rem; }
 }

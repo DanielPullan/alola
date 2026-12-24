@@ -1,0 +1,10 @@
+{# All projects, the newest first. Those whose `Status` says that they are over have a table of their own. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% set over = ['withdrawn', 'retired', 'finished', 'archived', 'abandoned', 'closed'] %}
+{% set all = pages('projects')|filter(page => not page.hidden)|sort_by('time', 'top')|reverse %}
+{% set old = all|filter(page => page.meta.status|default('')|lower in over) %}
+{% include 'guide.twig' with { sheets: all|filter(page => page.meta.status|default('')|lower not in over) } %}
+{% if old %}<h2 class="over">No longer made</h2>
+{% include 'guide.twig' with { sheets: old } %}{% endif %}
+{% endblock %}

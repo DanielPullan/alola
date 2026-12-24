@@ -2,7 +2,7 @@
 Title: Proving box
 Description: A picnic box and a light bulb that keep bread dough at 26 degrees.
 Date: 2026-12-06
-Template: sheet
+Template: post
 part: SH-12
 revision: B
 status: In service

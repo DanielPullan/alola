@@ -71,6 +71,35 @@ sup { line-height: 0; }
 .earlier a { font-size: 1.35rem; line-height: 1.3; }
 .earlier p { margin: .2rem 0 0; color: var(--faint); font-size: 1.05rem; line-height: 1.5; }
 
+/* What the words of any page may have. */
+.prose h1, .opening h1 { text-wrap: balance; }
+.prose h3 { font-size: 1.1875rem; font-weight: 400; font-style: italic; margin: 1.8em 0 .4em; }
+.prose > ol { margin: 0 0 1.15em; }
+.prose img { display: block; max-width: 100%; height: auto; }
+.prose blockquote { margin: 0 0 1.15em; padding-left: 1.3rem; border-left: 3px solid var(--water); font-style: italic; }
+code { font: .82em/1.55 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+:not(pre) > code { padding: .1em .3em; background: var(--sky); }
+pre { margin: 0 0 1.4em; padding: 1rem 1.2rem; overflow-x: auto; background: var(--sky); } pre code { font-size: .95rem; }
+.prose table { width: 100%; margin: 0 0 1.4em; border-collapse: collapse; line-height: 1.45; }
+.prose th { text-align: left; font-weight: 400; font-style: italic; color: var(--faint); }
+.prose th, .prose td { padding: .4rem .8rem .4rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.prose > hr { width: 5rem; margin: 2.2rem 0; border: 0; border-top: 1px solid var(--rule); }
+
+/* The pages with a list, and the search. */
+.top { max-width: 35rem; margin-bottom: 1.5rem; }
+.top + .earlier { margin-top: 0; } .earlier ol + h2 { margin-top: 3rem; }
+.washed { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 2rem; font-size: 1.35rem; }
+.washed small { color: var(--faint); font-size: 1rem; font-style: italic; }
+.earlier .all { padding-top: 1rem; border-top: 1px solid var(--rule); } .earlier .all a { font-size: 1.1875rem; }
+.search { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 2.5rem; } .search label { flex: 1 0 100%; color: var(--faint); font-style: italic; }
+.search input, .search button { font: inherit; color: inherit; padding: .35rem .8rem; border: 1px solid var(--rule); border-radius: 0; background: var(--sky); }
+.search input { flex: 1 1 12rem; min-width: 0; -webkit-appearance: none; } .search button { cursor: pointer; }
+.sky nav .home { font-style: italic; } .sky nav a { overflow-wrap: anywhere; }
+.wide .prose { max-width: none; }
+.opening.pictured::after { content: ""; display: block; clear: both; }
+.opening img { float: right; width: 8.5rem; height: 8.5rem; object-fit: cover; margin: .2rem 0 .5rem 1.5rem; }
+@media (min-width: 56rem) { .titled > .margin { grid-row: 1; } .titled > .prose { grid-row: 1; } .top { margin-left: 14rem; } }
+
 .tides { display: flex; flex-wrap: wrap; gap: 1.2rem 2.5rem; justify-content: space-between; margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); max-width: 35rem; }
 .tides span { display: block; color: var(--faint); font-style: italic; font-size: 1rem; }
 .tides .later { margin-left: auto; text-align: right; }

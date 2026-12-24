@@ -6,8 +6,16 @@ timezone: Europe/London
 pages_order_by: date
 pages_order: asc
 
-# The theme reads its menu from here. Each page is named by its file in content/, without .md.
+# What the theme reads. It has all its settings in themes/silt/README.md.
 theme_config:
+    # The entries are in content/entries/. Without this, the theme looks in content/blog/.
+    posts: entries
+    language: en-GB
+    icon: "%assets_url%/staff.svg"
+    # This site has no feed to link to
+    feed: false
+    footer: Written at Tansy Hythe, which isn’t on any map. An example site for Alola.
+    # Each page of the menu is named by its file in content/, without .md.
     menu:
         - { page: index, name: Slack Water }
         - { page: words, name: Words for mud }

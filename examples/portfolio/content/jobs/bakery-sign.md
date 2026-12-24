@@ -1,7 +1,7 @@
 ---
 Title: A sign for a bakery that kept changing its name
 Description: Gold leaf, black enamel, and a very quick decision about an ampersand.
-Template: job
+Template: post
 place: 1
 tool: brush
 short: The bakery sign

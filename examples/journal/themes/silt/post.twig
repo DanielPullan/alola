@@ -1,19 +1,24 @@
-{% extends 'index.twig' %}
-{% block reading %}
-<article class="leaf">
-  <h1>{{ meta.title }}</h1>
+{# One entry of the journal, or one project. #}
+{% extends 'layout.twig' %}
+{% block main %}
+<article class="leaf{{ titled ? ' titled' }}">
+  {% if not titled %}<h1>{{ name }}</h1>{% endif %}
   {% include 'margin.twig' with { entry: current_page } %}
   <div class="prose">{{ content }}</div>
 </article>
 {# The neighbours. Pico has previous_page and next_page too, but those count every page of the site. #}
+{% if '/' in current_page.id %}
 {% set before = null %}{% set after = null %}{% set passed = false %}
-{% for entry in pages('entries') %}
+{% for entry in pages(current_page.id|split('/')|slice(0, -1)|join('/'))|filter(page => not page.hidden)|sort_by('time', 'top') %}
   {% if entry.id == current_page.id %}{% set passed = true %}
   {% elseif not passed %}{% set before = entry %}
   {% elseif after is null %}{% set after = entry %}{% endif %}
 {% endfor %}
+{% if before or after %}
 <nav class="tides" aria-label="Other entries">
   {% if before %}<a href="{{ before.url }}" rel="prev"><span>Before</span> {{ before.title }}</a>{% endif %}
   {% if after %}<a class="later" href="{{ after.url }}" rel="next"><span>After</span> {{ after.title }}</a>{% endif %}
 </nav>
+{% endif %}
+{% endif %}
 {% endblock %}

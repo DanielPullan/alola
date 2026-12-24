@@ -2,7 +2,7 @@
 Title: The staff
 Description: The first reading, by torch, of a number that turned out to be a seven.
 Date: 2026-02-08
-Template: entry
+Template: post
 tide: 0.7
 turning: falling
 wind: North-east, through the letterbox

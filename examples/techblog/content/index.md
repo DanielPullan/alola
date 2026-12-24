@@ -1,7 +1,6 @@
 ---
 Title: Selection guide
 Description: Data sheets for things made in a shed, none of which are for sale.
-Template: guide
 ---
 When I was twelve I was given a box of old databooks: fat paperbacks with a sheet for every chip a firm made. I had no chips. I read them anyway.
 

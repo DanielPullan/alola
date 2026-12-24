@@ -1,0 +1,11 @@
+{# The frame of the pages with a list: the words of the page, then the list. #}
+{% extends 'layout.twig' %}
+{% block main %}
+<div class="top">
+  {% if not titled %}<h1>{{ name }}</h1>{% endif %}
+  <div class="prose">{{ content }}</div>
+</div>
+<section class="earlier">
+{% block list %}{% endblock %}
+</section>
+{% endblock %}

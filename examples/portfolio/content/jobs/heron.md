@@ -1,7 +1,7 @@
 ---
 Title: A heron, eleven feet tall, with somebody inside
 Description: Willow, tissue and a pair of borrowed waders, for the lantern parade.
-Template: job
+Template: post
 place: 6
 tool: shears
 short: The big heron

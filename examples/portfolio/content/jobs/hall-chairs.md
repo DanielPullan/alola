@@ -1,7 +1,7 @@
 ---
 Title: Sixty-two chairs for a village hall
 Description: One loose joint, sixty-two times, and what was under the seats.
-Template: job
+Template: post
 place: 2
 tool: mallet
 short: Sixty-two chairs

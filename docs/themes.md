@@ -1,6 +1,6 @@
 # Themes that work
 
-Nine themes made for Alola, and 68 public Pico themes that work with it. To use one, put its folder in `themes/`, and name that
+Twelve themes made for Alola, and 68 public Pico themes that work with it. To use one, put its folder in `themes/`, and name that
 folder in `config/config.yml`:
 
 ```yaml
@@ -9,8 +9,9 @@ theme: name-of-the-folder
 
 ## Made for Alola
 
-These are part of Alola, in the folder [themes](../themes). They work at once with a blog from `alola new`, and with any other that has
-its posts in `content/blog/`. All settings are optional, and the README of each has them. They weren't tried in Pico itself.
+These are part of Alola. Nine are in the folder [themes](../themes), and the last three are with the [example sites](../examples) that
+they were drawn for. They work at once with a blog from `alola new`, and with any other that has its posts in `content/blog/`. All
+settings are optional, and the README of each has them. They weren't tried in Pico itself.
 
 <table>
 <tr>
@@ -71,6 +72,26 @@ Licence: MIT<br><i>A calm site with a chart of its progress, until the newest po
 <b><a href="../themes/headache/README.md">headache</a></b><br>
 By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
 Licence: MIT<br><i>The longer a post, the more you see double.</i>
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+<a href="../examples/journal/themes/silt/README.md"><img src="pictures/themes/silt.jpg" alt="The theme silt" width="100%"></a><br>
+<b><a href="../examples/journal/themes/silt/README.md">silt</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>A tidal river: each post has the tide of its date.</i>
+</td>
+<td width="33%" valign="top">
+<a href="../examples/portfolio/themes/pegboard/README.md"><img src="pictures/themes/pegboard.jpg" alt="The theme pegboard" width="100%"></a><br>
+<b><a href="../examples/portfolio/themes/pegboard/README.md">pegboard</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>Every post is a tool on a pegboard, with a ticket.</i>
+</td>
+<td width="33%" valign="top">
+<a href="../examples/techblog/themes/databook/README.md"><img src="pictures/themes/databook.jpg" alt="The theme databook" width="100%"></a><br>
+<b><a href="../examples/techblog/themes/databook/README.md">databook</a></b><br>
+By <a href="https://github.com/DanielPullan/alola">Alola</a><br>
+Licence: MIT<br><i>Every post is the data sheet of an electronic part.</i>
 </td>
 </tr>
 </table>

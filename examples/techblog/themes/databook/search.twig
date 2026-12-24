@@ -1,0 +1,10 @@
+{# The page of the search, with the words that the visitor typed in `search_terms`. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% include 'form.twig' %}
+{% if search_terms %}
+{% set found = pages|apply_search|filter(page => not page.hidden) %}
+<h2 class="over">{{ found|length ?: 'Nothing' }} found for “{{ search_terms }}”</h2>
+{% if found %}{% include 'guide.twig' with { sheets: found } %}{% else %}<p>There may be one in another edition.</p>{% endif %}
+{% endif %}
+{% endblock %}

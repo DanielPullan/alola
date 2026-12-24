@@ -1,0 +1,16 @@
+{# The menu of config.yml. Without one, it is made of the pages that a blog usually has, as far as they exist. #}
+{% set menu = theme.menu %}
+{% if theme.menu is not defined %}
+{% set menu = [] %}
+{% for id in [folder, 'projects', 'tags', 'about', 'search'] %}
+{% set page = pages[id] is defined ? pages[id] : (pages[id ~ '/index'] is defined ? pages[id ~ '/index'] : null) %}
+{% if page and not page.hidden %}{% set menu = menu|merge([{ page: id, name: page.title }]) %}{% endif %}
+{% endfor %}
+{% endif %}
+{# The way home, if no item of the menu leads there. #}
+{% set home = false %}
+{% for item in menu if item.page == 'index' %}{% set home = true %}{% endfor %}
+{% if not home %}<a class="home" href="{{ 'index'|link }}"{% if is_front %} aria-current="page"{% endif %}>{{ site_title }}</a>{% endif %}
+{% for item in menu if item.page or item.url %}
+    <a href="{{ item.page ? item.page|link : item.url }}"{% if item.page and own == item.page %} aria-current="page"{% elseif item.page and own starts with item.page ~ '/' %} aria-current="true"{% endif %}>{{ item.name|default(item.page ?: item.url) }}</a>
+{% endfor %}

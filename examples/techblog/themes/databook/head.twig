@@ -1,0 +1,16 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if part %}{{ part|raw }} {% endif %}{% if name and name != site_title %}{{ name }} – {% endif %}{{ site_title }}</title>
+{% if meta.description %}<meta name="description" content="{{ meta.description }}">
+{% endif %}
+{% if theme.author %}<meta name="author" content="{{ theme.author }}">
+{% endif %}
+{% if meta.image %}<meta property="og:title" content="{{ name|default(site_title) }}">
+<meta property="og:image" content="{{ meta.image|url }}">
+{% endif %}
+<meta name="color-scheme" content="light dark">
+{% set icon = theme.icon ? theme.icon|url : theme_url ~ '/img/icon.svg' %}
+<link rel="icon" href="{{ icon }}"{% if icon ends with '.svg' %} type="image/svg+xml"{% endif %}>
+{% if theme.feed is not same as(false) %}<link rel="alternate" type="application/rss+xml" href="{{ 'feed'|link }}" title="{{ site_title }}">
+{% endif %}
+<link rel="stylesheet" href="{{ theme_url }}/css/databook.css">

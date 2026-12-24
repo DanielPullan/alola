@@ -1,0 +1,43 @@
+{# The frame of every page. The others extend it and fill its block `main`, and can use all that is set here. #}
+{% set theme = config.theme_config|default({}) %}
+{# Pico has no current page where an address leads nowhere, so this is how the page 404 is told from others. #}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set is_front = not lost and current_page.id == 'index' %}
+{% set own = lost ? '' : current_page.id|replace({'/index': ''}) %}
+{% set name = meta.title|default(lost ? 'Not found' : '') %}
+{% set titled = '<h1' in content %}
+{% set folder = theme.posts|default('blog') %}
+{% import 'sheet.twig' as sheet %}
+{# What is in content/blog/, or in the folder of the setting `posts`, oldest first. #}
+{% set posts = pages(folder)|filter(page => not page.hidden)|sort_by('time', 'top') %}
+{% set newest = posts|last %}
+{# Pages with a date are parts, and so are those that say which. #}
+{% set part = not lost and (meta.part or meta.time) ? sheet.part(current_page)|trim : '' %}
+<!DOCTYPE html>
+<html lang="{{ theme.language|default('en') }}">
+<head>
+{% include 'head.twig' %}
+</head>
+<body>
+<a class="past" href="#sheet">Skip to the sheet</a>
+<header class="masthead">
+  {% if not is_front %}<p><a href="{{ 'index'|link }}">{{ site_title }}</a></p>{% endif %}
+  <nav aria-label="Pages">
+    {% include 'menu.twig' %}
+  </nav>
+</header>
+{# The black tabs that thick databooks have on the edge of the page, one for each sheet. There is room for the newest eight. #}
+{% if posts %}
+<nav class="thumbs" aria-label="Sheets">
+  {% for page in posts|slice(-8) %}
+  {% set number = sheet.part(page)|trim %}{% set pieces = number|split('-') %}
+  <a href="{{ page.url }}" title="{{ page.title }}"{% if not lost and page.id == current_page.id %} aria-current="page"{% endif %}>{% if pieces|length == 2 %}<span>{{ pieces[0]|raw }}-</span>{{ pieces[1]|raw }}{% else %}{{ number|raw }}{% endif %}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+<main id="sheet">
+{% block main %}{% endblock %}
+</main>
+<footer><p>{% if part %}{{ part|raw }}, revision {{ meta.revision ?: 'A' }}. {% endif %}{% include 'foot.twig' %}</p></footer>
+</body>
+</html>
