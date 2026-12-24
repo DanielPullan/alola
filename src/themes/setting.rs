@@ -68,7 +68,8 @@ pub(super) fn set(root: &Path, name: &str) -> Result<()> {
         let others = |config: &Config| {
             let mut raw = config.raw.clone();
             raw[KEY] = Value::Null;
-            (raw, config.alola_plugins.clone())
+            let own = (config.alola_plugins.clone(), config.security.clone());
+            (raw, own)
         };
         now.theme == name && others(&now) == others(&was)
     });

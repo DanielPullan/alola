@@ -1293,3 +1293,73 @@ async fn a_redirect_is_a_301() {
         assert!(got.text().contains(&format!("href=\"{new}\"")));
     }
 }
+
+const FIRST_LEVEL: &str = "object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+
+#[tokio::test]
+async fn every_answer_has_the_first_level() {
+    let app = fixture();
+    let date = fetch(&app, "/assets/logo.png").await;
+    let date = date.header("last-modified").to_owned();
+    for (method, url, headers) in [
+        ("GET", "/", vec![]),
+        ("HEAD", "/", vec![]),
+        ("GET", "/none", vec![]),
+        ("GET", "/config/config.yml", vec![]),
+        ("GET", "/assets/logo.png", vec![]),
+        (
+            "GET",
+            "/assets/logo.png",
+            vec![("if-modified-since", &*date)],
+        ),
+        ("GET", "/themes/default/img/pico.svg", vec![]),
+        ("GET", &format!("/{}", "a".repeat(9000)), vec![]),
+        ("POST", "/", vec![]),
+    ] {
+        let method = Method::from_bytes(method.as_bytes()).unwrap();
+        let got = send(&app, method, url, &headers).await;
+        assert_eq!(got.header("content-security-policy"), FIRST_LEVEL);
+        let policy = got.header("referrer-policy");
+        assert_eq!(policy, "strict-origin-when-cross-origin");
+        assert_eq!(got.header("x-content-type-options"), "nosniff");
+        // Only one of the two says who may frame the site, as they could contradict.
+        assert!(!got.headers.contains_key("x-frame-options"));
+        for name in ["content-security-policy", "referrer-policy"] {
+            assert_eq!(got.headers.get_all(name).iter().count(), 1);
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_strict_setting_counts_for_every_answer() {
+    let setting = "alola_security:\n    strict: true\n    frames: www.video.example\n";
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg'/>";
+    let root = folder(&[
+        ("config/config.yml", setting),
+        ("config/z.yml", "base_url: https://example.com/notes/"),
+        ("assets/a.svg", svg),
+        ("assets/a.css", "a {}"),
+    ]);
+    let app = open(root.path());
+    let own = "'self' https://example.com";
+    let policy = |styles: &str| {
+        format!(
+            "script-src {own}; style-src {own}{styles}; font-src {own} data:; \
+             frame-src {own} www.video.example; style-src-attr 'unsafe-inline'; \
+             object-src 'none'; base-uri {own}; frame-ancestors 'self'"
+        )
+    };
+    for url in ["/notes/", "/notes/none", "/notes/assets/a.css"] {
+        let got = fetch(&app, url).await;
+        assert_eq!(got.header("content-security-policy"), policy(""), "{url}");
+        assert!(!got.text().contains("http-equiv"));
+    }
+    let got = fetch(&app, "/notes/assets/a.svg").await;
+    let with_styles = policy(" 'unsafe-inline'");
+    assert_eq!(got.header("content-security-policy"), with_styles);
+    let date = got.header("last-modified").to_owned();
+    let headers = [("if-modified-since", &*date)];
+    let known = send(&app, Method::GET, "/notes/assets/a.svg", &headers).await;
+    assert_eq!(known.status, 304);
+    assert_eq!(known.header("content-security-policy"), with_styles);
+}
