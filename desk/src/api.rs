@@ -21,7 +21,9 @@ use crate::preview::Previews;
 use crate::sites::{self, Open};
 use crate::state::State;
 use crate::trouble::{Trouble, odd_request};
-use crate::{embedded, faults, library, pages, pictures, publishing, reveal, settings, themes};
+use crate::{
+    embedded, faults, library, pages, pictures, publishing, reveal, security, settings, themes,
+};
 
 /// Names the site that a call is about, as two windows can have two of them.
 pub const SITE: &str = "x-alola-site";
@@ -421,6 +423,7 @@ impl App {
             }
             ("POST", "/api/pictures/clean") => library::clean(site, &call.texts("files")?),
             ("GET", "/api/check") => faults::look(site),
+            ("POST", "/api/security") => security::look(site, &call.body),
             ("POST", "/api/reveal") => {
                 let place = reveal::place(site, call.text("what")?, call.maybe("file")?)?;
                 reveal::reveal(&place).map(|()| json!({}))

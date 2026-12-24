@@ -520,7 +520,10 @@ fn a_preview_shows_what_is_not_saved_and_writes_nothing() {
         ("Referrer-Policy", "same-origin"),
         (
             "Content-Security-Policy",
-            &*format!("frame-ancestors http://{}", desk.app),
+            &*format!(
+                "object-src 'none'; base-uri 'self' http://{}; frame-ancestors http://{}",
+                desk.preview, desk.app
+            ),
         ),
     ] {
         assert_eq!(page.header(name).unwrap(), part);
@@ -549,6 +552,58 @@ fn a_preview_shows_what_is_not_saved_and_writes_nothing() {
     assert_eq!(length, page.body.len().to_string());
     let other = json!({"file": "index.md", "theme": "../x"});
     assert_eq!(desk.json("PUT", "/api/preview", other).status, 404);
+    assert_eq!(all_in(&root), before);
+}
+
+/// The app's own script needs a place in the rules of the site, and nothing else gets one.
+#[test]
+fn a_preview_has_the_strict_rules_of_the_site() {
+    let desk = Desk::new(&[("config/config.yml", "base_url: https://example.com/\n")]);
+    let security = json!({"strict": true, "frames": ["video.example"]});
+    let wanted = json!({"file": "index.md", "settings": {"security": security}});
+    let shown = desk.ok("PUT", "/api/preview", wanted);
+    let page = desk.look(&text_of(&shown["url"]));
+    let policy = page.header("Content-Security-Policy").unwrap();
+    let rules: Vec<&str> = policy.split("; ").collect();
+    let own = format!("'self' https://example.com http://{}", desk.preview);
+    let rule = |name: &str| *rules.iter().find(|rule| rule.starts_with(name)).unwrap();
+    assert!(
+        rule("script-src ").starts_with(&format!("script-src {own} 'sha256-")),
+        "{policy}"
+    );
+    assert_eq!(rule("script-src ").matches("'sha256-").count(), 1);
+    assert_eq!(rule("style-src "), format!("style-src {own}"));
+    assert_eq!(rule("frame-src "), format!("frame-src {own} video.example"));
+    assert_eq!(rule("object-src "), "object-src 'none'");
+    assert_eq!(
+        rule("frame-ancestors "),
+        format!("frame-ancestors http://{}", desk.app)
+    );
+    assert!(!policy.contains("script-src-attr") && !policy.contains("'unsafe-hashes'"));
+    assert_eq!(policy.matches("frame-ancestors").count(), 1);
+    assert!(!page.text().contains("http-equiv"), "{}", page.text());
+}
+
+#[test]
+fn the_app_says_what_the_strict_setting_would_stop() {
+    let text = "---\nTitle: Film\n---\n\n<iframe src=\"https://www.video.example/1\"></iframe>\n";
+    let desk = Desk::new(&[("content/film.md", text), ("config/config.yml", "")]);
+    let root = desk.folder.path().join("site");
+    let before = all_in(&root);
+    let found = desk.ok("POST", "/api/security", json!({}));
+    let wanted = json!([{
+        "file": "content/film.md",
+        "line": 5,
+        "kind": "frames",
+        "what": "the frame from www.video.example",
+        "hint": "allow it with `frames: www.video.example`, or link to it instead",
+        "allow": {"frames": "www.video.example"},
+        "pages": ["/film"],
+    }]);
+    assert_eq!(found, json!({"pages": 2, "blocked": wanted}));
+    let set = json!({"security": {"frames": ["www.video.example"]}});
+    let found = desk.ok("POST", "/api/security", json!({ "set": set }));
+    assert_eq!(found["blocked"], json!([]));
     assert_eq!(all_in(&root), before);
 }
 

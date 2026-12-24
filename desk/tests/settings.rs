@@ -391,3 +391,30 @@ fn lists_change_and_all_else_stays() {
         assert!(text.ends_with(end), "{text}");
     }
 }
+
+#[test]
+fn the_strict_setting_goes_into_the_file_and_out_again() {
+    let config = "# Mine\nsite_title: Now\n";
+    let site = fixture(&[(FILE, config)]);
+    let off = json!({"strict": false, "scripts": [], "styles": [], "fonts": [], "frames": []});
+    assert_eq!(get(&site.site).unwrap()["security"], off);
+    let set = json!({"strict": true, "frames": ["www.video.example"]});
+    let now = change(&site, json!({ "security": set })).unwrap();
+    assert_eq!(now["security"]["strict"], true);
+    assert_eq!(now["security"]["frames"], json!(["www.video.example"]));
+    assert!(site.text(FILE).starts_with(config), "{}", site.text(FILE));
+    let now = change(&site, json!({"security": {"strict": false}})).unwrap();
+    assert_eq!(now["security"]["strict"], false);
+    assert_eq!(now["security"]["frames"], json!(["www.video.example"]));
+    // Nothing that ends a rule gets in.
+    let before = site.text(FILE);
+    for set in [
+        json!({"frames": ["a.example; script-src *"]}),
+        json!({"frames": ["*"]}),
+        json!({"strict": "yes"}),
+        json!({"other": true}),
+    ] {
+        assert!(change(&site, json!({ "security": set })).is_err());
+        assert_eq!(site.text(FILE), before);
+    }
+}

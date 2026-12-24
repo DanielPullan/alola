@@ -6,6 +6,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use alola::config::{Config, config_files};
+use alola::security;
 use alola::site::{Instead, Site};
 use alola::{Because, PLUGINS_SETTING, plugins, real_path, unknown_plugins};
 use serde_json::{Map, Value, json};
@@ -348,6 +349,12 @@ fn plan_one(
             }
             Ok(())
         }
+        "security" => {
+            for (name, value) in map(value, "security")? {
+                files.set(site, &[security::SETTING, name], some(value))?;
+            }
+            Ok(())
+        }
         "plugins" => {
             for (name, on) in map(value, "plugins")? {
                 let on = on
@@ -449,6 +456,7 @@ pub fn get(site: &Open) -> Result<Value, Trouble> {
         "config": config,
         "header": header,
         "plugins": plugin_list(site, &content, &files)?,
+        "security": content.config.security.to_json(),
     }))
 }
 
