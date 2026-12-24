@@ -27,6 +27,42 @@ const MOST_FILES: usize = 5000;
 const MOST_BYTES: u64 = 200 * 1024 * 1024;
 const MOST_DEPTH: usize = 16;
 
+/// Whether readers see a date that doesn't follow `date_format`. The text has no spaces. A
+/// tag that has both follows the setting once it is set. A year alone, a number made of a
+/// date, and a date for programs in an attribute don't count.
+fn writes_own_dates(templates: &str) -> bool {
+    let ends = templates.match_indices("}}").map(|(at, _)| at);
+    let mut from = 0;
+    ends.into_iter().any(|end| {
+        let start = templates[from..end].rfind("{{").map(|at| from + at);
+        from = end + 2;
+        let Some(start) = start else { return false };
+        let tag = &templates[start..end];
+        let is_attribute = templates[..start].ends_with(['"', '\'']);
+        !is_attribute
+            && !tag.contains("date_formatted")
+            && tag
+                .match_indices("|date(")
+                .any(|(at, start)| is_date(&tag[at + start.len()..]))
+    })
+}
+
+/// Whether this is what comes after `|date(` for a day and a month that somebody reads.
+fn is_date(rest: &str) -> bool {
+    let Some(quote) = rest.chars().next().filter(|c| ['"', '\''].contains(c)) else {
+        return false;
+    };
+    let Some((format, after)) = rest[1..].split_once(quote) else {
+        return false;
+    };
+    let has_name = format.contains(['F', 'M']);
+    let is_apart = format.contains(['.', '/', '-', ',']);
+    format.contains(['d', 'j'])
+        && (has_name || format.contains(['m', 'n']) && is_apart)
+        // Else it is only a step of a sum.
+        && !after.trim_start_matches(')').starts_with("|date")
+}
+
 fn listed(name: &str) -> Option<Theme> {
     themes::all().into_iter().find(|theme| theme.name == name)
 }
@@ -96,7 +132,7 @@ pub fn list(site: &Open) -> Result<Value, Trouble> {
             }),
             "pico": theme.is_some_and(|theme| !theme.is_made_for_alola),
             "here": is_here,
-            "own_dates": text.contains("|date(") && !text.contains("date_formatted"),
+            "own_dates": writes_own_dates(&text),
             "page": theme.map(Theme::page),
             "in_use": name == current,
         })
@@ -293,6 +329,50 @@ pub fn add(site: &Open, folder: &str) -> Result<Value, Trouble> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Those of the blog and the examples, and the others in the repository.
+    #[test]
+    fn dates_of_our_themes_follow_the_setting() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut seen = 0;
+        for place in [
+            "",
+            "starter",
+            "examples/journal",
+            "examples/portfolio",
+            "examples/techblog",
+        ] {
+            for entry in fs::read_dir(root.join(place).join("themes"))
+                .unwrap()
+                .flatten()
+            {
+                let text = templates(&entry.path());
+                if !text.is_empty() {
+                    assert!(!writes_own_dates(&text), "{:?}", entry.path());
+                    seen += 1;
+                }
+            }
+        }
+        assert_eq!(seen, 13);
+    }
+
+    #[test]
+    fn a_date_of_the_theme_itself_is_seen() {
+        for (template, wanted) in [
+            ("{{page.time|date('jFY')}}", true),
+            ("{{page.date_formatted}}{{page.time|date(\"d.m.Y\")}}", true),
+            ("{{dated?page.date_formatted:page.time|date('jFY')}}", false),
+            (
+                "<timedatetime=\"{{page.time|date('Y-m-d')}}\">{{page.date_formatted}}",
+                false,
+            ),
+            ("{{'now'|date('Y')}}{{page.time|date('ymd')}}", false),
+            ("{{(time|date('Y-m-d')|date('U'))/86400}}", false),
+            ("}}{{page.time|date(", false),
+        ] {
+            assert_eq!(writes_own_dates(template), wanted, "{template}");
+        }
+    }
 
     #[test]
     fn each_theme_has_a_line_and_a_picture() {
