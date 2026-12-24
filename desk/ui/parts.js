@@ -12,9 +12,11 @@ export const why = e => { if (!(e?.message || e?.hint) && e?.status === undefine
 let sayT;
 export function say(t) { clearTimeout(sayT); $('#say').textContent = ''; sayT = setTimeout(() => { $('#say').textContent = t; }, 40); }
 
-let toastT;
+let toastT, toastAt;
+/* A message goes with the page that it belongs to, as it could cover a button of the next one */
+export function leaveToast() { if (toastAt !== location.hash) { clearTimeout(toastT); put($('#toast')); } }
 export function toast(text, { undo, stay } = {}) {
-  clearTimeout(toastT);
+  clearTimeout(toastT); toastAt = location.hash;
   const box = $('#toast'), close = () => { clearTimeout(toastT); put(box); };
   put(box, h('div.toast', h('span', text), undo && h('button', { type: 'button', onclick: () => { close(); undo(); } }, W.app.undo),
     h('button', { type: 'button', 'aria-label': undo ? W.app.closeMessage : null, onclick: close }, undo ? icon.x() : W.app.ok)));
@@ -97,9 +99,8 @@ export const setState = (p, to, date) => act('page/state', p, { to, ...(date ? {
 export const refreshed = () => dispatchEvent(new Event('alola-refresh'));
 
 export const toBin = tried(async (p, after = refreshed) => {
-  const r = await act('page/bin', p);
+  const r = await act('page/bin', p); await after();
   toast(plain(p.online ? W.list.inBinOnline : W.list.inBin, { title: label(p) }), { undo: tried(async () => { const b = await post('bin/back', { id: r.id }); after === refreshed ? refreshed() : go('write/' + encodeURI(b.file)); }) });
-  await after();
 });
 const archive = tried(async (p, on) => {
   await setState(p, on ? 'archived' : 'ready'); refreshed();

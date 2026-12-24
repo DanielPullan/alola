@@ -38,7 +38,7 @@ function row(r, done) {
     box.hidden = !open; b.setAttribute('aria-expanded', open); b.textContent = open ? w.hide : w.show;
   }) }, w.show);
   const leave = r.along && !done && button(w.leaveHere, tried(async () => { await setState(r.p, 'draft'); S.along.delete(r.p.file); go('publish'); }), 'q');
-  return h('li', h('span.k', { class: r.off ? 'off' : '' }, done && r.k === 'new' ? w.k.out : done && r.k === 'off' ? w.k.gone : w.k[r.k]), h('div', link, h('div.soft', r.t)), h('span', show, leave), box);
+  return h('li', h('span.k', { class: r.off ? 'off' : '' }, done && r.k === 'new' && S.way.way !== 'folder' ? w.k.out : done && r.k === 'off' ? w.k.gone : w.k[r.k]), h('div', link, h('div.soft', r.t)), h('span', show, leave), box);
 }
 
 /* ---------- Things to put right ---------- */
@@ -128,7 +128,7 @@ function follow() {
     const old = r.state + r.step; Object.assign(r, a);
     if (a.state === 'running') timer = setTimeout(step, 300);
     else { r.phase = a.state === 'done' ? 'done' : a.state === 'failed' ? 'fail' : ''; if (['old_plan', 'by_hand', 'new_server', 'changed_server'].includes(a.trouble?.code)) r.phase = ''; r.at = Date.now() / 1000; if (!r.phase) return again(a.trouble); await loadPages().catch(() => {}); }
-    if (!location.hash.startsWith('#/publish')) { if (r.phase !== 'send') { S.run = null; refreshPub(); toast(r.phase === 'done' ? w.toastDone : w.toastFail); dispatchEvent(new Event('alola-published')); } return; }
+    if (!location.hash.startsWith('#/publish')) { if (r.phase !== 'send') { S.run = null; refreshPub(); toast(r.phase === 'done' ? S.way.way === 'folder' ? w.toastFolder : w.toastDone : w.toastFail); dispatchEvent(new Event('alola-published')); } return; }
     if (old !== r.state + r.step) go('publish'); else { const b = $('#bar'); if (b) { b.max = r.of || 1; b.value = r.done; } if ($('#cnt')) $('#cnt').textContent = plain(w.of, r); }
   };
   timer = setTimeout(step, 150);
