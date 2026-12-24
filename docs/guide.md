@@ -1,10 +1,12 @@
 # Guide
 
 For people who have a Pico 2.x site and want it without PHP. You know Pico, Markdown, Twig, a shell and your web server, so
-this doesn't explain them. If you don't, start with [Your first blog, step by step](first-blog.md).
+this doesn't explain them. If you don't, start with [Your first blog, step by step](first-blog.md), or with
+[Writing with the app](#writing-with-the-app), a chapter that needs none of that.
 
 - [Quick start](#quick-start)
 - [Install](#install)
+- [Writing with the app](#writing-with-the-app)
 - [Moving off PHP](#moving-off-php)
 - [Running a site](#running-a-site)
 - [Checking a site](#checking-a-site)
@@ -19,6 +21,7 @@ Alola is an early version. Compare the pages with your old site before you switc
 
 | You want | Use |
 |---|---|
+| To write and publish in the browser, without a terminal | [the app](#writing-with-the-app) |
 | Plain files, now and then, nothing installed | <https://alola.3264.uk> |
 | Plain files, from a script | `alola build` |
 | The site shown live from its folders, as Pico does | `alola serve` |
@@ -29,7 +32,8 @@ Alola is an early version. Compare the pages with your old site before you switc
 | Another theme for a site | [`alola theme`](#another-theme) |
 | The newest version of Alola | [`alola update`](#updating) |
 
-Only two of them change a site: `alola post` adds a file, and `alola theme` adds a theme and changes the setting `theme`.
+The app changes a site as you tell it to. Of the commands, only two do: `alola post` adds a file, and `alola theme` adds a theme and changes
+the setting `theme`.
 
 ## Quick start
 
@@ -126,6 +130,294 @@ and start it again afterwards.
   wrong, the old one stays. The checksum shows that the file arrived whole. It doesn't show who made it
 - If Cargo, Homebrew or a package manager has installed Alola, it changes nothing and says what to use
 - On Windows, the old program stays as `alola.old.exe` until the next update. You can delete it once it no longer runs
+
+## Writing with the app
+
+Alola Desk is a program for your own computer. It opens in your browser, and there you write, choose a theme, and publish. You need no
+terminal after the start, and nothing of it runs on your web server: that only gets the finished site, or the changed files.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-writing-dark.webp">
+  <img src="pictures/app-writing-light.webp" width="900" alt="The app: a post about a heron on the left, and on the right the same post as readers will see it, below a drawing of a boat in a creek">
+</picture>
+
+It works on the same files as the rest of Alola: Markdown in `content/`, settings in `config/config.yml`, themes in `themes/`. There is no
+database. You can use the commands and any other editor on the same site, also while the app is open.
+
+- [Get it and start it](#get-it-and-start-it)
+- [Open a site, or make one](#open-a-site-or-make-one)
+- [Write](#write)
+- [Save, Preview and Publish](#save-preview-and-publish)
+- [Pictures](#pictures)
+- [The look](#the-look)
+- [The settings in the app](#the-settings-in-the-app)
+- [Nothing gets lost: safety copies and the bin](#nothing-gets-lost-safety-copies-and-the-bin)
+- [Publish your site](#publish-your-site)
+- [Changed by hand](#changed-by-hand)
+- [Where the app keeps its own files](#where-the-app-keeps-its-own-files)
+- [Questions and answers](#questions-and-answers)
+
+### Get it and start it
+
+The program is called `alola-desk`. It is in the [releases](https://github.com/DanielPullan/alola/releases) from 0.4.0 on. You can also build
+it, with [Rust](https://rustup.rs), in a copy of this repository:
+
+    cargo install --locked --path desk
+
+Start it in a terminal:
+
+    alola-desk
+
+Your browser opens with the app, and the terminal says something like this:
+
+    Alola Desk is running. Its page is only for you:
+
+        http://127.0.0.1:60491/#4f0c…
+
+    Leave this window open while you write. Ctrl-C ends the app.
+
+- **If you closed the tab,** open the address from the terminal again. It is a new one after each start, so a bookmark doesn't work. Don't
+  pass it on: whoever can use your computer and has it can use the app.
+- **To end the app,** hold Ctrl and press C in the terminal, on a Mac too, or close that window. Closing the tab alone doesn't end it.
+- `--folder DIR` opens the site in that folder. `--no-browser` only prints the address.
+
+### Open a site, or make one
+
+The first page has both:
+
+- **Make a new blog** asks for a name and makes the same blog as [`alola new`](#a-new-blog). It goes into your folder Documents, unless you
+  choose another one.
+- **Open one you have** takes the folder of a site, with `content` and `themes` in it. It can be made for Alola or for Pico. Opening it changes
+  nothing in it.
+
+After that, the app starts with the site that you had open last. The name of the site, at the top left, leads to the others.
+
+The list of your posts and pages has a line of water across it. **Above the line is what is only on your computer:** drafts, posts that wait for
+their date, and what is new since you last published. **Below it is what readers see.** Alola knows that from what it has published itself, so
+before the first time it can't say what is online.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/app-list-dark.webp">
+  <img src="pictures/app-list-light.webp" width="700" alt="The list of a blog: two drafts and a post with a date to come are above a wavy line, and the posts that are online are below it">
+</picture>
+
+### Write
+
+**New post** opens an empty post. It is a draft, and it becomes a file with the first words that you write.
+
+- You write Markdown, as in any Pico page. The buttons above the text put in the signs for you, and **What the signs mean** explains them.
+- **Details** has the date, the address, the tags, a description, and a picture for lists and shared links. The other lines of the front matter
+  are there too, and stay as they are.
+- **Post options from your theme** has the lines that this theme reads, such as a colour or a place. What belongs to another theme stays in the
+  file.
+- **Focus mode** hides everything but the text. Escape brings the rest back.
+- Ctrl or Cmd with S saves. With B it makes words bold, with I italic, and with K a link.
+
+The button beside Preview says how a post stands:
+
+| It says | What it means | In the file |
+|---|---|---|
+| Draft | Only you see it | The name starts with `_` |
+| Ready for readers | It goes out the next time you publish, not before | Nothing special |
+| A date | It waits for that day | `Date` is in the future, and [ScheduledPosts](#scheduledposts) is on |
+| Archived | It leaves the lists, and its address goes on working | `Hidden: true` |
+
+If you change the address of a page that is online, the old one leads to the new one from then on. The app writes the old one into `Aliases` and turns
+[Redirects](#redirects) on.
+
+### Save, Preview and Publish
+
+These are three things, and only the last one shows anything to anybody.
+
+- **Save** writes the text into its file on your computer.
+- **Preview** shows the page as your theme makes it, beside the text, in full width or as on a phone. It has your last words even if
+  you haven't saved them. It writes nothing into your site.
+- **Publish** sends what you have saved. What isn't saved doesn't go along.
+
+### Pictures
+
+Drag a picture onto the text, or use the button **Picture**. The app puts a copy into `assets/` and asks what is in it, for people who can't see it.
+Your own file stays as it was. The copy is changed:
+
+- **Where and when it was taken is removed,** as are the camera, comments and other notes that a phone writes into each photo.
+- It is turned the right way up.
+- Its longer side is at most 2,000 pixels. Choose **Keep it as large as it was** if you want all of it. Moving GIFs keep their size anyway.
+
+JPEG, PNG, GIF and WebP work, up to 50 MB. SVG, BMP and TIFF are refused.
+
+**Photos from an iPhone** are often HEIC, which most browsers don't show. The app makes a JPEG of them:
+
+| On | |
+|---|---|
+| Mac | Works |
+| Linux | Works if `heif-convert` or `heif-dec` is installed. They come with libheif, on Debian and Ubuntu in the package `libheif-examples` |
+| Windows | Doesn't work yet. Export the photo as a JPEG. For new photos, choose "Most Compatible" on the phone, in Settings, Camera, Formats |
+
+**Pictures that were there before** stay as they are, with the place in them. In Settings, **Check my pictures** finds those with a place or
+other details, and very large ones. It cleans the ones you choose and keeps the originals [outside of the site](#where-the-app-keeps-its-own-files).
+
+### The look
+
+**Look** shows your theme, with its options for the whole site. Below are the others: 80 themes, 68 for Pico and 12 made for Alola.
+[Their pictures](themes.md) are in these docs too.
+
+- **Try a theme** to see your own site in it. Your site doesn't change, and readers see nothing. The app gets the theme from GitHub first.
+- **Use it** puts the theme into `themes/` and changes the setting `theme`. Your old theme stays, and Undo goes back to it.
+- **Add one from a folder** takes a theme that isn't in the list.
+
+The options come from what is known about the theme. For a theme that Alola doesn't know, the app finds the names in its templates, without an
+explanation.
+
+The Pico themes are other people's work, and we haven't reviewed them. Their scripts run in the preview, and could send what it shows to
+somewhere else. They can't get at the rest of the app.
+
+### The settings in the app
+
+Each setting is saved into `config/config.yml` as you change it. Your comments and all other lines stay. Readers see it after you publish.
+
+- **Title, address, language and menu.** Give the address as soon as you know it, as the feed and the sitemap need it.
+- **Dates.** Choose how they look, such as 24.12.2026 or 24 December 2026. Some themes write dates in their own way, and the app says so.
+  [More on dates](#my-dates-look-wrong).
+- **Extras** are the [plugins](#plugins) that Alola does the work of, such as the feed, tags and the search. Turn them on or off. Other plugins of
+  your site are listed, and aren't run.
+- **Light or dark** is for the app alone.
+
+[The strict setting](#the-strict-setting) makes browsers refuse scripts, styles, fonts and frames from other websites. The app keeps to it. You turn it
+on in `config/config.yml`, under `alola_security`. If a video or a font stops,
+[this helps](#my-fonts-a-video-or-a-button-stopped-working).
+
+### Nothing gets lost: safety copies and the bin
+
+- **Safety copies.** When you stop typing for a second, the app keeps a copy of what isn't saved. If the browser or the computer stops, it offers
+  the text when you open the page again. Saving removes the copy.
+- **Changed by another program.** If the file has changed since you opened it, the app doesn't write over it. You see both texts, and keep
+  yours, the other one, or both as two drafts. One that you don't keep goes into the bin.
+- **The bin.** What you delete goes into the bin, and **Put back** gets it out. Alola never empties it. A page that was online stays there until
+  you publish.
+
+There is no list of older versions. [How to get an older text back](#questions-and-answers) is among the questions.
+
+### Publish your site
+
+The first time, the app asks where your site should go. You can change that later in Settings.
+
+| | For | You need |
+|---|---|---|
+| **To my own server or web host** | A server or a host with SFTP | Its name, your user name, the folder, and an SSH key |
+| **To GitHub** | A site in a Git repository, such as for GitHub Pages | Git, and a repository that you can push to |
+| **Into a folder on this computer** | Any web host. You upload the files yourself | Nothing |
+
+**SFTP.** The app uses `ssh` and `sftp` of your computer, with the key that these use, or another one that you name. Windows 10 and later, macOS and
+nearly every Linux have both programs. The app never asks for a password. If your
+key has a passphrase, load it into `ssh-agent` first. **How to give it to your server** shows the public part of the key, which your host wants.
+
+- **Test the connection** checks the server, the key and the folder, one after the other, and sends nothing of your site. If a step fails, it says
+  which one.
+- The first time, it shows the server's fingerprint. Compare it with the one that your host gives. If it is another one later, the app stops and
+  asks.
+- The folder on the server has to be there already.
+- **The finished pages** is right for nearly everybody: drafts and settings stay with you. **The site itself** is for a server that runs
+  [`alola serve`](#running-a-site). Then drafts and settings go along.
+
+**GitHub, or another place for Git.** The folder of your site has to be in a repository that has such a place already. The app commits only what is in
+that folder, and pushes the branch that you are on. It never forces. If there is something newer in the other place, it asks you to run `git pull` first. The
+whole site goes there, so **in a public repository everybody can read your drafts**. For GitHub Pages the app can add
+[the file that makes the site](#publishing-plain-files).
+
+**A folder.** The app writes the finished site there, and you upload what is in it. The folder has to be outside your site. The app only deletes
+files there that it made itself.
+
+Then **Publish** shows a page before it sends anything:
+
+- what will change for readers, page by page. **Show what** has the old and the new text
+- what is wrong, such as links that lead nowhere, as [`alola check`](#checking-a-site) finds it
+- the drafts that stay with you. **Take it along** makes one ready
+- **See the whole site first**, to walk through it as it will be
+
+With SFTP, the new files go up beside the old ones and are swapped at the end. If the connection breaks before that, readers see the old site, and the
+next time goes on from there.
+
+**Posts with a date** can't put themselves online if your site is made of finished files. Keep the app open on that day, and press Publish. With GitHub
+Pages the site can be made anew each morning, and `alola serve` shows the post by itself.
+
+### Changed by hand
+
+The app remembers each file as it left it. If one on the server is different now, somebody else has changed it: you with another program, your
+web host, or the app on another computer. Then it sends nothing and asks:
+
+- **Leave what is there alone:** these files stay, and the rest is sent. It asks again the next time.
+- **Put mine there:** your files take their place. What was changed there is gone.
+- **Stop, and look at it later.**
+
+Files on the server that the app didn't put there and that your site doesn't have are left alone.
+
+### Where the app keeps its own files
+
+Safety copies, the bin, the originals of cleaned pictures, themes that you tried, and where to publish are kept outside your site:
+
+| On | Folder |
+|---|---|
+| Mac | `~/Library/Application Support/Alola Desk` |
+| Windows | `%LOCALAPPDATA%\Alola Desk` |
+| Linux | `~/.local/state/alola-desk` |
+
+Only your user can read it on a Mac and Linux. It has no passwords and no keys. `ALOLA_DESK_STATE` names another folder, with its whole path.
+
+**This belongs to the place of your site's folder.** If you move or rename that folder, the app takes it for another site: the bin looks empty, and you
+say again where to publish. So save all texts, and take what you need out of the bin, before you move it.
+
+### Questions and answers
+
+**Is it safe?** Only your own computer can reach the app, and no setting changes that. Each start has a new secret, and without it the app
+answers nothing. Other websites can't use it. It doesn't protect you from other programs that run as your user, or from add-ons in your
+browser. [SECURITY.md](../SECURITY.md#the-app) has the details.
+
+**Does my text go anywhere?** Not before you publish, and then only to the place that you chose. The app has no account, counts nothing and doesn't look
+for updates. It gets a theme from GitHub when you try one. Two things aren't in its hands. A theme can load fonts or scripts from other
+websites, in the preview too. And some browsers can send what you type to a spell checker, if you have turned that on.
+
+**Why is it a program, and not a page on my server?** A page on the server needs a login, and a program behind it that can change the site. Those
+have to be kept up to date, and others can attack them. With finished pages, your server has neither.
+
+**Can two people write?** The app has no users and doesn't lock pages. Two people can each have the site on their computer and share it with Git.
+Then `git pull` before you write, and publish when you are done. With SFTP, the app finds what the other one has published and
+[asks](#changed-by-hand), but it doesn't bring those texts to you.
+
+**Can I use my own editor as well?** Yes. The app sees changes of other programs. If the same page is open in both, it asks before it writes.
+
+**Can I use it from another computer, or on a phone?** Not over the network: the app only answers the computer it runs on. You can install it on
+another computer and share the site's folder with Git. There is no app for phones.
+
+**My host only has FTP, or wants a password for SFTP.** Choose **Into a folder on this computer**, and upload what is in it with the program that you use
+for that. If your host offers SFTP with a key, take that. FTP without encryption sends your password so that others on the way can read it.
+
+**How do I add a contact form?** Alola has none, as a form needs a program that receives it. You can put your mail address into a page:
+`[Write to me](mailto:me@example.com)`. Or use a form service, which gives you some HTML to paste into the page. What people write
+then goes to that service first.
+
+**How do I get back an older text?** If you deleted the page, look into the bin. If you changed and saved it, **Show what** on the Publish page still has the
+text as you last published it, until you publish again. With Git you have every version that was committed. Otherwise you need a backup, such as
+Time Machine or File History.
+
+**How do I move to another computer?** Copy the folder of the site, install the app there, and open the folder. Then say where to publish. The
+app compares the files that are there already: those that are the same are fine, and for others it [asks](#changed-by-hand). The bin and safety
+copies stay on the old computer. Keep the old SSH key, or give your server a new one.
+
+**My post isn't online.** Saved isn't published: press Publish. If it still isn't there, look whether it says Draft or has a date to come. If you
+publish into a folder, the files have to be uploaded too.
+
+**The connection test fails.** It names the step:
+
+| Step | Look at |
+|---|---|
+| The server | The name, without `https://` and `sftp://`. The port. Whether your host has turned SFTP on |
+| The key | Whether the host has the public part of it. The user name. Whether a key with a passphrase is in `ssh-agent` |
+| The folder | Whether it is there. Some hosts start in the web folder, others above it. Whether you can write into it |
+
+**My photo got smaller.** That is [meant](#pictures). Add it again with **Keep it as large as it was**.
+
+**The options of my theme are gone.** You have another theme now, and each has its own. The old ones are still in the files, and come back with the
+old theme.
 
 ## Moving off PHP
 
