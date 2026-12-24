@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::meta::{Private, words};
+use super::heif::{self, Family};
+use super::meta::{self, Holds, Private, words};
 use super::{
     Cleaned, Kind, MOST_INPUT, Parsed, Trouble, broken, clean, gif, jpeg, kind_of, png, shown, webp,
 };
@@ -49,6 +50,9 @@ pub struct Found {
     /// The words of [`Cleaned::removed`].
     pub holds: Vec<&'static str>,
     pub too_large: bool,
+    /// A HEIC, which most browsers don't show. [`clean_in_place`] leaves it, as pages
+    /// link to it by its name.
+    pub not_shown: bool,
 }
 
 /// What came of one of the chosen pictures.
@@ -235,7 +239,8 @@ pub fn look(root: &Path) -> Result<Vec<Found>, Trouble> {
             if kind.is_dir() && depth < MOST_DEPTH {
                 folders.push((entry.path(), below, depth + 1));
             } else if kind.is_file() {
-                found.extend(peek(&entry.path(), below));
+                let in_assets = below.starts_with("assets/");
+                found.extend(peek(&entry.path(), below, in_assets));
             }
         }
     }
@@ -244,7 +249,7 @@ pub fn look(root: &Path) -> Result<Vec<Found>, Trouble> {
 }
 
 /// Reads of a picture only what says what is in it.
-fn peek(path: &Path, file: String) -> Option<Found> {
+fn peek(path: &Path, file: String, in_assets: bool) -> Option<Found> {
     let mut reader = BufReader::new(File::open(path).ok()?);
     let size = reader.get_ref().metadata().ok()?.len();
     if size > MOST_INPUT as u64 {
@@ -252,6 +257,10 @@ fn peek(path: &Path, file: String) -> Option<Found> {
     }
     let mut start = Vec::new();
     (&mut reader).take(12).read_to_end(&mut start).ok()?;
+    if in_assets && start.get(4..8) == Some(b"ftyp") {
+        reader.rewind().ok()?;
+        return peek_heic(&mut reader, file, size);
+    }
     // Other files have other first bytes.
     let is_picture = start.starts_with(jpeg::START)
         || start.starts_with(png::START)
@@ -281,6 +290,30 @@ fn peek(path: &Path, file: String) -> Option<Found> {
         dimensions: shown(parsed.width, parsed.height, parsed.turn),
         holds: words(&parsed.holds),
         too_large,
+        not_shown: false,
+    })
+}
+
+/// A HEIC in `assets/`. It is read whole, as where it was taken can be anywhere in it.
+fn peek_heic(reader: &mut impl Read, file: String, size: u64) -> Option<Found> {
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).ok()?;
+    if heif::family(&bytes)? != Family::Heic {
+        return None;
+    }
+    let mut holds = Holds::new();
+    let mut turn = 1;
+    if let Some(at) = memchr::memmem::find(&bytes, b"Exif\0\0") {
+        turn = meta::exif(&bytes[at + 6..], &mut holds);
+    }
+    let (width, height) = heif::size(&bytes).unwrap_or_default();
+    Some(Found {
+        file,
+        size,
+        dimensions: shown(width, height, turn),
+        holds: words(&holds),
+        too_large: false,
+        not_shown: true,
     })
 }
 
@@ -487,6 +520,12 @@ fn clean_one(root: &Path, file: &str, keep_in: &Path) -> Result<Cleaned, Trouble
         return Err(broken());
     }
     let original = fs::read(&path).map_err(not_written)?;
+    if heif::family(&original).is_some() {
+        return Err(Trouble::new(
+            "This picture stays as it is, as pages link to it by its name.",
+            "Add it again as a new picture, which makes a JPEG, then change the link.",
+        ));
+    }
     let cleaned = clean(&original, false)?;
     if cleaned.bytes == original {
         return Ok(cleaned);
