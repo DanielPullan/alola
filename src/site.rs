@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv6Addr};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Result, anyhow, bail};
 use jiff::Timestamp;
@@ -97,6 +97,8 @@ pub struct Site {
     pub(crate) stand_ins: StandIns,
     pub(crate) redirects: Redirects,
     pub(crate) scheduled: Option<Scheduled>,
+    /// Links out of the site that a warning has named.
+    told: Mutex<HashSet<String>>,
     /// The pages that the server has found for the sitemap and the feed.
     pub(crate) listing: Listing,
 }
@@ -473,6 +475,7 @@ impl Site {
             stand_ins,
             redirects: Redirects::default(),
             scheduled,
+            told: Mutex::default(),
             listing: Listing::default(),
         };
         if site.stand_ins.has(REDIRECTS) {
@@ -1096,8 +1099,19 @@ impl Site {
         }
         if self.stand_ins.has(PAGES_IMAGES) {
             let base_url = &request.base_url;
-            let found =
-                images::of_page(&self.shown_root(), &self.cfg.raw, &shown.page.id, base_url);
+            let (root, id) = (self.shown_root(), &shown.page.id);
+            let mut skipped = Vec::new();
+            let found = images::of_page(&root, &self.cfg.raw, id, base_url, &mut skipped);
+            for name in skipped {
+                let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+                if told.insert(name.clone()) {
+                    request.warn(format!(
+                        "{}: {} (hint: put the file or folder itself there)",
+                        name.trim_end_matches('/'),
+                        images::LEADS_OUT
+                    ));
+                }
+            }
             own.push((
                 "images",
                 from_json(&found.map_err(|reason| anyhow!(reason))?),

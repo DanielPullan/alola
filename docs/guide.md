@@ -551,7 +551,8 @@ What `image.meta` has comes from a file such as `beach.jpg.meta.yml` next to `be
 `image.size` too. `images_path: assets/photos` in `config/` names another folder. `alola serve` only sends pictures below `assets/`
 itself, so a folder there saves you a rule for your web server. JPEG, PNG and GIF are found, as in the plugin.
 
-Different from the plugin: a picture without a `.meta.yml` has none, and not that of the one before.
+Different from the plugin: a picture without a `.meta.yml` has none, and not that of the one before. A folder, picture or `.meta.yml`
+that is a link to outside the site is left out, and a warning names it.
 
 ### PicoPagesList
 

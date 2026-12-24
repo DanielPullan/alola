@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::config::read_yaml_map;
+use crate::config::{leads_out, read_yaml_map};
 use crate::content::without_index;
 use crate::php;
 use crate::yaml::Count;
@@ -15,16 +15,21 @@ use crate::yaml::Count;
 /// The setting with the folder that has those of all pages.
 pub(crate) const FOLDER: &str = "images_path";
 
+/// In the warning about what isn't read.
+pub(crate) const LEADS_OUT: &str = "not read, as it is a link to outside the site";
+
 /// In the order in which the plugin looks for them.
 const KINDS: [&str; 4] = ["jpg", "jpeg", "png", "gif"];
 
 /// The pictures of the page with this id, for its template. The folders are read
-/// each time, as Pico does.
+/// each time, as Pico does. `skipped` gets what is a link to outside the site: a
+/// picture's name and its `.meta.yml` would show visitors what is there.
 pub(crate) fn of_page(
     root: &Path,
     settings: &Value,
     id: &str,
     base_url: &str,
+    skipped: &mut Vec<String>,
 ) -> Result<Value, String> {
     let above = php::to_text(&settings[FOLDER]).filter(|above| !above.is_empty());
     let above = above.unwrap_or_else(|| "images".into());
@@ -41,6 +46,18 @@ pub(crate) fn of_page(
         // The plugin cuts all these letters from the end, so `garden` has `gar`.
         path = folder(id.trim_end_matches(|c| "index.md".contains(c)));
     }
+    let mut may_read = |name: &str| match leads_out(&root.join(name), root) {
+        Ok(false) => true,
+        Ok(true) => {
+            skipped.push(name.to_owned());
+            false
+        }
+        // There is nothing.
+        Err(_) => false,
+    };
+    if !may_read(&path) {
+        return Ok(json!([]));
+    }
     let mut found = Vec::new();
     for entry in fs::read_dir(root.join(&path))
         .into_iter()
@@ -54,15 +71,22 @@ pub(crate) fn of_page(
             continue;
         };
         let is_it = |kind: &&str| ending.eq_ignore_ascii_case(kind);
-        if let Some(kind) = KINDS.iter().position(is_it) {
+        // Opening a named pipe would never end.
+        if let Some(kind) = KINDS.iter().position(is_it)
+            && entry.path().is_file()
+            && (!entry.path().is_symlink() || may_read(&format!("{path}{name}")))
+        {
             found.push((kind, name.clone(), stem.to_owned(), ending.to_owned()));
         }
     }
     found.sort_unstable();
     let list = found.into_iter().map(|(_, file, name, ending)| {
         let place = root.join(&path).join(&file);
-        let about = place.with_file_name(format!("{file}.meta.yml"));
-        let meta = match about.is_file() {
+        let name_about = format!("{file}.meta.yml");
+        let about = place.with_file_name(&name_about);
+        let has_about =
+            about.is_file() && (!about.is_symlink() || may_read(&format!("{path}{name_about}")));
+        let meta = match has_about {
             true => read_yaml_map(&about, &mut Count::default(), &mut Vec::new())
                 .map_err(|e| format!("{e:#}").replace(&format!("{}/", root.display()), ""))?
                 .into(),

@@ -344,6 +344,10 @@ impl Request {
         }
     }
 
+    pub(crate) fn warn(&self, warning: String) {
+        self.warnings().push(warning);
+    }
+
     pub(crate) fn take_warnings(&self) -> Vec<String> {
         std::mem::take(&mut self.warnings())
     }

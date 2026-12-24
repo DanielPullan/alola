@@ -1696,6 +1696,71 @@ fn pictures_are_only_looked_for_in_the_site() {
 }
 
 #[test]
+#[cfg(unix)]
+fn pictures_are_not_read_through_links_out_of_the_site() {
+    use std::os::unix::fs::symlink;
+
+    let other = tempfile::tempdir().unwrap();
+    write(other.path(), "secret.yml", "title: hunter2");
+    write(other.path(), "folder/holiday.jpg", "x");
+    write_bytes(&other, "far.png", &picture(7, 8, ImageFormat::Png));
+    let root = images("alola_plugins: [PicoPagesImages]", "images");
+    let pictures = root.path().join("images");
+    let link = |to: &Path, name: &str| symlink(to, pictures.join(name)).unwrap();
+    link(&other.path().join("secret.yml"), "top.png.meta.yml");
+    link(&other.path().join("far.png"), "far.png");
+    link(&other.path().join("folder"), "none");
+    // These stay in the site.
+    link(Path::new("trip/garden/e.png"), "near.png");
+    link(Path::new("trip/b.JPG.meta.yml"), "near.png.meta.yml");
+    let site = load(&root);
+
+    let page = get(&site, "/");
+    for part in ["near png 5x6", "Beach]", "top png 30x20"] {
+        assert!(page.body.contains(part), "{part}: {}", page.body);
+    }
+    for part in ["far", "hunter2"] {
+        assert!(!page.body.contains(part), "{part}: {}", page.body);
+    }
+    let named = |warnings: &[String], name: &str| {
+        let start = format!("{name}: ");
+        warnings.iter().filter(|w| w.starts_with(&start)).count()
+    };
+    assert_eq!(page.warnings.len(), 2, "{:?}", page.warnings);
+    for name in ["images/far.png", "images/top.png.meta.yml"] {
+        assert_eq!(named(&page.warnings, name), 1, "{:?}", page.warnings);
+    }
+    let page = get(&site, "/none");
+    assert_eq!(page.body, "");
+    assert_eq!(
+        named(&page.warnings, "images/none"),
+        1,
+        "{:?}",
+        page.warnings
+    );
+    // Once is enough.
+    for url in ["/", "/none"] {
+        assert_eq!(get(&site, url).warnings, [] as [&str; 0]);
+    }
+}
+
+/// Opening a named pipe would wait for its other end, and so would the server.
+#[test]
+#[cfg(unix)]
+fn only_ordinary_files_are_opened_as_pictures() {
+    let root = images("alola_plugins: [PicoPagesImages]", "images");
+    for name in ["images/pipe.jpg", "images/top.png.meta.yml"] {
+        let path = root.path().join(name);
+        let made = std::process::Command::new("mkfifo").arg(&path).status();
+        assert!(made.unwrap().success());
+    }
+    let (done, page) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(text(&load(&root), "/")));
+    let page = page.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert!(page.contains("top png") && !page.contains("pipe"), "{page}");
+}
+
+#[test]
 fn a_fault_in_what_is_said_of_a_picture_is_named() {
     let root = images("alola_plugins: [PicoPagesImages]", "images");
     write(root.path(), "images/top.png.meta.yml", "a: [");

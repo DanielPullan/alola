@@ -30,6 +30,7 @@ use crate::content::Page;
 use crate::left_out::{self, listed};
 use crate::real_path::{real_path, shown};
 use crate::site::Site;
+use crate::stand_ins::images::LEADS_OUT;
 use crate::stand_ins::{MadeFile, SMALLER_PICTURES};
 use crate::static_files::{Wanted, is_html, open_own, read_file};
 use crate::theme::request::PRINTS_ARRAY;
@@ -462,7 +463,10 @@ fn write_page(
     for warning in made.warnings {
         let warning = without_root(&warning, &site.root);
         if all.warnings.insert(warning.clone()) {
-            let kind = match warning.contains(PRINTS_ARRAY) {
+            let is_other = [PRINTS_ARRAY, LEADS_OUT]
+                .iter()
+                .any(|part| warning.contains(part));
+            let kind = match is_other {
                 true => "other",
                 false => "markdown",
             };
