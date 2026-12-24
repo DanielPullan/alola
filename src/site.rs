@@ -103,6 +103,22 @@ pub struct Site {
     pub(crate) listing: Listing,
 }
 
+/// What counts in place of what is on the disk, for a look at a site before anything of
+/// it is saved.
+#[derive(Debug, Clone, Default)]
+pub struct Instead {
+    /// The texts of files, by their paths from the content folder, such as `blog/a.md`.
+    /// The files needn't be there.
+    pub texts: BTreeMap<String, String>,
+    /// Files, named in the same way, that are shown although visitors don't get them yet:
+    /// a draft as the page that it would be, and a post before its date.
+    pub shown: Vec<String>,
+    /// Settings that take the place of those with the same name, `theme` too.
+    pub settings: Map<String, Json>,
+    /// Takes the place of the site's `base_url`. It ends with `/`.
+    pub address: Option<String>,
+}
+
 /// What a visitor asks for.
 #[derive(Debug, Clone, Default)]
 pub struct PageRequest {
@@ -197,13 +213,23 @@ struct Shown<'a> {
 impl Site {
     /// Reads the site in the folder `root`.
     pub fn load(root: &Path) -> Result<Site> {
-        Site::build(root, None, None, None, Timestamp::now())
+        Site::load_with(root, &Instead::default())
+    }
+
+    /// The same as if this were on the disk. It writes nothing.
+    pub fn load_with(root: &Path, instead: &Instead) -> Result<Site> {
+        Site::build(root, instead, None, None, Timestamp::now())
     }
 
     /// The same as if its settings named this theme.
     #[cfg(not(target_os = "wasi"))]
     pub(crate) fn load_with_theme(root: &Path, theme: &str) -> Result<Site> {
-        Site::build(root, Some(theme), None, None, Timestamp::now())
+        let settings = Map::from_iter([("theme".to_owned(), theme.into())]);
+        let instead = Instead {
+            settings,
+            ..Instead::default()
+        };
+        Site::load_with(root, &instead)
     }
 
     /// Reads the site for an export. `address` takes the place of its
@@ -214,7 +240,7 @@ impl Site {
 
     /// The same as if it were read at the time `now`, as dates can depend on it.
     pub(crate) fn load_at(root: &Path, address: &str, now: Timestamp) -> Result<Site> {
-        Site::build(root, None, None, Some(address), now)
+        Site::build(root, &Instead::default(), None, Some(address), now)
     }
 
     /// Whether the templates only escape text as a plugin is there: see
@@ -227,10 +253,12 @@ impl Site {
     /// Reads the site again. If the theme got worse, the new site keeps the
     /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        let mut new = Site::build(&self.root, None, None, None, Timestamp::now())?;
+        let as_it_is = &Instead::default();
+        let mut new = Site::load_with(&self.root, as_it_is)?;
         match theme_choice::choose(&new, self) {
             Some(kept) => {
-                let mut site = Site::build(&self.root, None, Some(&kept), None, Timestamp::now())?;
+                let mut site =
+                    Site::build(&self.root, as_it_is, Some(&kept), None, Timestamp::now())?;
                 // The change to wait for is one to the theme on the disk.
                 site.theme_files = new.theme_files;
                 Ok(site)
@@ -298,24 +326,23 @@ impl Site {
 
     fn build(
         root: &Path,
-        theme: Option<&str>,
+        instead: &Instead,
         kept: Option<&Kept>,
         export: Option<&str>,
         now: Timestamp,
     ) -> Result<Site> {
         check_folder(root)?;
-        let (mut cfg, mut warnings) = Config::load(root)?;
-        if let Some(theme) = theme {
-            cfg.theme = theme.to_owned();
-            cfg.raw["theme"] = theme.into();
-        }
-        let mut own_address = None;
+        let (mut cfg, mut warnings) = Config::load_with(root, &instead.settings)?;
+        let own_address;
         if let Some(address) = export {
             own_address = cfg.set_for_export(address);
         } else {
             warnings.extend(left_out::plugins(root, &cfg.raw));
             warnings.extend(left_out::files_in_root(root, &cfg));
-            own_address.clone_from(&cfg.base_url);
+            own_address = match &instead.address {
+                Some(address) => cfg.set_for_export(address),
+                None => cfg.base_url.clone(),
+            };
             if leads_out(&cfg.content_dir, root).unwrap_or(false) {
                 let real = real_path(&cfg.content_dir)?;
                 warnings.push(format!(
@@ -374,12 +401,14 @@ impl Site {
         opts.lower_names = theme_source.version.is_before_pico_2();
         let mut tree = ContentTree::scan(&cfg.content_dir, &cfg.content_ext)?;
         warnings.extend(tree.warnings.iter().cloned());
+        let due;
+        (tree, due) = tree.with(&instead.texts, &instead.shown, &cfg.content_ext);
         let base_url = cfg.base_url.as_deref().unwrap_or("http://localhost/");
         let mut pages = build_pages(&tree, &cfg, base_url, &opts);
         let mut scheduled = None;
         if stand_ins.has(SCHEDULED_POSTS) {
             let zone = date::time_zone(&cfg.timezone).unwrap_or(TimeZone::UTC);
-            (tree, scheduled) = hold_back(tree, &mut pages, &zone, now, &mut warnings);
+            (tree, scheduled) = hold_back(tree, &mut pages, &due, &zone, now, &mut warnings);
         }
         stand_ins.change_addresses(&cfg, &mut pages);
         for page in pages.iter_mut().filter(|page| page.address != page.id) {
@@ -980,6 +1009,11 @@ impl Site {
         files.find(|file| self.theme.has(file))
     }
 
+    /// The plugins whose work is done for this site.
+    pub fn plugins(&self) -> Vec<String> {
+        self.stand_ins.names()
+    }
+
     pub(crate) fn has_index(&self) -> bool {
         self.template_file(INDEX).is_some()
     }
@@ -1218,10 +1252,11 @@ impl Scheduled {
     }
 }
 
-/// Takes out the pages whose date is still to come.
+/// Takes out the pages whose date is still to come, but for some.
 fn hold_back(
     tree: ContentTree,
     pages: &mut Vec<Page>,
+    not_these: &HashSet<String>,
     zone: &TimeZone,
     now: Timestamp,
     warnings: &mut Vec<String>,
@@ -1231,7 +1266,7 @@ fn hold_back(
         time.filter(|time| *time > now.as_second())
     };
     let mut held = HashSet::new();
-    for page in pages.iter() {
+    for page in pages.iter().filter(|page| !not_these.contains(&page.id)) {
         let unclear = page.local_time(zone, now).err();
         if let Some(why) = &unclear {
             let file = tree.files.iter().find(|file| file.id == page.id);
@@ -1246,7 +1281,9 @@ fn hold_back(
         }
     }
     // Drafts aren't shown then either.
-    let times = pages.iter().filter(|page| !page.is_draft());
+    let times = pages
+        .iter()
+        .filter(|page| !page.is_draft() && held.contains(&page.id));
     let times: Vec<i64> = times.filter_map(later).collect();
     pages.retain(|page| !held.contains(&page.id));
     let scheduled = times.iter().min().map(|next| Scheduled {

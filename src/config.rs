@@ -80,6 +80,14 @@ pub struct Config {
 impl Config {
     /// Reads `config/*.yml` under `site_root`. The second value is warnings.
     pub fn load(site_root: &Path) -> Result<(Config, Vec<String>)> {
+        Config::load_with(site_root, &Map::new())
+    }
+
+    /// The same as if the files had the settings `instead`.
+    pub fn load_with(
+        site_root: &Path,
+        instead: &Map<String, Value>,
+    ) -> Result<(Config, Vec<String>)> {
         let defaults = parse_defaults(DEFAULTS)?;
         let mut raw = Map::new();
         let mut warnings = Vec::new();
@@ -111,6 +119,7 @@ impl Config {
                 raw.insert(key, value);
             }
         }
+        raw.extend(instead.clone());
         let alola_plugins = raw.shift_remove(stand_ins::SETTING).unwrap_or_default();
         for (key, value) in defaults {
             raw.entry(key).or_insert(value);

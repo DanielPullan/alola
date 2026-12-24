@@ -167,6 +167,14 @@ impl Page {
         ))
     }
 
+    /// Whether a site with scheduled posts doesn't show the page yet at the time `now`.
+    /// `Err` says why nobody can tell, and then it isn't shown either.
+    pub fn is_to_come(&self, timezone: &str, now: Timestamp) -> Result<bool, String> {
+        let zone = date::time_zone(timezone).unwrap_or(TimeZone::UTC);
+        let time = self.local_time(&zone, now)?;
+        Ok(time.is_some_and(|time| time > now.as_second()))
+    }
+
     /// How many lines of the file come before `text`.
     pub(crate) fn lines_before_text(&self) -> usize {
         let start = self.raw_content.len() - self.text().map_or(0, str::len);
@@ -217,10 +225,10 @@ impl Page {
         Ok(page)
     }
 
-    pub(crate) fn read(file: &PageFile, url: String, opts: &MetaOptions) -> Page {
+    pub fn read(file: &PageFile, url: String, opts: &MetaOptions) -> Page {
         let mut page = Page::empty(&file.id, url);
         page.lower_names = opts.lower_names;
-        let parsed = read_text(&file.path).and_then(|raw| {
+        let parsed = read_text(file).and_then(|raw| {
             page.raw_content = raw;
             parse_counted(&page.raw_content, &file.path, opts, &mut page.counted)
         });
@@ -262,7 +270,8 @@ impl Page {
     }
 }
 
-fn read_text(path: &Path) -> Result<String, ContentError> {
+fn read_text(file: &PageFile) -> Result<String, ContentError> {
+    let path = &*file.path;
     let cannot_read = |source| ContentError::Read {
         file: path.into(),
         source,
@@ -271,6 +280,12 @@ fn read_text(path: &Path) -> Result<String, ContentError> {
         file: path.into(),
         size,
     };
+    if let Some(text) = &file.text {
+        return match text.len() as u64 {
+            size if size > PAGE_LIMIT => Err(too_large(size)),
+            _ => Ok(text.to_string()),
+        };
+    }
     // Opening a named pipe would never end.
     if !path.metadata().map_err(cannot_read)?.is_file() {
         return Err(cannot_read(io::Error::other("this is not a file")));

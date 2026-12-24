@@ -3,9 +3,10 @@
 //! A URL is only ever matched against the files found by the scan, so it
 //! can't reach anything outside the content folder.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use percent_encoding::percent_decode_str;
@@ -24,6 +25,8 @@ pub struct PageFile {
     /// `sub/page`. It is spelt as it is on disk.
     pub id: String,
     pub path: PathBuf,
+    /// What counts in place of the text on the disk.
+    pub(crate) text: Option<Arc<str>>,
 }
 
 /// The files in a content folder.
@@ -108,6 +111,51 @@ impl ContentTree {
             warnings: self.warnings,
             ..ContentTree::new(self.root, self.files)
         }
+    }
+
+    /// The same with these texts in place of files, and with the files `shown` as if they
+    /// were no drafts. Both are named by their paths from the content folder. Returns the
+    /// ids of `shown` too.
+    pub(crate) fn with(
+        mut self,
+        texts: &BTreeMap<String, String>,
+        shown: &[String],
+        ext: &str,
+    ) -> (ContentTree, HashSet<String>) {
+        if texts.is_empty() && shown.is_empty() {
+            return (self, HashSet::new());
+        }
+        for (file, text) in texts {
+            let Some(id) = file.strip_suffix(ext) else {
+                continue;
+            };
+            let text = Some(text.as_str().into());
+            match self.files.iter_mut().find(|file| file.id == id) {
+                Some(file) => file.text = text,
+                None => self.files.push(PageFile {
+                    id: id.to_owned(),
+                    path: self.root.join(file),
+                    text,
+                }),
+            }
+        }
+        let mut ids = HashSet::new();
+        for id in shown.iter().filter_map(|file| file.strip_suffix(ext)) {
+            let names = id.split('/').map(|name| name.trim_start_matches('_'));
+            let new = names.collect::<Vec<_>>().join("/");
+            if self.files.iter().any(|file| file.id == id) {
+                self.files.retain(|file| file.id == id || file.id != new);
+            }
+            for file in self.files.iter_mut().filter(|file| file.id == id) {
+                file.id.clone_from(&new);
+            }
+            ids.insert(new);
+        }
+        let tree = ContentTree {
+            warnings: self.warnings,
+            ..ContentTree::new(self.root, self.files)
+        };
+        (tree, ids)
     }
 
     /// Finds the page for a URL path that is still percent-encoded.
@@ -223,7 +271,7 @@ fn first_segments(path: &str, count: usize) -> &str {
 }
 
 /// Hidden files, and those that editors keep for themselves.
-pub(crate) fn is_ignored(name: &[u8]) -> bool {
+pub fn is_ignored(name: &[u8]) -> bool {
     name.starts_with(b".") || name.ends_with(b"~") || name.ends_with(b"#")
 }
 
@@ -268,7 +316,11 @@ fn scan_folder(
             scan_folder(root, &path, ext, files, warnings)?;
         } else if kind.is_file() && is_page {
             match page_id(root, &path, ext) {
-                Some(id) => files.push(PageFile { id, path }),
+                Some(id) => files.push(PageFile {
+                    id,
+                    path,
+                    text: None,
+                }),
                 None => warnings.push(format!(
                     "{}: left out, as its name is not valid UTF-8",
                     shown(&path)
@@ -298,6 +350,7 @@ mod tests {
             .map(|id| PageFile {
                 id: id.to_owned(),
                 path: PathBuf::from(id),
+                text: None,
             })
             .to_vec();
         let tree = ContentTree::new(PathBuf::new(), files);
