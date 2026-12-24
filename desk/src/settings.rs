@@ -528,6 +528,7 @@ fn try_out(site: &Open, plan: &Plan) -> Result<(), Trouble> {
 /// All or nothing: after an error, what was written goes back.
 fn write(site: &Open, content: &Content, plan: &Plan) -> Result<(), Trouble> {
     let mut done: Vec<&File> = Vec::new();
+    let mut parts_done: Vec<&Part> = Vec::new();
     let changed = plan.files.0.iter();
     let changed = changed.filter(|file| file.old.as_deref() != Some(&*file.new));
     let write = || -> Result<(), Trouble> {
@@ -538,15 +539,26 @@ fn write(site: &Open, content: &Content, plan: &Plan) -> Result<(), Trouble> {
         for part in &plan.parts {
             if part.old.as_deref().unwrap_or("") != part.new {
                 pages::write_part(content, &part.file, part.old.as_deref(), &part.new)?;
+                parts_done.push(part);
             }
         }
         Ok(())
     };
     write().inspect_err(|_| {
+        for part in parts_done {
+            // It looks too, and an empty text is as good as none.
+            let old = part.old.as_deref().unwrap_or("");
+            let _ = pages::write_part(content, &part.file, Some(&part.new), old);
+        }
         for file in done {
+            // Only what this has written goes, and not what somebody has put there since.
+            let is_ours = || match fs::read(&file.path)? == file.new.as_bytes() {
+                true => Ok(()),
+                false => Err(std::io::Error::from(ErrorKind::Interrupted)),
+            };
             let _ = match &file.old {
-                Some(old) => replace::<std::io::Error>(&file.path, old.as_bytes(), || Ok(())),
-                None => fs::remove_file(&file.path),
+                Some(old) => replace(&file.path, old.as_bytes(), is_ours),
+                None => is_ours().and_then(|()| fs::remove_file(&file.path)),
             };
         }
     })
