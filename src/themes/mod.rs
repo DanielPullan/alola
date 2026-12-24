@@ -213,7 +213,7 @@ fn unknown(wanted: &str, themes: &[Theme], own: &[String]) -> String {
 }
 
 /// Puts a theme into `place`, as a whole or not at all.
-fn install(place: &Path, theme: &Theme, fetch: &dyn Fetch) -> Result<()> {
+pub fn install(place: &Path, theme: &Theme, fetch: &dyn Fetch) -> Result<()> {
     let private =
         Private::inside(place).with_context(|| format!("cannot write {}", shown(place)))?;
     let (got, whole) = (private.path().join("got"), private.path().join("theme"));

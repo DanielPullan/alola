@@ -117,6 +117,8 @@ pub struct Instead {
     pub settings: Map<String, Json>,
     /// Takes the place of the site's `base_url`. It ends with `/`.
     pub address: Option<String>,
+    /// The folder with the theme's folder, in place of the site's `themes`.
+    pub themes: Option<PathBuf>,
 }
 
 /// What a visitor asks for.
@@ -358,6 +360,8 @@ impl Site {
         }
         let maybe_old = left_out::maybe_old_plugins(root);
         let mut kept_escapes = None;
+        let themes = instead.themes.clone();
+        let themes = themes.unwrap_or_else(|| root.join("themes"));
         let theme_source = match kept {
             Some(kept) => {
                 warnings.extend(kept.warnings.iter().cloned());
@@ -365,7 +369,8 @@ impl Site {
                 kept.running.theme_source.clone()
             }
             None => {
-                let mut source = ThemeSource::load(root, &cfg.theme, cfg.count, &mut warnings)?;
+                let mut source =
+                    ThemeSource::load((root, &themes), &cfg.theme, cfg.count, &mut warnings)?;
                 if left_out::is_off("PicoDeprecated", &cfg.raw) {
                     // Pico then treats every theme as a new one.
                     source.version = ThemeVersion::CURRENT;
@@ -431,7 +436,7 @@ impl Site {
         let mut theme = match kept {
             Some(kept) => kept.running.theme.clone(),
             None => {
-                let theme = load_theme(root, &cfg.theme, &page_templates)?;
+                let theme = load_theme(&themes, &cfg.theme, &page_templates)?;
                 warnings.extend(theme.warnings.iter().cloned());
                 warnings.extend(theme.errors.iter().map(ToString::to_string));
                 theme
@@ -1533,8 +1538,8 @@ pub(crate) fn check_folder(root: &Path) -> Result<()> {
     }
 }
 
-fn load_theme(root: &Path, name: &str, page_templates: &BTreeSet<String>) -> Result<ThemeEnv> {
-    let dir = root.join("themes").join(name);
+fn load_theme(themes: &Path, name: &str, page_templates: &BTreeSet<String>) -> Result<ThemeEnv> {
+    let dir = themes.join(name);
     ThemeEnv::load_for_pages(&dir, page_templates).map_err(|errors| {
         let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
         anyhow!("the theme \"{name}\" can't be used:\n{}", errors.join("\n"))
@@ -1611,12 +1616,12 @@ struct ThemeSettings {
 impl ThemeSource {
     /// `count` is that of the site's settings, which Pico reads first.
     fn load(
-        root: &Path,
+        folders: (&Path, &Path),
         name: &str,
         mut count: YamlCount,
         warnings: &mut Vec<String>,
     ) -> Result<ThemeSource> {
-        let dir = theme_folder(root, name)?;
+        let dir = theme_folder(folders, name)?;
         let file = dir.join("pico-theme.yml");
         let is_there = file.is_file() || file.is_symlink();
         let mut own = if is_there {
@@ -1759,8 +1764,7 @@ fn check_twig_options(
 }
 
 /// The folder of the theme, which must be inside `themes`.
-fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
-    let themes = root.join("themes");
+fn theme_folder((root, themes): (&Path, &Path), name: &str) -> Result<PathBuf> {
     let is_plain = !name.is_empty()
         && !name.contains(['\\', '\0'])
         && Path::new(name)
@@ -1784,7 +1788,7 @@ fn theme_folder(root: &Path, name: &str) -> Result<PathBuf> {
     }
     let real = real?;
     let real_themes =
-        real_path(&themes).with_context(|| format!("cannot read {}", shown(&themes)))?;
+        real_path(themes).with_context(|| format!("cannot read {}", shown(themes)))?;
     if real == real_themes || !real.starts_with(&real_themes) {
         bail!("setting \"theme\": \"{name}\" leads to outside the folder themes");
     }

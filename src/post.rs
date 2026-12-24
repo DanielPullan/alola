@@ -40,22 +40,6 @@ pub struct Made {
 
 /// Makes a post in `folder`, which is a path in the site's `content/`.
 pub fn make(root: &Path, folder: Option<&Path>, title: &str) -> Result<Made> {
-    write(root, folder, title, None, ("", "Write here.\n"))
-}
-
-/// The same, but its name starts with `_`, so nobody sees it yet, and it has no text.
-/// Without a `template`, it gets the one that the other posts have.
-pub fn make_draft(root: &Path, folder: &Path, title: &str, template: Option<&str>) -> Result<Made> {
-    write(root, Some(folder), title, template, ("_", ""))
-}
-
-fn write(
-    root: &Path,
-    folder: Option<&Path>,
-    title: &str,
-    template: Option<&str>,
-    (before_name, words): (&str, &str),
-) -> Result<Made> {
     let title = one_line(title);
     let Some(name) = file_name(&title) else {
         bail!(
@@ -71,24 +55,18 @@ fn write(
     };
     let place = content.join(&folder);
     let ext = &site.cfg.content_ext;
-    let file = format!("{before_name}{name}{ext}");
-    // A draft gets the other name one day.
-    for name in [&format!("{name}{ext}"), &file] {
-        if let Some(other) = already_there(&place, name, ext)? {
-            bail!(
-                "there is already {} (hint: take another title, or go on in that file)",
-                for_reader(&other)
-            );
-        }
+    let file = format!("{name}{ext}");
+    if let Some(other) = already_there(&place, &file, ext)? {
+        bail!(
+            "there is already {} (hint: take another title, or go on in that file)",
+            for_reader(&other)
+        );
     }
-
-    let zone = date::time_zone(&site.cfg.timezone).unwrap_or(TimeZone::UTC);
-    let today = zone.to_datetime(Timestamp::now()).date();
-    let mut text = format!("---\nTitle: {}\nDate: {today}\n", yaml::text(&title));
-    if let Some(template) = template.or_else(|| same_template(&site, &folder)) {
-        text += &format!("Template: {}\n", yaml::text(template));
-    }
-    text += &format!("---\n\n{words}");
+    let template = same_template(&site, &folder);
+    let text = format!(
+        "{}Write here.\n",
+        front_matter(&title, template, &site.cfg.timezone)
+    );
     let path = place.join(&file);
     let cannot = || format!("cannot write {}", for_reader(&path));
     // This never opens a file that is there.
@@ -99,6 +77,21 @@ fn write(
         file: for_reader(&path),
         address: address(root, &path),
     })
+}
+
+/// The start of a post of today.
+pub fn front_matter(title: &str, template: Option<&str>, timezone: &str) -> String {
+    let zone = date::time_zone(timezone).unwrap_or(TimeZone::UTC);
+    let today = zone.to_datetime(Timestamp::now()).date();
+    let mut text = "---\n".to_owned();
+    if !title.is_empty() {
+        text += &format!("Title: {}\n", yaml::text(title));
+    }
+    text += &format!("Date: {today}\n");
+    if let Some(template) = template {
+        text += &format!("Template: {}\n", yaml::text(template));
+    }
+    text + "---\n\n"
 }
 
 /// A plugin can give pages other addresses, so this asks the site as it is now.
@@ -117,7 +110,7 @@ fn for_reader(path: &Path) -> String {
 }
 
 /// Without line ends and other control characters, which could start a new header.
-fn one_line(title: &str) -> String {
+pub fn one_line(title: &str) -> String {
     let title = title.replace(char::is_control, " ");
     title.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -267,7 +260,7 @@ pub fn already_there(folder: &Path, name: &str, ext: &str) -> Result<Option<Path
 }
 
 /// The template that all posts of the folder have.
-fn same_template<'a>(site: &'a Site, folder: &Path) -> Option<&'a str> {
+pub fn same_template<'a>(site: &'a Site, folder: &Path) -> Option<&'a str> {
     let folder = shown(folder);
     let posts = site.pages.iter();
     let posts = posts.filter(|page| is_post(page) && folder_of(page) == folder);

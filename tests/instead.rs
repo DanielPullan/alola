@@ -182,3 +182,31 @@ fn every_address_can_be_below_another() {
     let one = site.pages.iter().find(|page| page.id == "blog/one");
     assert_eq!(one.unwrap().url, "http://127.0.0.1:1234/abc/blog/one");
 }
+
+#[test]
+fn the_theme_can_be_in_another_folder() {
+    let here = [("themes/here/index.twig", "here")];
+    let root = folder(&[FILES, &here].concat());
+    let other = folder(&[
+        (
+            "themes/away/index.twig",
+            "away {{ site_title }} {{ theme_url }}",
+        ),
+        ("themes/away/style.css", "a{}"),
+    ]);
+    let before = all(root.path());
+    let instead = Instead {
+        settings: json!({"theme": "away"}).as_object().unwrap().clone(),
+        themes: Some(other.path().join("themes")),
+        ..Instead::default()
+    };
+    let site = Site::load_with(root.path(), &instead).unwrap();
+    assert!(body(&site, "/").1.starts_with("away Mine "));
+    assert_eq!(all(root.path()), before);
+    // It isn't looked for in both.
+    let instead = Instead {
+        settings: json!({"theme": "here"}).as_object().unwrap().clone(),
+        ..instead
+    };
+    assert!(Site::load_with(root.path(), &instead).is_err());
+}
