@@ -25,23 +25,36 @@ fn write(place: &Path, text: &str) {
     fs::write(place, text).unwrap();
 }
 
-/// All files below a folder, with their texts.
+/// All files below a folder, with their texts. A server that lost its client may still finish
+/// its last step: a file that moves meanwhile starts the look again.
 fn all(folder: &Path) -> BTreeMap<String, String> {
+    for _ in 0..50 {
+        match look(folder) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            found => return found.unwrap(),
+        }
+    }
+    look(folder).unwrap()
+}
+
+fn look(folder: &Path) -> std::io::Result<BTreeMap<String, String>> {
     let mut found = BTreeMap::new();
     let mut folders = vec![folder.to_owned()];
     while let Some(above) = folders.pop() {
-        for entry in fs::read_dir(above).unwrap() {
-            let path = entry.unwrap().path();
+        for entry in fs::read_dir(above)? {
+            let path = entry?.path();
             if path.is_dir() {
                 folders.push(path);
                 continue;
             }
             let name = path.strip_prefix(folder).unwrap().to_str().unwrap();
-            let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
+            let text = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
             found.insert(name.replace('\\', "/"), text);
         }
     }
-    found
+    Ok(found)
 }
 
 fn texts(files: &[(&str, &str)]) -> BTreeMap<String, String> {
