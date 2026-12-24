@@ -58,7 +58,7 @@ export async function listView() {
   const time = p => +new Date(typeof p.modified === 'number' ? p.modified * 1000 : p.modified || 0), drafts = above.filter(p => p.state === 'draft').sort((a, b) => time(b) - time(a)), lead = drafts[0];
   const rest = [...above.filter(p => p.state !== 'draft' && p.state !== 'scheduled').sort(byDate), ...above.filter(p => p.state === 'scheduled').sort((a, b) => byDate(b, a)), ...drafts.slice(1)];
   const below = posts.filter(p => p.kind === 'post' && p.online && !(p.state === 'archived' && !p.waits)).sort(byDate), arch = posts.filter(p => p.state === 'archived');
-  const none = !posts.some(p => p.kind === 'post'), f = filtering(), missed = S.pages.find(p => p.missed), pages = pagesView(posts.filter(p => p.kind === 'page' && (p.online || !out)));
+  const none = !posts.some(p => p.kind === 'post'), f = filtering(), missed = S.pages.find(p => p.missed), pages = posts.filter(p => p.kind === 'page' && (p.online || !out));
   let stopped = '';
   if (lead) try { stopped = lastLine(split((await get('page', { file: lead.file })).text)[1]); } catch { /* the list is there without it */ }
   const online = siteAddress(), unknown = !out && above.concat(posts).some(p => p.state === 'not_online');
@@ -74,18 +74,25 @@ export async function listView() {
           : lead ? h('div.lead', h('div', h('h1', { tabIndex: -1 }, h('a', { href: hrefOf(lead.file) }, label(lead))), stopped ? h('p.last', stopped, h('span.caret')) : h('p.last.soft', w.noText), h('div.meta', stateLine(lead), h('span', plain(w.saved, { when: when(lead.modified) })))),
             h('div.acts', h('a.b.big', { href: hrefOf(lead.file) }, w.carryOn), dots(lead)))
             : [h1(w.heading, 'vh'), !rest.length && h('p.soft.big-soft', w.noDrafts)],
-        rest.length ? [h('h2.vh', unknown ? w.heading : w.also), h('ul.rows', rest.map(p => row(p)))] : null, !out && h('div.tight.gap-l', pages)))),
-    h('div#down.down', { hidden: f }, h('div.wave'), h('div.water', h('div.wrap.two', h('section', { 'aria-labelledby': 'hs' },
+        out ? rest.length ? [h('h2.vh', w.also), h('ul.rows', rest.map(p => row(p)))] : null
+          : beside(rest.length ? h('section.posts', { 'aria-labelledby': 'hr' }, h('h2#hr', w.posts), h('ul.rows', rest.map(p => row(p)))) : null, rest.length, pages)))),
+    h('div#down.down', { hidden: f }, h('div.wave'), h('div.water', h('div.wrap', beside(h('section', { 'aria-labelledby': 'hs' },
       h('div.place', h('h2#hs', w.online), out && online && h('a', { href: online, target: '_blank', rel: 'noopener' }, bare(online)), h('span.soft', unknown ? w.whatFirst : w.what)),
       below.length ? h('ul.rows', below.map(p => row(p, true))) : h('p.soft', none ? w.nothingBelow : w.noPostsBelow),
-      h('div.more', arch.length ? button(plain(w.archived, { n: arch.length }), () => { S.show = 'archived'; $('#show').value = S.show; draw(); scrollTo(0, 0); $('#show').focus(); }, 'q') : null, h('a.q', { href: '#/bin' }, S.inBin === undefined ? w.bin : plain(w.binOf, { n: S.inBin })))),
-    out && pages))))];
+      h('div.more', arch.length ? button(plain(w.archived, { n: arch.length }), () => { S.show = 'archived'; $('#show').value = S.show; draw(); scrollTo(0, 0); $('#show').focus(); }, 'q') : null, h('a.q', { href: '#/bin' }, S.inBin === undefined ? w.bin : plain(w.binOf, { n: S.inBin })))), below.length, out ? pages : null)))))];
 }
-function pagesView(list) {
+/* Pages stand beside the posts. With few posts or none they take the width, so that there is no gap */
+function beside(posts, n, pages) {
+  if (!pages) return posts;
+  const wide = !n || !pages.length || (n < 3 && pages.length > 4), all = pagesView(pages, wide);
+  return all ? h(wide ? 'div.over' : 'div.two', posts, all) : posts;
+}
+function pagesView(list, wide) {
   const one = p => h('li.row', h('div', h('a.t', { href: hrefOf(p.file) }, label(p)), (p.waits && published()) || p.safety || p.state === 'draft' || p.state === 'archived' ? h('div.meta', stateLine(p)) : null), dots(p));
   const groups = [...new Set(list.map(p => p.group).filter(Boolean))].sort(), autos = S.pages.filter(p => p.auto), index = g => S.pages.find(p => p.file === g + '/index.md')?.title || g[0].toUpperCase() + g.slice(1);
   const first = p => p.id === 'index' ? 0 : 1;
-  return h('section.pages', { 'aria-labelledby': 'hp' }, h('h2#hp', w.pages), h('ul.rows', list.filter(p => !p.group).sort((a, b) => first(a) - first(b)).map(one)),
+  const top = list.filter(p => !p.group).sort((a, b) => first(a) - first(b)); if (!list.length && !autos.length) return null;
+  return h('section.pages', { class: wide ? 'wide' : '', 'aria-labelledby': 'hp' }, h('h2#hp', w.pages), top.length ? h('ul.rows', top.map(one)) : null,
     groups.map(g => [h('h3', index(g)), h('ul.rows', list.filter(p => p.group === g).map(one))]),
     autos.length ? h('details', h('summary', w.auto(autos.length)), h('dl', autos.map(p => [h('dt', h('a.linkish', { href: hrefOf(p.file) }, p.title || p.id)), h('dd', plain(w.autos[p.auto], { name: p.title }))]))) : null);
 }

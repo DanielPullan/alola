@@ -37,7 +37,7 @@ export const W = {
     noneTitle: 'Nothing is written yet.', none: 'Start with something small. It stays up here, where only you see it, until you publish.', first: 'Write the first post',
     heading: 'Your writing', noDrafts: 'No drafts. Everything you wrote is online.', also: 'Also only on this computer',
     online: 'Online', what: 'What readers see. Everything above this line is only on your computer.', nothingBelow: 'Nothing here either. This is where your posts go when you publish.', noPostsBelow: 'No posts yet. The ones above come down here when you publish.',
-    firstTime: '**Alola hasn’t published this site yet,** so it can’t know what is online already. After the first time, each post and page says how it stands.', whatFirst: 'What Alola has published stands below this line.',
+    posts: 'Posts', firstTime: '**Alola hasn’t published this site yet,** so it can’t know what is online already. After the first time, each post and page says how it stands.', whatFirst: 'What Alola has published stands below this line.',
     archived: 'Archived ({n})', bin: 'Bin', binOf: 'Bin ({n})', pages: 'Pages', auto: n => `${n} more that fill themselves`,
     autos: { posts: 'every post, the newest first', tags: 'the tags, and the posts of each', tag: 'the posts with this tag', search: 'a box to search in', missing: 'what readers get when a page is missing', group: 'everything in {name}', template: 'made by the theme' },
     tag: 'Show posts with the tag {tag}', matches: n => n ? some(n, 'match', 'matches') : 'Nothing found', withTag: '{matches} with the tag {tag}', everything: 'Show everything again', searched: 'Titles, tags and texts were searched, in drafts and archived posts too.',
