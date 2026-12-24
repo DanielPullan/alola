@@ -296,7 +296,8 @@ impl Server {
             https: false,
         };
         let url = logged_path(uri.path());
-        let says_why = self.is_private && is_local_host(&request.host);
+        // A proxy at the same computer passes on what a visitor far away asks.
+        let says_why = self.is_private && is_local_host(&request.host) && !is_passed_on(headers);
         match site.files.target(uri.path()) {
             Target::Page(path) => {
                 request.path = path;
@@ -403,6 +404,14 @@ impl Server {
             }
         }
     }
+}
+
+/// Whether a proxy says that it passes on what somebody else asks.
+fn is_passed_on(headers: &HeaderMap) -> bool {
+    headers.keys().any(|name| {
+        let name = name.as_str();
+        ["forwarded", "via", "x-real-ip"].contains(&name) || name.starts_with("x-forwarded-")
+    })
 }
 
 fn logged_path(path: &str) -> String {
@@ -668,6 +677,29 @@ mod tests {
         // The log has it each time.
         server.log.finish(Duration::from_secs(20));
         assert_eq!(kept.text().matches("content/bad.md:2").count(), 18);
+    }
+
+    /// A proxy at this computer may leave the `Host` as the visitor sent it.
+    #[tokio::test]
+    async fn a_visitor_through_a_proxy_does_not_see_what_is_wrong() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut server, _) = server(root.path());
+        server.is_private = true;
+        for (name, says_why) in [
+            ("accept", true),
+            ("forwarded", false),
+            ("via", false),
+            ("x-real-ip", false),
+            ("x-forwarded-for", false),
+            ("X-Forwarded-Proto", false),
+        ] {
+            let request = Request::get("/bad").header(HOST, "localhost");
+            let request = request.header(name, "x").body(Body::empty()).unwrap();
+            let response = with_server(server.clone()).oneshot(request).await.unwrap();
+            let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let text = String::from_utf8(body.to_vec()).unwrap();
+            assert_eq!(text.contains("bad.md"), says_why, "{name}");
+        }
     }
 
     #[tokio::test]
