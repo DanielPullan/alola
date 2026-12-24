@@ -1,0 +1,7 @@
+{# The pages with the tag that this one has in its header `Filter`. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% set found = pages|apply_tag_filter|filter(page => not page.hidden)|sort_by('time')|reverse %}
+<p class="lede">{{ found|length ?: 'No' }} {{ found|length == 1 ? 'page' : 'pages' }}. <a href="{{ 'tags'|link }}">All tags</a></p>
+{% include 'cards.twig' with { cards: found } %}
+{% endblock %}

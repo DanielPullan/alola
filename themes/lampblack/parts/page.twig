@@ -1,0 +1,11 @@
+{# A page: its title stands up, its shadow lies below it. The title is the first line of the text, or else the header `Title`. #}
+{% import 'shadows.twig' as shadows %}
+{% set here = current_page ? current_page.id : '404' %}
+{% set shadow = shadows.pick(here, meta.shadow)|trim %}
+{% set cut = content|trim|slice(0, 3) == '<h1' ? content|split('</h1>', 2) : ['', content] %}
+<header class="stand">
+    <div>{% if cut[0] %}{{ cut[0]|raw }}</h1>{% elseif meta.title %}<h1>{{ meta.title }}</h1>{% endif %}
+    {{ shadows.cast(shadow, meta.says) }}</div>
+    {{ shadows.wall(shadow, theme_url) }}
+</header>
+{% if cut[1]|trim %}<div class="text">{{ cut[1]|raw }}</div>{% endif %}

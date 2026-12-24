@@ -1,0 +1,24 @@
+{# One post, or one project. #}
+{% extends 'layout.twig' %}
+{% block main %}
+{% set folder = '/' in current_page.id ? current_page.id|split('/')|first : '' %}
+<article class="pillow read">
+{% if '<h1' not in content %}<h1>{{ name }}</h1>{% endif %}
+{% if meta.date or meta.status %}<p class="when">{% if meta.date %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.date_formatted }}</time>{% endif %}{{ meta.date and meta.status ? ' · ' }}{{ meta.status }}</p>{% endif %}
+{% include 'weights.twig' with { text: content } %}
+<div class="words">{{ content }}</div>
+</article>
+{% include 'post-tags.twig' %}
+{% if folder %}
+{% set newer = null %}{% set older = null %}{% set passed = false %}
+{% for page in pages(folder)|filter(page => page.date and not page.hidden)|sort_by('time') %}
+{% if page.id == current_page.id %}{% set passed = true %}{% elseif not passed %}{% set older = page %}{% elseif newer is null %}{% set newer = page %}{% endif %}
+{% endfor %}
+{% if passed and (older or newer) %}
+<nav class="pager" aria-label="Before and after">
+{% if newer %}<a href="{{ newer.url }}" rel="next"><span>Above</span> {{ newer.title }}</a>{% endif %}
+{% if older %}<a class="older" href="{{ older.url }}" rel="prev"><span>Below</span> {{ older.title }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

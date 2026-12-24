@@ -1,0 +1,31 @@
+{# The front page, and all pages that ask for no other template. #}
+{% extends "base.twig" %}
+{% import 'paints.twig' as paints %}
+{% block page %}{{ current_page.id == 'index' ? 'front' : 'plain' }}{% endblock %}
+{% block main %}
+{% if current_page.id == 'index' %}
+{% set posts = pages('blog')|filter(p => not p.hidden)|sort_by('time', 'top')|reverse %}
+{% set projects = pages('projects')|filter(p => not p.hidden and p.meta.status|default('')|lower != 'retired')|sort_by('time', 'top')|reverse %}
+{% set fan = posts|slice(0, projects|length ? 4 : 6)|merge(projects|slice(0, 2)) %}
+<section class="hello">
+    <div class="text">{% include 'parts/content.twig' %}
+    {% if fan|length > 1 %}<p class="pick" hidden><button type="button">Choose for me</button> <span role="status"></span></p>{% endif %}</div>
+    {% if meta.image %}<img class="me" src="{{ meta.image|url }}" alt="" width="184" height="184">{% endif %}
+</section>
+{% if fan|length %}
+<ul class="fan">
+{% for p in fan %}
+    <li style="{{ paints.style(p) }}"><a href="{{ p.url }}">
+        <span class="say">{{ p.title ?: p.id }}</span>
+        {% include 'parts/pic.twig' with {page: p} %}
+        <span class="chip"><b>{{ paints.name(p) }}</b>{% if p.time %} <span>No. {{ p.time|date('ymd') }}</span>{% endif %}</span>
+    </a></li>
+{% endfor %}
+</ul>
+<p class="all">{% if posts|length %}<a href="{{ 'blog'|link }}">All posts</a>{% endif %}{% if projects|length %} <a href="{{ 'projects'|link }}">All projects</a>{% endif %}</p>
+{% endif %}
+{% else %}
+<article class="page text">{% include 'parts/content.twig' %}</article>
+{% endif %}
+{% endblock %}
+{% block script %}{% if current_page.id == 'index' %}<script src="{{ theme_url }}/js/choose.js" defer></script>{% endif %}{% endblock %}

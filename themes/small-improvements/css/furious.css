@@ -1,0 +1,28 @@
+/* The newest page. No grid. */
+*{box-sizing:border-box}
+html{background:#070b1c;color:#fff;font:400 19px/1.7 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;overflow-x:clip;overflow-wrap:break-word}
+a{color:inherit}a:focus-visible{outline:8px solid #ffd21f;outline-offset:6px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:8px;background:#fff;color:#000;padding:8px;z-index:9}
+.day,h1,h2,h3{font-family:Impact,Haettenschweiler,"Anton","Arial Narrow Bold",sans-serif;font-weight:400;margin:0;text-transform:uppercase}
+/* A piece of the tidy page is still there */
+.wreck{position:absolute;z-index:3;top:46px;right:5vw;max-width:min(430px,74vw);transform:rotate(5deg);background:#f6f9fa;color:#3b525d;font-size:17px;line-height:1.5;padding:14px 26px 22px 22px;clip-path:polygon(0 0,92% 0,100% 34%,94% 52%,99% 100%,38% 100%,33% 90%,27% 100%,0 100%)}
+.wreck>a{display:block;font-size:20px;line-height:1.3;text-decoration:none;padding-right:12px}
+.wreck nav a{display:inline-block;font-size:15px;margin-right:12px}.wreck [aria-current]{text-decoration-thickness:3px}
+.day{background:#e8320a;color:#070b1c;line-height:.82;padding:9vw 0;overflow:hidden}
+.day span{display:block;font-size:24vw;margin-left:3vw}.day span+span{font-size:45vw;color:#fff;margin:-3vw 0 -6vw 1vw;letter-spacing:-.01em}
+.day span+.d5{font-size:37vw}
+.sea{display:block;width:100%;height:24vw;margin-top:-20vw;position:relative}.sea .b{fill:#1b3fd1}.sea .f{fill:#070b1c}
+h1{font-size:clamp(3rem,11vw,10rem);line-height:.95;padding:2vw 5vw 3vw;color:#ffd21f;text-wrap:balance}h1.long{font-size:clamp(2.4rem,7vw,6.4rem)}
+.facts{font-size:18px;font-weight:600;line-height:1.6;margin:0 5vw 32px}
+.words{max-width:42em;margin:0 5vw;padding-bottom:40px}.words h1{padding-inline:0}.words p{margin:0 0 1.2em}
+.words h2{font-size:clamp(2.4rem,7vw,5rem);line-height:1;color:#ff5a2e;margin:.8em 0 .3em}.words h3{font-size:2rem;line-height:1.1;margin:1em 0 .3em}
+.words pre{overflow-x:auto;background:#141b38;padding:18px 22px}.words code{font:16px/1.6 ui-monospace,Menlo,Consolas,monospace;background:#141b38}
+.words img{display:block;max-width:calc(100% - 12px);height:auto;margin:40px 6px;transform:rotate(-2deg);border:10px solid #fff}
+blockquote{margin:1.6em 0;padding:18px 26px 1px;background:#ffd21f;color:#070b1c;font-weight:700;transform:rotate(1deg)}
+table{width:100%;border-collapse:collapse;margin:0 0 1.4em}th,td{text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-bottom:3px solid #1b3fd1}
+hr{border:0;height:8px;background:#e8320a;margin:2em 0}
+footer{background:#ffd21f;color:#070b1c;padding:5vw 5vw 40px}footer p{margin:0;font-size:15px;line-height:1.5}footer p a{margin-left:10px}
+footer .out{font:400 clamp(2.2rem,7vw,7rem)/.95 Impact,Haettenschweiler,"Arial Narrow Bold",sans-serif;margin-bottom:6vw}
+.out span{display:block;font:600 18px/1.6 "Avenir Next","Segoe UI",system-ui,sans-serif}footer .out a{margin:0;text-decoration:none}.out a:hover{text-decoration:underline}
+@media(max-width:600px){.wreck{right:12px;top:18px;transform:rotate(3deg);max-width:84vw}.day{padding-top:178px}.day span{font-size:30vw}.sea{height:30vw}h1{font-size:14vw;padding-top:16px}h1.long{font-size:10.5vw}}

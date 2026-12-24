@@ -1,0 +1,9 @@
+{# A box for each month from the first page to the newest, no more than twenty years of them. #}
+{% if all %}
+{% set end = newest.time|date('Y') * 12 + newest.time|date('n') %}
+{% set start = max(first.time|date('Y') * 12 + first.time|date('n'), end - 239) %}
+{% set written = [] %}
+{% for page in all %}{% set written = written|merge([page.time|date('Y') * 12 + page.time|date('n')]) %}{% endfor %}
+<div class="boxes" role="img" aria-label="One box for each of {{ end - start + 1 }} months, coloured in where something was written">{% for month in start..end %}<i{% if loop.last %} class="{{ theme.calm ? 'on' : 'oh' }}"{% elseif month in written %} class="on"{% endif %}></i>{% endfor %}</div>
+<p class="years">One little box for each month, coloured in when something was written.</p>
+{% endif %}

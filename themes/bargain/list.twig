@@ -1,0 +1,6 @@
+{# A page with a list below its text. #}
+{% extends 'layout.twig' %}
+{% block main %}
+<div class="intro">{% if '<h1' not in content %}<h1>{{ meta.title }}</h1>{% endif %}{{ content }}</div>
+{% block list %}{% endblock %}
+{% endblock %}

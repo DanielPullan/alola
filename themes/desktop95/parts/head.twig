@@ -1,0 +1,23 @@
+{# What every page has in its head. #}
+{% set title = (lost ? '404 ' : '') ~ (section == 'index' ? site_title : (meta.title ?: 'Untitled') ~ ' — ' ~ site_title) %}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0d4a5a">
+{% if meta.description %}<meta name="description" content="{{ meta.description }}">
+<meta property="og:description" content="{{ meta.description }}">
+{% endif %}
+<meta property="og:title" content="{{ meta.title ?: site_title }}">
+<meta property="og:site_name" content="{{ site_title }}">
+<meta property="og:type" content="{{ meta.date and not lost ? 'article' : 'website' }}">
+{% if meta.date and not lost %}<meta property="article:published_time" content="{{ meta.time|date('Y-m-d') }}">
+{% endif %}
+{% if meta.image %}<meta property="og:image" content="{{ meta.image|url }}">
+{% endif %}
+{% if not lost %}<meta property="og:url" content="{{ current_page.url }}">
+<link rel="canonical" href="{{ current_page.url }}">
+{% endif %}
+<link rel="icon" href="{{ (theme.icon ?: '%assets_url%/icon.svg')|url }}">
+<link rel="alternate" type="application/rss+xml" href="{{ 'feed'|link }}" title="{{ site_title }}">
+<link rel="stylesheet" href="{{ theme_url }}/css/site.css">

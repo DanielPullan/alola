@@ -1,0 +1,13 @@
+{# A project whose `Status` says that it is over goes below. #}
+{% extends 'base.twig' %}
+{% block main %}
+{% set over = ['retired', 'finished', 'archived', 'abandoned', 'closed'] %}
+{% set projects = pages('projects')|filter(page => page.date and not page.hidden)|sort_by('time')|reverse %}
+{% set retired = projects|filter(page => page.meta.status|default('')|lower in over) %}
+{% include 'parts/heading.twig' %}
+{% include 'parts/days.twig' with {cards: projects|filter(page => page.meta.status|default('')|lower not in over)} %}
+{% if retired %}
+<h2>No further improvements</h2>
+{% include 'parts/days.twig' with {cards: retired} %}
+{% endif %}
+{% endblock %}

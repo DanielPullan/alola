@@ -1,0 +1,9 @@
+{# All projects, the newest first. Those with `Status: Retired` have a row of their own. #}
+{% extends 'layout.twig' %}
+{% block main %}
+  {% set all = pages('projects')|filter(p => not p.hidden)|sort_by('time', 'top')|reverse %}
+  {% set old = all|filter(p => p.meta.status|default('')|lower == 'retired') %}
+  <div class="text">{% include 'parts/content.twig' %}</div>
+  {% include 'nights.twig' with {cards: all|filter(p => p.meta.status|default('')|lower != 'retired')} %}
+  {% if old|length %}<section class="row"><h2>Set below the horizon</h2>{% include 'nights.twig' with {cards: old} %}</section>{% endif %}
+{% endblock %}

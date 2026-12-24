@@ -1,0 +1,32 @@
+{% set theme = config.theme_config %}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set is_front = not lost and current_page.id == 'index' %}
+{% set own = lost ? '' : current_page.id|replace({'/index': ''}) %}
+{% set name = meta.title|default(lost ? 'Not found' : '') %}
+{% set posts = pages('blog')|filter(page => page.date and not page.hidden)|sort_by('time')|reverse %}
+{% set ache %}{% include 'ache.twig' with { text: content, said: meta.headache, listed: is_front ? min(posts|length, 5) : (own == 'blog' ? posts|length : 0) } %}{% endset %}
+{% set ache = ache|trim %}
+<!DOCTYPE html>
+<html lang="{{ theme.language|default('en') }}">
+<head>
+{% include 'head.twig' %}
+</head>
+<body style="--h:{{ ache }}">
+<a class="skip" href="#main">Skip to the text</a>
+<header>
+<a class="name" href="{{ 'index'|link }}">{{ site_title }}</a>
+{% include 'meter.twig' %}
+</header>
+<div class="desk{{ theme.menu ? '' : ' alone' }}">
+{% if theme.menu %}
+<nav class="menu" aria-label="Menu"><ul>
+{% include 'menu.twig' %}
+</ul></nav>
+{% endif %}
+<main id="main"><article>{% block main %}{% endblock %}</article></main>
+</div>
+<footer>
+<p>{{ theme.footer|default('© ' ~ 'now'|date('Y') ~ ' ' ~ site_title) }} <a href="{{ 'feed'|link }}">Feed</a></p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{# The name of the site. Each letter hangs lower than the one before, and the last has given up.
+   The drop is a share of the way through the name, so long names sink as far as short ones. #}
+{% set parts = site_title|split(' ')|filter(part => part|trim) %}
+{% set count = site_title|replace({' ': ''})|split('')|length %}
+{% set longest = 1 %}
+{% for part in parts %}{% set longest = max(longest, part|split('')|length) %}{% endfor %}
+{% set n = 0 %}
+<a class="{{ count > 34 ? 'long' : (count > 16 ? 'middling' : 'short') }}" style="--longest:{{ max(longest, 4) }}" href="{{ 'index'|link }}" aria-label="{{ site_title }}">
+{%- for part in parts %}<span aria-hidden="true">{% for letter in part|split('') %}{% set n = n + 1 %}<i style="--t:{{ (count > 1 ? (n - 1) / (count - 1) : 0)|round(3) }}">{{ letter }}</i>{% endfor %}</span> {% endfor -%}
+</a>

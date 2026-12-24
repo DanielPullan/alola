@@ -1,0 +1,7 @@
+{# All posts, the newest first. #}
+{% extends 'base.twig' %}
+{% block main %}
+{% include 'parts/heading.twig' %}
+{% include 'parts/days.twig' with {cards: pages('blog')|filter(page => page.date and not page.hidden)|sort_by('time')|reverse} %}
+{% include 'parts/months.twig' %}
+{% endblock %}

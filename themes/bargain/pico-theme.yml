@@ -1,0 +1,10 @@
+api_version: 3
+
+# Headers of the pages that the templates read, and their names there: meta.image
+meta:
+    Image: image
+    ImageAlt: image_alt
+    Tags: tags
+    Promise: promise
+    Status: status
+    Retired: retired

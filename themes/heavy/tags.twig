@@ -1,0 +1,11 @@
+{# All the tags, with how many pages have them. #}
+{% extends 'list.twig' %}
+{% block list %}
+<ul class="tag-cloud">
+{% for tag in get_all_tags()|sort %}
+{# Of the page that is shown, `tags` is a list; of the others, the text in the header. #}
+{% set count = pages|filter(page => page.id != current_page.id and not page.hidden and tag in page.meta.tags|replace({', ': ','})|split(','))|length %}
+<li>{% include 'tag-link.twig' %}</li>
+{% endfor %}
+</ul>
+{% endblock %}

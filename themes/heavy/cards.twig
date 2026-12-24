@@ -1,0 +1,6 @@
+{# Each pillow is heavier than the one above. #}
+<ol class="sinking{% if sunk|default(false) %} sunk{% endif %}">
+{% for card in cards %}
+<li style="--i:{{ min(loop.index0, 5) }}"><a class="pillow" href="{{ card.url }}">{% if card.date %}<time datetime="{{ card.time|date('Y-m-d') }}">{{ card.date_formatted }}</time>{% endif %}<b>{{ card.title|default(card.id) }}</b>{% include 'weights.twig' with { text: card.id|content } %}</a></li>
+{% endfor %}
+</ol>

@@ -1,0 +1,12 @@
+{# All tags, with the number of pages that have them. #}
+{% set counts = {} %}
+{% for page in pages if not page.hidden and page.meta.tags %}
+  {% for tag in (page.meta.tags is iterable ? page.meta.tags : page.meta.tags|split(',')) if tag|trim %}
+    {% set name = tag|trim %}
+    {% set counts = counts|merge({ (name): (counts[name] ?: 0) + 1 }) %}
+  {% endfor %}
+{% endfor %}
+<ul class="tag-cloud">
+  {% for tag in counts|keys|sort %}<li>{% include 'parts/tag.twig' with { count: counts[tag] } %}</li>
+  {% endfor %}
+</ul>

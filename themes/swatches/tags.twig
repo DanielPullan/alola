@@ -1,0 +1,14 @@
+{# A chip for each page in content/tags/. #}
+{% extends "base.twig" %}
+{% import 'paints.twig' as paints %}
+{% block page %}log{% endblock %}
+{% block main %}
+<div class="loghead text">{% include 'parts/content.twig' %}</div>
+<ul class="chips">
+{% for tag in pages('tags')|sort_by('title') if not tag.hidden %}
+    {% set word = tag.meta.filter|default('') %}
+    {% set n = pages|filter(p => not p.hidden and p.id != current_page.id and word and word in (p.meta.tags is iterable ? p.meta.tags : p.meta.tags|default('')|replace({', ': ','})|split(',')))|length %}
+    <li style="{{ paints.style(tag) }}"><a href="{{ tag.url }}"><span class="chip"><b>#{{ tag.title }}</b> <span>{{ n }} {{ n == 1 ? 'page' : 'pages' }}</span></span></a></li>
+{% endfor %}
+</ul>
+{% endblock %}

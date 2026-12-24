@@ -1,0 +1,16 @@
+{# Pages as offers on a leaflet. #}
+{% if cards %}
+<ul class="offers">
+{% for card in cards %}
+  {% set size = card.id|content|striptags|replace({"\n": ' '})|split(' ')|filter(word => word|trim)|length %}
+  <li>
+    {% if card.meta.promise %}<p class="burst{% if card.meta.promise|split('')|length > 24 %} full{% endif %}"><span>You get</span> <b>{{ card.meta.promise }}</b></p>
+    {% else %}<p class="burst"><span>Only</span> <b>{{ max(1, (size / 213)|round(0, 'ceil')) }} min</b></p>{% endif %}
+    <h3><a href="{{ card.url }}">{{ card.title ?: card.id }}</a></h3>
+    {% if card.meta.image %}<img src="{{ card.meta.image|url }}" alt="" loading="lazy">{% endif %}
+    {% if card.description %}<p>{{ card.description }}</p>{% endif %}
+    {% if card.date or card.meta.status %}<p class="meta">{% if card.date %}<time datetime="{{ card.time|date('Y-m-d') }}">{{ card.time|date('j F Y') }}</time>{% endif %}{% if card.meta.status %} <span>{{ card.meta.status }}</span>{% endif %}</p>{% endif %}
+  </li>
+{% endfor %}
+</ul>
+{% endif %}

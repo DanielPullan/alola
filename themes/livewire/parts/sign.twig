@@ -1,0 +1,69 @@
+{# The safety signs. A page says which it has with `Sign` (warning, no, must or safe) and `Symbol` in its header.
+   Without them it gets one by its date, and a retired project gets "no". #}
+{% macro number(page) %}{{ page.time ? (page.time / 86400)|round(0, 'floor') % 8 : 7 }}{% endmacro %}
+
+{% macro kind(page) %}{% if page.meta.sign in ['warning', 'no', 'must', 'safe'] %}{{ page.meta.sign }}{% elseif page.meta.status|lower == 'retired' %}no{% else %}{{ ['warning', 'must', 'safe', 'warning', 'must', 'safe', 'warning', 'must'][_self.number(page)|trim] }}{% endif %}{% endmacro %}
+
+{% macro symbol(page) %}{{ page.meta.symbol ?: ['exclamation', 'glasses', 'cup', 'bolt', 'book', 'pencil', 'cup', 'pencil'][_self.number(page)|trim] }}{% endmacro %}
+
+{% macro sign(kind, symbol) %}
+<svg class="sign sign-{{ kind }}" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+{% if kind == "warning" %}
+    <path d="M100 20 188 174H12Z" fill="#ffd60a" stroke="#ffd60a" stroke-width="22" stroke-linejoin="round"/>
+    <path d="M100 30 179 168H21Z" fill="#ffd60a" stroke="#141414" stroke-width="9" stroke-linejoin="round"/>
+    <g class="mark" transform="{{ symbol in ['exclamation', 'bolt'] ? 'translate(30 47) scale(.7)' : 'translate(47 71) scale(.53)' }}">
+{% elseif kind == "no" %}
+    <circle cx="100" cy="100" r="92" fill="#fff"/>
+    <g class="mark" transform="translate(15 15) scale(.85)">
+{% elseif kind == "must" %}
+    <circle cx="100" cy="100" r="92" fill="#fff"/><circle cx="100" cy="100" r="86" fill="#0b4fb3"/>
+    <g class="mark" transform="translate(12 12) scale(.88)">
+{% else %}
+    <rect x="8" y="8" width="184" height="184" rx="14" fill="#fff"/><rect x="15" y="15" width="170" height="170" rx="8" fill="#087443"/>
+    <g class="mark" transform="translate(8 8) scale(.92)">
+{% endif %}
+{% if symbol == "glasses" %}
+    <circle class="line" cx="58" cy="108" r="32"/><circle class="line" cx="142" cy="108" r="32"/><path class="line" d="M88 98q12-10 24 0M28 96 18 72M172 96l10-24"/>
+{% elseif symbol == "cup" %}
+    <path d="M38 78h104v46q0 40-40 40H78q-40 0-40-40z"/><path class="line" d="M142 92h12q18 0 18 18t-18 18h-14M70 58q-10-12 0-26M106 58q-10-12 0-26"/>
+{% elseif symbol == "bolt" %}
+    <path d="M122 14 52 112h40L74 188l74-104h-42l22-70z"/>
+{% elseif symbol == "book" %}
+    <path d="M20 46q42-14 74 8v108q-32-20-74-8zM180 46q-42-14-74 8v108q32-20 74-8z"/>
+{% elseif symbol == "pencil" %}
+    <path d="m128 40 32 32-86 86-32-32zM138 30l12-12q8-6 16 0l16 16q6 8 0 16l-12 12zM34 136l30 30-44 14z"/>
+{% elseif symbol == "keys" %}
+    <path d="M30 62h140q10 0 10 10v62q0 10-10 10H30q-10 0-10-10V72q0-10 10-10z"/><path class="gapline wide" d="M42 84h2M66 84h2M90 84h2M114 84h2M138 84h20M42 104h12M76 104h2M100 104h2M124 104h2M148 104h10M42 124h2M66 124h68M156 124h2"/>
+{% elseif symbol == "bell" %}
+    <path d="M100 26q8 0 8 10 34 8 34 48 0 36 20 52H38q20-16 20-52 0-40 34-48 0-10 8-10zM82 144h36q-4 18-18 18t-18-18z"/><path class="line" d="M36 40q-16 18-16 42M164 40q16 18 16 42"/>
+{% elseif symbol == "watch" %}
+    <path d="M74 24h52l6 34H68zM68 142h64l-6 34H74z"/><rect x="56" y="54" width="88" height="92" rx="14"/><rect class="gap" x="70" y="68" width="60" height="64" rx="4"/><path class="line" d="M100 82v20l14 10"/><path d="M146 84h8v32h-8z"/>
+{% elseif symbol == "quote" %}
+    <path d="M36 36h128q14 0 14 14v66q0 14-14 14h-58l-34 36v-36H36q-14 0-14-14V50q0-14 14-14z"/><path class="gapline wide" d="M52 66h96M52 88h96M52 110h52"/>
+{% elseif symbol == "scales" %}
+    <path d="M50 40h100q16 0 16 16v90q0 16-16 16H50q-16 0-16-16V56q0-16 16-16z"/><path class="gap" d="M62 96q4-36 38-36t38 36z"/><path class="line" d="M100 92l14-20"/>
+{% elseif symbol == "brush" %}
+    <path d="M150 24q14 0 12 14L104 116 84 98z"/><path d="M76 106l22 20q0 34-60 36 18-12 16-30 4-24 22-26z"/>
+{% elseif symbol == "phone" %}
+    <rect x="60" y="22" width="80" height="156" rx="14"/><rect class="gap" x="70" y="42" width="60" height="106"/><circle class="gap" cx="100" cy="163" r="6"/><path d="M78 58h44v26H98l-10 10V84H78z"/><path class="line" d="M40 66q-12 24 0 48M160 66q12 24 0 48"/>
+{% elseif symbol == "prompt" %}
+    <rect x="22" y="38" width="156" height="124" rx="12"/><path class="gapline wide" d="M46 78l24 22-24 22M88 126h40"/>
+{% elseif symbol == "screen" %}
+    <path d="M28 40h144q8 0 8 8v84q0 8-8 8h-60v16h28v12H60v-12h28v-16H28q-8 0-8-8V48q0-8 8-8z"/><rect class="gap" x="34" y="54" width="132" height="72"/><path d="M48 112l28-34 22 24 14-12 32 22z"/><circle cx="132" cy="74" r="9"/>
+{% elseif symbol == "code" %}
+    <path class="line" d="M66 60 26 100l40 40M134 60l40 40-40 40M114 46 86 154"/>
+{% elseif symbol == "moon" %}
+    <path d="M118 28q-42 10-42 56 0 52 60 60-16 24-48 24-60-4-62-68 4-66 70-74 12-2 22 2z"/><path d="M142 48l6 14 14 6-14 6-6 14-6-14-14-6 14-6z"/>
+{% else %}
+    <path d="M84 26h32l-7 92H91z"/><circle cx="100" cy="150" r="16"/>
+{% endif %}
+    </g>
+{% if kind == "no" %}
+    <circle cx="100" cy="100" r="80" fill="none" stroke="#d7141a" stroke-width="17"/><path d="M44 44 156 156" stroke="#d7141a" stroke-width="17"/>
+{% endif %}
+</svg>
+{% endmacro %}
+
+{% macro label(kind) %}{% if kind == "warning" %}Caution{% elseif kind == "no" %}Out of order{% elseif kind == "must" %}Mandatory reading{% else %}Safe to read{% endif %}{% endmacro %}
+
+{% macro zaps(n) %}<span class="zaps"><span class="sr">Reading time: {{ n }} min</span>{% for i in 1..5 %}<svg viewBox="0 0 20 30" aria-hidden="true"{% if i <= n %} class="on"{% endif %}><path d="M12 1 2 17h6L5 29l13-17h-7l4-11z"/></svg>{% endfor %}</span>{% endmacro %}

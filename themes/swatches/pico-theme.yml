@@ -1,0 +1,11 @@
+# A theme for Alola
+api_version: 3
+
+# Headers of the pages that the templates read
+meta:
+    Image: image
+    Tags: tags
+    Filter: filter
+    Status: status
+    Paint: paint
+    PaintName: paint_name

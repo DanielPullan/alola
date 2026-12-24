@@ -1,0 +1,7 @@
+{#- How bad a page is, from 0 to 10: what its header says, or else a point for each hundred words, table and piece of code,
+    and half a point for each link in its list. Six letters count as a word: to count the words would be slow on a long list. The setting `headache` is the most that any page may have. -#}
+{%- set scale = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] -%}
+{%- set words = text|striptags|length / 6 -%}
+{%- set worked_out = words / 100 + text|split('<table')|length + text|split('<pre')|length - 2 + listed / 2 -%}
+{%- set hurts = said|default('') ~ '' in scale ? said : min(10, max(1, worked_out|round)) -%}
+{{- theme.headache|default('') ~ '' in scale ? min(theme.headache, hurts) : hurts -}}

@@ -1,0 +1,3 @@
+{# All posts, the newest first. #}
+{% extends 'list.twig' %}
+{% block list %}{% include 'parts/cards.twig' with { cards: posts|reverse } %}{% endblock %}

@@ -1,0 +1,3 @@
+{# A tag. Without a page of its own in content/tags/ it isn't a link. #}
+{% set home = 'tags/' ~ tag|lower|replace({' ': '-'}) %}
+<a{% if pages[home] %} href="{{ home|link }}"{% endif %}>#{{ tag }}{% if count %} <span class="tag-count">{{ count }}</span>{% endif %}</a>

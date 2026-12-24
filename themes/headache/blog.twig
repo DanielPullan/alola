@@ -1,0 +1,5 @@
+{# All posts, the newest first. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% include 'cards.twig' with { cards: posts } %}
+{% endblock %}

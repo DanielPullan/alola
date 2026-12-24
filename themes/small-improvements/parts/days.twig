@@ -1,0 +1,6 @@
+{# A list of pages: `cards`. The newest page of all is a little out of line. #}
+<ol class="days">
+{% for page in cards %}
+<li{% if newest and page.id == newest.id and not theme.calm %} class="oh"{% endif %}><span class="n">{% if page.date and first and page.time >= first.time %}Day {% include 'parts/day.twig' with {time: page.time} %}{% endif %}</span><a href="{{ page.url }}">{{ page.title|default(page.id) }}</a>{% if page.date %}<time datetime="{{ page.time|date('Y-m-d') }}">{{ page.date_formatted }}</time>{% endif %}</li>
+{% endfor %}
+</ol>

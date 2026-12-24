@@ -1,0 +1,15 @@
+{# What every page has in its head. #}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ is_front or not name ? site_title : name ~ ' | ' ~ site_title }}</title>
+{% if meta.description %}<meta name="description" content="{{ meta.description }}">
+<meta property="og:description" content="{{ meta.description }}">
+{% endif %}
+<meta property="og:title" content="{{ name|default(site_title) }}">
+<meta property="og:site_name" content="{{ site_title }}">
+<meta property="og:type" content="{{ meta.date ? 'article' : 'website' }}">
+{% if meta.image %}<meta property="og:image" content="{{ meta.image|url }}">
+{% endif %}
+<link rel="icon" href="{{ theme.icon ? theme.icon|url : theme_url ~ '/img/icon.svg' }}">
+<link rel="alternate" type="application/rss+xml" href="{{ 'feed'|link }}" title="{{ site_title }}">
+<link rel="stylesheet" href="{{ theme_url }}/css/site.css">

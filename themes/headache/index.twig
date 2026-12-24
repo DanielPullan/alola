@@ -1,0 +1,18 @@
+{# The front page, and every page that asks for no other template. #}
+{% extends 'layout.twig' %}
+{% block main %}
+{% if is_front %}
+<div class="{{ meta.image ? 'hello' }}">
+{% if meta.image %}<div class="double"><img src="{{ meta.image|url }}" alt="{{ meta.image_alt }}"></div>{% endif %}
+<div class="words">{{ content }}</div>
+</div>
+{% if posts %}
+<h2>Latest</h2>
+{% include 'cards.twig' with { cards: posts|slice(0, 5) } %}
+{% if posts|length > 5 %}<p><a href="{{ 'blog'|link }}">All {{ posts|length }} posts</a></p>{% endif %}
+{% endif %}
+{% else %}
+{% if '<h1' not in content %}<h1>{{ name }}</h1>{% endif %}
+<div class="words">{{ content }}</div>
+{% endif %}
+{% endblock %}

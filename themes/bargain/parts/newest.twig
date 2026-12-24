@@ -1,0 +1,7 @@
+{# The newest pages of a folder, on the front page: `cards`, newest first. #}
+{% if cards %}
+<section class="home-section">
+  <div class="section-head"><h2>{{ title }}</h2>{% if pages[folder ~ '/index'] or pages[folder] %}<a href="{{ folder|link }}">{{ more }} →</a>{% endif %}</div>
+  {% include 'parts/cards.twig' with { cards: cards|slice(0, 4) } %}
+</section>
+{% endif %}

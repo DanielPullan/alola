@@ -1,0 +1,17 @@
+{% set here = current_page ? current_page.id : '404' %}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ here == 'index' or not meta.title ? site_title : meta.title ~ ' | ' ~ site_title }}</title>
+{% if meta.description %}
+<meta name="description" content="{{ meta.description }}">
+<meta property="og:description" content="{{ meta.description }}">
+{% endif %}
+<meta property="og:title" content="{{ meta.title ?: site_title }}">
+<meta property="og:type" content="{{ meta.date ? 'article' : 'website' }}">
+{% if meta.image %}<meta property="og:image" content="{{ meta.image|url }}">
+{% endif %}
+{% if current_page %}<meta property="og:url" content="{{ current_page.url }}">
+<link rel="canonical" href="{{ current_page.url }}">
+{% endif %}
+<link rel="icon" href="{{ config.theme_config.icon ? config.theme_config.icon|url : theme_url ~ '/img/icon.svg' }}">
+<link rel="alternate" type="application/rss+xml" href="{{ 'feed'|link }}" title="{{ site_title }}">

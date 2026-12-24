@@ -1,0 +1,9 @@
+{# The frame of the pages with a list: the words of the page, then the list. #}
+{% extends 'layout.twig' %}
+{% block main %}
+<div class="words">
+{% if '<h1' not in content %}<h1>{{ name }}</h1>{% endif %}
+{{ content }}
+</div>
+{% block list %}{% endblock %}
+{% endblock %}

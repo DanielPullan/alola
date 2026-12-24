@@ -1,0 +1,14 @@
+{# The page of the search, with the words that the visitor typed in `search_terms`. #}
+{% extends 'list.twig' %}
+{% block list %}
+<form class="find" action="{{ current_page.url }}" role="search">
+  <label for="q">What are you after?</label>
+  <input type="search" id="q" name="q" value="{{ search_terms }}">
+  <button>Find it</button>
+</form>
+{% if search_terms %}
+{% set found = pages|apply_search|filter(page => not page.hidden) %}
+<h2 class="count">{{ found ? found|length ~ ' in stock' : 'Sold out' }}: “{{ search_terms }}”</h2>
+{% include 'parts/cards.twig' with { cards: found } %}
+{% endif %}
+{% endblock %}

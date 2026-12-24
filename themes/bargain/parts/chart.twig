@@ -1,0 +1,21 @@
+{# How long the newest `cards` are, and a way to make the line go up. It needs three that differ. #}
+{% set all = cards|slice(-8) %}{% set most = 0 %}{% set least = null %}{% set dots = [] %}
+{% for page in all %}
+  {% set size = page.id|content|striptags|replace({"\n": ' '})|split(' ')|filter(word => word|trim)|length %}
+  {% set most = max(most, size) %}{% set least = least is null ? size : min(least, size) %}
+  {% set dots = dots|merge([{ size: size, title: page.title, year: page.time|date('Y') }]) %}
+{% endfor %}
+{% if dots|length > 2 and most != least %}
+{% set step = 680 / (dots|length - 1) %}
+<section class="sheet chart">
+  <h2>{{ title }}</h2>
+  <div class="flip">
+    <input type="checkbox" id="turn"><label for="turn">Turn the chart upside down</label>
+    <svg viewBox="0 0 800 380" role="img" aria-label="{{ title }}, oldest first:{% for dot in dots %} {{ dot.title }} {{ dot.size }}{{ loop.last ? '.' : ',' }}{% endfor %}">
+      <path class="axis" d="M40 20V350H780"/>
+      <polyline points="{% for dot in dots %}{{ (75 + loop.index0 * step)|round }},{{ (320 - 240 * dot.size / most)|round }} {% endfor %}"/>
+      {% for dot in dots %}{% set x = (75 + loop.index0 * step)|round %}{% set y = (320 - 240 * dot.size / most)|round %}<circle cx="{{ x }}" cy="{{ y }}" r="9"/><text x="{{ x }}" y="{{ y - 20 }}">{{ dot.size }}</text><text class="year" x="{{ x }}" y="372">{{ dot.year }}</text>{% endfor %}
+    </svg>
+  </div>
+</section>
+{% endif %}

@@ -1,0 +1,26 @@
+{# One post, or one project, in a ring with the others of its folder. The ring has room for seven: after the last comes the first. #}
+{% extends 'layout.twig' %}
+{% block main %}
+{% set folder = '/' in current_page.id ? current_page.id|split('/')|first : '' %}
+{% set all = folder ? pages(folder)|filter(page => page.date and not page.hidden)|sort_by('time') : [] %}
+{% set count = all|length %}
+{% set at = -1 %}
+{% for page in all %}{% if page.id == current_page.id %}{% set at = loop.index0 %}{% endif %}{% endfor %}
+{% set room = min(count, 7) %}
+{% if at >= 0 and count > 1 %}
+{% set home = pages[folder ~ '/index'] is defined ? pages[folder ~ '/index'] : null %}
+<nav class="ring" aria-label="Round and round">
+{% if home %}<p><a href="{{ home.url }}">{{ home.title }}</a></p>{% endif %}
+<ol>{% for step in 0..(room - 1) %}{% set nth = (at + step - (step > room // 2 ? room : 0) + count) % count %}{% set page = all|slice(nth, 1)|first %}
+<li style="--a:{{ (step * 360 / room)|round - 90 }}deg"><a href="{{ page.url }}" title="{{ page.title }}" aria-label="{{ page.title }}"{% if step == 0 %} aria-current="page"{% endif %}>{{ page.meta.crumb|default(nth + 1) }}</a></li>{% endfor %}</ol>
+</nav>
+{% endif %}
+{% if '<h1' not in content %}<h1>{{ name }}</h1>{% endif %}
+{% if meta.date or meta.status %}<p class="when">{% if meta.date %}<time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.date_formatted }}</time>{% endif %}{{ meta.date and meta.status ? ' · ' }}{{ meta.status }}</p>{% endif %}
+{% include 'post-tags.twig' %}
+<div class="words">{{ content }}</div>
+{% if at >= 0 and count > 1 %}
+{% set page = all|slice((at + 1) % count, 1)|first %}
+<p class="next"><span>Next in the ring:</span> <a href="{{ page.url }}">{{ page.title }}</a></p>
+{% endif %}
+{% endblock %}

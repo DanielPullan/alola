@@ -1,0 +1,12 @@
+{# Each page in content/tags/, with what is kept in it. #}
+{% extends "base.twig" %}
+{% block main %}
+<div class="page">{% include 'parts/page.twig' %}</div>
+<section class="drawers"><dl>
+{% for tag in pages('tags')|sort_by('title') if not tag.hidden %}
+    {% set word = tag.meta.filter|default('') %}
+    <div><dt><a href="{{ tag.url }}">#{{ tag.title }}</a></dt>
+    {% for p in pages|filter(p => not p.hidden and p.id != current_page.id and word and word in (p.meta.tags is iterable ? p.meta.tags : p.meta.tags|default('')|replace({', ': ','})|split(',')))|sort_by('time', 'top')|reverse %}<dd><a href="{{ p.url }}">{{ p.title ?: p.id }}</a></dd>{% endfor %}</div>
+{% endfor %}
+</dl></section>
+{% endblock %}

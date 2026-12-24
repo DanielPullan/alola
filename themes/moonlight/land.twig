@@ -1,0 +1,11 @@
+{# The hill at the foot of every page: one flower for each tag of the page. #}
+<svg class="land" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <path class="back" d="M620 240C680 150 730 112 800 112S930 150 990 240Z"/>
+  <circle class="glow" cx="484" cy="184" r="58"/>
+  <path class="ground" d="M0 262C200 246 320 208 480 204S800 212 950 230 1130 252 1200 246V300H0Z"/>
+  <g class="grass"><path d="M232 238l-3-10M238 237l2-12M560 206l-3-9M566 206l3-10M694 212l-2-9M930 229l-3-11M936 230l3-9M1060 243l-2-10"/></g>
+  <path class="house" d="M448 208v-40h72v40Z"/><path class="roof" d="M440 170l44-32 44 32Z"/><path class="pane" d="M460 178h16v16h-16zM492 178h16v16h-16z"/>
+  {% for spot in [[404, 214, 'a'], [566, 212, 'b'], [380, 219, 'c'], [592, 214, 'd'], [356, 222, 'e'], [618, 215, 'a']]|slice(0, flowers) %}
+  <g class="flower {{ spot[2] }}" transform="translate({{ spot[0] }} {{ spot[1] }})"><path d="M0 0v-13"/><circle cx="-3.4" cy="-15" r="3"/><circle cx="3.4" cy="-15" r="3"/><circle cx="0" cy="-19" r="3"/><circle cx="0" cy="-12" r="3"/><circle class="eye" cy="-15.4" r="2"/></g>
+  {% endfor %}
+</svg>

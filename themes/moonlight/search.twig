@@ -1,0 +1,11 @@
+{# The page of the search, with the words that the visitor typed in `search_terms`. #}
+{% extends 'layout.twig' %}
+{% block main %}
+  <div class="text">{% include 'parts/content.twig' %}</div>
+  {% include 'parts/search.twig' %}
+  {% if search_terms %}
+  {% set found = pages|apply_search|filter(p => not p.hidden) %}
+  <section class="row"><h2>{{ found|length ?: 'Nothing' }} found for “{{ search_terms }}”</h2>
+  {% if found|length %}{% include 'nights.twig' with {cards: found} %}{% else %}<p class="note">It may be on the far side.</p>{% endif %}</section>
+  {% endif %}
+{% endblock %}

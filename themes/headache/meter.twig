@@ -1,0 +1,1 @@
+<p class="meter"><span>Headache: {{ ache }} out of 10</span><svg viewBox="0 0 200 40" aria-hidden="true"><path class="rest" d="M0 20H200"/><path d="M0 20{% for i in 1..10 if i <= ache %}l5-{{ i * 1.8 }} 8 {{ i * 3.6 }} 7-{{ i * 1.8 }}{% endfor %}"/></svg></p>

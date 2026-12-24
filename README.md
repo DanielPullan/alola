@@ -63,7 +63,12 @@ Three whole sites to try, and to copy from. Each folder says how it is made.
 
 ### Themes
 
-[**68 Pico themes that work with Alola**](docs/themes.md), each with a picture, its author and a link to where you can get it.
+[**Nine themes made for Alola, and 68 Pico themes that work with it**](docs/themes.md), each with a picture. The Pico themes have
+their authors, and links to where you can get them.
+
+| `desktop95`, made for Alola | `moonlight`, made for Alola | `swatches`, made for Alola |
+|---|---|---|
+| <a href="docs/themes.md"><img src="docs/pictures/themes/desktop95.jpg" alt="The theme desktop95: a homepage from 1994"></a> | <a href="docs/themes.md"><img src="docs/pictures/themes/moonlight.jpg" alt="The theme moonlight: a full moon over a list of posts"></a> | <a href="docs/themes.md"><img src="docs/pictures/themes/swatches.jpg" alt="The theme swatches: posts as colours on a paint card"></a> |
 
 | `NotePaper` by Maya McDougall | `cuteblog` by Mesin Kasir | `dimension` by Mohamed Safouan Besrour, from a design by HTML5 UP |
 |---|---|---|

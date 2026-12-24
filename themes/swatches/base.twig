@@ -1,0 +1,29 @@
+{# The frame of all pages. The other templates fill in the block "main". #}
+{% import 'paints.twig' as paints %}
+{% set here = current_page ? current_page.id : '404' %}
+{% set own = meta.paint ?: (meta.date ? null : config.theme_config.paint|default('Third Biscuit')) %}
+{% set all = pages('blog')|merge(pages('projects'))|filter(p => not p.hidden)|sort_by('time', 'top') %}
+<!DOCTYPE html>
+<html lang="{{ config.theme_config.language ?: 'en' }}">
+<head>
+{% include 'parts/head.twig' %}
+<link rel="stylesheet" href="{{ theme_url }}/css/swatches.css">
+</head>
+<body class="{% block page %}plain{% endblock %} {{ paints.mix(here, own, null, 'dark')|trim }}" style="{{ paints.mix(here, own, null, 'style')|trim }}">
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top">
+    <a class="name" href="{{ 'index'|link }}">{{ site_title }}<i aria-hidden="true"></i></a>
+    <nav aria-label="Menu"><ul>{% include 'parts/links.twig' %}</ul></nav>
+</header>
+<main id="main">{% block main %}{% endblock %}</main>
+<footer class="foot">
+    {% if all|length %}
+    <nav class="rail" aria-label="All the colours">
+    {% for p in all|slice(-12) %}<a style="{{ paints.style(p) }}" href="{{ p.url }}" title="{{ p.title }}"{% if p.id == here %} aria-current="page"{% endif %}>{{ paints.name(p) }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    <p class="small">{% if config.theme_config.footer %}<span>{{ config.theme_config.footer }}</span> {% endif %}<a href="{{ 'feed'|link }}">Feed</a></p>
+</footer>
+{% block script %}{% endblock %}
+</body>
+</html>
