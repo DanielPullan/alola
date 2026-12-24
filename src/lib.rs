@@ -5,6 +5,8 @@ pub mod config;
 pub mod content;
 mod date;
 pub mod export;
+#[cfg(not(target_os = "wasi"))]
+pub mod fetch;
 mod htaccess;
 mod left_out;
 #[cfg(feature = "server")]
@@ -23,6 +25,10 @@ pub mod starter;
 mod static_files;
 pub mod theme;
 mod theme_choice;
+#[cfg(not(target_os = "wasi"))]
+pub mod themes;
+#[cfg(not(target_os = "wasi"))]
+pub mod update;
 #[cfg(feature = "server")]
 pub mod watch;
 mod windows;

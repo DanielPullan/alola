@@ -20,7 +20,7 @@ use crate::real_path::{real_path, shown};
 use crate::site::Site;
 use crate::stand_ins::toc::plain_letters;
 use crate::windows;
-use crate::yaml::{self, Count};
+use crate::yaml;
 
 /// The longest name, in bytes. Systems take 255, but nobody wants such an address.
 const LONGEST: usize = 100;
@@ -64,9 +64,9 @@ pub fn make(root: &Path, folder: Option<&Path>, title: &str) -> Result<Made> {
 
     let zone = date::time_zone(&site.cfg.timezone).unwrap_or(TimeZone::UTC);
     let today = zone.to_datetime(Timestamp::now()).date();
-    let mut text = format!("---\nTitle: {}\nDate: {today}\n", yaml_text(&title));
+    let mut text = format!("---\nTitle: {}\nDate: {today}\n", yaml::text(&title));
     if let Some(template) = same_template(&site, &folder) {
-        text += &format!("Template: {}\n", yaml_text(template));
+        text += &format!("Template: {}\n", yaml::text(template));
     }
     text += "---\n\nWrite here.\n";
     let path = place.join(&name);
@@ -144,19 +144,6 @@ fn file_name(title: &str) -> Option<String> {
     } else {
         format!("{name}-post")
     })
-}
-
-/// A text as a value in YAML, in quotes if it needs them.
-fn yaml_text(text: &str) -> String {
-    let is_plain = text.starts_with(char::is_alphanumeric)
-        && !text.contains([':', '#', '"', '\\'])
-        // This finds what would be a number, a date or the like.
-        && yaml::parse(&format!("a: {text}"), usize::MAX, &mut Count::default())
-            .is_ok_and(|loaded| loaded.value["a"] == text);
-    match is_plain {
-        true => text.to_owned(),
-        false => format!("\"{}\"", text.replace('\\', r"\\").replace('"', "\\\"")),
-    }
 }
 
 /// The folder that `--in` names, as a path in `content/`, spelt as on the disk.
@@ -287,39 +274,6 @@ mod tests {
             ("conin$", Some("conin")),
         ] {
             assert_eq!(file_name(title).as_deref(), wanted, "{title}");
-        }
-    }
-
-    #[test]
-    fn values_come_back_as_they_were() {
-        for text in [
-            "a",
-            "a: b",
-            "a #b",
-            "a#b",
-            "\"",
-            "\\n",
-            "~",
-            "null",
-            "1e3",
-            "0x1f",
-            "on",
-            "é",
-            "it's",
-            "'a'",
-            "a, b",
-            "a: ",
-            "2026-01-01",
-            "- a",
-            "%a%",
-            "=",
-            "a:b",
-            ".5",
-            "1_000",
-        ] {
-            let line = format!("Title: {}", yaml_text(text));
-            let loaded = yaml::parse(&line, usize::MAX, &mut Count::default());
-            assert_eq!(loaded.unwrap().value["Title"], text, "{line}");
         }
     }
 }

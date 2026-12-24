@@ -147,6 +147,7 @@ KNOWN_TEXTS = [
 POINTERS = [
     "This project is dual-licensed under the Unlicense and MIT licenses.",
     "Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or",
+    "MIT OR Apache-2.0",
 ]
 
 LICENSE_FILE = re.compile(r"licen[cs]e|copying|copyright|notice|third.?party", re.I)

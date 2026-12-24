@@ -1,0 +1,391 @@
+//! Gets files from GitHub with the system's `curl`, for `alola theme` and `alola
+//! update`. Nothing else in Alola uses the network.
+//!
+//! What comes back is anybody's, so whoever asks for a file compares it with a hash.
+
+use std::fs::{self, DirBuilder, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use sha2::{Digest, Sha256};
+
+/// The only places that anything comes from.
+pub(crate) const THEMES: &str = "https://raw.githubusercontent.com/";
+pub(crate) const RELEASES: &str = "https://github.com/DanielPullan/alola/releases/";
+
+/// For all files of one call.
+const TIME: Duration = Duration::from_secs(10 * 60);
+
+/// Where curl writes what went wrong.
+const ERRORS: &str = "errors";
+
+/// A file to get, and the most bytes that it may have.
+pub struct Wanted {
+    pub url: String,
+    pub most: u64,
+}
+
+/// Tests have one of their own, without the network.
+pub trait Fetch {
+    /// Puts the files into `folder`. The first is called `0`, the next one `1`, and so on.
+    fn get(&self, wanted: &[Wanted], folder: &Path) -> Result<()>;
+
+    /// Where this address redirects to.
+    fn leads_to(&self, url: &str) -> Result<String>;
+}
+
+/// The hash of all that `from` has, as `sha256sum` writes it.
+pub fn sha256(from: &mut impl Read) -> io::Result<String> {
+    let mut hash = Sha256::new();
+    let mut part = vec![0; 64 * 1024];
+    loop {
+        match from.read(&mut part)? {
+            0 => break,
+            length => hash.update(&part[..length]),
+        }
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// A program of the system. One in the current folder is never taken, nor one beside
+/// Alola, as that can be a folder for downloads.
+pub(crate) fn system_program(name: &str) -> Result<PathBuf> {
+    let found = if cfg!(windows) {
+        let system = std::env::var_os("SystemRoot").map(PathBuf::from);
+        system.map(|system| system.join("System32").join(format!("{name}.exe")))
+    } else {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let mut folders = std::env::split_paths(&path).filter(|folder| folder.is_absolute());
+        folders.find_map(|folder| Some(folder.join(name)).filter(|file| file.is_file()))
+    };
+    found
+        .filter(|file| file.is_absolute() && file.is_file())
+        .with_context(|| format!("this needs the program {name}, and the system has none"))
+}
+
+/// A new folder that only the user can look into. It is gone when this is dropped.
+pub(crate) struct Private(PathBuf);
+
+impl Private {
+    /// In the folder `place`, so that what is in it can be renamed to there.
+    pub(crate) fn inside(place: &Path) -> io::Result<Private> {
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut builder = DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        let mut number = 0;
+        loop {
+            let path = place.join(format!(".alola-new-{}-{number}", std::process::id()));
+            match builder.create(&path) {
+                Ok(()) => return Ok(Private(path)),
+                // An earlier one that couldn't be removed.
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists && number < 9 => number += 1,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Private {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+static STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// From now on Ctrl-C only sets a mark, so that nothing half done stays behind.
+#[cfg(feature = "server")]
+pub fn stop_in_order() {
+    std::thread::spawn(|| {
+        let mut runtime = tokio::runtime::Builder::new_current_thread();
+        if let Ok(runtime) = runtime.enable_all().build()
+            && runtime.block_on(tokio::signal::ctrl_c()).is_ok()
+        {
+            STOPPED.store(true, Ordering::SeqCst);
+        }
+    });
+}
+
+pub(crate) fn check_stopped() -> Result<()> {
+    if STOPPED.load(Ordering::SeqCst) {
+        bail!("stopped, and nothing has changed");
+    }
+    Ok(())
+}
+
+/// The system's curl.
+pub struct Curl;
+
+impl Fetch for Curl {
+    fn get(&self, wanted: &[Wanted], folder: &Path) -> Result<()> {
+        get(&system_program("curl")?, wanted, folder, TIME)
+    }
+
+    fn leads_to(&self, url: &str) -> Result<String> {
+        let curl = system_program("curl")?;
+        let mut command = command(&curl);
+        command.args(["--head", "--write-out", "\n%{redirect_url}"]);
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = command.spawn().context("cannot start curl")?;
+        tell(&mut child, &format!("url = \"{}\"\n", checked(url)?));
+        let output = child.wait_with_output().context("cannot run curl")?;
+        check_stopped()?;
+        if !output.status.success() {
+            bail!(failure(&output.stderr));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        Ok(text.lines().last().unwrap_or("").to_owned())
+    }
+}
+
+/// curl with what is the same for each call. What to get follows on its input.
+fn command(curl: &Path) -> Command {
+    let mut command = Command::new(curl);
+    command
+        // First, or it would read the user's own settings.
+        .arg("-q")
+        .args(["--proto", "=https", "--proto-redir", "=https", "--tlsv1.2"])
+        .args(["--fail", "--silent", "--show-error"])
+        .args(["--connect-timeout", "20", "--max-time", "300"])
+        .args(["--retry", "2", "--max-redirs", "5"])
+        .args(["--config", "-"])
+        .stdin(Stdio::piped());
+    command
+}
+
+/// The address, if it is one of ours. Then it has nothing that means something in
+/// curl's settings.
+fn checked(url: &str) -> Result<&str> {
+    let is_ours = [THEMES, RELEASES].iter().any(|top| url.starts_with(top));
+    let is_plain = |b: u8| b.is_ascii_alphanumeric() || b":/._-+@".contains(&b);
+    if !is_ours || !url.bytes().all(is_plain) || url.contains("..") {
+        bail!("Alola doesn't get anything from {url:?}");
+    }
+    Ok(url)
+}
+
+/// curl may end before it has read this. Its status says so.
+fn tell(child: &mut Child, settings: &str) {
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(settings.as_bytes());
+    }
+}
+
+/// What curl says, made harmless, as a server can have a part in it.
+fn failure(said: &[u8]) -> String {
+    let said = String::from_utf8_lossy(said);
+    let line = said.lines().next().unwrap_or("");
+    let line: String = line.chars().filter(|c| !c.is_control()).take(300).collect();
+    match line.is_empty() {
+        true => "curl failed, and doesn't say why".to_owned(),
+        false => line,
+    }
+}
+
+/// Stops curl if it still runs.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn get(curl: &Path, wanted: &[Wanted], folder: &Path, time: Duration) -> Result<()> {
+    // The names of the files are numbers, so no name can mean something to curl.
+    let mut settings = String::new();
+    for (at, file) in wanted.iter().enumerate() {
+        settings += &format!("url = \"{}\"\noutput = \"{at}\"\n", checked(&file.url)?);
+    }
+    let most = wanted.iter().map(|file| file.most).max().unwrap_or(0);
+    let mut command = command(curl);
+    command
+        .args(["--location", "--fail-early", "--max-filesize"])
+        .arg(most.to_string())
+        .current_dir(folder)
+        .stdout(Stdio::null())
+        .stderr(File::create(folder.join(ERRORS)).context("cannot write")?);
+    if wanted.len() > 1 && can_get_several(curl) {
+        command.args(["--parallel", "--parallel-max", "6"]);
+    }
+    let mut child = Running(command.spawn().context("cannot start curl")?);
+    tell(&mut child.0, &settings);
+    let start = Instant::now();
+    let is_too_large = || {
+        let mut all = wanted.iter().enumerate();
+        // curl only knows the size of a file if the server names it.
+        all.find(|(at, file)| {
+            let size = folder
+                .join(at.to_string())
+                .metadata()
+                .map(|about| about.len());
+            size.is_ok_and(|size| size > file.most)
+        })
+    };
+    let status = loop {
+        let status = child.0.try_wait().context("cannot run curl")?;
+        check_stopped()?;
+        if let Some((_, file)) = is_too_large() {
+            bail!("{} is larger than it should be", file.url);
+        }
+        if let Some(status) = status {
+            break status;
+        }
+        if start.elapsed() > time {
+            bail!("it takes too long");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    if !status.success() {
+        let said = fs::read(folder.join(ERRORS)).unwrap_or_default();
+        bail!(failure(&said));
+    }
+    Ok(())
+}
+
+/// Whether this curl has `--parallel`, which came with 7.66.
+fn can_get_several(curl: &Path) -> bool {
+    let output = Command::new(curl).args(["-q", "--version"]).output();
+    let said = output.map(|output| output.stdout).unwrap_or_default();
+    let said = String::from_utf8_lossy(&said);
+    let mut numbers = said.split_whitespace().nth(1).unwrap_or("").split('.');
+    let mut next = || numbers.next().and_then(|number| number.parse::<u32>().ok());
+    next().zip(next()) >= Some((7, 66))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes_are_those_of_sha256sum() {
+        let hash = sha256(&mut &b"abc"[..]).unwrap();
+        assert!(hash.starts_with("ba7816bf8f01cfea") && hash.ends_with("b410ff61f20015ad"));
+    }
+
+    #[test]
+    fn only_our_places_are_asked() {
+        assert!(checked("https://raw.githubusercontent.com/a/b/c/x@2+.css").is_ok());
+        assert!(checked("https://github.com/DanielPullan/alola/releases/latest").is_ok());
+        for url in [
+            "http://raw.githubusercontent.com/a",
+            "https://raw.githubusercontent.com.example.org/a",
+            "https://example.org/",
+            "https://github.com/DanielPullan/other/releases/latest",
+            "https://raw.githubusercontent.com/a\"\noutput = \"x",
+            "https://raw.githubusercontent.com/a/../b",
+            "https://raw.githubusercontent.com/{a,b}",
+            "https://raw.githubusercontent.com/[1-9]",
+            "file:///etc/passwd",
+        ] {
+            assert!(checked(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_private_folder_is_gone_afterwards() {
+        let dir = tempfile::tempdir().unwrap();
+        let (one, two) = (Private::inside(dir.path()), Private::inside(dir.path()));
+        let (one, two) = (one.unwrap(), two.unwrap());
+        assert_ne!(one.path(), two.path());
+        fs::write(one.path().join("a"), "x").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = one.path().metadata().unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
+        drop((one, two));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    /// Programs that stand for curl.
+    #[cfg(unix)]
+    mod with_a_script {
+        use super::*;
+
+        type Ran = (Result<()>, tempfile::TempDir);
+
+        fn run(script: &str, most: u64, time: Duration) -> Ran {
+            run_as("8.5.0", script, most, time)
+        }
+
+        fn run_as(number: &str, script: &str, most: u64, time: Duration) -> Ran {
+            use std::os::unix::fs::PermissionsExt;
+            let dir = tempfile::tempdir().unwrap();
+            let (curl, folder) = (dir.path().join("curl"), dir.path().join("in"));
+            let version = "if [ \"$2\" = --version ]; then echo 'curl VERSION (x)'; exit; fi";
+            let version = version.replace("VERSION", number);
+            fs::write(&curl, format!("#!/bin/sh\n{version}\n{script}\n")).unwrap();
+            fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::create_dir(&folder).unwrap();
+            // Linux refuses it as long as a process that another test starts has it open.
+            let mut tries = 0..100;
+            while Command::new(&curl)
+                .args(["-q", "--version"])
+                .output()
+                .is_err()
+            {
+                tries.next().expect("the script should start");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let wanted = ["a", "b"].map(|name| Wanted {
+                url: format!("{THEMES}{name}"),
+                most,
+            });
+            (get(&curl, &wanted, &folder, time), dir)
+        }
+
+        const LONG: Duration = Duration::from_secs(60);
+
+        #[test]
+        fn curl_gets_fixed_arguments() {
+            let script = "echo \"$@\" > arguments; cat > settings; : > 0; : > 1";
+            for (version, is_parallel) in [("7.61.1", false), ("7.66.0", true), ("8.5.0", true)] {
+                let (result, dir) = run_as(version, script, 9, LONG);
+                result.unwrap();
+                let read = |name: &str| fs::read_to_string(dir.path().join("in").join(name));
+                let arguments = read("arguments").unwrap();
+                let start = "-q --proto =https --proto-redir =https --tlsv1.2 --fail ";
+                assert!(arguments.starts_with(start), "{arguments}");
+                assert!(arguments.contains("--max-filesize 9"), "{arguments}");
+                assert_eq!(arguments.contains("--parallel"), is_parallel, "{arguments}");
+                let wanted = format!(
+                    "url = \"{THEMES}a\"\noutput = \"0\"\nurl = \"{THEMES}b\"\noutput = \"1\"\n"
+                );
+                assert_eq!(read("settings").unwrap(), wanted);
+            }
+        }
+
+        #[test]
+        fn it_stops_what_is_too_large_or_too_slow() {
+            let start = Instant::now();
+            let (result, _dir) = run("echo 0123456789 > 1; exec sleep 50", 5, LONG);
+            let error = result.unwrap_err().to_string();
+            assert!(error.contains("b is larger"), "{error}");
+            // Also if it is done by then.
+            assert!(run("echo 0123456789 > 0", 5, LONG).0.is_err());
+            let (result, _dir) = run("exec sleep 50", 5, Duration::from_millis(100));
+            assert!(result.unwrap_err().to_string().contains("too long"));
+            assert!(start.elapsed() < Duration::from_secs(20));
+        }
+
+        #[test]
+        fn it_says_what_curl_says() {
+            let script = "printf 'curl: (22) \\033[31m404\\nmore' >&2; exit 22";
+            let error = run(script, 5, LONG).0.unwrap_err().to_string();
+            assert_eq!(error, "curl: (22) [31m404");
+            assert!(run("exit 3", 5, LONG).0.is_err());
+        }
+    }
+}

@@ -1,0 +1,7 @@
+# Themes that `alola theme` offers and that aren't compared with Pico, such as
+# those made for Alola. The lines are like those of themes.txt:
+#
+#   NAME  URL  COMMIT  [FOLDER]
+#
+# Each also needs its place in docs/themes.md, with its author and licence. Then
+# `cargo xtask theme-list` writes the list anew.

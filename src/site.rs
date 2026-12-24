@@ -195,7 +195,13 @@ struct Shown<'a> {
 impl Site {
     /// Reads the site in the folder `root`.
     pub fn load(root: &Path) -> Result<Site> {
-        Site::build(root, None, None, Timestamp::now())
+        Site::build(root, None, None, None, Timestamp::now())
+    }
+
+    /// The same as if its settings named this theme.
+    #[cfg(not(target_os = "wasi"))]
+    pub(crate) fn load_with_theme(root: &Path, theme: &str) -> Result<Site> {
+        Site::build(root, Some(theme), None, None, Timestamp::now())
     }
 
     /// Reads the site for an export. `address` takes the place of its
@@ -206,7 +212,7 @@ impl Site {
 
     /// The same as if it were read at the time `now`, as dates can depend on it.
     pub(crate) fn load_at(root: &Path, address: &str, now: Timestamp) -> Result<Site> {
-        Site::build(root, None, Some(address), now)
+        Site::build(root, None, None, Some(address), now)
     }
 
     /// Whether the templates only escape text as a plugin is there: see
@@ -219,10 +225,10 @@ impl Site {
     /// Reads the site again. If the theme got worse, the new site keeps the
     /// theme of this one.
     pub fn reload(&self) -> Result<Site> {
-        let mut new = Site::build(&self.root, None, None, Timestamp::now())?;
+        let mut new = Site::build(&self.root, None, None, None, Timestamp::now())?;
         match theme_choice::choose(&new, self) {
             Some(kept) => {
-                let mut site = Site::build(&self.root, Some(&kept), None, Timestamp::now())?;
+                let mut site = Site::build(&self.root, None, Some(&kept), None, Timestamp::now())?;
                 // The change to wait for is one to the theme on the disk.
                 site.theme_files = new.theme_files;
                 Ok(site)
@@ -290,12 +296,17 @@ impl Site {
 
     fn build(
         root: &Path,
+        theme: Option<&str>,
         kept: Option<&Kept>,
         export: Option<&str>,
         now: Timestamp,
     ) -> Result<Site> {
         check_folder(root)?;
         let (mut cfg, mut warnings) = Config::load(root)?;
+        if let Some(theme) = theme {
+            cfg.theme = theme.to_owned();
+            cfg.raw["theme"] = theme.into();
+        }
         let mut own_address = None;
         if let Some(address) = export {
             own_address = cfg.set_for_export(address);
@@ -940,7 +951,7 @@ impl Site {
 
     /// The templates that pages ask for and the theme lacks. An export names each such
     /// page as it is made.
-    fn lacked_templates(&self) -> Vec<String> {
+    pub(crate) fn lacked_templates(&self) -> Vec<String> {
         let mut lacked: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for page in self.pages.iter().filter(|page| page.error.is_none()) {
             let name = match Site::template_of(page) {

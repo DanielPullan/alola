@@ -11,6 +11,7 @@ pub mod pico;
 pub mod relay;
 pub mod report;
 pub mod site;
+pub mod theme_list;
 pub mod themes;
 pub mod twig_cases;
 pub mod twig_fuzz;

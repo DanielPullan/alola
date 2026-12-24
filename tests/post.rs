@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use alola::site::Site;
-use support::{folder, get, write};
+use support::{files, folder, get, write};
 use tempfile::TempDir;
 
 const DATED: &str = "---\nTitle: Old\nDate: 2026-01-02\nTemplate: post\n---\nx";
@@ -34,20 +34,6 @@ fn error(dir: &Path, args: &[&str]) -> String {
 fn blog(files: &[(&str, &str)]) -> TempDir {
     let post = ("themes/default/post.twig", "{{ meta.title }}|{{ content }}");
     folder(&[&[("content/blog/old.md", DATED), post], files].concat())
-}
-
-/// All files of the site, to see that nothing else has changed.
-fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
-    let mut all = Vec::new();
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        match path.is_dir() {
-            true => all.extend(files(&path)),
-            false => all.push((support::shown(&path), fs::read(&path).unwrap())),
-        }
-    }
-    all.sort();
-    all
 }
 
 #[test]

@@ -1,0 +1,276 @@
+//! `alola theme`: gets a theme from the list and puts it on a site.
+//!
+//! Nothing of a theme is run. Its files are compared with the list before one of them
+//! is in the site, and the settings only change once the site works with it.
+
+mod list;
+mod setting;
+
+use std::fmt::Write;
+use std::fs::{self, File};
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+
+pub use list::{Theme, ThemeFile, all, read};
+pub(crate) use setting::keep_rights;
+
+use crate::config::Config;
+use crate::fetch::{Fetch, Private, Wanted, check_stopped, sha256};
+use crate::left_out::listed;
+use crate::real_path::shown;
+use crate::site::{PageRequest, Site};
+use crate::windows;
+
+/// What `set` has done.
+pub struct Changed<'a> {
+    /// The name of its folder.
+    pub name: String,
+    /// The theme that the site had.
+    pub before: String,
+    /// The one of the list, if the files are those.
+    pub theme: Option<&'a Theme>,
+    /// Whether `set` can go back to `before`.
+    pub can_go_back: bool,
+    /// Pages that need a template which the theme lacks.
+    pub lacks: Vec<String>,
+}
+
+/// The themes to choose from, a line for each.
+pub fn overview(root: &Path) -> String {
+    let current = Config::load(root).ok().map(|(config, _)| config.theme);
+    let own = folders(&root.join("themes"));
+    let mark = |name: &str| match current.as_deref() == Some(name) && own.iter().any(|n| n == name)
+    {
+        true => "   (in use)",
+        false => "",
+    };
+    let themes = all();
+    let width = |of: fn(&Theme) -> &str| {
+        let widths = themes.iter().map(|theme| of(theme).chars().count());
+        widths.max().unwrap_or(0)
+    };
+    let (names, authors) = (width(|theme| theme.name), width(|theme| theme.author));
+    let mut out = String::new();
+    for theme in &themes {
+        let licence = theme.licence.unwrap_or("no licence stated");
+        let (name, author) = (theme.name, theme.author);
+        // Writing to a text can't fail.
+        let _ = writeln!(
+            out,
+            "{name:names$}  {author:authors$}  {licence}{}",
+            mark(name)
+        );
+    }
+    let is_own = |name: &&String| !themes.iter().any(|theme| theme.name == **name);
+    let others: Vec<String> = own.iter().filter(is_own).cloned().collect();
+    if !others.is_empty() {
+        out += "\nOther themes that the site has:\n";
+        for name in others {
+            let _ = writeln!(out, "{name}{}", mark(&name));
+        }
+    }
+    out
+}
+
+/// Makes `wanted` the theme of the site, and gets it if it isn't there. `themes` are
+/// those that can be had.
+pub fn set<'a>(
+    root: &Path,
+    wanted: &str,
+    themes: &'a [Theme],
+    fetch: &dyn Fetch,
+) -> Result<Changed<'a>> {
+    if !is_plain(wanted) {
+        bail!("\"{wanted}\" can't be the name of a theme (hint: `alola theme` lists them)");
+    }
+    let before = Site::load(root)
+        .context("the site has to work before it gets another theme")?
+        .cfg
+        .theme;
+    let place = root.join("themes");
+    let own = folders(&place);
+    // The same letters come first, as Linux can have `Story` and `story`.
+    let there = own.iter().find(|name| *name == wanted);
+    let there = there.or_else(|| own.iter().find(|name| name.eq_ignore_ascii_case(wanted)));
+    let name = match (there, named(themes, wanted)) {
+        (Some(there), Some(theme)) => {
+            // Whatever is in it is the owner's, so nothing is put in its place.
+            if let Some(difference) = difference(&place.join(there), theme) {
+                bail!(
+                    "{} is there, and isn't the theme {} as Alola knows it: {difference}. Nothing \
+                     has changed (hint: rename that folder, and use its new name to keep what is \
+                     in it)",
+                    shown(place.join(there)),
+                    theme.name
+                );
+            }
+            there.clone()
+        }
+        (Some(there), None) => there.clone(),
+        (None, Some(theme)) => {
+            install(&place, theme, fetch).with_context(|| {
+                format!(
+                    "can't get the theme {}, and nothing has changed (hint: by hand, put the \
+                     files of {} into {})",
+                    theme.name,
+                    theme.page(),
+                    shown(place.join(theme.name))
+                )
+            })?;
+            theme.name.to_owned()
+        }
+        (None, None) => bail!("{}", unknown(wanted, themes, &own)),
+    };
+    let is_new = there.is_none();
+    let lacks = match works(root, &name) {
+        Ok(lacks) => lacks,
+        Err(e) => {
+            if is_new {
+                // It has only been there for a moment.
+                let _ = fs::remove_dir_all(place.join(&name));
+            }
+            return Err(e.context(format!(
+                "the site doesn't work with the theme {name}, so it keeps {before}"
+            )));
+        }
+    };
+    if name != before {
+        setting::set(root, &name).with_context(|| {
+            format!(
+                "the theme is in {}, but the settings are as before. Change the setting by hand \
+                 to `theme: {name}`",
+                shown(place.join(&name))
+            )
+        })?;
+    }
+    let can_go_back = named(themes, &before)
+        .is_none_or(|theme| difference(&place.join(&before), theme).is_none());
+    Ok(Changed {
+        theme: named(themes, &name),
+        name,
+        before,
+        can_go_back,
+        lacks,
+    })
+}
+
+/// The one with this name. Capitals don't matter.
+fn named<'a>(themes: &'a [Theme], name: &str) -> Option<&'a Theme> {
+    let mut themes = themes.iter();
+    themes.find(|theme| theme.name.eq_ignore_ascii_case(name))
+}
+
+/// Whether this is the name of one folder, on each system.
+fn is_plain(name: &str) -> bool {
+    !name.starts_with('.') && !name.trim().is_empty() && windows::is_plain_name(name)
+}
+
+/// The themes that the site has.
+fn folders(place: &Path) -> Vec<String> {
+    let entries = fs::read_dir(place).into_iter().flatten().flatten();
+    let entries = entries.filter(|entry| entry.path().is_dir());
+    let names = entries.filter_map(|entry| entry.file_name().into_string().ok());
+    let mut names: Vec<String> = names.filter(|name| is_plain(name)).collect();
+    names.sort_unstable();
+    names
+}
+
+/// For a name that nothing has. It never picks one.
+fn unknown(wanted: &str, themes: &[Theme], own: &[String]) -> String {
+    let small = |name: &str| -> String {
+        let name = name.to_lowercase();
+        name.chars().filter(|c| c.is_alphanumeric()).collect()
+    };
+    let names = themes.iter().map(|theme| theme.name);
+    let start: String = small(wanted).chars().take(4).collect();
+    let is_near = |name: &&str| {
+        let (name, wanted) = (small(name), small(wanted));
+        !start.is_empty() && (name.contains(&start) || name.len() > 2 && wanted.contains(&name))
+    };
+    let near = names.chain(own.iter().map(String::as_str)).filter(is_near);
+    let near: Vec<String> = near.map(str::to_owned).collect();
+    let near = match near.is_empty() {
+        true => String::new(),
+        false => format!(" Near it are: {}.", listed(&near)),
+    };
+    format!("there is no theme \"{wanted}\".{near} (hint: `alola theme` lists them all)")
+}
+
+/// Puts a theme into `place`, as a whole or not at all.
+fn install(place: &Path, theme: &Theme, fetch: &dyn Fetch) -> Result<()> {
+    let private =
+        Private::inside(place).with_context(|| format!("cannot write {}", shown(place)))?;
+    let (got, whole) = (private.path().join("got"), private.path().join("theme"));
+    fs::create_dir(&got)?;
+    fs::create_dir(&whole)?;
+    let files = theme.files.iter().map(|file| Wanted {
+        url: theme.url(file),
+        most: file.size,
+    });
+    fetch.get(&files.collect::<Vec<_>>(), &got)?;
+    for (at, file) in theme.files.iter().enumerate() {
+        let from = got.join(at.to_string());
+        if !is_same(&from, file) {
+            bail!("{} isn't the file that was tried with Alola", file.path);
+        }
+        let to = whole.join(file.path);
+        fs::create_dir_all(to.parent().unwrap_or(&whole))?;
+        fs::rename(&from, &to).with_context(|| format!("cannot write {}", file.path))?;
+    }
+    check_stopped()?;
+    let to = place.join(theme.name);
+    // A rename could take the place of an empty folder.
+    if to.symlink_metadata().is_ok() {
+        bail!("{} is there already", shown(&to));
+    }
+    fs::rename(&whole, &to).with_context(|| format!("cannot write {}", shown(&to)))
+}
+
+fn is_same(path: &Path, file: &ThemeFile) -> bool {
+    let is_file = path
+        .symlink_metadata()
+        .is_ok_and(|about| about.is_file() && about.len() == file.size);
+    is_file
+        && File::open(path)
+            .and_then(|mut open| sha256(&mut open))
+            .is_ok_and(|hash| hash == file.sha256)
+}
+
+/// The first thing in which a folder isn't the theme of the list.
+fn difference(folder: &Path, theme: &Theme) -> Option<String> {
+    let changed = theme
+        .files
+        .iter()
+        .find(|file| !is_same(&folder.join(file.path), file));
+    if let Some(file) = changed {
+        return Some(format!("{} is missing or changed", file.path));
+    }
+    let mut folders = vec![folder.to_owned()];
+    while let Some(next) = folders.pop() {
+        for entry in fs::read_dir(&next).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let name = shown(path.strip_prefix(folder).unwrap_or(&path));
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                folders.push(path);
+            } else if name != ".DS_Store" && !theme.files.iter().any(|file| file.path == name) {
+                return Some(format!("{name} isn't a part of it"));
+            }
+        }
+    }
+    None
+}
+
+/// Tries the theme in memory. Returns what pages lack with it.
+fn works(root: &Path, name: &str) -> Result<Vec<String>> {
+    let site = Site::load_with_theme(root, name)?;
+    let front = site.handle(&PageRequest {
+        path: "/".into(),
+        host: "localhost".into(),
+        ..PageRequest::default()
+    });
+    match front.error {
+        Some(error) => bail!("the front page can't be shown: {error}"),
+        None => Ok(site.lacked_templates()),
+    }
+}

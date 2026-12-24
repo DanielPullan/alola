@@ -11,7 +11,7 @@ use xtask::pico::{HttpPico, Versions};
 use xtask::relay::{CONTAINER, Relay};
 use xtask::site::SampleSite;
 use xtask::themes::{check_default, parse_themes};
-use xtask::{markdown_fuzz, twig_cases, twig_fuzz};
+use xtask::{markdown_fuzz, theme_list, twig_cases, twig_fuzz};
 
 /// Tools for working on Alola.
 #[derive(Parser)]
@@ -32,6 +32,12 @@ enum Command {
     /// Pico has to run in its container. The first difference is cut down to a
     /// small text and printed.
     MarkdownFuzz(FuzzArgs),
+    /// Write src/themes/list.txt, the themes that `alola theme` offers
+    ///
+    /// It takes those in docs/themes.md, with their credits, and their files at
+    /// the commits in corpus/themes.txt and corpus/more-themes.txt. What isn't here
+    /// yet is fetched.
+    ThemeList,
     /// Write the templates of Alola's tests to corpus/twig/cases.json
     TwigCases,
     /// Compare Alola's templates with Twig's for random ones
@@ -104,6 +110,7 @@ fn main() -> ExitCode {
             let pico = markdown_fuzz::Pico::new(&root(), args.container.as_deref());
             markdown_fuzz::run(&pico, args.seed, args.cases, args.extra, args.strict)
         }
+        Command::ThemeList => theme_list::write(&root(), &root().join("corpus").join(CACHE)),
         Command::TwigCases => twig_cases::write(&root()),
         Command::TwigFuzz(args) => {
             twig_fuzz::run(&root(), args.container.as_deref(), args.seed, args.cases)

@@ -75,6 +75,30 @@ enum Command {
         #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
         root: PathBuf,
     },
+    /// List themes, or get one and use it
+    ///
+    /// The files of a theme come from its author's place on GitHub, and are
+    /// compared with those that were tried with Alola. They are other people's
+    /// work, and can put scripts into your pages.
+    #[cfg(not(target_os = "wasi"))]
+    Theme {
+        /// The theme to use. Without this, all are listed
+        #[arg(value_name = "NAME")]
+        name: Option<String>,
+        /// The folder of the site
+        #[arg(long, value_name = "DIR", default_value = ".", value_parser = folder)]
+        root: PathBuf,
+    },
+    /// Replace this program with the newest release
+    ///
+    /// It comes from Alola's place on GitHub. Alola never looks for a new version
+    /// by itself.
+    #[cfg(not(target_os = "wasi"))]
+    Update {
+        /// Only say whether there is a newer one
+        #[arg(long)]
+        check: bool,
+    },
     /// Write a site as plain files that any web host can send
     ///
     /// The export needs no server of its own: each page is a folder with an
@@ -166,6 +190,13 @@ fn main() -> ExitCode {
         } => post(&root, folder.as_deref(), &title),
         #[cfg(not(target_os = "wasi"))]
         Command::Check { root } => return check(&root),
+        #[cfg(not(target_os = "wasi"))]
+        Command::Theme { name, root } => match name {
+            Some(name) => theme(&root, &name),
+            None => themes(&root),
+        },
+        #[cfg(not(target_os = "wasi"))]
+        Command::Update { check } => update(check),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -249,6 +280,108 @@ fn post(root: &Path, folder: Option<&Path>, title: &str) -> anyhow::Result<()> {
     match made.address {
         Some(address) => println!("Its address on the site: {address}"),
         None => println!("Nobody sees it on the site while it is in this folder"),
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn themes(root: &Path) -> anyhow::Result<()> {
+    let text = format!(
+        "{}\nTo use one: {} theme NAME\nPictures of them: https://github.com/DanielPullan/alola/blob/main/docs/themes.md\n",
+        alola::themes::overview(root),
+        program()
+    );
+    // Whoever reads it may have seen enough, such as `head`.
+    match std::io::stdout().write_all(text.as_bytes()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn theme(root: &Path, name: &str) -> anyhow::Result<()> {
+    #[cfg(feature = "server")]
+    alola::fetch::stop_in_order();
+    let themes = alola::themes::all();
+    let done = alola::themes::set(root, name, &themes, &alola::fetch::Curl)?;
+    let (name, before) = (&done.name, &done.before);
+    match name == before {
+        true => println!("The site has the theme {name} already"),
+        false => println!("The site now has the theme {name}"),
+    }
+    if let Some(theme) = done.theme {
+        println!("By: {}", theme.author);
+        if let Some(original) = theme.original {
+            println!("Original design: {original}");
+        }
+        match theme.licence {
+            Some(licence) => println!("Licence: {licence}"),
+            None => println!(
+                "Licence: none stated, so ask the author before you use it for more than a look"
+            ),
+        }
+        println!(
+            "Its page: {}\n\nSome themes want settings of their own, such as links for the menu. \
+             If its author wrote about them, it is on that page.",
+            theme.page()
+        );
+    }
+    if !done.lacks.is_empty() {
+        println!("\nNote: this theme can't show all of your pages:");
+        for lack in &done.lacks {
+            println!("- {lack}");
+        }
+        println!(
+            "Without the line `Template` in such a file, the theme shows it as an ordinary page."
+        );
+    }
+    if name != before {
+        match done.can_go_back {
+            true => {
+                let place = match root == Path::new(".") {
+                    true => String::new(),
+                    false => format!(" --root {}", quoted(&root.display().to_string())),
+                };
+                println!(
+                    "\nTo go back: {} theme {}{place}",
+                    program(),
+                    quoted(before)
+                );
+            }
+            false => println!("\nTo go back, change the setting to `theme: {before}`"),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn update(only_check: bool) -> anyhow::Result<()> {
+    use alola::fetch::Curl;
+    use alola::update::{Version, newest, update};
+
+    let current = Version::read(env!("CARGO_PKG_VERSION")).context("this has an odd version")?;
+    if only_check {
+        let newest = newest(&Curl)?;
+        match newest > current {
+            true => println!(
+                "Version {newest} is out, and this is {current}. What is new: {}\nTo get it: {} update",
+                newest.notes(),
+                program()
+            ),
+            false => println!("This is {current}, and there is no newer version"),
+        }
+        return Ok(());
+    }
+    #[cfg(feature = "server")]
+    alola::fetch::stop_in_order();
+    let program = std::env::current_exe().context("can't find out where this program is")?;
+    match update(&program, current, &Curl)? {
+        Some(new) => println!(
+            "Alola is now {new}, and was {current}. What is new: {}\nIf `alola serve` runs, stop \
+             it and start it again.",
+            new.notes()
+        ),
+        None => println!("This is {current}, and there is no newer version"),
     }
     Ok(())
 }
