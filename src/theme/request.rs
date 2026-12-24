@@ -17,8 +17,10 @@ use crate::config::{Config, is_truthy};
 use crate::content::{
     Converter, Doubt, Html, MarkdownOptions, Page, PlaceholderCtx, Refused, page_url, substitute,
 };
+use crate::htaccess::{Access, Top};
 use crate::php::to_text;
 use crate::real_path::shown;
+use crate::site::verdict;
 use crate::stand_ins::search::Wanted;
 use crate::stand_ins::{Extras, tags};
 
@@ -256,6 +258,8 @@ pub(crate) struct Request {
     pub(super) current: Option<usize>,
     /// What the visitor looks for with the plugin PicoSearch.
     pub(crate) wanted: Option<Wanted>,
+    /// The site's `.htaccess`, if a search has to leave out what it closes.
+    pub(crate) rules: Option<Arc<Top>>,
     /// The HTML of each page that was asked for.
     pub(super) contents: Vec<OnceLock<Arc<str>>>,
     /// It goes on from one text to the next, as in Pico: the page's own text comes
@@ -283,12 +287,32 @@ impl Request {
             query: filter_var::parse_query(query),
             current,
             wanted: None,
+            rules: None,
             contents: site.pages.iter().map(|_| OnceLock::new()).collect(),
             converter: Mutex::new(Converter::new(&site.markdown)),
             warnings: Mutex::default(),
             reads_query: AtomicBool::new(false),
             base_url,
             site,
+        }
+    }
+
+    /// How well a page fits what the visitor looks for. 0 if it doesn't, or if visitors
+    /// can't have it.
+    pub(super) fn search_rank(&self, page: &Page) -> f64 {
+        let (Some(search), Some(wanted)) = (&self.site.extras.search, &self.wanted) else {
+            return 0.0;
+        };
+        if !search.may_find(page, wanted) {
+            return 0.0;
+        }
+        let rank = search.rank(page, wanted);
+        // Last, as it reads the `.htaccess` of each folder on the way.
+        let is_closed =
+            |rules: &Arc<Top>| rank > 0.0 && verdict(rules, page).access == Access::Closed;
+        match self.rules.as_ref().is_some_and(is_closed) {
+            true => 0.0,
+            false => rank,
         }
     }
 
@@ -318,6 +342,10 @@ impl Request {
         if !warnings.contains(&warning) {
             warnings.push(warning);
         }
+    }
+
+    pub(crate) fn warn(&self, warning: String) {
+        self.warnings().push(warning);
     }
 
     pub(crate) fn take_warnings(&self) -> Vec<String> {

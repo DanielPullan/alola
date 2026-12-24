@@ -167,3 +167,36 @@ fn a_linked_page_is_named_at_the_start() {
     assert_eq!(site.warnings.len(), 1, "{:?}", site.warnings);
     assert!(site.warnings[0].contains("content/b.md: "));
 }
+
+/// People do keep their pages elsewhere, but nobody should publish them unawares.
+#[test]
+fn pages_from_outside_the_site_are_named_at_the_start() {
+    let other = tempfile::tempdir().unwrap();
+    write(other.path(), "index.md", "from afar");
+    let real = other.path().canonicalize().unwrap();
+    let real = support::shown(&real).replace("//?/", "");
+    let check = |site: Site| {
+        assert!(support::get(&site, "/").body.contains("from afar"));
+        assert_eq!(site.warnings.len(), 1, "{:?}", site.warnings);
+        let warning = &site.warnings[0];
+        assert!(
+            warning.contains(&real) && warning.contains("outside"),
+            "{warning}"
+        );
+    };
+    let setting = format!("content_dir: '{}'", support::shown(other.path()));
+    let theme = ("themes/default/index.twig", "{{ content }}");
+    check(site(&[theme, ("config/config.yml", &setting)]));
+    #[cfg(unix)]
+    {
+        let root = folder(&[theme]);
+        std::fs::remove_dir_all(root.path().join("content")).unwrap();
+        std::os::unix::fs::symlink(other.path(), root.path().join("content")).unwrap();
+        check(Site::load(root.path()).unwrap());
+        // A link within the site says nothing.
+        let root = folder(&[theme, ("pages/index.md", "x")]);
+        std::fs::remove_dir_all(root.path().join("content")).unwrap();
+        std::os::unix::fs::symlink("pages", root.path().join("content")).unwrap();
+        assert_eq!(Site::load(root.path()).unwrap().warnings, [] as [&str; 0]);
+    }
+}

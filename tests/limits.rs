@@ -290,6 +290,29 @@ fn quick_steps_are_quick() {
 }
 
 /// Ordinary themes stay well inside the limits.
+/// The template engine goes through a chain of filters by recursion, and the server
+/// reads themes on threads with this much room.
+#[test]
+fn a_long_chain_of_filters_is_refused_or_works() {
+    let load = |tag: &'static str, count: usize| {
+        let read = move || {
+            let filters = vec!["trim"; count].join("|");
+            let text = format!("{{% {tag} {filters} %}} x {{% end{tag} %}}");
+            render_at(small_site(), "/", &[("a", &text)], true)
+        };
+        let thread = std::thread::Builder::new().stack_size(8 * 1024 * 1024);
+        thread.spawn(read).unwrap().join().unwrap()
+    };
+    for tag in ["apply", "filter"] {
+        assert_eq!(load(tag, 100), "x");
+        let got = load(tag, 200_000);
+        assert!(
+            got.starts_with("refused: a:1") && got.contains("100"),
+            "{got}"
+        );
+    }
+}
+
 #[test]
 fn ordinary_nesting_is_fine() {
     let macros = "{% macro menu(n) %}{% if n > 0 %}<ul>{{ _self.menu(n - 1) }}</ul>{% endif %}{% endmacro %}{{ _self.menu(20) }}";

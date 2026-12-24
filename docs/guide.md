@@ -465,7 +465,10 @@ As in [PontusHorn/Pico-Tags](https://github.com/PontusHorn/Pico-Tags), pages hav
     {% endfor %}
 
 An address such as `/tags?tag=blog` works with `alola serve`. Plain files can't have it, and a note says so: make a page with
-`Filter` for each tag. Not covered: versions from before 2020, which changed `pages` itself.
+`Filter` for each tag.
+
+Different from the plugin: `get_all_tags()` has no tags that only hidden pages have. Not covered: versions from before 2020, which
+changed `pages` itself.
 
 ### PicoSearch
 
@@ -483,7 +486,10 @@ As in [PontusHorn/Pico-Search](https://github.com/PontusHorn/Pico-Search), `cont
 Keep the `|e`: a theme without `api_version: 3` prints text as it is, and these are words of visitors.
 
 The settings `search_excludes` and `PicoSearch.low_value_words` count. A form with a field `q` gets its answer at once, without the
-plugin's redirect. As with the plugin, hidden pages are found too, unless the template tests `page.hidden`.
+plugin's redirect.
+
+Different from the plugin: hidden pages are never found, nor are pages that an `.htaccess` closes. A search would give their words away.
+The headers of all other pages are searched as in the plugin, so visitors can find out which words are in a page's headers.
 
 Not covered: versions from before 2020, and mwgg's plugin with the same name.
 
@@ -562,7 +568,8 @@ What `image.meta` has comes from a file such as `beach.jpg.meta.yml` next to `be
 `image.size` too. `images_path: assets/photos` in `config/` names another folder. `alola serve` only sends pictures below `assets/`
 itself, so a folder there saves you a rule for your web server. JPEG, PNG and GIF are found, as in the plugin.
 
-Different from the plugin: a picture without a `.meta.yml` has none, and not that of the one before.
+Different from the plugin: a picture without a `.meta.yml` has none, and not that of the one before. A folder, picture or `.meta.yml`
+that is a link to outside the site is left out, and a warning names it.
 
 ### PicoPagesList
 
@@ -702,7 +709,7 @@ Alola reads `config/config.yml`, then the other `.yml` files in alphabetical ord
 | `site_title`, `theme`, `theme_config`, `themes_url`, `assets_url` | As in Pico |
 | `date_format`, `timezone` | As in Pico. Without `timezone` it is UTC, whatever PHP was set to |
 | `pages_order_by`, `pages_order_by_meta`, `pages_order` | As in Pico |
-| `content_dir`, `content_ext`, `content_config` | As in Pico. A `content_dir` outside the site, such as `../notes`, is read too |
+| `content_dir`, `content_ext`, `content_config` | As in Pico. A `content_dir` outside the site, such as `../notes`, is read too, and `alola serve` says where it is |
 | `assets_dir` | As in Pico, but `alola serve` sends nothing from a folder outside the site |
 | `base_url` | As in Pico. `alola build` uses `--address` in its place |
 | `rewrite_url` | On unless it is `false`. Then pages are at `/?about`, and `/about` is a 404. No effect in `alola build` |

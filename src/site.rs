@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv6Addr};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Result, anyhow, bail};
 use jiff::Timestamp;
@@ -14,7 +14,7 @@ use minijinja::value::Value;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value as Json};
 
-use crate::config::{Config, is_truthy, read_yaml_map, refuse_link_out, url_path};
+use crate::config::{Config, is_truthy, leads_out, read_yaml_map, refuse_link_out, url_path};
 use crate::content::{
     ContentError, ContentTree, Converter, MarkdownOptions, MetaOptions, Page, PageFile, Refused,
     Resolution, YamlCount, build_pages, encoded_url, line_ends, page_url, safe_segments,
@@ -97,6 +97,8 @@ pub struct Site {
     pub(crate) stand_ins: StandIns,
     pub(crate) redirects: Redirects,
     pub(crate) scheduled: Option<Scheduled>,
+    /// Links out of the site that a warning has named.
+    told: Mutex<HashSet<String>>,
     /// The pages that the server has found for the sitemap and the feed.
     pub(crate) listing: Listing,
 }
@@ -303,6 +305,14 @@ impl Site {
             warnings.extend(left_out::plugins(root, &cfg.raw));
             warnings.extend(left_out::files_in_root(root, &cfg));
             own_address.clone_from(&cfg.base_url);
+            if leads_out(&cfg.content_dir, root).unwrap_or(false) {
+                let real = real_path(&cfg.content_dir)?;
+                warnings.push(format!(
+                    "the pages come from {}, which is outside the site's folder: every page there \
+                     is public",
+                    shown(real)
+                ));
+            }
         }
         let stand_ins = StandIns::of(root, &cfg, &mut warnings);
         if cfg.raw["debug"].is_null() {
@@ -473,6 +483,7 @@ impl Site {
             stand_ins,
             redirects: Redirects::default(),
             scheduled,
+            told: Mutex::default(),
             listing: Listing::default(),
         };
         if site.stand_ins.has(REDIRECTS) {
@@ -718,6 +729,9 @@ impl Site {
             let address = without_index(&shown.page.address);
             let of_form = Wanted::of_form(address, words.unwrap_or(""));
             request.wanted = shown.wanted.clone().or(of_form);
+            // An export doesn't read it.
+            let has_rules = request.wanted.is_some() && !self.is_export;
+            request.rules = has_rules.then(|| self.files.top());
         }
         Arc::new(request)
     }
@@ -1109,8 +1123,19 @@ impl Site {
         }
         if self.stand_ins.has(PAGES_IMAGES) {
             let base_url = &request.base_url;
-            let found =
-                images::of_page(&self.shown_root(), &self.cfg.raw, &shown.page.id, base_url);
+            let (root, id) = (self.shown_root(), &shown.page.id);
+            let mut skipped = Vec::new();
+            let found = images::of_page(&root, &self.cfg.raw, id, base_url, &mut skipped);
+            for name in skipped {
+                let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+                if told.insert(name.clone()) {
+                    request.warn(format!(
+                        "{}: {} (hint: put the file or folder itself there)",
+                        name.trim_end_matches('/'),
+                        images::LEADS_OUT
+                    ));
+                }
+            }
             own.push((
                 "images",
                 from_json(&found.map_err(|reason| anyhow!(reason))?),

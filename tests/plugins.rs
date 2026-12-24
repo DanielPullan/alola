@@ -389,6 +389,23 @@ fn tags_filter_the_pages() {
 }
 
 #[test]
+fn the_list_of_all_tags_has_none_that_only_hidden_pages_have() {
+    let files = [
+        (
+            "themes/default/index.twig",
+            "{{ get_all_tags()|join(',') }}|{{ pages|apply_tag_filter|length }}",
+        ),
+        ("content/index.md", "---\nFilter: secret\n---\n"),
+        ("content/a.md", "---\nTags: x\n---\n"),
+        ("content/b.md", "---\nHidden: true\nTags: x,secret\n---\n"),
+        ("content/_c.md", "---\nTags: draft\n---\n"),
+        ("config/z.yml", "alola_plugins: [PicoTags]"),
+    ];
+    // A page can still list them, as templates see hidden pages.
+    assert_eq!(text(&load(&folder(&files)), "/"), "x|1");
+}
+
+#[test]
 fn tags_follow_the_switch() {
     let show = (
         "themes/default/index.twig",
@@ -495,6 +512,34 @@ fn search_ranks_the_pages() {
     assert!(text(&site, "/search/zz+%3Cb%3E").contains("No results found for zz &lt;b&gt;."));
     assert_eq!(text(&site, "/search"), "");
     assert_eq!(get(&site, "/bread/search/cake").status, 404);
+}
+
+/// The plugin finds hidden pages. Here a search must not give away what nobody gets a
+/// link to, also if the template only shows how many were found.
+#[test]
+fn search_finds_only_what_visitors_can_see() {
+    let template = "{{ pages|apply_search|length }}:\
+        {% for page in pages if page.search_rank %}{{ page.id }} {% endfor %}";
+    let files = [
+        SEARCHED[0],
+        ("themes/default/search.twig", template),
+        ("content/hidden.md", "---\nHidden: true\n---\nwalrus"),
+        ("content/_draft.md", "walrus"),
+        ("content/closed.md", "walrus"),
+        ("content/club/minutes.md", "walrus"),
+        ("content/seen.md", "---\nMood: walrus\n---\nx"),
+        (".htaccess", "RewriteRule ^closed - [F]"),
+        ("club/.htaccess", "Require all denied"),
+        ("config/z.yml", "alola_plugins: [PicoSearch]"),
+    ];
+    // The rules are read each time, so the folder has to stay.
+    let root = folder(&files);
+    let site = load(&root);
+    for url in ["/search/walrus", "/search?q=walrus"] {
+        assert_eq!(text(&site, url), "1:seen", "{url}");
+    }
+    write(root.path(), ".htaccess", "");
+    assert_eq!(text(&site, "/search/walrus"), "2:closed seen");
 }
 
 /// Each page of a list for the search, as its address, its title and its words.
@@ -1665,6 +1710,71 @@ fn pictures_are_only_looked_for_in_the_site() {
         "images",
     );
     assert_eq!(text(&load(&root), "/"), "");
+}
+
+#[test]
+#[cfg(unix)]
+fn pictures_are_not_read_through_links_out_of_the_site() {
+    use std::os::unix::fs::symlink;
+
+    let other = tempfile::tempdir().unwrap();
+    write(other.path(), "secret.yml", "title: hunter2");
+    write(other.path(), "folder/holiday.jpg", "x");
+    write_bytes(&other, "far.png", &picture(7, 8, ImageFormat::Png));
+    let root = images("alola_plugins: [PicoPagesImages]", "images");
+    let pictures = root.path().join("images");
+    let link = |to: &Path, name: &str| symlink(to, pictures.join(name)).unwrap();
+    link(&other.path().join("secret.yml"), "top.png.meta.yml");
+    link(&other.path().join("far.png"), "far.png");
+    link(&other.path().join("folder"), "none");
+    // These stay in the site.
+    link(Path::new("trip/garden/e.png"), "near.png");
+    link(Path::new("trip/b.JPG.meta.yml"), "near.png.meta.yml");
+    let site = load(&root);
+
+    let page = get(&site, "/");
+    for part in ["near png 5x6", "Beach]", "top png 30x20"] {
+        assert!(page.body.contains(part), "{part}: {}", page.body);
+    }
+    for part in ["far", "hunter2"] {
+        assert!(!page.body.contains(part), "{part}: {}", page.body);
+    }
+    let named = |warnings: &[String], name: &str| {
+        let start = format!("{name}: ");
+        warnings.iter().filter(|w| w.starts_with(&start)).count()
+    };
+    assert_eq!(page.warnings.len(), 2, "{:?}", page.warnings);
+    for name in ["images/far.png", "images/top.png.meta.yml"] {
+        assert_eq!(named(&page.warnings, name), 1, "{:?}", page.warnings);
+    }
+    let page = get(&site, "/none");
+    assert_eq!(page.body, "");
+    assert_eq!(
+        named(&page.warnings, "images/none"),
+        1,
+        "{:?}",
+        page.warnings
+    );
+    // Once is enough.
+    for url in ["/", "/none"] {
+        assert_eq!(get(&site, url).warnings, [] as [&str; 0]);
+    }
+}
+
+/// Opening a named pipe would wait for its other end, and so would the server.
+#[test]
+#[cfg(unix)]
+fn only_ordinary_files_are_opened_as_pictures() {
+    let root = images("alola_plugins: [PicoPagesImages]", "images");
+    for name in ["images/pipe.jpg", "images/top.png.meta.yml"] {
+        let path = root.path().join(name);
+        let made = std::process::Command::new("mkfifo").arg(&path).status();
+        assert!(made.unwrap().success());
+    }
+    let (done, page) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(text(&load(&root), "/")));
+    let page = page.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert!(page.contains("top png") && !page.contains("pipe"), "{page}");
 }
 
 #[test]

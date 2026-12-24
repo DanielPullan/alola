@@ -5,6 +5,7 @@ use memchr::memmem;
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
 
+use crate::config::is_truthy;
 use crate::content::Page;
 use crate::php;
 
@@ -102,8 +103,12 @@ impl Search {
         &self.low
     }
 
+    /// The plugin finds hidden pages too. But whoever hides one doesn't expect that a
+    /// search gives its words away.
     pub(crate) fn may_find(&self, page: &Page, wanted: &Wanted) -> bool {
-        page.id.starts_with(&wanted.area) && !page.is_draft() && !self.excluded.contains(&page.id)
+        // With an old theme, `HIDDEN` is only in the front matter.
+        let is_hidden = page.hidden || page.meta.get("hidden").is_some_and(is_truthy);
+        page.id.starts_with(&wanted.area) && !is_hidden && !self.excluded.contains(&page.id)
     }
 
     /// How well a page fits. 0 if it doesn't. Each word counts once, and only so many
