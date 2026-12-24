@@ -296,6 +296,14 @@ impl App {
         }
     }
 
+    /// Opens the site of the last time, if it is still there.
+    pub fn open_last(&self) {
+        let recent = self.state.recent();
+        if let Some(folder) = recent.first().and_then(|site| site["folder"].as_str()) {
+            let _ = self.open(folder);
+        }
+    }
+
     /// The page and the site that it is about.
     fn start(&self, call: &Call) -> Value {
         let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);

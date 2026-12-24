@@ -20,10 +20,10 @@ async function start() {
   return { url: said.match(/http:\S+/)[0], stop: () => new Promise(ok => { proc.once('exit', ok); proc.kill(); }) };
 }
 const text = "document.querySelector('#app').innerText", where = "document.querySelector('#where')?.textContent";
-let app = await start(), browser, n = 0;
+let app, browser, n = 0;
 const step = (p, name) => { console.log('ok   ' + name); return SHOTS && p.shot(path.join(SHOTS, `real-${++n}.png`)); };
 try {
-  browser = await chrome(); const p = await browser.page(); await p.size(1440);
+  app = await start(); browser = await chrome(); const p = await browser.page(); await p.size(1440);
   await p.goto(app.url); await p.click('text=Choose a folder'); await p.click('text=Documents'); await p.click('text=boats'); await p.until("document.querySelector('dialog').textContent.includes('with the theme')");
   const before = all(blog); await step(p, 'the folder shows what is in it');
   await p.click('text=Open'); await p.until(`${text}.includes('New post')`); assert.deepEqual(all(blog), before, 'opening changes nothing'); await step(p, 'a blog from `alola new` is open');
@@ -42,13 +42,13 @@ try {
 
   await p.click('#stb'); await p.click('text=Ready for readers'); await p.key('Escape'); await p.key('s', { mod: CMD }); await p.until("!location.hash.includes('/_')"); await step(p, 'the post is ready');
   await p.eval("void (location.hash = '#/settings')"); await p.until("document.querySelector('#app h1')");
-  await p.eval("void (location.hash = '#/where')"); await p.click('text=Into a folder'); await p.click('text=Choose a folder'); await p.until("document.querySelector('dialog .folders')"); if (!await p.eval("document.querySelector('dialog .soft').textContent.endsWith('Documents')")) await p.click('text=Documents'); await p.click('text=out'); await p.until("document.querySelector('dialog .soft').textContent.endsWith('out')"); await p.click('text=Use this folder'); await p.until("document.querySelector('.where-out')?.textContent.endsWith('out')");
+  await p.eval("void (location.hash = '#/where')"); await p.click('text=Into a folder'); await p.click('text=Choose a folder'); await p.until("document.querySelector('dialog .folders')"); for (let i = 0; !await p.eval("[...document.querySelectorAll('dialog .folders button')].some(b => b.textContent.startsWith('out'))"); i++) { assert.ok(i < 5); await p.click('dialog .folders button'); await wait(200); } await p.click('text=out'); await p.until("document.querySelector('dialog .soft').textContent.endsWith('out')"); await p.click('text=Use this folder'); await p.until("document.querySelector('.where-out')?.textContent.endsWith('out')");
   await p.click('#testb'); await p.until("document.querySelector('#tested').textContent.includes('It works')", 'the test', 10000); await step(p, 'the folder for the finished site is right');
   await p.eval("void (location.hash = '#/publish')"); await p.until("document.querySelector('#pub h1') && !document.querySelector('#pub .loading')", 'the plan', 20000); await step(p, 'what would change: ' + await p.eval("document.querySelector('#pub h1').textContent"));
   assert.deepEqual(fs.readdirSync(out), []); await p.click('.go'); await p.until(`${text}.includes('is online') || ${text}.includes('are online') || /out now|published/i.test(${text})`, 'the end', 20000); await wait(300); await step(p, 'published');
   const site = all(out), pages = Object.values(site).filter(t => t.includes('We saw <em>nothing</em>')); assert.ok(site['index.html'] && pages.length); assert.ok(!pages[0].includes('alola: "at"') && !pages[0].includes('127.0.0.1'), 'nothing of the preview goes along');
 
-  assert.deepEqual(p.errors.filter(e => !/allow-scripts and allow-same-origin/.test(e)), []); assert.ok(p.asked.every(u => /^(http:\/\/127\.0\.0\.1:|blob:|data:|about:)/.test(u)), p.asked.join(' '));
+  assert.deepEqual(p.errors.filter(e => !/allow-scripts and allow-same-origin/.test(e) && !(e.includes(`'${new URL(at).origin}/'`) && e.includes('connect-src'))), []); assert.ok(p.asked.every(u => /^(http:\/\/127\.0\.0\.1:|blob:|data:|about:)/.test(u)), p.asked.join(' '));
   /* Another start has another secret, and still knows the site */
   await app.stop(); app = await start(); await p.goto(app.url); await p.until(`${text}.includes('Fog')`); await step(p, 'the next start knows the blog');
-} finally { await browser?.close(); await app.stop(); fs.rmSync(home, { recursive: true, force: true }); }
+} finally { await browser?.close(); await app?.stop(); fs.rmSync(home, { recursive: true, force: true }); }

@@ -51,6 +51,9 @@ async fn run(cli: &Cli) -> Result<(), Trouble> {
     let app = servers.app.clone();
     if let Some(folder) = &cli.folder {
         app.open(&whole(folder)?)?;
+    } else {
+        // The page begins where the person was, or shows how to choose a site.
+        app.open_last();
     }
     let address = app.address();
     println!(
