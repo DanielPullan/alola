@@ -99,9 +99,9 @@ function ready() {
 
 /* ---------- Something was changed by hand where the site is ---------- */
 function hand() {
-  const list = plan.by_hand, fold = S.way.way === 'folder', choice = (id, name, text, v) => h('section.hand', h('p', { id }, text), h('div.acts.gap-s', button(name, () => start(v), 'b', { 'aria-describedby': id })));
-  put(here(), h1(fold ? w.handFolder(list.length) : w.handTitle(list.length)), h('p.big-soft.gap-s', w.hand), h('ul.chg.gap-s', list.map(f => h('li.wide', h('div', h('b.mono', f.file), h('div.soft', f.strange ? f.would === 'remove' ? w.strangeAway : w.strange : f.would === 'remove' ? w.removed : w.replaced))))),
-    choice('hk', w.leaveTheirs, w.leaveText, 'keep'), choice('hr', w.putMine, w.putText, 'replace'), h('p.hand', button(w.stop, () => { go('writing'); toast(w.unchanged); }, 'q')));
+  const list = plan.by_hand, early = list.filter(f => f.adopted).length, all = early === list.length, fold = S.way.way === 'folder', choice = (id, name, text, v) => h('section.hand', h('p', { id }, text), h('div.acts.gap-s', button(name, () => start(v), 'b', { 'aria-describedby': id })));
+  put(here(), h1(all ? w.beforeTitle(list.length) : fold ? w.handFolder(list.length) : w.handTitle(list.length)), h('p.big-soft.gap-s', all ? w.before(list.length) : w.hand), h('ul.chg.gap-s', list.map(f => h('li.wide', h('div', h('b.mono', f.file), h('div.soft', f.adopted ? w.strangeAway : f.strange ? w.strange : f.would === 'remove' ? w.removed : w.replaced))))),
+    choice('hk', w.leaveTheirs, all ? w.leaveBefore : early ? w.leaveSome : w.leaveText, 'keep'), choice('hr', w.putMine, w.putText, 'replace'), h('p.hand', button(w.stop, () => { go('writing'); toast(w.unchanged); }, 'q')));
   scrollTo(0, 0); $('h1', here()).focus({ preventScroll: true });
 }
 

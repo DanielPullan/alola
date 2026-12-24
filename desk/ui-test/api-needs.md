@@ -102,5 +102,6 @@ As in `desk/src/publish`. Beyond that:
   `result` is `Done`.
 - `POST publish/stop` **new:** stops a run between two files. `Publisher::go` can't do this yet. It should be refused once
   swapping has begun, as the page then says that readers see the site as it was.
+  `by_hand` entries with `adopted: true` were there before the app: "keep" is asked once only.
 - **wished:** the text of a file changed by hand on the server. The prototype showed both versions side by side. Now only the
   names are shown.
