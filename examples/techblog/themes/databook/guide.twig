@@ -1,25 +1,16 @@
-{% extends 'index.twig' %}
-{% block sheet %}
-<div class="cover">
-  <h1>{{ site_title }}</h1>
-  {# The year of the newest sheet. #}
-  <p>{{ pages('sheets')|last.time|date('Y') }} edition, {{ pages('sheets')|length }} parts</p>
-</div>
-<div class="print">{{ content }}</div>
-<h2 class="over">{{ meta.title }}</h2>
+{# The table to choose from: `sheets`. #}
+{% import 'sheet.twig' as sheet %}
 {# The roles are there because the narrow layout shows the table as blocks, and browsers then forget that it is one. #}
 <table class="choose" role="table">
   <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Part</th><th role="columnheader" scope="col">What it does</th><th role="columnheader" scope="col">Supply</th><th role="columnheader" scope="col">Status</th></tr></thead>
   <tbody role="rowgroup">
-  {# Add a file to content/sheets/ and it has its line here. #}
-  {% for sheet in pages('sheets') %}
+  {% for page in sheets %}
     <tr role="row">
-      <td role="cell" class="number">{{ sheet.meta.part }}</td>
-      <td role="cell"><a href="{{ sheet.url }}">{{ sheet.title }}</a> <span>{{ sheet.meta.does }}</span></td>
-      <td role="cell">{{ sheet.meta.supply }}</td>
-      <td role="cell">{{ sheet.meta.status }}</td>
+      <td role="cell" class="number">{{ sheet.part(page)|trim|raw }}</td>
+      <td role="cell"><a href="{{ page.url }}"{% if page.title|length > 24 %} class="long"{% endif %}>{{ page.title|default(page.id) }}</a> <span>{{ page.meta.does ?: page.description }}</span></td>
+      <td role="cell">{{ sheet.supply(page)|trim|raw }}</td>
+      <td role="cell">{{ sheet.status(page, newest)|trim|raw }}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
-{% endblock %}

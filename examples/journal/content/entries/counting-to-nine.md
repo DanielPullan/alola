@@ -2,7 +2,7 @@
 Title: Counting to nine
 Description: A redshank’s nest, and how not to look at it.
 Date: 2026-05-17
-Template: entry
+Template: post
 tide: 2.3
 turning: rising
 wind: None that would admit to it

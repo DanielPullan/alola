@@ -1,0 +1,41 @@
+{# One post, or one project: its tool and its ticket on the left, the words on the right. #}
+{% extends 'layout.twig' %}
+{% import 'tools.twig' as tools %}
+{% block main %}
+{% set tags = meta.tags|default([]) %}
+{% set tags = (tags is iterable ? tags : tags|split(','))|filter(tag => tag|trim) %}
+<article class="bench">
+  <div class="wall">
+    <div class="hook">{{ tools.hung(tools.of(current_page)|trim) }}</div>
+    <dl class="ticket">
+      {% if meta.year %}<div><dt>Year</dt><dd>{{ meta.year }}</dd></div>{% endif %}
+      {# The lines of the ticket are whatever the page's header has under `ticket`. Without them, it says what can be known. #}
+      {% if meta.ticket is iterable %}
+      {% for name, value in meta.ticket %}
+      <div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>
+      {% endfor %}
+      {% else %}
+      {% if meta.time %}<div><dt>Hung up</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ meta.date_formatted }}</time></dd></div>{% endif %}
+      {% set minutes = max(1, (content|striptags|length / 1200)|round) %}
+      <div><dt>Takes</dt><dd>{{ minutes }} {{ minutes == 1 ? 'minute' : 'minutes' }} to read</dd></div>
+      {% if meta.status %}<div><dt>Status</dt><dd>{{ meta.status }}</dd></div>{% endif %}
+      {% if tags %}<div><dt>Kept with</dt><dd>{% for tag in tags %}{% include 'tag-link.twig' %}{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>{% endif %}
+      {% endif %}
+    </dl>
+  </div>
+  <div class="sheet">
+    {% if not titled %}<h1>{{ meta.title }}</h1>{% endif %}
+    {{ content }}
+    {# The next one on the board, and after the last one the first again. #}
+    {% set place = '/' in current_page.id ? current_page.id|split('/')|slice(0, -1)|join('/') : '' %}
+    {% set jobs = place == folder ? posts : (place ? pages(place)|filter(page => not page.hidden)|sort_by('time', 'top')|reverse : []) %}
+    {% if jobs|length > 1 %}
+    {% set next = jobs|first %}{% set found = false %}
+    {% for job in jobs %}
+      {% if found %}{% set next = job %}{% set found = false %}{% elseif job.id == current_page.id %}{% set found = true %}{% endif %}
+    {% endfor %}
+    <p class="onward"><a href="{{ next.url }}">Next off the board: {{ next.meta.short|default(next.title) }}</a></p>
+    {% endif %}
+  </div>
+</article>
+{% endblock %}

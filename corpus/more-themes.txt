@@ -16,3 +16,6 @@ livewire            https://github.com/DanielPullan/alola.git  b385a69f130f2fbb8
 moonlight           https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/moonlight
 small-improvements  https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/small-improvements
 swatches            https://github.com/DanielPullan/alola.git  b385a69f130f2fbb837c483a0692703719dd47cd  themes/swatches
+databook            https://github.com/DanielPullan/alola.git  a1b8cda7273d48ae45e4cd82dd244eb1d246a9de  examples/techblog/themes/databook
+pegboard            https://github.com/DanielPullan/alola.git  a1b8cda7273d48ae45e4cd82dd244eb1d246a9de  examples/portfolio/themes/pegboard
+silt                https://github.com/DanielPullan/alola.git  a1b8cda7273d48ae45e4cd82dd244eb1d246a9de  examples/journal/themes/silt

@@ -318,7 +318,7 @@ This makes `content/blog/my-new-post.md` and says which address the post will ha
     alola theme
     alola theme moonlight --root my-blog
 
-The first lists the [themes that work](themes.md), with their authors and licences, and says which one the site has. First come nine that
+The first lists the [themes that work](themes.md), with their authors and licences, and says which one the site has. First come twelve that
 are made for Alola: they work with any blog, and need no settings. The others are made for Pico, by other people. The second command gets a
 theme from its place on GitHub, puts it into `themes/`, and changes the setting `theme`. It also says how to go back, as the old theme stays.
 A theme that is in `themes/` already, such as your own, can be named in the same way, and then nothing is fetched.

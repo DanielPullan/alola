@@ -1,7 +1,7 @@
 ---
 Title: A map of every gate in the parish
 Description: Drawn by walking it, with a note on which gates bite.
-Template: job
+Template: post
 place: 3
 tool: dividers
 short: A map of the gates

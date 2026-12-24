@@ -2,7 +2,7 @@
 Title: Doorbell with manners
 Description: A doorbell that knows when somebody is asleep, and blinks a lamp in its place.
 Date: 2025-09-07
-Template: sheet
+Template: post
 part: SH-05
 revision: B
 status: In service

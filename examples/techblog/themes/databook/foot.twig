@@ -1,0 +1,2 @@
+{# A new blog has a feed. For a site without one, there is the setting `feed: false`. #}
+{{ theme.footer|default('© ' ~ 'now'|date('Y') ~ ' ' ~ theme.author|default(site_title)) }}{% if theme.feed is not same as(false) %} <a href="{{ 'feed'|link }}">Feed</a>{% endif %}

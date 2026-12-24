@@ -1,0 +1,10 @@
+{# All projects, the newest first. Those whose `Status` says that they are over have a board of their own. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% set over = ['retired', 'finished', 'archived', 'abandoned', 'closed'] %}
+{% set all = pages('projects')|filter(page => not page.hidden)|sort_by('time', 'top')|reverse %}
+{% set old = all|filter(page => page.meta.status|default('')|lower in over) %}
+{% include 'board.twig' with { jobs: all|filter(page => page.meta.status|default('')|lower not in over) } %}
+{% if old %}<div class="heading"><h2>Rusty, but kept</h2></div>
+{% include 'board.twig' with { jobs: old } %}{% endif %}
+{% endblock %}

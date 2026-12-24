@@ -1,38 +1,27 @@
-{# Every page without a `Template` in its header gets this one. The others extend it and fill its blocks. #}
+{# The front page, and every page without a `Template` in its header. #}
+{% extends 'layout.twig' %}
 {% import 'tools.twig' as tools %}
-<!DOCTYPE html>
-<html lang="en-GB">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ meta.title }}{% if current_page.id != 'index' %} | {{ site_title }}{% endif %}</title>
-<meta name="description" content="{{ meta.description }}">
-<meta name="color-scheme" content="light dark">
-<link rel="icon" href="{{ assets_url }}/hook.svg" type="image/svg+xml">
-<link rel="stylesheet" href="{{ theme_url }}/css/pegboard.css">
-</head>
-<body>
-<a class="hop" href="#work">Skip to the page</a>
-<header class="lintel">
-  {% if current_page.id != 'index' %}<p><a href="{{ 'index'|link }}">{{ site_title }}</a></p>{% endif %}
-  <nav aria-label="Pages">
-    {% for item in config.theme_config.menu %}
-    <a href="{{ item.page|link }}"{% if item.page == current_page.id %} aria-current="page"{% endif %}>{{ item.name }}</a>
-    {% endfor %}
-  </nav>
-</header>
-<main id="work">
-{% block work %}
+{% block main %}
+{% if is_front %}
+<div class="opener">
+  {# The words of the page may have a title of their own. #}
+  <{{ titled ? 'p' : 'h1' }} class="sign{{ site_title|length > 24 ? ' long' }}">{{ site_title }}{% if theme.tagline %} <span>{{ theme.tagline }}</span>{% endif %}</{{ titled ? 'p' : 'h1' }}>
+  <div class="says">{% if meta.image %}<img src="{{ meta.image|url }}" alt="{{ meta.image_alt }}">{% endif %}{{ content }}</div>
+</div>
+{% if posts %}
+{# A new file in content/blog/ hangs itself on the board. #}
+{% set all = pages[folder] is defined or pages[folder ~ '/index'] is defined %}
+{% include 'board.twig' with { jobs: all ? posts|slice(0, 12) : posts } %}
+{% if all and posts|length > 12 %}<p class="onward more"><a href="{{ folder|link }}">All {{ posts|length }}, on the big board</a></p>{% endif %}
+{% endif %}
+{% else %}
 <div class="bench">
   <div class="wall">
-    <h1>{{ meta.title }}</h1>
-    {# Pico has no current page where an address leads nowhere, so this is how the page 404 is told from others. #}
-    {% if not current_page or current_page.id == '404' %}<div class="hook">{{ tools.outline('spanner') }}</div>{% endif %}
+    {% if not titled %}<h1>{{ name }}</h1>{% endif %}
+    {% if lost %}<div class="hook">{{ tools.outline('spanner') }}</div>
+    {% elseif titled %}<div class="hook">{{ tools.hung(tools.of(current_page)|trim) }}</div>{% endif %}
   </div>
   <div class="sheet">{{ content }}</div>
 </div>
+{% endif %}
 {% endblock %}
-</main>
-<footer><p>Ida Quennock and Nether Pockling are invented. An example site for Alola.</p></footer>
-</body>
-</html>

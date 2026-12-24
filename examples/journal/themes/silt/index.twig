@@ -1,38 +1,34 @@
-{# Every page without a `Template` in its header gets this one. The others extend it and fill its blocks. #}
-{% import 'river.twig' as river %}
-{# pages('entries') is what is in content/entries/, in the order that config.yml asks for: oldest first. #}
-{% set newest = pages('entries')|last %}
-{% set shown = current_page.id == 'index' ? newest.meta : meta %}
-<!DOCTYPE html>
-<html lang="en-GB">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% if current_page.id != 'index' %}{{ meta.title }} – {% endif %}{{ site_title }}</title>
-<meta name="description" content="{{ meta.description }}">
-<meta name="color-scheme" content="light dark">
-<link rel="icon" href="{{ assets_url }}/staff.svg" type="image/svg+xml">
-<link rel="stylesheet" href="{{ theme_url }}/css/silt.css">
-</head>
-<body>
-<a class="ashore" href="#reading">Skip to the text</a>
-<header class="sky">
-  <nav aria-label="Pages">
-    {% for item in config.theme_config.menu %}
-    <a href="{{ item.page|link }}"{% if item.page == current_page.id %} aria-current="page"{% endif %}>{{ item.name }}</a>
-    {% endfor %}
-  </nav>
-  {{ river.view(shown.tide) }}
-</header>
-<main id="reading">
-{% block reading %}
+{# The front page, and every page without a `Template` in its header. #}
+{% extends 'layout.twig' %}
+{% block main %}
+{% if is_front %}
+<div class="opening{{ meta.image ? ' pictured' }}">
+  {% if meta.image %}<img src="{{ meta.image|url }}" alt="{{ meta.image_alt }}">{% endif %}
+  {% if not titled %}<h1>{{ site_title }}</h1>{% endif %}
+  {{ content }}
+</div>
+{% if posts %}
+{% set newest = posts|last %}
 <article class="leaf">
-  <h1>{{ meta.title }}</h1>
-  <div class="margin"><p>Drawn at {{ meta.tide|number_format(1) }} metres, {{ meta.turning }}</p></div>
+  <h2><a href="{{ newest.url }}">{{ newest.title }}</a></h2>
+  {% include 'margin.twig' with { entry: newest } %}
+  {# The filter `content` makes the text of any page, not just of the one that is shown. #}
+  <div class="prose">{{ newest.id|content }}</div>
+</article>
+{% set earlier = posts|reverse|slice(1) %}
+{% if earlier %}
+<section class="earlier">
+  <h2>Earlier</h2>
+  {% include 'earlier.twig' with { entries: earlier|slice(0, 6) } %}
+  {% if earlier|length > 6 and (pages[folder] is defined or pages[folder ~ '/index'] is defined) %}<p class="all"><a href="{{ folder|link }}">All {{ posts|length }}, down to the first</a></p>{% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% else %}
+<article class="leaf{{ titled ? ' titled' }}">
+  {% if not titled %}<h1>{{ name }}</h1>{% endif %}
+  {% if meta.tide|default('') ~ '' != '' %}<div class="margin"><p>Drawn at {{ meta.tide|number_format(1, '.', '') }} metres{% if meta.turning %}, {{ meta.turning }}{% endif %}</p></div>{% endif %}
   <div class="prose">{{ content }}</div>
 </article>
+{% endif %}
 {% endblock %}
-</main>
-<footer><p>Written at Tansy Hythe, which isn’t on any map. An example site for Alola.</p></footer>
-</body>
-</html>

@@ -2,7 +2,7 @@
 Title: Painting the numbers
 Description: The staff gets a new coat, one tide at a time.
 Date: 2026-11-15
-Template: entry
+Template: post
 tide: 1.2
 turning: rising
 wind: North-west, drying

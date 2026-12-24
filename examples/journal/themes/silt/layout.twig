@@ -1,0 +1,37 @@
+{# The frame of every page. The others extend it and fill its block `main`, and can use all that is set here. #}
+{% set theme = config.theme_config|default({}) %}
+{# Pico has no current page where an address leads nowhere, so this is how the page 404 is told from others. #}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set is_front = not lost and current_page.id == 'index' %}
+{% set own = lost ? '' : current_page.id|replace({'/index': ''}) %}
+{% set name = meta.title|default(lost ? 'Not found' : '') %}
+{% set titled = '<h1' in content %}
+{% set folder = theme.posts|default('blog') %}
+{% set english = theme.language|default('en')|slice(0, 2) == 'en' %}
+{# What is in content/blog/, or in the folder of the setting `posts`, oldest first. #}
+{% set posts = pages(folder)|filter(page => not page.hidden)|sort_by('time', 'top') %}
+{# The river stands as high as on the page that is shown. A page without a tide of its own has that of the newest entry. #}
+{% import 'river.twig' as river %}
+{% import 'tide.twig' as tide %}
+{% set height = is_front or lost ? '' : tide.height(current_page)|trim %}
+{% if lost %}{% set height = meta.tide|default('') ~ '' != '' ? meta.tide : 0.3 %}{% endif %}
+{% if height == '' and posts %}{% set height = tide.height(posts|last)|trim %}{% endif %}
+<!DOCTYPE html>
+<html lang="{{ theme.language|default('en') }}">
+<head>
+{% include 'head.twig' %}
+</head>
+<body>
+<a class="ashore" href="#reading">Skip to the text</a>
+<header class="sky">
+  <nav aria-label="Pages">
+    {% include 'menu.twig' %}
+  </nav>
+  {{ river.view(height == '' ? 2.5 : height) }}
+</header>
+<main id="reading">
+{% block main %}{% endblock %}
+</main>
+<footer><p>{% include 'foot.twig' %}</p></footer>
+</body>
+</html>

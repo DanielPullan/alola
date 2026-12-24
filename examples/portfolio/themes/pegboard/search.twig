@@ -1,0 +1,10 @@
+{# The page of the search, with the words that the visitor typed in `search_terms`. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% include 'form.twig' %}
+{% if search_terms %}
+{% set found = pages|apply_search|filter(page => not page.hidden) %}
+<div class="heading"><h2>{{ found|length ?: 'Nothing' }} found for “{{ search_terms }}”</h2></div>
+{% if found %}{% include 'board.twig' with { jobs: found } %}{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,6 +1,13 @@
-{# What stands beside an entry. It wants `entry`, a page. #}
+{# What stands beside an entry. It wants `entry`, a page. What a macro gives is escaped already, hence the `raw`. #}
+{% import 'tide.twig' as tide %}
+{% set metres = tide.height(entry)|trim %}
+{% set turning = tide.turning(entry)|trim %}
 <div class="margin">
-  <p><time datetime="{{ entry.time|date('Y-m-d') }}">{{ entry.time|date('l j F Y') }}</time></p>
-  <p>{{ entry.meta.tide|number_format(1) }} metres, {{ entry.meta.turning }}</p>
-  <p>Wind: {{ entry.meta.wind }}</p>
+  {% if entry.time %}<p><time datetime="{{ entry.time|date('Y-m-d') }}">{{ english ? entry.time|date('l j F Y') : entry.date_formatted }}</time></p>{% endif %}
+  {% if metres != '' %}<p>{{ metres }} metres{% if turning != '' %}, {{ turning|raw }}{% endif %}</p>{% endif %}
+  {% if entry.meta.wind %}<p>Wind: {{ entry.meta.wind }}</p>{% endif %}
+  {% if entry.meta.status %}<p>{{ entry.meta.status }}</p>{% endif %}
+  {% set tags = entry.meta.tags|default([]) %}
+  {% set tags = (tags is iterable ? tags : tags|split(','))|filter(tag => tag|trim) %}
+  {% if tags %}<p>Washed up: {% for tag in tags %}{% include 'tag-link.twig' %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 </div>

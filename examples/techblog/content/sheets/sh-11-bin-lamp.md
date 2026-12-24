@@ -2,7 +2,7 @@
 Title: Bin lamp
 Description: A lamp by the back door that glows in the colour of tomorrow’s bin.
 Date: 2026-10-25
-Template: sheet
+Template: post
 part: SH-11
 revision: A
 status: Preliminary

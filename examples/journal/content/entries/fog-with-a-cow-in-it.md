@@ -2,7 +2,7 @@
 Title: Fog with a cow in it
 Description: A morning with no far bank, and a visitor.
 Date: 2026-09-27
-Template: entry
+Template: post
 tide: 3.4
 turning: standing still
 wind: Asleep

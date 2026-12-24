@@ -1,5 +1,16 @@
 {# The tools. `hung('brush')` gives one with its painted outline behind it, and `outline('brush')` just the outline.
-   To add a tool, draw it in `shape`, give its size in `sizes`, and name it as `tool` in the header of a job. #}
+   To add a tool, draw it in `shape`, give its size in `sizes` if it is a long one, and add its name to `all`. #}
+
+{# The tool of a page: the one that its header names as `tool`, or else one that comes from the letters of its address.
+   So it is the same on the board and on the page, and stays the same whatever else is written. #}
+{% macro of(page) %}
+{% set all = ['brush', 'mallet', 'dividers', 'needle', 'spanner', 'shears', 'saw', 'pencil', 'trowel'] %}
+{% if page.meta.tool in all %}{{ page.meta.tool }}{% else %}
+{% set at = { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10, k: 11, l: 12, m: 13, n: 14, o: 15, p: 16, q: 17, r: 18, s: 19, t: 20, u: 21, v: 22, w: 23, x: 24, y: 25, z: 26 } %}
+{% set sum = 0 %}
+{% for letter in page.id|split('/')|last|slice(0, 24)|split('') %}{% set sum = (sum * 37 + at[letter]|default(0)) % 997 %}{% endfor %}
+{{ all[sum % 9] }}{% endif %}
+{% endmacro %}
 
 {% macro shape(tool) %}
 {% if tool == 'brush' %}
@@ -34,17 +45,33 @@
   <path class="ring" d="M112 120C100 104 106 96 98 78C86 48 74 14 48 20C20 28 24 82 54 92C78 100 92 96 106 122"/>
   <path class="ring" d="M128 120C140 104 134 96 142 78C154 48 166 14 192 20C220 28 216 82 186 92C162 100 148 96 134 122"/>
   <circle class="dark" cx="120" cy="140" r="8"/>
+{% elseif tool == 'saw' %}
+  <path class="metal" d="M88 104H190L166 296H148l-6-9-6 9-6-9-6 9-6-9-5-9 4-10-9-7 4-10-9-7 4-10-9-7 4-10-9-7 4-10-9-7 4-10-9-7 4-10-9-7 4-10-9-7 4-10z"/>
+  <path class="wood" d="M62 10h112c22 0 34 16 32 38l-6 62H78l-4-28c-22-6-30-24-26-44c2-14 6-22 14-28zM92 38c-10 8-10 26 2 34h70c8-10 8-26 0-34z" fill-rule="evenodd"/>
+  <circle class="dark" cx="102" cy="94" r="5"/><circle class="dark" cx="176" cy="94" r="5"/>
+{% elseif tool == 'pencil' %}
+  <path class="paint" d="M50 16h60v58H50z"/>
+  <path class="metal" d="M48 74h64v44H48z"/>
+  <path class="wood" d="M50 118h60v380H50z"/>
+  <path class="dark" d="M70 118h20v380H70z"/>
+  <path class="pale" d="M50 498h60L88 582H72z"/>
+  <path class="dark" d="M72 582h16l-8 34z"/>
+{% elseif tool == 'trowel' %}
+  <path class="wood" d="M102 10h36c10 0 12 8 10 18l-8 78h-40l-8-78c-2-10 0-18 10-18z"/>
+  <path class="dark" d="M98 104h44v16H98z"/>
+  <path class="line" d="M120 122v26"/>
+  <path class="metal" d="M56 146h128c4 60-20 112-64 152C76 258 52 206 56 146z"/>
 {% endif %}
 {% endmacro %}
 
 {% macro outline(tool) %}
 {% import _self as tools %}
-{% set sizes = { brush: '160 630', dividers: '200 630' } %}
+{% set sizes = { brush: '160 630', dividers: '200 630', pencil: '160 630' } %}
 <svg viewBox="0 0 {{ sizes[tool]|default('240 304') }}" aria-hidden="true"><g class="outline">{{ tools.shape(tool) }}</g></svg>
 {% endmacro %}
 
 {% macro hung(tool) %}
 {% import _self as tools %}
-{% set sizes = { brush: '160 630', dividers: '200 630' } %}
+{% set sizes = { brush: '160 630', dividers: '200 630', pencil: '160 630' } %}
 <svg viewBox="0 0 {{ sizes[tool]|default('240 304') }}" aria-hidden="true"><g class="outline">{{ tools.shape(tool) }}</g><g class="tool">{{ tools.shape(tool) }}</g></svg>
 {% endmacro %}

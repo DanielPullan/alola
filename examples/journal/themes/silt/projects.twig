@@ -1,0 +1,10 @@
+{# All projects, the newest first. Those whose `Status` says that they are over have a list of their own. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% set over = ['retired', 'finished', 'archived', 'abandoned', 'closed'] %}
+{% set all = pages('projects')|filter(page => not page.hidden)|sort_by('time', 'top')|reverse %}
+{% set gone = all|filter(page => page.meta.status|default('')|lower in over) %}
+{% include 'earlier.twig' with { entries: all|filter(page => page.meta.status|default('')|lower not in over) } %}
+{% if gone %}<h2>Gone out with the tide</h2>
+{% include 'earlier.twig' with { entries: gone } %}{% endif %}
+{% endblock %}

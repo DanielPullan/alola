@@ -1,7 +1,7 @@
 ---
 Title: A tandem for two people who aren’t the same height
 Description: One frame, two very different pairs of legs.
-Template: job
+Template: post
 place: 5
 tool: spanner
 short: The uneven tandem

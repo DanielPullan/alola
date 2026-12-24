@@ -7,7 +7,15 @@ pages_order_by: meta
 pages_order_by_meta: place
 pages_order: asc
 
+# What the theme reads. It has all its settings in themes/pegboard/README.md.
 theme_config:
+    # The jobs are in content/jobs/. Without this, the theme looks in content/blog/.
+    posts: jobs
+    language: en-GB
+    icon: "%assets_url%/hook.svg"
+    # This site has no feed to link to
+    feed: false
+    footer: Ida Quennock and Nether Pockling are invented. An example site for Alola.
     tagline: will have a go
     menu:
         - { page: index, name: The board }

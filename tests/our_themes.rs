@@ -1,4 +1,4 @@
-//! The themes in `themes/`, each with the blog that `alola new` makes.
+//! The themes in `themes/` and those of the example sites, each with the blog that `alola new` makes.
 #![cfg(unix)]
 
 mod support;
@@ -27,8 +27,17 @@ fn each_works_with_a_new_blog() {
     let top = Path::new(env!("CARGO_MANIFEST_DIR"));
     let page = fs::read_to_string(top.join("docs/themes.md")).unwrap();
     let mut count = 0;
-    for entry in fs::read_dir(top.join("themes")).unwrap() {
-        let from = entry.unwrap().path();
+    let folders = [
+        "themes",
+        "examples/journal/themes",
+        "examples/portfolio/themes",
+        "examples/techblog/themes",
+    ];
+    let entries = folders.iter().flat_map(|folder| {
+        let entries = fs::read_dir(top.join(folder)).unwrap();
+        entries.map(move |entry| (folder, entry.unwrap().path()))
+    });
+    for (folder, from) in entries {
         if !from.is_dir() {
             continue;
         }
@@ -36,7 +45,7 @@ fn each_works_with_a_new_blog() {
         let name = from.file_name().unwrap().to_str().unwrap();
         assert!(from.join("README.md").is_file(), "{name}");
         let listed = [
-            format!("../themes/{name}/README.md"),
+            format!("../{folder}/{name}/README.md"),
             format!("pictures/themes/{name}.jpg"),
         ];
         assert!(listed.iter().all(|part| page.contains(part)), "{name}");
@@ -71,5 +80,5 @@ fn each_works_with_a_new_blog() {
         // The two of any blog in a folder of a host that has a feed.
         assert_eq!(notes.len(), 2, "{name}: {notes:?}");
     }
-    assert_eq!(count, 9);
+    assert_eq!(count, 12);
 }

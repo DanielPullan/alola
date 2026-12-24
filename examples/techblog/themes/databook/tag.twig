@@ -1,0 +1,6 @@
+{# The pages with the tag that this one has in its header `Filter`. #}
+{% extends 'list.twig' %}
+{% block list %}
+{% include 'guide.twig' with { sheets: pages|apply_tag_filter|filter(page => not page.hidden)|sort_by('time', 'top')|reverse } %}
+<p class="more"><a href="{{ 'tags'|link }}">All tags</a></p>
+{% endblock %}

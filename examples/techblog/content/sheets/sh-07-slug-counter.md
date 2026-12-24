@@ -2,7 +2,7 @@
 Title: Slug counter
 Description: A camera that counted slugs on a path, and what it counted in fact.
 Date: 2026-03-15
-Template: sheet
+Template: post
 part: SH-07
 revision: A
 status: Withdrawn

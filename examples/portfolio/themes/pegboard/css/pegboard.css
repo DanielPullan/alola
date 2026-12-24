@@ -19,7 +19,7 @@ body {
   color: var(--ink); font: 1.0625rem/1.6 "Avenir Next", Avenir, "Segoe UI", "Noto Sans", sans-serif;
   background: radial-gradient(circle at center, var(--hole) 0 2.5px, transparent 3px) 0 0 / 32px 32px var(--board);
 }
-h1, h2, .lintel, .peg b, .onward { font-family: "Avenir Next Condensed", Bahnschrift, "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif; font-stretch: condensed; }
+h1, h2, h3, .sign, .lintel, .peg b, .onward { font-family: "Avenir Next Condensed", Bahnschrift, "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif; font-stretch: condensed; }
 a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: .18em; }
 :focus-visible { outline: 4px solid var(--ink); outline-offset: 4px; }
 .hop { position: absolute; left: 1rem; top: -6rem; z-index: 3; padding: .5rem 1rem; background: var(--paper); color: var(--words); }
@@ -27,25 +27,25 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: .18em
 main { flex: 1; display: flex; flex-direction: column; }
 
 .lintel { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 2rem; padding: 1.1rem clamp(1rem, 4vw, 3.5rem); font-size: 1.25rem; font-weight: 600; }
-.lintel p { margin: 0 auto 0 0; font-weight: 800; }
+.lintel p { margin: 0 auto 0 0; font-weight: 800; overflow-wrap: anywhere; }
 .lintel nav { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
 .lintel a { text-decoration: none; padding: .2rem 0; border-bottom: 3px solid transparent; }
 .lintel a:hover, .lintel [aria-current] { border-color: currentColor; }
 
 /* The front page. */
 .opener { display: grid; gap: 1.5rem 3rem; align-items: end; padding: clamp(1rem, 4vw, 3rem) clamp(1rem, 4vw, 3.5rem) 0; }
-.opener h1 { margin: 0; font-size: clamp(2.5rem, 13vw, 8rem); line-height: .86; letter-spacing: -.025em; font-weight: 800; }
-.opener h1 span { display: block; }
+.opener .sign { margin: 0; font-size: clamp(2.5rem, 13vw, 8rem); line-height: .86; letter-spacing: -.025em; font-weight: 800; }
+.opener .sign span { display: block; }
 .says { max-width: 27rem; font-size: 1.1875rem; font-weight: 500; }
 .says p { margin: 0 0 .8rem; }
-@media (min-width: 64rem) { .opener { grid-template-columns: 1fr 24rem; } .opener h1 { font-size: min(9.6vw, 9.6rem); } }
+@media (min-width: 64rem) { .opener { grid-template-columns: 1fr 24rem; } .opener .sign { font-size: min(9.6vw, 9.6rem); } }
 
 .board { list-style: none; margin: 0; padding: clamp(2rem, 5vw, 4rem) clamp(1rem, 4vw, 3.5rem) 4rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 2.5rem 1.5rem; }
-.peg-brush, .peg-dividers { grid-row: span 2; }
+.peg-brush, .peg-dividers, .peg-pencil { grid-row: span 2; }
 .peg { display: flex; }
 .peg a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1rem; text-decoration: none; }
 .peg svg { width: 100%; height: clamp(9rem, 40vw, 17rem); }
-.peg-brush svg, .peg-dividers svg { height: auto; flex: 1; max-height: 40rem; min-height: 0; }
+.peg-brush svg, .peg-dividers svg, .peg-pencil svg { height: auto; flex: 1; max-height: 40rem; min-height: 0; }
 .peg b { padding: .15rem .6rem; background: var(--ink); color: var(--board); font-size: 1.25rem; line-height: 1.3; font-weight: 700; text-align: center; }
 @media (min-width: 52rem) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)); } .peg svg { height: 17rem; } .peg b { font-size: 1.4rem; } }
 @media (min-width: 100rem) { .board, .opener { width: 100%; max-width: 100rem; margin-inline: auto; } }
@@ -63,7 +63,29 @@ a:hover .tool, a:focus-visible .tool { transform: translate(-14px, -22px) rotate
 a:hover b { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .tool { transition: none; } a:hover .tool, a:focus-visible .tool { transform: none; } }
 
+/* A long name, and titles in the words of the page. */
+.opener .long { font-size: clamp(2.2rem, 8vw, 5.5rem); line-height: .95; }
+.opener > * { min-width: 0; }
+.says h1 { margin: 0 0 .6rem; font-size: 1.9rem; line-height: 1.05; font-weight: 800; }
+.says img { display: block; width: 100%; max-width: 15rem; height: auto; margin: 0 0 1rem; border: 6px solid var(--paper); transform: rotate(-1.5deg); }
+.peg b { max-width: 100%; }
+
+/* The pages with a board, tags or the search. */
+.heading { padding: 1rem clamp(1rem, 4vw, 3.5rem) 0; } .heading > * { max-width: 38rem; }
+.heading h1 { margin: 0 0 .4rem; font-size: clamp(2.8rem, 7vw, 5.5rem); line-height: .92; letter-spacing: -.02em; font-weight: 800; }
+.heading h2 { margin: 0; font-size: 2.2rem; line-height: 1.1; font-weight: 800; }
+.drawer { margin: 0 clamp(1rem, 4vw, 3.5rem) 3rem; padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 2rem; background: var(--paper); color: var(--words); }
+.drawer h2 { margin: 0 0 1rem; font-size: 1.9rem; line-height: 1.1; } .drawer ul { margin: 0; padding: 0; list-style: none; columns: 17rem; column-gap: 2.5rem; } .drawer li { padding: .3rem 0; break-inside: avoid; }
+.more { margin: 0; padding: 0 clamp(1rem, 4vw, 3.5rem) 3rem; font-size: 1.5rem; line-height: 1.2; font-weight: 700; }
+.labels { list-style: none; margin: 0; padding: 1.5rem clamp(1rem, 4vw, 3.5rem) 4rem; display: flex; flex-wrap: wrap; gap: 1.2rem; }
+.labels li { padding: .5rem 1rem .6rem; background: var(--paper); color: var(--words); font-size: 1.4rem; font-weight: 600; } .labels li:nth-child(3n + 1) { transform: rotate(-1.5deg); }
+.labels small { color: var(--quiet); font-size: 1rem; }
+.search { display: flex; flex-wrap: wrap; gap: .6rem; max-width: 48rem; padding: 1rem clamp(1rem, 4vw, 3.5rem) 2.5rem; } .search label { flex: 1 0 100%; font-weight: 600; }
+.search input, .search button { font: inherit; padding: .6rem 1rem; border: 0; border-radius: 0; background: var(--paper); color: var(--words); }
+.search input { flex: 1 1 12rem; min-width: 0; -webkit-appearance: none; } .search button { background: var(--ink); color: var(--board); font-weight: 700; cursor: pointer; }
+
 /* The other pages: the board on the left, a sheet of paper on the right. */
+.bench > * { min-width: 0; }
 .bench { flex: 1; display: grid; margin-top: 1rem; }
 .wall { padding: .5rem clamp(1rem, 4vw, 3.5rem) 2rem; }
 .wall h1 { margin: 0; font-size: clamp(2.8rem, 7vw, 5.5rem); line-height: .92; letter-spacing: -.02em; font-weight: 800; }
@@ -76,10 +98,18 @@ a:hover b { text-decoration: underline; }
 .sheet p, .sheet ul, .sheet ol { margin-bottom: 1.1em; }
 .sheet li { margin: .3em 0; } .sheet li::marker { font-weight: 700; }
 .sheet table { width: 100%; border-collapse: collapse; }
-.sheet thead { display: none; }
+.sheet thead:not(:has(th:not(:empty))) { display: none; }
 .sheet td { padding: .55rem 1rem .55rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .sheet td:last-child { padding-right: 0; font-weight: 600; }
 .sheet .onward { margin: 3rem 0 0; font-size: 1.5rem; line-height: 1.2; font-weight: 700; }
+.sheet h3 { margin: 1.8em 0 .3em; font-size: 1.3rem; line-height: 1.2; font-weight: 700; }
+.sheet th { padding: .55rem 1rem .55rem 0; border-bottom: 3px solid var(--ink); text-align: left; }
+.sheet img { display: block; max-width: 100%; height: auto; }
+.sheet blockquote { margin: 0 0 1.1em; padding: .2rem 0 .2rem 1.2rem; border-left: 8px solid var(--board); } .sheet blockquote p { margin: .3em 0; }
+code { font: .88em/1.5 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; } .sheet :not(pre) > code, .heading code, .says code { padding: .1em .35em; background: var(--line); color: var(--words); }
+.sheet pre { margin: 0 0 1.1em; padding: 1rem 1.2rem; overflow-x: auto; background: #12382f; color: #f4f1df; }
+.sheet > hr { margin: 2rem 0; border: 0; border-top: 6px dotted var(--line); } .sheet .footnotes { font-size: .95rem; color: var(--quiet); }
+.wide { flex: 1; } .wide > * { max-width: 72rem; }
 .ticket { position: relative; max-width: 23rem; margin: 2.5rem auto 0; padding: 2.6rem 1.25rem 1rem; background: var(--paper); color: var(--words); transform: rotate(-1.5deg); clip-path: polygon(1.6rem 0, calc(100% - 1.6rem) 0, 100% 1.6rem, 100% 100%, 0 100%, 0 1.6rem); }
 .ticket::before { content: ""; position: absolute; top: .8rem; left: calc(50% - .5rem); width: 1rem; height: 1rem; border-radius: 50%; background: var(--board); }
 .ticket div { display: grid; grid-template-columns: 6.5rem 1fr; padding: .4rem 0; border-top: 1px solid var(--line); line-height: 1.4; }

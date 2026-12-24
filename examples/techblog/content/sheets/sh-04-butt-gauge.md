@@ -2,7 +2,7 @@
 Title: Water butt gauge
 Description: Says how full the water butt is without anyone going out to knock on it.
 Date: 2025-04-13
-Template: sheet
+Template: post
 part: SH-04
 revision: C
 status: In service

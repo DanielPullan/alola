@@ -1,0 +1,3 @@
+{#- A tag without a page of its own in content/tags/ is a word, not a link. -#}
+{%- set page = 'tags/' ~ tag|trim|lower|replace({' ': '-'}) -%}
+{%- if pages[page] is defined %}<a href="{{ page|link }}">{{ tag|trim }}</a>{% else %}<span>{{ tag|trim }}</span>{% endif -%}

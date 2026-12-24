@@ -2,7 +2,7 @@
 Title: Somebody else’s bucket
 Description: The biggest tide of the spring brings things, and takes the good broom.
 Date: 2026-03-22
-Template: entry
+Template: post
 tide: 4.6
 turning: rising
 wind: West, and pushing

@@ -1,0 +1,8 @@
+{# A page with wider lines, for tables and long lists. #}
+{% extends 'layout.twig' %}
+{% block main %}
+<article class="wide">
+  {% if not titled %}<h1>{{ name }}</h1>{% endif %}
+  <div class="prose">{{ content }}</div>
+</article>
+{% endblock %}

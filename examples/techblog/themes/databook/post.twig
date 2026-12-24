@@ -1,0 +1,51 @@
+{# One data sheet. What its header doesn't say comes from the words of the page. #}
+{% extends 'layout.twig' %}
+{% import 'sheet.twig' as sheet %}
+{% block main %}
+{% set status = sheet.status(current_page, newest)|trim %}
+{% set tags = meta.tags|default([]) %}
+{% set tags = (tags is iterable ? tags : tags|split(','))|filter(tag => tag|trim) %}
+<article>
+  <div class="plate">
+    {% if not titled %}<h1>{{ name }}</h1>{% endif %}
+    <p class="number">{{ sheet.part(current_page)|trim|raw }}</p>
+    {% if meta.description %}<p class="does">{{ meta.description }}</p>{% endif %}
+  </div>
+  <dl class="facts">
+    <div><dt>Status</dt><dd{% if status|lower in ['withdrawn', 'retired', 'finished', 'archived', 'abandoned', 'closed'] %} class="struck"{% endif %}>{{ status|raw }}</dd></div>
+    <div><dt>Supply</dt><dd>{{ sheet.supply(current_page)|trim|raw }}</dd></div>
+    <div><dt>Revision</dt><dd>{{ meta.revision ?: 'A' }}</dd></div>
+    {% if meta.time %}<div><dt>Date</dt><dd><time datetime="{{ meta.time|date('Y-m-d') }}">{{ theme.language|default('en')|slice(0, 2) == 'en' ? meta.time|date('j M Y') : meta.date_formatted }}</time></dd></div>{% endif %}
+  </dl>
+  <div class="glance">
+    {# The features are the headings of the page. The text of a heading is HTML already, so it isn't escaped once more. #}
+    {% set headings = meta.features ? [] : content|split('<h2')|slice(1, 6)|map(part => part|split('</h2>')|first|split('>')|slice(1)|join('>')|striptags|trim) %}
+    {% if meta.features or headings or tags %}
+    <section>
+      <h2>Features</h2>
+      <ul>{% for feature in meta.features %}<li>{{ feature }}</li>{% endfor %}{% for heading in headings %}<li>{{ heading|raw }}</li>{% endfor %}{% if tags %}<li>Fits: {% for tag in tags %}{% include 'tag-link.twig' %}{% if not loop.last %}, {% endif %}{% endfor %}</li>{% endif %}</ul>
+    </section>
+    {% endif %}
+    <section>
+      <h2>Limits</h2>
+      <table>
+        <thead><tr><th scope="col">Of</th><th scope="col">Min.</th><th scope="col">Max.</th><th scope="col">Unit</th></tr></thead>
+        <tbody>
+        {# Each line in the header is a list of four: name, least, most and unit. Without them, the page is measured. #}
+        {% for limit in meta.limits %}
+          <tr><td>{{ limit[0] }}</td><td>{{ limit[1] }}</td><td>{{ limit[2] }}</td><td>{{ limit[3] }}</td></tr>
+        {% else %}
+          {% set letters = content|striptags|length %}
+          {% set pictures = content|split('<img')|length - 1 %}
+          <tr><td>Length, about</td><td>–</td><td>{{ max(10, (letters / 60)|round * 10) }}</td><td>words</td></tr>
+          <tr><td>Time to read</td><td>{{ max(1, (letters / 1800)|round) }}</td><td>{{ max(2, (letters / 900)|round) }}</td><td>min</td></tr>
+          <tr><td>Pictures</td><td>0</td><td>{{ pictures }}</td><td>{{ pictures == 1 ? 'picture' : 'pictures' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+  {# The style sheet numbers the headings. #}
+  <div class="print numbered">{{ content }}</div>
+</article>
+{% endblock %}

@@ -1,0 +1,30 @@
+{# The tide at nine in the morning. A header `tide` of the page wins, in metres. Without one it follows the moon, as real tides do:
+   at the same hour of the day it is highest at the new and the full moon, and lowest a week later.
+   Twig has no cosine, so this has Bhaskara's, which is right to a five hundredth. #}
+
+{# How far it is from one such high tide to the next, from 0 to 1. The first number is a new moon in January 2000. #}
+{% macro way(time) %}
+{% set turns = (time + 32400 - 947182440) / (14.765294 * 86400) %}
+{{ (turns - turns|round(0, 'floor'))|round(4) }}
+{% endmacro %}
+
+{% macro height(page) %}
+{% import _self as tide %}
+{% if page.meta.tide|default('') ~ '' != '' %}{{ page.meta.tide|number_format(1, '.', '') }}
+{% elseif page.time %}
+{% set half = 2 * tide.way(page.time)|trim %}
+{% set half = half > 1 ? 2 - half : half %}
+{% set near = half > 0.5 ? 1 - half : half %}
+{% set cosine = (1 - 4 * near * near) / (1 + near * near) %}
+{{ (2.5 + 2.1 * (half > 0.5 ? 0 - cosine : cosine))|number_format(1, '.', '') }}
+{% endif %}
+{% endmacro %}
+
+{% macro turning(page) %}
+{% import _self as tide %}
+{% if page.meta.turning or page.meta.tide|default('') ~ '' != '' %}{{ page.meta.turning }}
+{% elseif page.time %}
+{% set way = tide.way(page.time)|trim %}
+{{ way < 0.05 or way > 0.95 or (way > 0.45 and way < 0.55) ? 'standing still' : (way < 0.5 ? 'rising' : 'falling') }}
+{% endif %}
+{% endmacro %}

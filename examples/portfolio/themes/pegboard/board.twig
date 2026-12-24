@@ -1,14 +1,14 @@
-{% extends 'index.twig' %}
+{# Pages on the board: `jobs`. After two dozen it is full, and the rest are in the drawer, as a plain list. #}
 {% import 'tools.twig' as tools %}
-{% block work %}
-<div class="opener">
-  <h1>{{ site_title }} <span>{{ config.theme_config.tagline }}</span></h1>
-  <div class="says">{{ content }}</div>
-</div>
 <ul class="board">
-{# pages('jobs') is what is in content/jobs/. A new file there hangs itself on the board. #}
-{% for job in pages('jobs') if not job.hidden %}
-  <li class="peg peg-{{ job.meta.tool }}"><a href="{{ job.url }}">{{ tools.hung(job.meta.tool) }}<b>{{ job.meta.short }}</b></a></li>
+{% for job in jobs|slice(0, 24) %}
+  {% set tool = tools.of(job)|trim %}
+  <li class="peg peg-{{ tool }}"><a href="{{ job.url }}">{{ tools.hung(tool) }}<b>{{ job.meta.short|default(job.title)|default(job.id) }}</b></a></li>
 {% endfor %}
 </ul>
-{% endblock %}
+{% if jobs|length > 24 %}
+<section class="drawer">
+  <h2>In the drawer</h2>
+  <ul>{% for job in jobs|slice(24) %}<li><a href="{{ job.url }}">{{ job.meta.short|default(job.title)|default(job.id) }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}

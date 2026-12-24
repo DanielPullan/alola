@@ -2,7 +2,7 @@
 Title: How to be stuck
 Description: Five hours on a mudbank with half a pork pie.
 Date: 2026-07-05
-Template: entry
+Template: post
 tide: 0.4
 turning: falling, obviously
 wind: South, warm, no help

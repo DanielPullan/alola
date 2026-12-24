@@ -63,7 +63,7 @@ Three whole sites to try, and to copy from. Each folder says how it is made.
 
 ### Themes
 
-[**Nine themes made for Alola, and 68 Pico themes that work with it**](docs/themes.md), each with a picture. The Pico themes have
+[**Twelve themes made for Alola, and 68 Pico themes that work with it**](docs/themes.md), each with a picture. The Pico themes have
 their authors, and links to where you can get them.
 
 | `desktop95`, made for Alola | `moonlight`, made for Alola | `swatches`, made for Alola |

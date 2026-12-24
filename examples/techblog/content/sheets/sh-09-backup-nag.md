@@ -2,7 +2,7 @@
 Title: Backup nag
 Description: A shell script that says nothing when the backups are fine and won’t stop when they aren’t.
 Date: 2026-07-19
-Template: sheet
+Template: post
 part: SH-09
 revision: D
 status: In service

@@ -1,0 +1,31 @@
+{# The frame of every page. The others extend it and fill its block `main`, and can use all that is set here. #}
+{% set theme = config.theme_config|default({}) %}
+{# Pico has no current page where an address leads nowhere, so this is how the page 404 is told from others. #}
+{% set lost = not current_page or current_page.id == '404' %}
+{% set is_front = not lost and current_page.id == 'index' %}
+{% set own = lost ? '' : current_page.id|replace({'/index': ''}) %}
+{% set name = meta.title|default(lost ? 'Not found' : '') %}
+{% set titled = '<h1' in content %}
+{% set folder = theme.posts|default('blog') %}
+{# What is in content/blog/, or in the folder of the setting `posts`: first those with a `place` in the header, then the newest. #}
+{% set posts = pages(folder)|filter(page => not page.hidden) %}
+{% set posts = posts|filter(page => page.meta.place)|sort_by(['meta', 'place'])|merge(posts|filter(page => not page.meta.place)|sort_by('time', 'top')|reverse) %}
+<!DOCTYPE html>
+<html lang="{{ theme.language|default('en') }}">
+<head>
+{% include 'head.twig' %}
+</head>
+<body>
+<a class="hop" href="#work">Skip to the page</a>
+<header class="lintel">
+  {% if not is_front %}<p><a href="{{ 'index'|link }}">{{ site_title }}</a></p>{% endif %}
+  <nav aria-label="Pages">
+    {% include 'menu.twig' %}
+  </nav>
+</header>
+<main id="work">
+{% block main %}{% endblock %}
+</main>
+<footer><p>{% include 'foot.twig' %}</p></footer>
+</body>
+</html>

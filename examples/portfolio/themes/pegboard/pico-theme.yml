@@ -1,2 +1,14 @@
 # 3 is Pico 2.1: text from pages is escaped unless a template says `raw`.
 api_version: 3
+
+# Headers of the pages that the templates read, and their names there, such as meta.image. Small letters work in any case.
+meta:
+    Image: image
+    ImageAlt: image_alt
+    Tags: tags
+    Status: status
+    Tool: tool
+    Short: short
+    Place: place
+    Year: year
+    Ticket: ticket
